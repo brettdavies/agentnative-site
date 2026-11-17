@@ -42,7 +42,7 @@ import { resolveBaseUrl } from './util.mjs';
  * @param {Array<{ name: string, title: string }>=} args.subPages
  * @param {Array<{ name: string, path: string }>=} args.scorecardLinks
  * @param {Array<{ name: string, path: string }>=} args.websiteScorecardLinks
- * @param {Array<{ name: string, path: string }>=} args.skillLinks
+ * @param {Array<{ name: string, path: string, note?: string }>=} args.skillLinks
  * @param {Array<{ label: string, path: string }>=} args.programmaticAccess
  *        Optional Programmatic access section.
  *        When provided, renders between the summary and Principles.
@@ -101,7 +101,7 @@ export function buildLlmsIndex({
     lines.push('## Skill');
     lines.push('');
     for (const s of skillLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
+      lines.push(`- [${s.name}](${base}${s.path})${s.note ? `: ${s.note}` : ''}`);
     }
   }
   if (scorecardLinks.length > 0) {

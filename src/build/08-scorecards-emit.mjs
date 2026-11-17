@@ -42,8 +42,9 @@ import {
   buildScorecardMarkdown,
 } from './scorecards-render.mjs';
 import { emitShell } from './shell.mjs';
-import { emitSkillJson, emitSkillMarkdown, loadSkillData, renderSkillPage } from './skill.mjs';
-import { absolutifyMarkdownLinks, composeTwin, twinMeta } from './util.mjs';
+import { buildSkillRecord, emitSkillJson, loadSkillData } from './skill.mjs';
+import { emitSkillMarkdown, renderSkillPage } from './skill-page.mjs';
+import { absolutifyMarkdownLinks, composeTwin, resolveBaseUrl, twinMeta } from './util.mjs';
 
 // Build modules that author page copy, which dates those pages along with
 // their data. The per-tool scorecard template frames one entry's data, so a
@@ -112,6 +113,8 @@ export function curatedResultEnvelope(tool, scorecard, ancVersion, version) {
  * @param {string} args.hintsPath
  * @param {string} args.coverageMatrixPath
  * @param {string} args.skillDataPath
+ * @param {string} args.skillVersionPath absolute path to the skill package's VERSION file
+ * @param {{ version: string, files: Array<object>, digest: string, size: number }} args.skillPackage
  * @param {string} args.scorecardsDir
  * @param {string} args.themeInit
  * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
@@ -123,7 +126,7 @@ export function curatedResultEnvelope(tool, scorecard, ancVersion, version) {
  *   scorecardPaths: string[],
  *   badgePaths: string[],
  *   coverageMarkdown: string,
- *   skillData: object,
+ *   skillRecord: object,
  *   skillMarkdown: string,
  * }>}
  */
@@ -133,6 +136,8 @@ export async function emitScorecardSurface({
   hintsPath,
   coverageMatrixPath,
   skillDataPath,
+  skillVersionPath,
+  skillPackage,
   scorecardsDir,
   themeInit,
   laneInit,
@@ -343,16 +348,19 @@ export async function emitScorecardSurface({
   await writeFile(join(distDir, 'coverage.md'), composeTwin(coverageMeta, coverageMarkdown));
 
   // 8c. /skill.json + /skill + /skill.md — skill-distribution surface.
-  // The same manifest is emitted as canonical JSON, rendered HTML (via the
-  // shared unified pipeline), and a markdown twin. Drift is structurally
-  // impossible because all three derive from the same data file.
-  const skillData = await loadSkillData(skillDataPath);
-  await emitSkillJson(skillData, distDir);
-  const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillData);
-  pageDates.set('/skill', fileDate(skillDataPath, moduleSource('./skill.mjs')));
+  // The record joins the stable fields with the built package, and the
+  // canonical JSON, the rendered HTML (via the shared unified pipeline), and
+  // the markdown twin all derive from that one record, so they cannot drift.
+  const skillRecord = buildSkillRecord(await loadSkillData(skillDataPath), skillPackage, resolveBaseUrl());
+  await emitSkillJson(skillRecord, distDir);
+  const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillRecord);
+  pageDates.set(
+    '/skill',
+    fileDate(skillDataPath, skillVersionPath, moduleSource('./skill.mjs'), moduleSource('./skill-page.mjs')),
+  );
   const skillMeta = {
-    title: `Install ${skillData.name}`,
-    description: skillData.description,
+    title: `Install ${skillRecord.name}`,
+    description: skillRecord.description,
     canonicalPath: '/skill',
     dateModified: pageDates.get('/skill'),
   };
@@ -374,7 +382,7 @@ export async function emitScorecardSurface({
     scorecardPaths,
     badgePaths,
     coverageMarkdown,
-    skillData,
+    skillRecord,
     skillMarkdown,
   };
 }

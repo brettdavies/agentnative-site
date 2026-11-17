@@ -182,6 +182,19 @@ export function canonicalBaseUrl(baseUrl) {
 }
 
 /**
+ * Rewrite every non-ASCII character of a JSON text as a `\\uXXXX` escape. The
+ * result parses to the same value and carries only ASCII bytes, which the
+ * operational discovery documents must (a client that decodes them as Latin-1
+ * would otherwise show mojibake).
+ *
+ * @param {string} json
+ * @returns {string}
+ */
+export function escapeNonAscii(json) {
+  return json.replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+/**
  * Produce an ISO-8601 Z-suffixed timestamp one year from now. Used by
  * the security.txt emitter (RFC 9116 `Expires:` field requires a future
  * timestamp; per the RFC the field SHOULD be at most one year from
