@@ -1,123 +1,131 @@
-// 4-host skill-distribution install verification + bare-clone footgun
-// check. This is the live-network e2e: it fetches /skill.json from the
-// local Worker, runs every advertised host's clone command into a sandbox
-// HOME, and asserts SKILL.md lands at the expected path on the skill
-// repo's default branch.
+// Hosted skill package install verification against the local Worker. It
+// fetches /skill.json, downloads the archive the record names, checks the
+// digest, and runs the manual install block from /skill.md into a sandbox
+// HOME for every advertised destination.
 //
-// Isolation: this spec runs only under the `skill` Playwright project
-// (see playwright.config.ts). It is excluded from the default `bun run
-// test:e2e` run so the daily deep-check schedule does not break against
-// the still-private producer repo before the Unit 5 cutover.
-//
-// Pre-cutover usage (producer is private):
-//   ANC_SKILL_URL=git@github.com:brettdavies/agentnative-skill.git \
-//     bun x playwright test --project=skill
-//
-// Post-cutover usage (producer is public — HTTPS works as advertised):
-//   bun x playwright test --project=skill
-//
-// The URL override only swaps the clone source; the destination paths and
-// host names are still drawn from /skill.json.
+// The record names the origin the build targeted (https://anc.dev unless
+// PUBLIC_BASE_URL was set), so the spec keeps only the archive path from
+// `source.url` and fetches it from the local Worker.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 const BASE = 'http://localhost:8787';
-const URL_OVERRIDE = process.env.ANC_SKILL_URL;
+const HTML_ACCEPT = 'text/html,application/xhtml+xml';
 
-interface Manifest {
-  source: { url: string };
+interface Record_ {
+  version: string;
+  destinations: Record<string, string>;
   install: Record<string, string>;
+  source: {
+    url: string;
+    digest: string;
+    size: number;
+    media_type: string;
+    files: Array<{ digest: string; path: string; size: number }>;
+  };
 }
 
-async function fetchManifest(request: import('@playwright/test').APIRequestContext): Promise<Manifest> {
+async function fetchRecord(request: import('@playwright/test').APIRequestContext): Promise<Record_> {
   const res = await request.get(`${BASE}/skill.json`);
   expect(res.status()).toBe(200);
   expect(res.headers()['content-type']).toContain('application/json');
-  return (await res.json()) as Manifest;
+  return (await res.json()) as Record_;
 }
 
-/**
- * Apply the SSH-URL override if the env var is set. Replaces the manifest's
- * HTTPS URL with the operator-supplied URL inside the host command. Leaves
- * the destination path (and every other token) intact.
- */
-function rewriteCommand(command: string, manifestUrl: string): string {
-  if (!URL_OVERRIDE) return command;
-  return command.replace(manifestUrl, URL_OVERRIDE);
+function localArchiveUrl(record: Record_): string {
+  return `${BASE}${new URL(record.source.url).pathname}`;
 }
 
-/**
- * Resolve a `~/...` destination against a sandbox HOME. The manifest emits
- * paths like `~/.claude/skills/agent-native-cli`; we need the absolute path
- * after substituting HOME with the test's tmpdir.
- */
-function resolveDest(command: string, sandboxHome: string): string {
-  const tokens = command.trim().split(/\s+/);
-  const dest = tokens[tokens.length - 1];
-  if (!dest.startsWith('~/')) {
-    throw new Error(`expected ~-prefixed destination, got "${dest}"`);
-  }
-  return join(sandboxHome, dest.slice(2));
+function sha256(bytes: Uint8Array): string {
+  return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
 
-/** Run a shell command with a sandboxed HOME so ~ expands to the tmpdir. */
-function runInSandbox(command: string, sandboxHome: string): void {
-  execFileSync('bash', ['-c', command], {
-    env: { ...process.env, HOME: sandboxHome },
-    stdio: 'pipe',
+/** The three-line manual install block on /skill.md, aimed at the local Worker. */
+function manualInstall(markdown: string, record: Record_, dest: string): string {
+  const block = [...markdown.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]).find((b) => b.includes('tar -xzf'));
+  if (!block) throw new Error('/skill.md has no manual install block');
+  const origin = new URL(record.source.url).origin;
+  return block.replaceAll(origin, BASE).replaceAll('<dest>', `'${dest}'`).replace('shasum -a 256', 'sha256sum');
+}
+
+test.describe('hosted skill package', () => {
+  test('the record names an archive that hashes to its digest, with no Content-Encoding', async ({ request }) => {
+    const record = await fetchRecord(request);
+    expect(record.source.media_type).toBe('application/gzip');
+    const res = await request.get(localArchiveUrl(record));
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toBe('application/gzip');
+    expect(res.headers()['content-encoding']).toBeUndefined();
+    const bytes = await res.body();
+    expect(sha256(bytes)).toBe(record.source.digest);
+    expect(bytes.length).toBe(record.source.size);
   });
-}
 
-test.describe('skill-distribution install — 4-host live clone', () => {
-  test('every advertised host clones and lands SKILL.md', async ({ request }) => {
-    const manifest = await fetchManifest(request);
-    expect(Object.keys(manifest.install).length).toBeGreaterThanOrEqual(1);
+  test('the version pointer is the record version under every Accept', async ({ request }) => {
+    const record = await fetchRecord(request);
+    for (const accept of ['*/*', 'text/markdown', HTML_ACCEPT]) {
+      const res = await request.get(`${BASE}/.well-known/agent-skills/agent-native-cli/VERSION`, {
+        headers: { accept },
+      });
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toContain('text/plain');
+      expect(`${accept}: ${(await res.text()).trim()}`).toBe(`${accept}: ${record.version}`);
+    }
+  });
 
-    for (const [host, rawCommand] of Object.entries(manifest.install)) {
-      const sandboxHome = mkdtempSync(join(tmpdir(), `anc-install-${host}-`));
+  test('the manual install block lands the record files at every advertised destination', async ({ request }) => {
+    const record = await fetchRecord(request);
+    const page = await request.get(`${BASE}/skill.md`, { headers: { accept: 'text/markdown' } });
+    expect(page.status()).toBe(200);
+    const markdown = await page.text();
+    expect(Object.keys(record.destinations).length).toBeGreaterThanOrEqual(1);
+
+    for (const [host, destination] of Object.entries(record.destinations)) {
+      const home = mkdtempSync(join(tmpdir(), `anc-install-${host}-`));
       try {
-        const command = rewriteCommand(rawCommand, manifest.source.url);
-        runInSandbox(command, sandboxHome);
-
-        const dest = resolveDest(rawCommand, sandboxHome);
-        // SKILL.md MUST land at the install dir root — the producer repo's
-        // canonical entry point.
-        const skillPath = join(dest, 'SKILL.md');
-        expect({ host, exists: statSync(skillPath).isFile() }).toEqual({ host, exists: true });
+        const dest = join(home, destination.slice(2));
+        execFileSync('bash', ['-c', manualInstall(markdown, record, dest)], {
+          cwd: home,
+          env: { ...process.env, HOME: home },
+          stdio: 'pipe',
+        });
+        expect({ host, skill: statSync(join(dest, 'SKILL.md')).isFile() }).toEqual({ host, skill: true });
+        accessSync(join(dest, 'bin/check-update'), constants.X_OK);
+        for (const file of record.source.files) {
+          expect({ host, path: file.path, digest: sha256(readFileSync(join(dest, file.path))) }).toEqual({
+            host,
+            path: file.path,
+            digest: file.digest,
+          });
+        }
       } finally {
-        rmSync(sandboxHome, { recursive: true, force: true });
+        rmSync(home, { recursive: true, force: true });
       }
     }
   });
 
-  test('bare-clone footgun: clone without dest lands on agentnative-skill, not agent-native-cli', () => {
-    // This test ASSERTS the asymmetry exists. The repo is named
-    // agentnative-skill; the skill is named agent-native-cli. A bare
-    // `git clone` with no destination produces a directory named after
-    // the repo, not the skill — which is why every install command in
-    // /skill.json MUST advertise an explicit destination path.
-    const sandboxHome = mkdtempSync(join(tmpdir(), 'anc-install-bare-'));
-    const manifestUrl = 'https://github.com/brettdavies/agentnative-skill.git';
-    const url = URL_OVERRIDE ?? manifestUrl;
-    try {
-      execFileSync('git', ['clone', '--depth', '1', url], { cwd: sandboxHome, stdio: 'pipe' });
-      const expectedDir = join(sandboxHome, 'agentnative-skill');
-      expect(statSync(expectedDir).isDirectory()).toBe(true);
-      // The install commands name agent-native-cli — confirm the bare clone
-      // did NOT land there.
-      let bareLandedOnSkillName = false;
-      try {
-        bareLandedOnSkillName = statSync(join(sandboxHome, 'agent-native-cli')).isDirectory();
-      } catch {
-        // intentional: missing path means bare clone correctly used repo name
-      }
-      expect(bareLandedOnSkillName).toBe(false);
-    } finally {
-      rmSync(sandboxHome, { recursive: true, force: true });
+  test('every install line is an anc verb for a destination host', async ({ request }) => {
+    const record = await fetchRecord(request);
+    expect(Object.keys(record.install)).toEqual(Object.keys(record.destinations));
+    for (const [host, command] of Object.entries(record.install)) {
+      expect({ host, command }).toEqual({ host, command: `anc skill install ${host}` });
     }
+  });
+
+  test('/skill serves HTML to a browser and the markdown twin to Accept: text/markdown', async ({ request }) => {
+    const record = await fetchRecord(request);
+    const html = await request.get(`${BASE}/skill`, { headers: { accept: HTML_ACCEPT } });
+    expect(html.headers()['content-type']).toContain('text/html');
+    expect(await html.text()).toContain('<h1');
+    const md = await request.get(`${BASE}/skill`, { headers: { accept: 'text/markdown' } });
+    expect(md.headers()['content-type']).toContain('text/markdown');
+    const body = await md.text();
+    expect(body).toContain(record.source.digest);
+    expect(body).toContain(record.version);
   });
 });

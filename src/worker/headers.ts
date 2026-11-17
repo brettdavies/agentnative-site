@@ -10,6 +10,11 @@ import {
   splitRepresentation,
 } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import {
+  isSkillArchivePath,
+  isSkillVersionPointerPath,
+  SKILL_ARCHIVE_MEDIA_TYPE,
+} from '../shared/skill-package-routes';
 import { homeTag, resultTag } from './audit-web/hit-min-tags';
 
 // Response-header policy for the agentnative-site Worker.
@@ -87,6 +92,17 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //                          CORS is the functional requirement: the badge
 //                          surface (/badge/<tool>.svg) is meant to be
 //                          embedded in third-party READMEs cross-origin.
+//
+//   Skill archive          Content-Type: application/gzip, no Content-Encoding
+//   (/.well-known/agent-   Access-Control-Allow-Origin: *
+//   skills/agent-native-   X-Robots-Tag: noindex
+//   cli/<version>.tar.gz)  Cache-Control: public, max-age=31536000, immutable
+//                          (One representation: no Link rel=alternate, no
+//                          X-Llms-Txt, no Vary.)
+//
+//   Skill version pointer  Content-Type: text/plain; charset=utf-8
+//   (…/agent-native-cli/   Access-Control-Allow-Origin: *, X-Robots-Tag: noindex
+//   VERSION)               Path-keyed short cache, never rewritten to a twin.
 //
 //   Staging guard          X-Robots-Tag: noindex on every response whose
 //                          Host ends with `.workers.dev`. Added LAST so it
@@ -265,7 +281,14 @@ function isUntwinnedSource(pathname: string): boolean {
 
 /** True when the path is one representation: never rewritten to a `.md` twin. */
 function isSingleRepresentation(pathname: string): boolean {
-  return isJson(pathname) || isSvg(pathname) || isHashedAsset(pathname) || isUntwinnedSource(pathname);
+  return (
+    isJson(pathname) ||
+    isSvg(pathname) ||
+    isHashedAsset(pathname) ||
+    isUntwinnedSource(pathname) ||
+    isSkillArchivePath(pathname) ||
+    isSkillVersionPointerPath(pathname)
+  );
 }
 
 /**
@@ -336,10 +359,17 @@ function classifyCacheClass(url: URL, linkPathname: string, status: number, serv
     if (served.klass === 'short' && !isRepresentationPinned(requestPathname)) return { klass: 'hit-1d' };
     return served;
   }
-  if (isHashedAsset(linkPathname) || isHashedAsset(requestPathname)) {
+  if (
+    isHashedAsset(linkPathname) ||
+    isHashedAsset(requestPathname) ||
+    isSkillArchivePath(linkPathname) ||
+    isSkillArchivePath(requestPathname)
+  ) {
     return { klass: 'immutable' };
   }
   if (
+    isSkillVersionPointerPath(linkPathname) ||
+    isSkillVersionPointerPath(requestPathname) ||
     isJson(linkPathname) ||
     isSvg(linkPathname) ||
     isUntwinnedSource(linkPathname) ||
@@ -391,6 +421,21 @@ export function applyHeaders(response: Response, opts: ApplyHeadersOptions): Res
   } else if (isSvg(opts.pathname)) {
     headers.set('Content-Type', 'image/svg+xml; charset=utf-8');
     headers.set('Access-Control-Allow-Origin', '*');
+    headers.delete('Vary');
+  } else if (isSkillArchivePath(opts.pathname)) {
+    // A Content-Encoding here would let a client or the edge inflate the
+    // archive in transit, and the digest check then reads different bytes.
+    headers.set('Content-Type', SKILL_ARCHIVE_MEDIA_TYPE);
+    headers.delete('Content-Encoding');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('X-Robots-Tag', 'noindex');
+    headers.delete('Link');
+    headers.delete('Vary');
+  } else if (isSkillVersionPointerPath(opts.pathname)) {
+    headers.set('Content-Type', 'text/plain; charset=utf-8');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('X-Robots-Tag', 'noindex');
+    headers.delete('Link');
     headers.delete('Vary');
   } else if (isHashedAsset(opts.pathname)) {
     headers.delete('Vary');
