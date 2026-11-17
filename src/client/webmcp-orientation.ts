@@ -1,6 +1,45 @@
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
 import { capExecute, emptyObjectSchema, type WebMcpTool } from './webmcp-lib';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function summarizeSkillRecord(skill: unknown, origin: string): string | null {
+  if (!isRecord(skill)) return null;
+  const source = isRecord(skill.source) ? skill.source : {};
+  const name = nonEmpty(skill.name);
+  const version = nonEmpty(skill.version);
+  const digest = nonEmpty(source.digest);
+  const archive = nonEmpty(source.url);
+  if (!name || !version || !digest || !archive) return null;
+  const install = isRecord(skill.install) ? Object.values(skill.install).map(nonEmpty) : [];
+  return [
+    `${name} ${version}`,
+    `Digest: ${digest}`,
+    `Archive: ${archive}`,
+    `Page: ${origin}/skill`,
+    ...install.flatMap((command) => (command ? [`Install: ${command}`] : [])),
+  ].join('\n');
+}
+
+// The bundle's one network read: a GET of the page's own origin, so the tool
+// stays read-only and no request leaves the site.
+async function readSkillPackage(origin: string): Promise<string> {
+  const unavailable = `The skill record could not be read. Open ${origin}/skill for the install commands.`;
+  try {
+    const res = await fetch(`${origin}/skill.json`);
+    if (!res.ok) return unavailable;
+    return capExecute(summarizeSkillRecord(await res.json(), origin) ?? unavailable);
+  } catch {
+    return unavailable;
+  }
+}
+
 export function orientationTools(origin: string): WebMcpTool[] {
   return [
     {
@@ -47,6 +86,16 @@ export function orientationTools(origin: string): WebMcpTool[] {
             ...MCP_DISCOVERY_DOCUMENTS.map((d) => `${d.label}: ${origin}${d.path}`),
           ].join('\n'),
         );
+      },
+    },
+    {
+      name: 'get_skill_package',
+      description:
+        'Return the agent-native-cli skill package: its version, archive URL and SHA-256 digest, the anc install command for each host, and the install page.',
+      inputSchema: emptyObjectSchema(),
+      annotations: { readOnlyHint: true },
+      execute() {
+        return readSkillPackage(origin);
       },
     },
   ];

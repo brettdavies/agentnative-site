@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WEBMCP_SCRIPT } from '../src/shared/webmcp-script';
 import { REPO_ROOT } from './helpers/workflows';
 
 const DIST = join(REPO_ROOT, 'dist');
@@ -32,6 +33,14 @@ function record(): Record_ {
 function sha256(bytes: Uint8Array): string {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
+
+describe('the built /skill page', () => {
+  test('loads the WebMCP bundle that registers get_skill_package', () => {
+    const html = readFileSync(join(DIST, 'skill.html'), 'utf8');
+    expect(html).toContain(`<script src="${WEBMCP_SCRIPT}" defer="defer">`);
+    expect(readFileSync(join(DIST, 'js/webmcp.js'), 'utf8')).toContain('get_skill_package');
+  });
+});
 
 describe('the built skill package', () => {
   test('the record version is the tree VERSION', () => {
