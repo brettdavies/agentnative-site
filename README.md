@@ -14,8 +14,8 @@ tools and websites, the score badge surface, and the agent-native-cli skill bund
 | `/score/live/<binary>`                                              | Shareable live-score result pages backed by the R2 score cache         |
 | `/audit`, `/install`, `/methodology`, `/badge`, `/scorecard-schema` | Supporting pages on usage, install, scoring methodology, badge, schema |
 | `/contribute`, `/about`                                             | Contribution map and attribution                                       |
-| `/skill`                                                            | Human-facing install for the `agent-native-cli` skill bundle           |
-| `/skill.json`                                                       | Canonical machine-primary skill manifest                               |
+| `/skill`                                                            | Human-facing install for the `agent-native-cli` skill (hosted archive) |
+| `/skill.json`                                                       | Canonical machine-primary skill record (version, archive URL, digest)  |
 | `POST /mcp`                                                         | Model Context Protocol server; client skill at `/mcp-skill.md`         |
 | `/llms.txt`, `/llms-full.txt`                                       | llmstxt.org convention (summary index plus full concatenated spec)     |
 
@@ -87,8 +87,9 @@ Feature branches PR to `dev`. Production cuts via `release/v<version>`, built as
   versioning policy)
 - [agentnative-cli](https://github.com/brettdavies/agentnative-cli): `anc`, the CLI linter and scoring engine, plus the
   tool registry
-- [agentnative-skill](https://github.com/brettdavies/agentnative-skill): the `agent-native-cli` skill bundle, installed
-  via [anc.dev/skill](https://anc.dev/skill)
+
+The `agent-native-cli` skill lives in this repo under [`skill/agent-native-cli/`](./skill/agent-native-cli) and installs
+through [anc.dev/skill](https://anc.dev/skill).
 
 ## Contributing
 
@@ -115,8 +116,8 @@ bun test
 The full tier breakdown, pre-push hook contents, and PR conventions live in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 Cross-repo routing: principle-level discussion (MUST/SHOULD/MAY tier changes, new principles, applicability clauses)
 goes to the [spec repo](https://github.com/brettdavies/agentnative/issues/new/choose); scoring-engine and registry work
-to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle changes to
-[agentnative-skill](https://github.com/brettdavies/agentnative-skill/issues/new/choose).
+to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle changes to this
+repo's [issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose).
 
 ## License
 

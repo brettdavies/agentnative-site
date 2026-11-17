@@ -37,8 +37,8 @@ feat/* → PR to dev (squash merge)
 ```
 
 `dev` is the integration branch. `main` is what `anc.dev` serves. The site deploys via Cloudflare's `deploy.yml` on
-push-to-main. Each release is tagged `v<version>`, the site's deploy stamp, with a GitHub Release and a `CHANGELOG.md`
-section (see [`RELEASES.md` § Versioning](./RELEASES.md#versioning)). Engineering docs (`docs/plans/`,
+push-to-main. Each release is tagged `v<version>`, the deploy stamp for the site, with a GitHub Release and a
+`CHANGELOG.md` section (see [`RELEASES.md` § Versioning](./RELEASES.md#versioning)). Engineering docs (`docs/plans/`,
 `docs/solutions/`, `docs/brainstorms/`, `docs/reviews/`) live on `dev` only and are blocked from `main` by
 `guard-main-docs.yml`.
 
@@ -133,5 +133,5 @@ The full visitor-facing menu lives at [`anc.dev/contribute`](https://anc.dev/con
 
 - [Spec](https://github.com/brettdavies/agentnative): principle text, pressure-tests, versioning policy
 - [Linter](https://github.com/brettdavies/agentnative-cli): `anc`, the scoring engine, the registry
-- This repo: the site, the leaderboard renderer, the live-scoring loop
-- [Skill bundle](https://github.com/brettdavies/agentnative-skill): agent-facing bundle, install paths
+- This repo: the site, the leaderboard renderer, the live-scoring loop, and the skill bundle
+  ([`skill/agent-native-cli/`](./skill/agent-native-cli): agent-facing bundle, install paths)

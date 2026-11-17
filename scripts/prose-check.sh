@@ -9,11 +9,10 @@
 #
 # Universal changes to the prose-check pipeline (new check stage, LT
 # URL change, severity routing) now need coordinated PRs across all
-# four channel repos:
+# three channel repos:
 #   - agentnative-spec      (origin / SoT)
 #   - agentnative-site      (this repo)
 #   - agentnative-cli
-#   - agentnative-skill
 #
 # Long-term fix tracked at agentnative-spec/.context/compound-engineering/todos/
 # (sidecar-config migration; once shipped, vendoring can resume with
