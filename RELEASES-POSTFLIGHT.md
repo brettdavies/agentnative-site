@@ -34,7 +34,7 @@ scripts/release/postflight.sh --env prod all
 
 The script (`scripts/release/postflight.sh`) covers the automatable post-deploy gates: `deploy.yml` conclusion,
 container app readiness, front-page and leaderboard renders, the registry-fast-path `/api/score` smoke, the live MCP
-suite via `scripts/release/mcp-smoke.sh`, the cache-purge confirmation for `/skill` artifacts, and the prod-only
+suite via `scripts/release/mcp-smoke.sh`, the cache-purge confirmation for the skill package, and the prod-only
 `main → dev` backport signal.
 
 The production live-DO smoke against a non-registry binary requires a browser. The real Turnstile site key + secret gate
@@ -44,17 +44,17 @@ The script reports that gate as a SKIP with the manual recipe; the gate body in 
 
 Sub-commands let you re-run one verification in isolation. Each is parameterized on `--env`:
 
-| Sub-command | What it checks                                                                                                                   | Source of truth                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `deploy`    | `deploy.yml` on the env's branch (`dev` for staging, `main` for prod): conclusion=success                                        | `gh run view`                          |
-| `container` | Env container app (`agentnative-site[-staging]-sandbox`) state is `ready`                                                        | `bunx wrangler containers list`        |
-| `pages`     | `<env-url>/`, `/scorecards`, and `/api/score` registry-hit all return expected                                                   | `curl`                                 |
-| `retired`   | Retired paths answer 404 with no redirect, and the published inbound links 301 to a pinned destination; run after the zone purge | `curl`                                 |
-| `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                             | `curl`                                 |
-| `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                            | `scripts/release/mcp-smoke.sh`         |
-| `purge`     | `<env-url>/skill.json` version matches `src/data/skill/skill.json`                                                               | `curl`                                 |
-| `backport`  | Merged PR to `dev` with `--release-slug` in its title (prod only; SKIPs on staging)                                              | `gh pr list --base dev --state merged` |
-| `all`       | Every above (live-DO smoke is documented manually below)                                                                         |                                        |
+| Sub-command | What it checks                                                                                                                                       | Source of truth                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `deploy`    | `deploy.yml` on the env's branch (`dev` for staging, `main` for prod): conclusion=success                                                            | `gh run view`                          |
+| `container` | Env container app (`agentnative-site[-staging]-sandbox`) state is `ready`                                                                            | `bunx wrangler containers list`        |
+| `pages`     | `<env-url>/`, `/scorecards`, and `/api/score` registry-hit all return expected                                                                       | `curl`                                 |
+| `retired`   | Retired paths answer 404 with no redirect, and the published inbound links 301 to a pinned destination; run after the zone purge                     | `curl`                                 |
+| `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                                                 | `curl`                                 |
+| `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                                                | `scripts/release/mcp-smoke.sh`         |
+| `purge`     | `<env-url>/skill.json` version matches `skill/agent-native-cli/VERSION`; archive hashes to `source.digest`; index entry and pointer equal the record | `curl`                                 |
+| `backport`  | Merged PR to `dev` with `--release-slug` in its title (prod only; SKIPs on staging)                                                                  | `gh pr list --base dev --state merged` |
+| `all`       | Every above (live-DO smoke is documented manually below)                                                                                             |                                        |
 
 Flags:
 
@@ -143,15 +143,15 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
   All three must succeed. The registry-hit `/api/score` POST confirms the read tier composes `lookupOnly`'s curated
   branch correctly through the env's bindings.
 
-- [ ] **Cache-purge after deploys that change `/skill`, `/skill.json`, `/skill.md`.** Cloudflare's edge cache holds
-  these for the configured TTL; manual purge brings the new version live immediately. Token in 1Password
-  (`scripts/staging-cache-smoke.sh` references the item). After purge, confirm the served version matches the bumped
-  source:
+- [ ] **Cache-purge after deploys that change the skill package.** Cloudflare's edge cache holds the five mutable skill
+  URLs (`/skill`, `/skill.json`, `/skill.md`, `/.well-known/agent-skills/index.json`, and the version pointer) for the
+  configured TTL; a manual purge brings the new version live immediately (the list and token in
+  [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) step 4). The `purge` gate then checks that the served
+  record's version equals `skill/agent-native-cli/VERSION` at HEAD, the archive at `source.url` hashes to
+  `source.digest` with no `Content-Encoding`, the index entry equals the record, and the pointer equals the version:
 
   ```bash
-  curl -fsSL "${ENV_URL}/skill.json" | jq -r '.version'
-  jq -r '.version' src/data/skill/skill.json
-  # both must match
+  scripts/release/postflight.sh --env prod purge
   ```
 
 - [ ] **og:video is enabled in production (manual, prod only).** Run on the release that first ships og:video, after its
