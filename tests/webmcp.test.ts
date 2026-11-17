@@ -282,6 +282,7 @@ describe('toolsFor(pathname)', () => {
       'get_principle_url',
       'get_llms_index',
       'get_mcp_endpoint',
+      'get_skill_package',
     ]);
     expect(names('/index.html')).toEqual(names('/'));
   });
@@ -303,10 +304,21 @@ describe('toolsFor(pathname)', () => {
     expect(names('/score/o/r@feature')).toEqual(names('/score/anc.dev'));
   });
 
-  test('orientation pages keep the three URL tools only', () => {
-    expect(names('/p1')).toEqual(['get_principle_url', 'get_llms_index', 'get_mcp_endpoint']);
+  test('orientation pages register the three URL tools and the skill record tool only', () => {
+    expect(names('/p1')).toEqual(['get_principle_url', 'get_llms_index', 'get_mcp_endpoint', 'get_skill_package']);
     expect(names('/mcp-docs')).toEqual(names('/p1'));
     expect(names('/mcp')).toEqual([]);
+  });
+
+  test('every principle page and /skill register the orientation tools', () => {
+    for (let n = 1; n <= 8; n += 1) expect(names(`/p${n}`)).toEqual(names('/p1'));
+    expect(names('/skill')).toEqual(names('/p1'));
+    expect(names('/skill/')).toEqual(names('/p1'));
+  });
+
+  test('the markdown twin and the record carry no tools', () => {
+    expect(names('/skill.md')).toEqual([]);
+    expect(names('/skill.json')).toEqual([]);
   });
 
   test('get_mcp_endpoint names every discovery document on the page origin, SEP-1649 card first', async () => {
@@ -324,6 +336,80 @@ describe('toolsFor(pathname)', () => {
     expect(answer).toContain('AI catalog: https://staging.example/.well-known/ai-catalog.json');
   });
 
+  describe('get_skill_package', () => {
+    const ORIGIN = 'https://staging.example';
+    const DIGEST = `sha256:${'ab'.repeat(32)}`;
+    const RECORD = {
+      name: 'agent-native-cli',
+      version: '0.6.0',
+      source: {
+        type: 'archive',
+        url: `${ORIGIN}/.well-known/agent-skills/agent-native-cli/0.6.0.tar.gz`,
+        digest: DIGEST,
+      },
+      install: {
+        claude_code: 'anc skill install claude_code',
+        codex: 'anc skill install codex',
+        opencode: 'anc skill install opencode',
+      },
+    };
+
+    async function run(respond: (url: string) => Response | Promise<Response>): Promise<{
+      answer: string;
+      urls: string[];
+    }> {
+      const urls: string[] = [];
+      const orig = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        urls.push(String(input));
+        return respond(String(input));
+      }) as typeof fetch;
+      try {
+        const tool = toolsFor('/skill', { origin: ORIGIN }).find((t) => t.name === 'get_skill_package');
+        return { answer: String(await tool?.execute({})), urls };
+      } finally {
+        globalThis.fetch = orig;
+      }
+    }
+
+    test('answers with the record version, digest, archive URL, install commands, and the page', async () => {
+      const { answer } = await run(() => Response.json(RECORD));
+      expect(answer).toContain('agent-native-cli 0.6.0');
+      expect(answer).toContain(DIGEST);
+      expect(answer).toContain(RECORD.source.url);
+      for (const command of Object.values(RECORD.install)) expect(answer).toContain(command);
+      expect(answer).toContain(`${ORIGIN}/skill`);
+    });
+
+    test('stays inside the DOMString cap', async () => {
+      const { answer } = await run(() => Response.json(RECORD));
+      expect(answer.length).toBeLessThanOrEqual(WEBMCP_EXECUTE_MAX);
+      const wide = {
+        ...RECORD,
+        install: Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`h${i}`, `anc skill install h${i}`])),
+      };
+      const { answer: capped } = await run(() => Response.json(wide));
+      expect(capped.length).toBeLessThanOrEqual(WEBMCP_EXECUTE_MAX);
+      expect(capped).toContain(DIGEST);
+    });
+
+    test('reads the page origin only: one GET of /skill.json and nothing else', async () => {
+      const { urls } = await run(() => Response.json(RECORD));
+      expect(urls).toEqual([`${ORIGIN}/skill.json`]);
+    });
+
+    test('returns one fixed message when the fetch rejects, the status is not ok, or the body is not a record', async () => {
+      const failed = await run(() => {
+        throw new TypeError('network down');
+      });
+      const refused = await run(() => new Response('nope', { status: 500 }));
+      const garbled = await run(() => new Response('<html>not json</html>', { status: 200 }));
+      const empty = await run(() => Response.json({ name: 'agent-native-cli' }));
+      expect(failed.answer).toBe(`The skill record could not be read. Open ${ORIGIN}/skill for the install commands.`);
+      expect([refused.answer, garbled.answer, empty.answer]).toEqual([failed.answer, failed.answer, failed.answer]);
+    });
+  });
+
   // R19: the progress page runs the audit, so it carries no in-page tools
   // and never loads the script that would register them.
   test('the progress page, the leaderboard, and the bare score prefix register nothing', () => {
@@ -336,7 +422,7 @@ describe('toolsFor(pathname)', () => {
 
   test('names, descriptions, and schemas stay inside the WebMCP caps', () => {
     const seen = new Set<string>();
-    for (const path of ['/', '/audit', '/score/anc.dev', '/p1', '/mcp-docs']) {
+    for (const path of ['/', '/audit', '/score/anc.dev', '/p1', '/mcp-docs', '/skill']) {
       for (const tool of toolsFor(path, { origin: 'https://anc.dev' })) {
         expect(tool.name.length).toBeLessThanOrEqual(30);
         expect(tool.description.length).toBeLessThanOrEqual(500);
@@ -352,6 +438,7 @@ describe('toolsFor(pathname)', () => {
     const home = toolsFor('/', { origin: 'https://anc.dev' });
     expect(home.find((t) => t.name === 'get_page_state')?.annotations?.readOnlyHint).toBe(true);
     expect(home.find((t) => t.name === 'set_surface')?.annotations?.readOnlyHint).toBeUndefined();
+    expect(home.find((t) => t.name === 'get_skill_package')?.annotations?.readOnlyHint).toBe(true);
     for (const tool of toolsFor('/score/anc.dev')) {
       expect({ name: tool.name, readOnly: tool.annotations?.readOnlyHint }).toEqual({
         name: tool.name,
@@ -678,7 +765,7 @@ describe('execute helpers (Document stub)', () => {
     });
   });
 
-  test('execute returns a DOMString and never calls fetch or reaches the progress page', async () => {
+  test('execute returns a DOMString, reads only the skill record, and never reaches the progress page', async () => {
     const fetches: string[] = [];
     const orig = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -699,7 +786,8 @@ describe('execute helpers (Document stub)', () => {
       for (const tool of toolsFor('/score/anc.dev', { doc: result, origin })) {
         outputs.push(await tool.execute({ id: 'openapi' }));
       }
-      expect(fetches).toEqual([]);
+      // The homepage carries the skill record tool: its one same-origin read is the only request.
+      expect(fetches).toEqual([`${origin}/skill.json`]);
       // open_audit on each entry page: the form's own GET, nothing more.
       expect(home.form.submits).toBe(2);
       for (const out of outputs) {
@@ -1074,7 +1162,8 @@ describe('bindModelContext', () => {
       tools,
       new AbortController().signal,
     );
-    expect(calls).toEqual(['register', 'register', 'register']);
+    expect(calls).toEqual(tools.map(() => 'register'));
+    expect(tools).toHaveLength(4);
   });
 
   test('falls back to provideContext only when registerTool is missing', async () => {
@@ -1125,12 +1214,22 @@ describe('iron-rule source', () => {
   test('leaf client never fetches, scores, or imports live-score / web-audit / clipboard', async () => {
     for (const file of WEBMCP_SOURCES) {
       const src = await readFile(join(REPO_ROOT, 'src', file), 'utf8');
-      expect({ file, fetch: src.includes('fetch(') }).toEqual({ file, fetch: false });
+      // The orientation module holds the bundle's one read: a GET of the page's own /skill.json.
+      const fetches = src.split('fetch(').length - 1;
+      expect({ file, fetches }).toEqual({ file, fetches: file === 'client/webmcp-orientation.ts' ? 1 : 0 });
       expect(src).not.toContain('/api/score');
       expect(src).not.toContain('/web/scoring');
       expect(src).not.toMatch(/from ['"]\.\/live-score/);
       expect(src).not.toMatch(/from ['"]\.\/web-audit['"]/);
       expect(src).not.toMatch(/from ['"]\.\/clipboard/);
+    }
+  });
+
+  test('the one fetch targets the page origin and /skill.json, and sends no body', async () => {
+    const src = await readFile(join(CLIENT_DIR, 'webmcp-orientation.ts'), 'utf8');
+    expect(src).toMatch(/fetch\(`\$\{origin\}\/skill\.json`\)/);
+    for (const banned of ['method:', 'body:', 'credentials:', 'XMLHttpRequest', 'sendBeacon', 'WebSocket']) {
+      expect({ banned, present: src.includes(banned) }).toEqual({ banned, present: false });
     }
   });
 
@@ -1162,12 +1261,13 @@ describe('webmcp.js bundle (built dist/)', () => {
     expect(js).not.toContain("type:'text'");
   });
 
-  test('the bundle carries all four result tools and no network path', async () => {
+  test('the bundle carries all four result tools and one network path, the skill record read', async () => {
     const js = await readFile(DIST_JS, 'utf8');
     for (const name of ['get_worksheet', 'get_fix_prompt', 'get_fix_prompts', 'get_audit_summary']) {
       expect({ name, present: js.includes(name) }).toEqual({ name, present: true });
     }
-    expect(js).not.toContain('fetch(');
+    expect(js.split('fetch(').length - 1).toBe(1);
+    expect(js).toContain('/skill.json');
     expect(js).not.toContain('XMLHttpRequest');
   });
 });
