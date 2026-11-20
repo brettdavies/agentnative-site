@@ -182,6 +182,14 @@ describe('skill install and update prose', () => {
     expect(update).toBeGreaterThan(check);
   });
 
+  test('every npx skills update line names the skill, so it never reaches another global skill', () => {
+    const lines = bundleText('references/update-check.md')
+      .split('\n')
+      .filter((line) => line.includes('npx skills update'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toContain('npx skills update agent-native-cli -g -y');
+  });
+
   test('update-check.md lists every host slug beside its destination', () => {
     const text = bundleText('references/update-check.md');
     const missing = Object.entries(installDestinations())
