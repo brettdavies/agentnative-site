@@ -21,7 +21,7 @@ Three options:
 - **"Yes, upgrade now"** — first work out how this copy was installed. A symlinked `<skill-dir>`, or one that matches
   none of the six destinations in the table below, is another tool's copy: ask the user. When nobody can answer, skip
   the upgrade and mention `v{remote}` once.
-  - Installed with `npx skills add`: run `npx skills update -g -y` and stop.
+  - Installed with `npx skills add`: run `npx skills update agent-native-cli -g -y` and stop.
   - Otherwise run `anc --version`.
   - Below 0.8.0, or no `anc` on `PATH`: do not run `anc skill update`. Those versions delete the install before they
     fetch a replacement. Ask before changing the user's `anc`, then upgrade it with the tool that installed it
