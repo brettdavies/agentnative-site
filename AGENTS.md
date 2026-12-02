@@ -387,6 +387,11 @@ default capabilities refuse, so an audit through `bun run dev` fails closed with
 refused namespace. Cloudflare's default scheduling policy grants the capability; the `durable_object` policy does not
 (`tests/wrangler-config.test.ts`).
 
+**The skill package's URLs follow `PUBLIC_BASE_URL`.** `bun run dev` builds without it, so the local `/skill`,
+`/skill.json`, and agent-skills index name `https://anc.dev` for the archive, and the manual install and the
+`npx skills add` line fetch production's. To install the skill from the local Worker, run
+`PUBLIC_BASE_URL=http://localhost:8787 bun run dev`.
+
 **The video binding has no local simulation.** `--local` turns remote bindings off, so a local render cannot call the
 Media binding. Set `OG_VIDEO_ENABLED="true"` in the site's `.dev.vars.staging` and `LOCAL_MEDIA_STANDIN="true"` in the
 render Worker's `src/og-render/.dev.vars.staging`, and each render stores the committed sample clip
