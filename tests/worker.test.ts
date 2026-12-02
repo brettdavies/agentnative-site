@@ -1100,6 +1100,18 @@ describe('skill package files', () => {
     expect(res.headers.get('Content-Encoding')).toBeNull();
   });
 
+  test('an archive path that answers 404 keeps the asset layer content type and is not cached as immutable', () => {
+    const res = applyHeaders(new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html' } }), {
+      request: req(`https://anc.dev${skillArchivePath('9.9.9')}`),
+      servedMarkdown: false,
+      pathname: skillArchivePath('9.9.9'),
+    });
+    expect(res.headers.get('Content-Type')).toBe('text/html');
+    expect(res.headers.get('Cache-Control')).not.toContain('immutable');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+  });
+
   test('the version pointer: plain text, short cache, CORS, noindex, no twin headers', () => {
     const res = stamped(POINTER);
     expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');

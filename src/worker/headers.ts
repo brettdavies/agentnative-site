@@ -425,7 +425,8 @@ export function applyHeaders(response: Response, opts: ApplyHeadersOptions): Res
   } else if (isSkillArchivePath(opts.pathname)) {
     // A Content-Encoding here would let a client or the edge inflate the
     // archive in transit, and the digest check then reads different bytes.
-    headers.set('Content-Type', SKILL_ARCHIVE_MEDIA_TYPE);
+    // The media type names the archive bytes, so an error body keeps its own.
+    if (response.status < 400) headers.set('Content-Type', SKILL_ARCHIVE_MEDIA_TYPE);
     headers.delete('Content-Encoding');
     headers.set('Access-Control-Allow-Origin', '*');
     headers.set('X-Robots-Tag', 'noindex');
