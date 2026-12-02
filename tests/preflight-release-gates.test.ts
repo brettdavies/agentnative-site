@@ -7,6 +7,7 @@
 // than under it.
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -365,7 +366,7 @@ describe('preflight build: skill package identity', () => {
     const output = await buildGate(repo, recordOf('0.6.0', 'sha256:bb'), { body: recordOf('0.6.0', 'sha256:aa') });
     expect(output).toContain('✗ skill-package-changed-without-version-bump');
     expect(output).toContain(FIX);
-    expect(output).toContain('fix(skill) PR to dev');
+    expect(output).toContain('0.6.1 for a fix(skill) PR or 0.7.0 for a feat(skill) PR');
   });
 
   test('passes a higher version', async () => {
@@ -391,6 +392,7 @@ describe('preflight build: skill package identity', () => {
     const output = await buildGate(repo, recordOf('0.5.0', 'sha256:bb'), { body: recordOf('0.6.0', 'sha256:aa') });
     expect(output).toContain('✗ skill-version-decreased');
     expect(output).toContain(FIX);
+    expect(output).toContain('0.6.1 for a fix(skill) PR or 0.7.0 for a feat(skill) PR');
   });
 
   test('passes when production serves no digest at a lower version', async () => {
@@ -413,6 +415,8 @@ describe('preflight build: skill package identity', () => {
     const output = await buildGate(repo, recordOf('0.6.0', 'sha256:aa'), { body: recordOf('0.6.0', 'sha256:aa') });
     expect(output).toContain('✗ skill-tree-dirty');
     expect(output).toContain('skill/agent-native-cli/SKILL.md');
+    expect(output).toContain('commit them with the VERSION bump');
+    expect(output).toContain('git restore skill/agent-native-cli');
   });
 
   test('compares with origin/main when production is unreachable: equal tree passes', async () => {
@@ -443,5 +447,75 @@ describe('preflight build: skill package identity', () => {
     expect(output).toContain(
       '✓ skill package version 0.6.0 is higher than origin/main (production unreachable) (none)',
     );
+  });
+});
+
+describe('preflight dist: the served skill record', () => {
+  // The dist gate reads the record a running Worker serves. A Worker it cannot
+  // read the record from has not been checked, so the gate fails instead of
+  // skipping.
+  const HEAD_VERSION = Bun.spawnSync(['git', 'show', 'HEAD:skill/agent-native-cli/VERSION'], { cwd: REPO_ROOT })
+    .stdout.toString()
+    .trim();
+  const ARCHIVE_BYTES = new TextEncoder().encode('archive bytes');
+  const ARCHIVE_DIGEST = `sha256:${createHash('sha256').update(ARCHIVE_BYTES).digest('hex')}`;
+  let server: ReturnType<typeof Bun.serve> | null = null;
+  let record: object | null = null;
+
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const { pathname } = new URL(request.url);
+        if (pathname === '/') return new Response('ok');
+        if (pathname === '/skill.json' && record) return Response.json(record);
+        if (pathname === '/archive.tar.gz') return new Response(ARCHIVE_BYTES);
+        return new Response('not found', { status: 404 });
+      },
+    });
+  });
+
+  afterAll(() => {
+    server?.stop(true);
+  });
+
+  async function distGate(served: object | null): Promise<{ status: number; output: string }> {
+    record = served;
+    const proc = Bun.spawn(
+      [
+        'bash',
+        'scripts/release/preflight.sh',
+        '--env',
+        'local',
+        '--local-url',
+        `http://127.0.0.1:${server?.port}`,
+        'dist',
+      ],
+      { cwd: REPO_ROOT, env: cleanEnv(), stdout: 'pipe', stderr: 'pipe' },
+    );
+    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    return { status: await proc.exited, output: out + err };
+  }
+
+  test('passes a record at the version at HEAD whose archive hashes to its digest', async () => {
+    const { status, output } = await distGate({
+      version: HEAD_VERSION,
+      source: { url: 'https://anc.dev/archive.tar.gz', digest: ARCHIVE_DIGEST },
+    });
+    expect(output).toContain('✓ served skill archive hashes to the record digest');
+    expect(output).toContain(`✓ skill.json served version (${HEAD_VERSION})`);
+    expect(status).toBe(0);
+  });
+
+  test('fails when the Worker serves no record', async () => {
+    const { status, output } = await distGate(null);
+    expect(output).toContain('✗ skill.json served vs source');
+    expect(status).toBe(1);
+  });
+
+  test('fails a record that names no archive', async () => {
+    const { status, output } = await distGate({ version: HEAD_VERSION });
+    expect(output).toContain('✗ served skill archive');
+    expect(status).toBe(1);
   });
 });

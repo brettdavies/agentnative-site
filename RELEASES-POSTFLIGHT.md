@@ -150,7 +150,8 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
   configured TTL; a manual purge brings the new version live immediately (the list and token in
   [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) step 4). The `purge` gate then checks that the served
   record's version equals `skill/agent-native-cli/VERSION` at HEAD, the archive at `source.url` hashes to
-  `source.digest` with no `Content-Encoding`, the index entry equals the record, and the pointer equals the version:
+  `source.digest` with no `Content-Encoding`, the index entry equals the record, and the pointer equals the version. A
+  record the gate cannot read fails it:
 
   ```bash
   scripts/release/postflight.sh --env prod purge

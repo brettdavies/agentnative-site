@@ -521,11 +521,23 @@ semver_cmp() {
   echo 0
 }
 
+# next_skill_versions BASE: prints the patch and the minor bump above BASE, or
+# nothing when BASE is not a numeric X.Y.Z.
+next_skill_versions() {
+  local base=${1%%[-+]*} major minor patch
+  IFS=. read -r major minor patch <<<"$base"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 0
+  echo "$major.$minor.$((10#$patch + 1)) $major.$((10#$minor + 1)).0"
+}
+
 # skill_verdict CMP SAME_DIGEST BASELINE_LABEL BASELINE_V BUILT_V: reports one
 # gate result from the comparison of the release's package with a baseline.
 skill_verdict() {
   local cmp=$1 same_digest=$2 label=$3 base_v=$4 built_v=$5
-  local fix="bump $SKILL_TREE/VERSION by the skill SemVer contract in a fix(skill) PR to dev, then run preflight again (RELEASES.md § Skill releases)"
+  local patch="" minor="" choose="a higher version"
+  read -r patch minor <<<"$(next_skill_versions "$base_v")"
+  [[ -n "$patch" ]] && choose="$patch for a fix(skill) PR or $minor for a feat(skill) PR"
+  local fix="bump $SKILL_TREE/VERSION to $choose (the skill SemVer contract), merge it to dev, then run preflight again (RELEASES.md § Skill releases)"
   if [[ "$cmp" == "1" ]]; then
     gate_pass "skill package version $built_v is higher than $label ($base_v)"
   elif [[ "$cmp" == "0" && "$same_digest" == "1" ]]; then
@@ -544,7 +556,7 @@ gate_skill_package() {
   dirty=$(git -C "$REPO_ROOT" diff --name-only HEAD -- "$SKILL_TREE" 2>/dev/null || true)
   if [[ -n "$dirty" ]]; then
     gate_fail "skill-tree-dirty" \
-      "uncommitted edits under $SKILL_TREE ($(count_and_list "$dirty")); commit them in a fix(skill) PR to dev, then run preflight again"
+      "uncommitted edits under $SKILL_TREE ($(count_and_list "$dirty")); commit them with the VERSION bump in a fix(skill) or feat(skill) PR to dev, or run git restore $SKILL_TREE to drop them, then run preflight again"
     return
   fi
 
@@ -802,7 +814,7 @@ gate_dist() {
   elif [[ -n "$served_v" && -n "$src_v" ]]; then
     gate_fail "skill.json served vs source" "served=$served_v source=$src_v (cache may need purge)"
   else
-    gate_skip "skill.json served vs source" "could not read one (served=$served_v source=$src_v)"
+    gate_fail "skill.json served vs source" "could not read one (served=${served_v:-none} source=${src_v:-none}); check that ${ENV_URL}/skill.json answers"
   fi
   archive_path=$(jq -r '.source.url // empty' <<<"$record" 2>/dev/null | sed -E 's#^https?://[^/]+##' || true)
   if [[ -n "$served_d" && -n "$archive_path" ]]; then
@@ -813,7 +825,7 @@ gate_dist() {
       gate_fail "served skill archive" "digest sha256:${archive_d:-none} from ${ENV_URL}${archive_path} vs record $served_d"
     fi
   else
-    gate_skip "served skill archive" "the record names no archive (url=$archive_path digest=$served_d)"
+    gate_fail "served skill archive" "the record names no archive (url=${archive_path:-none} digest=${served_d:-none})"
   fi
 
   # X-Robots-Tag: noindex check. Staging-only: the staging-host guard in

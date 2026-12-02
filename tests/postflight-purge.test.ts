@@ -60,18 +60,13 @@ afterAll(() => {
   server?.stop(true);
 });
 
-async function purge(overrides: Partial<Served> = {}): Promise<{ status: number; output: string }> {
+async function purge(
+  overrides: Partial<Served> = {},
+  baseUrl = `http://127.0.0.1:${server?.port}`,
+): Promise<{ status: number; output: string }> {
   served = { ...good(), ...overrides };
   const proc = Bun.spawn(
-    [
-      'bash',
-      join(REPO_ROOT, 'scripts/release/postflight.sh'),
-      '--env',
-      'prod',
-      '--prod-url',
-      `http://127.0.0.1:${server?.port}`,
-      'purge',
-    ],
+    ['bash', join(REPO_ROOT, 'scripts/release/postflight.sh'), '--env', 'prod', '--prod-url', baseUrl, 'purge'],
     { cwd: REPO_ROOT, env: { ...process.env, NO_COLOR: '1' }, stdout: 'pipe', stderr: 'pipe' },
   );
   const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
@@ -88,6 +83,13 @@ describe('postflight purge gate', () => {
     expect(output).toContain('✓ agent-skills index entry equals the record');
     expect(output).toContain(`✓ version pointer equals the record version (${HEAD_VERSION})`);
     expect(status).toBe(0);
+  });
+
+  test('fails when the record cannot be read, so an unreachable origin never reads as a clean release', async () => {
+    const { status, output } = await purge({}, 'http://127.0.0.1:1');
+    expect(output).toContain('✗ skill.json served vs source');
+    expect(output).toContain('could not read');
+    expect(status).toBe(1);
   });
 
   test('fails a record whose version is not the one at HEAD', async () => {

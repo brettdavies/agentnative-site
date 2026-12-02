@@ -559,7 +559,7 @@ gate_purge() {
   src_v=$(git -C "$REPO_ROOT" show "HEAD:skill/agent-native-cli/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
   if [[ "$FETCH_STATUS" -ne 0 || "$FETCH_CODE" != "200" || -z "$served_v" || -z "$src_v" ]]; then
     gate_fail "skill.json served vs source" \
-      "could not read one (served=$served_v source=$src_v; curl exited $FETCH_STATUS, $(fetch_detail))"
+      "could not read one (served=${served_v:-none} source=${src_v:-none}; curl exited $FETCH_STATUS, $(fetch_detail)); check that ${ENV_URL}/skill.json answers, then rerun"
     return
   fi
   if [[ "$served_v" == "$src_v" ]]; then
