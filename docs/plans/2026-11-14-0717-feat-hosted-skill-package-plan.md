@@ -1187,3 +1187,6 @@ All read 2026-11-14.
 - 2026-12-02: S3 (PR 603, head c20fd20): `/compound-engineering:ce-code-review` round 1 started, in its own process from a clone of the pushed branch.
 - 2026-12-02: S3 (PR 603, head c20fd20): `/devex-review` round 1 started, in its own process from a clone of the pushed branch.
 - 2026-12-02: S3 (PR 603, head c20fd20): `/cso` round 1 started, in its own process from a clone of the pushed branch.
+- 2026-12-02: S5 (PR 604, head 1fb97d1): `/compound-engineering:ce-code-review` round 1 started, in its own process from a clone of the pushed branch.
+- 2026-12-02: S5 (PR 604, head 1fb97d1): `/devex-review` round 1 started, in its own process from a clone of the pushed branch.
+- 2026-12-02: S6 (PR 605, head 6d15804): `/compound-engineering:ce-code-review` round 1 started, in its own process from a clone of the pushed branch.
