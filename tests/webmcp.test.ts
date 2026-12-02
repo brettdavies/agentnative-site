@@ -8,6 +8,7 @@ import { bindModelContext, getPageState, initWebMcp, toolsFor, WEBMCP_EXECUTE_MA
 import { getAuditSummary, getFixPrompt, getFixPrompts, getWorksheet } from '../src/client/webmcp-result';
 import { AUDIT_PATH } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../src/shared/mcp-discovery';
+import { SKILL_HOSTED_INSTALL_MIN_ANC } from '../src/shared/skill-package-routes';
 import {
   assembleRemediation,
   PROMPT_EVIDENCE_MAX,
@@ -357,16 +358,19 @@ describe('toolsFor(pathname)', () => {
     async function run(respond: (url: string) => Response | Promise<Response>): Promise<{
       answer: string;
       urls: string[];
+      inits: Array<RequestInit | undefined>;
     }> {
       const urls: string[] = [];
+      const inits: Array<RequestInit | undefined> = [];
       const orig = globalThis.fetch;
-      globalThis.fetch = (async (input: RequestInfo | URL) => {
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         urls.push(String(input));
+        inits.push(init);
         return respond(String(input));
       }) as typeof fetch;
       try {
         const tool = toolsFor('/skill', { origin: ORIGIN }).find((t) => t.name === 'get_skill_package');
-        return { answer: String(await tool?.execute({})), urls };
+        return { answer: String(await tool?.execute({})), urls, inits };
       } finally {
         globalThis.fetch = orig;
       }
@@ -374,11 +378,20 @@ describe('toolsFor(pathname)', () => {
 
     test('answers with the record version, digest, archive URL, install commands, and the page', async () => {
       const { answer } = await run(() => Response.json(RECORD));
-      expect(answer).toContain('agent-native-cli 0.6.0');
+      expect(answer.split('\n')[0]).toBe('Skill: agent-native-cli 0.6.0');
       expect(answer).toContain(DIGEST);
       expect(answer).toContain(RECORD.source.url);
       for (const command of Object.values(RECORD.install)) expect(answer).toContain(command);
       expect(answer).toContain(`${ORIGIN}/skill`);
+    });
+
+    test('states the anc version the install commands need before it lists them', async () => {
+      const { answer } = await run(() => Response.json(RECORD));
+      const lines = answer.split('\n');
+      const requires = lines.findIndex((line) => line.startsWith('Requires: '));
+      expect(lines[requires]).toContain(`anc ${SKILL_HOSTED_INSTALL_MIN_ANC}`);
+      expect(lines[requires]).toContain('anc --version');
+      expect(requires).toBeLessThan(lines.findIndex((line) => line.startsWith('Install: ')));
     });
 
     test('stays inside the DOMString cap', async () => {
@@ -394,8 +407,9 @@ describe('toolsFor(pathname)', () => {
     });
 
     test('reads the page origin only: one GET of /skill.json and nothing else', async () => {
-      const { urls } = await run(() => Response.json(RECORD));
+      const { urls, inits } = await run(() => Response.json(RECORD));
       expect(urls).toEqual([`${ORIGIN}/skill.json`]);
+      expect(inits).toEqual([undefined]);
     });
 
     test('returns one fixed message when the fetch rejects, the status is not ok, or the body is not a record', async () => {
@@ -405,7 +419,9 @@ describe('toolsFor(pathname)', () => {
       const refused = await run(() => new Response('nope', { status: 500 }));
       const garbled = await run(() => new Response('<html>not json</html>', { status: 200 }));
       const empty = await run(() => Response.json({ name: 'agent-native-cli' }));
-      expect(failed.answer).toBe(`The skill record could not be read. Open ${ORIGIN}/skill for the install commands.`);
+      expect(failed.answer).toBe(
+        `Could not read ${ORIGIN}/skill.json. Retry, or read the install commands on ${ORIGIN}/skill.`,
+      );
       expect([refused.answer, garbled.answer, empty.answer]).toEqual([failed.answer, failed.answer, failed.answer]);
     });
   });
