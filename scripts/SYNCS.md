@@ -9,7 +9,7 @@ Existing top-level docs cover adjacent concerns but none give a single map:
 
 - `RELEASES.md` documents the skill-release procedure (package version, cache purge, rollback) and the deploy pipeline,
   but treats syncs as one step in a larger runbook.
-- `docs/DESIGN.md` §3.9 / §3.10 cover the `/skill` and `/install` build contracts, not the cross-repo data flow.
+- `DESIGN.md` §3.9 / §3.10 cover the `/skill` and `/install` build contracts, not the cross-repo data flow.
 - `AGENTS.md` describes endpoints and content authorship, not sync direction.
 
 This file gives the bidirectional view in one place. Per-script detail still lives in each script's header comment.
@@ -198,7 +198,7 @@ The flows interact, but each is independently triggered:
 - `src/data/spec/README.md`: what's vendored, why, and the manual reconciliation workflow when spec prose drifts.
 - `RELEASES.md` §"Skill releases": the skill versioning contract and the release procedure end-to-end (package change →
   preflight identity gate → cache-purge → live verify → rollback).
-- `docs/DESIGN.md` §3.9 (`/skill` + `/skill.json` build contract) and §3.10 (`/install` HTML-only contract).
+- `DESIGN.md` §3.9 (`/skill` + `/skill.json` build contract) and §3.10 (`/install` HTML-only contract).
 - `AGENTS.md`: repo conventions and the `content/principles/` vs `src/data/spec/principles/` separation rule.
 - `docs/plans/2026-04-23-001-feat-sync-spec-plan.md` (dev branch only, gated off main): the plan that introduced
   `sync-spec.sh` + vendored `src/data/spec/` + the SPEC_VERSION wiring.

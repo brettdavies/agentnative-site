@@ -2,7 +2,7 @@
 
 The agent-native CLI spec is `status: active` because the contracts are stable enough to cite, not because anything is
 locked. The pressure-test mechanism is how the spec revises a position when a finding warrants it. This page is the
-navigation across the four repos that make up the project, plus the honest expectations on response time.
+navigation across the three repos that make up the project, plus the honest expectations on response time.
 
 ## What kinds of contribution are welcome
 

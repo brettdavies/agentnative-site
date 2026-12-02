@@ -1,25 +1,27 @@
 # PRODUCT.md: skill bundle channel design context
 
 Channel-specific design context for the **skill bundle channel** of agentnative. Inherits the shared identity, voice
-anchor, audiences, and universal anti-patterns from [`BRAND.md`](BRAND.md), vendored from
-[`agentnative-spec`](https://github.com/brettdavies/agentnative) via a dev-only vendoring script (kept off `main` by the
-workflow guard). Read `BRAND.md` first.
+anchor, audiences, and universal anti-patterns from [`../BRAND.md`](../BRAND.md), vendored from
+[`agentnative-spec`](https://github.com/brettdavies/agentnative) by `scripts/sync-prose-tooling.sh`. Read `BRAND.md`
+first.
 
 ## Inheritance
 
 The skill bundle channel sits in a three-tier waterfall. Each tier owns a different concern; nothing duplicates.
 
-1. **Universal layer: [`BRAND.md`](BRAND.md).** Shared identity, voice anchor, audiences, universal anti-patterns.
-   Vendored from `agentnative-spec` by a dev-only sync script (kept off `main` by the workflow guard; parallel to
-   [`scripts/sync-spec.sh`](scripts/sync-spec.sh), which vendors `spec/principles/` and does ship to `main`). Read
-   `BRAND.md` first.
+1. **Universal layer: [`../BRAND.md`](../BRAND.md).** Shared identity, voice anchor, audiences, universal
+   anti-patterns. Vendored from `agentnative-spec` by [`scripts/sync-prose-tooling.sh`](../scripts/sync-prose-tooling.sh),
+   parallel to [`scripts/sync-spec.sh`](../scripts/sync-spec.sh), which vendors `spec/principles/` into the bundle.
+   Read `BRAND.md` first.
 2. **Channel delta: this file (`PRODUCT.md`).** Instructional voice, second-person imperative allowed (the bundle
    teaches agents how to invoke `anc`), terse and agent-loadable. The narrative companion to the shipped bundle content
-   at the repo root.
-3. **Bundle layer: repo root.** The shipped skill: [`SKILL.md`](SKILL.md), [`getting-started.md`](getting-started.md),
-   [`references/`](references/), [`templates/`](templates/), [`bin/`](bin/), and the vendored [`spec/`](spec/). What an
-   agent loads into runtime via `~/.claude/skills/agent-native-cli/`, `~/.cursor/skills/agent-native-cli/`, and
-   equivalent paths under Codex / OpenCode / Factory / Kiro. Built from the same commit as `PRODUCT.md`.
+   in [`agent-native-cli/`](agent-native-cli/).
+3. **Bundle layer: [`agent-native-cli/`](agent-native-cli/).** The shipped skill:
+   [`SKILL.md`](agent-native-cli/SKILL.md), [`getting-started.md`](agent-native-cli/getting-started.md),
+   [`references/`](agent-native-cli/references/), [`templates/`](agent-native-cli/templates/),
+   [`bin/`](agent-native-cli/bin/), and the vendored [`spec/`](agent-native-cli/spec/). What an agent loads into
+   runtime via `~/.claude/skills/agent-native-cli/`, `~/.cursor/skills/agent-native-cli/`, and equivalent paths under
+   Codex / OpenCode / Factory / Kiro. Built from the same commit as `PRODUCT.md`.
 
 ## Channel: skill bundle
 
@@ -30,8 +32,8 @@ the skill bundle teaches the workflow that connects the two.
 
 - **AI agents** loading the skill via Claude Code's skill discovery (frontmatter triggers), Cursor's skill registry,
   Codex's `~/.codex/skills/`, OpenCode's `.opencode/skills/`, and equivalent runtimes. The agent reads `SKILL.md` first,
-  drills into [`getting-started.md`](./getting-started.md) for one of three loops (existing CLI / new Rust CLI / other
-  language), and consults `references/` only when remediating a specific `anc` finding.
+  drills into [`getting-started.md`](agent-native-cli/getting-started.md) for one of three loops (existing CLI / new
+  Rust CLI / other language), and consults `references/` only when remediating a specific `anc` finding.
 - **Humans** running `anc skill install <host>` for the first time, or maintaining the bundle. They expect commands to
   be runnable as written, paths to resolve, and the bundle to track what `anc` produces.
 
@@ -62,8 +64,8 @@ These extend the universal bans in `BRAND.md`:
 - **No paraphrased spec content.** When the contract matters, link to `spec/principles/p<N>-*.md` and quote the
   requirement ID (`p1-must-no-interactive`), not the prose. Spec drift is silent and expensive when paraphrased.
 - **No screenshots, no images.** The skill is consumed by agents; images are tokens-for-no-signal.
-- **No version numbers in prose.** "Currently `v0.3.0`" goes stale. Reference [`VERSION`](./VERSION) and
-  [`spec/VERSION`](./spec/VERSION) directly, or link to the canonical source. Frontmatter aside.
+- **No version numbers in prose.** "Currently `v0.3.0`" goes stale. Reference [`VERSION`](agent-native-cli/VERSION) and
+  [`spec/VERSION`](agent-native-cli/spec/VERSION) directly, or link to the canonical source. Frontmatter aside.
 
 ## Voice anchor application
 
@@ -80,4 +82,5 @@ The pattern in `BRAND.md`, specialized for the skill channel:
 
 This file is the skill-channel `PRODUCT.md`. The spec channel's equivalent lives at
 [`agentnative-spec/PRODUCT.md`](https://github.com/brettdavies/agentnative/blob/main/PRODUCT.md); the site channel's at
-`agentnative-site/PRODUCT.md`. Cross-channel content is in `BRAND.md`, synced from the spec repo.
+[`../PRODUCT.md`](../PRODUCT.md). Cross-channel content is in [`../BRAND.md`](../BRAND.md), synced
+from the spec repo.

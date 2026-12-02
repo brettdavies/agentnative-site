@@ -25,7 +25,7 @@ host.
 | `skill/agent-native-cli/bin/check-update`   | yes      | Consumer-side update check; compares the local `VERSION` to the version anc.dev publishes.   |
 | `skill/agent-native-cli/spec/`              | yes      | Vendored copy of the spec: principle text and machine-readable requirements.                 |
 | `skill/agent-native-cli/references/`        | yes      | Implementation guidance: framework idioms, project structure, update-check detail.           |
-| `skill/agent-native-cli/templates/`         | yes      | Drop-in starter files for greenfield Rust CLIs.                                              |
+| `skill/agent-native-cli/templates/`         | yes      | Starter files for Rust CLIs and test skeletons for Rust, Python, and TypeScript.             |
 | `skill/agent-native-cli/VERSION`            | yes      | One SemVer line: the skill's version, and the version the archive is named for.              |
 | `skill/PRODUCT.md`                          | no       | Channel design context; inherits from the repo-level `BRAND.md`.                             |
 | `skill/evals/`                              | no       | Self-contained eval prompts that exercise the bundle's workflow.                             |

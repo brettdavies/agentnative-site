@@ -7,5 +7,5 @@ contact_links:
     url: "https://github.com/brettdavies/agentnative-cli/issues/new/choose"
     about: "For the `anc` binary (install, commands, flags, output), a CLI tool's scorecard you disagree with (including one shown at anc.dev/score/<tool>), feature requests, or proposing a tool for the leaderboard, file on the CLI repo. Website audit bugs are filed here, with the Web audit bug template."
   - name: "Skill bundle issues (bundle content, install paths, host runtimes)"
-    url: "https://github.com/brettdavies/agentnative-site/issues/new/choose"
+    url: "https://github.com/brettdavies/agentnative-site/issues/new?template=site-bug.yml"
     about: "The skill bundle lives in this repo. File a bug or proposal about it here, with the Site bug template."
