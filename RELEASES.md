@@ -1130,6 +1130,17 @@ Before 1.0, a break or an addition moves the middle number and a fix moves the l
    - `https://anc.dev/.well-known/agent-skills/index.json`
    - `https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION`
 
+   With a Cloudflare API token that holds Cache Purge on the `anc.dev` zone in `CF_API_TOKEN` and the zone ID in
+   `CF_ZONE_ID`:
+
+   ```bash
+   curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+     -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+     --data '{"files":["https://anc.dev/skill.json","https://anc.dev/skill","https://anc.dev/skill.md",
+       "https://anc.dev/.well-known/agent-skills/index.json",
+       "https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION"]}'
+   ```
+
    The archive at `<version>.tar.gz` is immutable and is not purged: its URL names its version.
 5. **Verify** with `scripts/release/postflight.sh --env prod purge`. It checks that the served record's `version` equals
    `skill/agent-native-cli/VERSION` at HEAD, that the archive at `source.url` hashes to `source.digest` with no
@@ -1138,7 +1149,14 @@ Before 1.0, a break or an addition moves the middle number and a fix moves the l
 ### Rollback
 
 - A rollback across a skill version purges the same five mutable URLs as a release.
-- A version that ever reached production is never reused: a fix after a bad release is a higher version.
+- A version that ever reached production is never reused: a fix after a bad release is a higher version. Preflight
+  compares with what production serves now, so after a rollback it cannot see the version the rollback removed. Before
+  choosing a version, list those that reached `main` and pick one above all of them:
+
+  ```bash
+  git log --format= -p origin/main -- skill/agent-native-cli/VERSION | grep -E '^\+[0-9]'
+  ```
+
 - Once `anc` 0.8.0 ships, the hosted install is fixed forward and never rolled back past: a record older than the
   archive shape is git-shaped, and every 0.8.0 install refuses it with `record-invalid`.
 
