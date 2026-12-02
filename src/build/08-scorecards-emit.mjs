@@ -24,6 +24,7 @@ import { SCORECARDS_PATH, scoreMarkdownPath, scorePath } from '../shared/audit-r
 import { resultAlternateLinks } from '../shared/result-head';
 import { scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgPath } from '../shared/score-og';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
+import { WEBMCP_SCRIPT } from '../shared/webmcp-script';
 import { renderBadgeSvg } from './badge.mjs';
 import { newestDate, scorecardDate } from './content-dates.mjs';
 import { buildCoverageBody, buildCoverageMarkdown, loadCoverageMatrix } from './coverage.mjs';
@@ -371,6 +372,7 @@ export async function emitScorecardSurface({
       breadcrumb: 'Skill',
       bodyHtml: `<article class="container doc">${skillBodyHtml}</article>`,
       themeInitJs: themeInit,
+      extraScripts: [WEBMCP_SCRIPT],
     }),
   );
   await emitSkillMarkdown(composeTwin(skillMeta, skillMarkdown), distDir);
