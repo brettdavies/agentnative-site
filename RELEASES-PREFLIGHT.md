@@ -230,8 +230,10 @@ Driven by `scripts/release/preflight.sh build`.
   higher by SemVer. It fails with `skill-package-changed-without-version-bump` (same version, different digest),
   `skill-version-decreased`, or `skill-tree-dirty` (an uncommitted edit under `skill/agent-native-cli/`). When
   production is unreachable it compares the release branch's `skill/agent-native-cli/` with `origin/main`'s and never
-  skips. A failure is fixed by bumping `VERSION` by the contract in
-  [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) in a `fix(skill)` PR to `dev`.
+  skips. A failure names the next patch and minor versions above the baseline, and is fixed by bumping `VERSION` by
+  the contract in [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) in a `fix(skill)` PR to `dev` for a
+  patch or a `feat(skill)` PR for a minor. The `dist` group fails, and does not skip, when the Worker serves no record
+  or a record that names no archive.
 - [ ] **Scorecard corpus integrity.** Confirm no scorecard is below the supported `schema_version` floor and no registry
   entry is orphaned:
 

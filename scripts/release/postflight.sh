@@ -484,7 +484,8 @@ gate_purge() {
   served_v=$(jq -r '.version // empty' <<<"$record" 2>/dev/null || true)
   src_v=$(git -C "$REPO_ROOT" show "HEAD:skill/agent-native-cli/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
   if [[ -z "$served_v" || -z "$src_v" ]]; then
-    gate_skip "skill.json served vs source" "could not read one (served=$served_v source=$src_v)"
+    gate_fail "skill.json served vs source" \
+      "could not read one (served=${served_v:-none} source=${src_v:-none}); check that ${ENV_URL}/skill.json answers, then rerun"
     return
   fi
   if [[ "$served_v" == "$src_v" ]]; then
