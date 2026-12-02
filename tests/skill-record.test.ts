@@ -135,6 +135,14 @@ describe('emitSkillJson', () => {
     expect(raw).toContain('\n  "schema_version"');
   });
 
+  test('writes only ASCII bytes, and the escaped file parses back to the same record', async () => {
+    const wide = { ...record(), description: 'Build CLIs \u2265 70% \u2014 agents \u{1F600}' };
+    await emitSkillJson(wide, dist);
+    const bytes = readFileSync(join(dist, 'skill.json'));
+    expect(bytes.every((byte) => byte < 0x80)).toBe(true);
+    expect(JSON.parse(bytes.toString('utf8')).description).toBe(wide.description);
+  });
+
   test('two emits of the same record are byte-identical', async () => {
     await emitSkillJson(record(), dist);
     const first = readFileSync(join(dist, 'skill.json'));

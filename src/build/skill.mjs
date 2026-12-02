@@ -13,6 +13,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { SKILL_ARCHIVE_MEDIA_TYPE, SKILL_NAME, skillArchivePath } from '../shared/skill-package-routes';
+import { escapeNonAscii } from './util.mjs';
 
 /**
  * @typedef {object} SkillRecord
@@ -142,7 +143,7 @@ export function skillMdDescription(pkg) {
  * @param {string} distDir absolute path to dist/
  */
 export async function emitSkillJson(record, distDir) {
-  const serialized = `${JSON.stringify(sortKeys(record), null, 2)}\n`;
+  const serialized = escapeNonAscii(`${JSON.stringify(sortKeys(record), null, 2)}\n`);
   await writeFile(join(distDir, 'skill.json'), serialized);
 }
 
