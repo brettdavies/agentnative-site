@@ -19,9 +19,7 @@
 #
 # Triggers:
 #   schedule           — 13:37 UTC daily (≈ 09:37 ET / 06:37 PT), so
-#                        failures surface during US waking hours. Offset
-#                        from skill-availability.yml's 13:00 to keep the
-#                        two daily probes out of the same burst window.
+#                        failures surface during US waking hours.
 #   workflow_dispatch  — manual run, for seeding green runs and ad-hoc
 #                        verification. Scheduled runs execute main's copy
 #                        of this file only; see

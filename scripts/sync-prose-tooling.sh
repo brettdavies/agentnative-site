@@ -30,8 +30,8 @@
 #     Un-vendored because the upstream copy kept clobbering this repo's
 #     SITE-LOCAL DIVERGENCE block (consumer-specific path exclusions and
 #     LT denylist additions) on every sync. Universal pipeline changes
-#     now require coordinated PRs across all four channel repos
-#     (spec / site / cli / skill). See the script's header for context
+#     now require coordinated PRs across all three channel repos
+#     (spec / site / cli). See the script's header for context
 #     and the long-term sidecar-config migration tracked upstream.
 #
 # The brand README is a *released artifact*, not regenerated downstream:
@@ -142,7 +142,7 @@ git -C "$spec_source" show "$spec_ref:scripts/generate-pack-readme.mjs" \
 
 # scripts/prose-check.sh is consumer-owned (un-vendored 2026-05-13); see
 # its header for context. Universal pipeline changes require coordinated
-# PRs across spec / site / cli / skill.
+# PRs across spec / site / cli.
 
 # === Extract: brand rule pack YAMLs ====================================
 yaml_count=0
