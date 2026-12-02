@@ -1184,3 +1184,6 @@ All read 2026-11-14.
 - 2026-11-16: S2 (PR 596, head b94b1de): `/devex-review` round 1 started, in its own process from a clone of the pushed branch.
 - 2026-11-16: S2 (PR 596, head b94b1de): `/devex-review` round 1 ended: no blocking problem, 12 findings. Seven are fixed in b381c2d (the failure and success steps of the hosted upgrade path, how to tell another tool's copy, asking before changing `anc`, the no-user case, the quoted dry-run `eval`, the dry-run version floor, the missing-script case). Five are recorded under Not in scope in the PR body (the older-remote comparison, the two-line pointer parse, the `npx skills update` breadth, the issue chooser, the silent-degrade contract). The verdict is in a PR comment.
 - 2026-11-19: S1b is not built (D6): the six testing-guidance commits are already in the frozen tree as skill PR #36. F7's `npx skills update` line names `agent-native-cli`, because the command with no name updates every global skill.
+- 2026-12-02: S3 (PR 603, head c20fd20): `/compound-engineering:ce-code-review` round 1 started, in its own process from a clone of the pushed branch.
+- 2026-12-02: S3 (PR 603, head c20fd20): `/devex-review` round 1 started, in its own process from a clone of the pushed branch.
+- 2026-12-02: S3 (PR 603, head c20fd20): `/cso` round 1 started, in its own process from a clone of the pushed branch.
