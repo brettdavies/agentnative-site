@@ -55,6 +55,24 @@ describe('buildSkillMarkdown', () => {
     expect(markdown).toContain('rm -rf <dest> && mkdir -p <dest> && tar -xzf agent-native-cli.tar.gz -C <dest>');
   });
 
+  test('the manual install block is one && chain with no comment, so a failed download or checksum stops before anything is removed', () => {
+    const block = [...markdown.matchAll(/```bash\n([\s\S]*?)```/g)]
+      .map((match) => match[1])
+      .find((candidate) => candidate.includes('tar -xzf'));
+    expect(block).toBeDefined();
+    const chain = (block ?? '').replaceAll('\\\n', ' ').trim();
+    expect(chain).not.toContain('\n');
+    expect(chain).not.toContain('#');
+    expect(chain.split('&&').map((step) => step.trim())).toEqual([
+      `curl -fsSL -o agent-native-cli.tar.gz ${RECORD.source.url}`,
+      `echo "${HEX}  agent-native-cli.tar.gz" | shasum -a 256 -c -`,
+      'rm -rf <dest>',
+      'mkdir -p <dest>',
+      'tar -xzf agent-native-cli.tar.gz -C <dest>',
+    ]);
+    expect(markdown).toContain('`sha256sum -c -`');
+  });
+
   test('names no git install', () => {
     for (const marker of ['git clone', 'git pull', 'git checkout', 'agentnative-skill']) {
       expect(markdown).not.toContain(marker);
