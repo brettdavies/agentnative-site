@@ -7,10 +7,10 @@
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SKILL_HOSTED_INSTALL_MIN_ANC } from '../shared/skill-package-routes';
+import { SKILL_HOSTED_INSTALL_MIN_ANC, SKILL_NAME, SKILL_VERSION_POINTER_PATH } from '../shared/skill-package-routes';
 import { renderMarkdown } from './render.mjs';
 
-const ARCHIVE_FILE = 'agent-native-cli.tar.gz';
+const ARCHIVE_FILE = `${SKILL_NAME}.tar.gz`;
 
 const HOST_LABELS = {
   claude_code: 'Claude Code',
@@ -100,7 +100,7 @@ export function buildSkillMarkdown(record) {
   lines.push('');
   lines.push(...fenced([record.update]));
   lines.push(
-    '`anc skill update` replaces the install directory, so local edits there are lost. The skill checks for a newer version on its own: `bin/check-update` reads `/.well-known/agent-skills/agent-native-cli/VERSION`.',
+    `\`anc skill update\` replaces the install directory, so local edits there are lost. The skill checks for a newer version on its own: \`bin/check-update\` reads \`${SKILL_VERSION_POINTER_PATH}\`.`,
   );
   lines.push('');
 
