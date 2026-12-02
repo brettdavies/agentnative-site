@@ -1,48 +1,54 @@
-// Skill-distribution build emitter — vendors src/data/skill/skill.json
-// into dist/skill.json (canonical machine surface), dist/skill.html
-// (human page), and dist/skill.md (markdown twin for content-negotiated
-// agents).
+// Skill record emitter. /skill.json is the one record every surface projects
+// from: the package builder (skill-package.mjs) supplies the version, archive,
+// and per-file digests, and src/data/skill/skill.json supplies the stable
+// fields (identity, license, destinations).
 //
-// Contract (docs/plans/2026-04-24-001-feat-skill-distribution-endpoint-plan.md
-// §"/install.json shape", relocated to /skill.json by 2026-04-28-003):
-//
-//   - skill.json IS the source of truth. The emitter validates and copies;
-//     it does not synthesize fields.
-//   - dist/skill.json is byte-stable across runs: keys sorted, two-space
-//     indent, trailing newline.
-//   - Per-host commands MUST start with `git clone --depth 1` and terminate
-//     with an explicit destination path — defense for the agentnative-skill /
-//     agent-native-cli repo-name asymmetry. A bare clone would land on the
-//     repo name, not the skill name; agents loading SKILL.md would miss.
+//   - The stable source carries no version, source, install, or update. Each
+//     of those has one home, so the source cannot disagree with the package.
+//   - dist/skill.json is byte-stable across runs: keys sorted at every level,
+//     two-space indent, trailing newline. It keeps every schema_version 1 key
+//     and JSON type and only adds keys, because downstream parsers read it.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { renderMarkdown } from './render.mjs';
+import { load } from 'js-yaml';
+import { SKILL_ARCHIVE_MEDIA_TYPE, SKILL_NAME, skillArchivePath } from '../shared/skill-package-routes';
+import { escapeNonAscii } from './util.mjs';
 
-const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const REQUIRED_TOP_LEVEL = [
+/**
+ * @typedef {object} SkillRecord
+ * @property {string} name
+ * @property {string} version
+ * @property {string} description
+ * @property {{ type: string, url: string, digest: string, size: number, media_type: string,
+ *   files: Array<{ digest: string, path: string, size: number }> }} source
+ * @property {Record<string, string>} install
+ * @property {string} update
+ * @property {string} uninstall
+ * @property {Record<string, string>} destinations
+ */
+
+const REQUIRED_STABLE_KEYS = [
   'schema_version',
   'type',
   'name',
-  'version',
   'description',
   'principles_url',
   'license',
-  'source',
-  'install',
-  'update',
+  'destinations',
   'uninstall',
   'skill_page_html',
 ];
-const REQUIRED_SOURCE = ['type', 'url'];
+const BUILD_OWNED_KEYS = ['version', 'source', 'install', 'update'];
+const DESTINATION_SUFFIX = `/${SKILL_NAME}`;
 
 /**
- * Read + validate src/data/skill/skill.json. Fail-fast on missing/malformed
- * fields — this is the canonical machine surface and a typo here ships to
- * every agent that hits /skill.json.
+ * Read and validate src/data/skill/skill.json. Fail fast on a missing or
+ * malformed field: this feeds the canonical machine surface, and a typo here
+ * ships to every agent that reads /skill.json.
  *
  * @param {string} dataPath absolute path to src/data/skill/skill.json
- * @returns {Promise<object>} parsed manifest
+ * @returns {Promise<object>} the stable fields
  */
 export async function loadSkillData(dataPath) {
   const raw = await readFile(dataPath, 'utf8');
@@ -53,48 +59,32 @@ export async function loadSkillData(dataPath) {
     throw new Error(`${dataPath}: invalid JSON: ${err.message}`);
   }
 
-  for (const key of REQUIRED_TOP_LEVEL) {
+  for (const key of REQUIRED_STABLE_KEYS) {
     if (!(key in data)) {
       throw new Error(`${dataPath}: missing required key "${key}"`);
     }
   }
-
-  if (!SEMVER_RE.test(data.version)) {
-    throw new Error(`${dataPath}: "version" must be semver, got "${data.version}"`);
-  }
-
-  for (const key of REQUIRED_SOURCE) {
-    if (!data.source[key]) {
-      throw new Error(`${dataPath}: missing required key "source.${key}"`);
+  for (const key of BUILD_OWNED_KEYS) {
+    if (key in data) {
+      throw new Error(`${dataPath}: "${key}" is built from the package and must not appear in the source`);
     }
   }
 
-  if (!data.install || typeof data.install !== 'object' || Array.isArray(data.install)) {
-    throw new Error(`${dataPath}: "install" must be a non-empty object mapping host → command`);
+  const { destinations } = data;
+  if (!destinations || typeof destinations !== 'object' || Array.isArray(destinations)) {
+    throw new Error(`${dataPath}: "destinations" must be an object mapping host → install directory`);
   }
-  const hosts = Object.keys(data.install);
+  const hosts = Object.keys(destinations);
   if (hosts.length === 0) {
-    throw new Error(`${dataPath}: "install" map must advertise at least one host (R5)`);
+    throw new Error(`${dataPath}: "destinations" must name at least one host`);
   }
   for (const host of hosts) {
-    const cmd = data.install[host];
-    if (typeof cmd !== 'string' || cmd.trim() === '') {
-      throw new Error(`${dataPath}: install."${host}" must be a non-empty string`);
+    const destination = destinations[host];
+    if (typeof destination !== 'string' || !destination.startsWith('~/')) {
+      throw new Error(`${dataPath}: destinations."${host}" must start with "~/"`);
     }
-    if (!cmd.startsWith('git clone --depth 1 ')) {
-      throw new Error(
-        `${dataPath}: install."${host}" must start with "git clone --depth 1 " (got: ${cmd.slice(0, 40)}…)`,
-      );
-    }
-    // Defense for the repo-name / skill-name asymmetry: a bare clone lands
-    // on the repo name, not the skill name. Every host MUST advertise an
-    // explicit destination path.
-    const tokens = cmd.trim().split(/\s+/);
-    const dest = tokens[tokens.length - 1];
-    if (!dest || dest.endsWith('.git')) {
-      throw new Error(
-        `${dataPath}: install."${host}" must terminate with an explicit destination path (no bare clone)`,
-      );
+    if (!destination.endsWith(DESTINATION_SUFFIX)) {
+      throw new Error(`${dataPath}: destinations."${host}" must end with "${DESTINATION_SUFFIX}"`);
     }
   }
 
@@ -102,15 +92,58 @@ export async function loadSkillData(dataPath) {
 }
 
 /**
+ * Join the stable fields with the package into the record.
+ *
+ * @param {object} data validated stable fields from loadSkillData()
+ * @param {{ version: string, files: Array<object>, digest: string, size: number }} pkg
+ * @param {string} baseUrl base URL the build targets (resolveBaseUrl())
+ * @returns {SkillRecord} the record
+ */
+export function buildSkillRecord(data, pkg, baseUrl) {
+  return {
+    ...data,
+    version: pkg.version,
+    source: {
+      type: 'archive',
+      url: `${baseUrl}${skillArchivePath(pkg.version)}`,
+      digest: pkg.digest,
+      size: pkg.size,
+      media_type: SKILL_ARCHIVE_MEDIA_TYPE,
+      files: pkg.files,
+    },
+    install: Object.fromEntries(Object.keys(data.destinations).map((host) => [host, `anc skill install ${host}`])),
+    update: 'anc skill update <host>',
+  };
+}
+
+/**
+ * The description in SKILL.md's frontmatter: the text a host's skill loader
+ * reads, and the one the discovery index names for the package.
+ *
+ * @param {{ contents: Map<string, Buffer> }} pkg
+ * @returns {string}
+ */
+export function skillMdDescription(pkg) {
+  const skillMd = pkg.contents.get('SKILL.md');
+  if (!skillMd) throw new Error('skill package: SKILL.md is not tracked');
+  const block = /^---\n([\s\S]*?)\n---\n/.exec(skillMd.toString('utf8'));
+  const description = block ? load(block[1])?.description : undefined;
+  if (typeof description !== 'string' || description.length === 0) {
+    throw new Error('skill package: SKILL.md frontmatter has no description');
+  }
+  return description;
+}
+
+/**
  * Emit dist/skill.json with stable byte output. Sorted keys + two-space
  * indent + trailing newline so two builds against the same input produce
- * byte-identical artifacts (regression hashes don't move on a no-op rebuild).
+ * byte-identical artifacts.
  *
- * @param {object} data validated manifest from loadSkillData()
+ * @param {SkillRecord} record from buildSkillRecord()
  * @param {string} distDir absolute path to dist/
  */
-export async function emitSkillJson(data, distDir) {
-  const serialized = `${JSON.stringify(sortKeys(data), null, 2)}\n`;
+export async function emitSkillJson(record, distDir) {
+  const serialized = escapeNonAscii(`${JSON.stringify(sortKeys(record), null, 2)}\n`);
   await writeFile(join(distDir, 'skill.json'), serialized);
 }
 
@@ -124,135 +157,4 @@ function sortKeys(value) {
     return sorted;
   }
   return value;
-}
-
-// -------------------------------------------------------------------
-// HTML + markdown twin — templated from the same skill.json
-// -------------------------------------------------------------------
-
-const HOST_LABELS = {
-  claude_code: 'Claude Code',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  factory: 'Factory Droid',
-  kiro: 'Kiro',
-  opencode: 'OpenCode',
-};
-
-function hostLabel(host) {
-  return HOST_LABELS[host] ?? host;
-}
-
-/**
- * Build the markdown body for /skill. The same body is written to
- * dist/skill.md (twin for `Accept: text/markdown` agents) AND fed through
- * the unified+rehype pipeline to produce dist/skill.html. Drift between
- * the JSON manifest, the HTML page, and the markdown twin is structurally
- * impossible because all three derive from data.install.
- *
- * Voice: trust-model paragraph is VOICE.md Register 1 (third-person, failure
- * mode first). Command sections are Register 2 imperative.
- *
- * @param {object} data validated skill manifest
- * @returns {string} markdown body
- */
-export function buildSkillMarkdown(data) {
-  const hosts = Object.keys(data.install);
-  const lines = [];
-
-  lines.push('# Install agent-native-cli');
-  lines.push('');
-  lines.push(`> ${data.description}`);
-  lines.push('');
-  lines.push(
-    'One skill, one repo. Choose your host below, run the command, the agent picks up `SKILL.md` on next launch. The same machine-readable manifest is at [`/skill.json`](/skill.json).',
-  );
-  lines.push('');
-
-  lines.push('## Choose your host');
-  lines.push('');
-  for (const host of hosts) {
-    lines.push(`### ${hostLabel(host)}`);
-    lines.push('');
-    lines.push('```bash');
-    lines.push(data.install[host]);
-    lines.push('```');
-    lines.push('');
-  }
-
-  lines.push('## What this does');
-  lines.push('');
-  lines.push(
-    `Clones \`${data.source.url}\` into your host's skills directory. \`.git/\` is preserved so future updates are a \`git pull\`.`,
-  );
-  lines.push('');
-
-  lines.push('## Already installed?');
-  lines.push('');
-  lines.push('If the destination directory already holds this skill (origin matches), update in place:');
-  lines.push('');
-  lines.push('```bash');
-  lines.push(data.update);
-  lines.push('```');
-  lines.push('');
-  lines.push('If it holds something else, remove it first, then re-run the install command:');
-  lines.push('');
-  lines.push('```bash');
-  lines.push(data.uninstall);
-  lines.push('```');
-  lines.push('');
-
-  lines.push('## Update');
-  lines.push('');
-  lines.push('```bash');
-  lines.push(data.update);
-  lines.push('```');
-  lines.push('');
-  lines.push('To pin a specific release: `git checkout <tag>` after pulling. Tags follow `vX.Y.Z` semver.');
-  lines.push('');
-
-  lines.push('## Uninstall');
-  lines.push('');
-  lines.push('```bash');
-  lines.push(data.uninstall);
-  lines.push('```');
-  lines.push('');
-
-  lines.push('## Trust model');
-  lines.push('');
-  lines.push(
-    "Piping a remote shell script into the local shell is the failure mode this install path rejects. Installation runs `git clone` against a specific repository on a specific host — the scripts are open-source and visible at the producer repo before they execute on the user's machine.",
-  );
-  lines.push('');
-
-  lines.push('## Programmatic');
-  lines.push('');
-  lines.push(
-    'Agents fetch [`/skill.json`](/skill.json) for the canonical manifest — `Content-Type: application/json`, `Accept: text/markdown` returns the JSON unchanged.',
-  );
-  lines.push('');
-
-  return lines.join('\n');
-}
-
-/**
- * Render the skill markdown to HTML via the existing unified+rehype pipeline.
- *
- * @param {object} data validated skill manifest
- * @returns {Promise<{ markdown: string, html: string }>}
- */
-export async function renderSkillPage(data) {
-  const markdown = buildSkillMarkdown(data);
-  const html = await renderMarkdown(markdown);
-  return { markdown, html };
-}
-
-/**
- * Write dist/skill.md from a prebuilt markdown body.
- *
- * @param {string} markdown
- * @param {string} distDir
- */
-export async function emitSkillMarkdown(markdown, distDir) {
-  await writeFile(join(distDir, 'skill.md'), markdown);
 }

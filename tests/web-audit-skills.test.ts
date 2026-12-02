@@ -8,10 +8,15 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
-import { buildAgentSkillsIndex, buildAgentSkillsIndexMd } from '../src/build/11a-discovery-emit.mjs';
+import {
+  buildAgentSkillsIndex,
+  buildAgentSkillsIndexMd,
+  skillPackageIndexEntry,
+} from '../src/build/11a-discovery-emit.mjs';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml');
@@ -182,10 +187,12 @@ describe('agent-skills directory of pointers (U11)', () => {
     },
   ];
 
-  test('index.json lists the MCP skill plus one pointer per fix skill', () => {
-    const parsed = JSON.parse(buildAgentSkillsIndex('https://anc.dev', 'deadbeef', webSkills));
-    expect(parsed.skills.length).toBe(2);
-    const entry = parsed.skills[1];
+  const packageEntry = skillPackageIndexEntry(FIXTURE_SKILL_RECORD, FIXTURE_SKILL_DESCRIPTION);
+
+  test('index.json lists the MCP skill, the skill package, and one pointer per fix skill', () => {
+    const parsed = JSON.parse(buildAgentSkillsIndex('https://anc.dev', 'deadbeef', packageEntry, webSkills));
+    expect(parsed.skills.length).toBe(3);
+    const entry = parsed.skills[2];
     expect(entry).toEqual({
       name: 'web-audit-fix-openapi',
       type: 'skill-md',
@@ -196,7 +203,7 @@ describe('agent-skills directory of pointers (U11)', () => {
   });
 
   test('index.md is a human-readable twin listing the same skills', () => {
-    const md = buildAgentSkillsIndexMd('https://anc.dev', webSkills);
+    const md = buildAgentSkillsIndexMd('https://anc.dev', FIXTURE_SKILL_RECORD, webSkills);
     expect(md).toContain('# Agent skills on anc.dev');
     expect(md).toContain('[web-audit-fix-openapi](https://anc.dev/fix/openapi.md)');
     expect(md).toContain('[MCP endpoint docs](https://anc.dev/mcp-docs.md)');
@@ -210,7 +217,7 @@ describe('agent-skills directory of pointers (U11)', () => {
     const parsed = JSON.parse(raw) as { skills: Array<{ name: string; url: string }> };
     const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
     const checks = registry.checks as Array<{ id: string }>;
-    expect(parsed.skills.length).toBe(checks.length + 1);
+    expect(parsed.skills.length).toBe(checks.length + 2);
     for (const skill of parsed.skills) {
       if (!skill.name.startsWith('web-audit-fix-')) continue;
       const id = skill.name.slice('web-audit-fix-'.length);

@@ -171,12 +171,22 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
     expect(parsed).toBeDefined();
   });
 
-  test('dist/skill.json mirrors src/data/skill/skill.json byte-for-byte', async () => {
-    const distRaw = await readFile(join(DIST, 'skill.json'), 'utf8');
-    const sourceRaw = await readFile(join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json'), 'utf8');
-    const dist = JSON.parse(distRaw);
-    const source = JSON.parse(sourceRaw);
-    expect(dist).toEqual(source);
+  test('dist/skill.json carries every stable field of src/data/skill/skill.json unchanged', async () => {
+    const dist = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const source = JSON.parse(await readFile(join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json'), 'utf8'));
+    expect(dist).toMatchObject(source);
+  });
+
+  test('dist/skill.json names the package: its version is VERSION and its install lines are anc verbs', async () => {
+    const dist = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const version = (await readFile(join(REPO_ROOT, 'skill', 'agent-native-cli', 'VERSION'), 'utf8')).trim();
+    expect(dist.version).toBe(version);
+    expect(dist.source.type).toBe('archive');
+    expect(dist.source.url).toBe(`https://anc.dev/.well-known/agent-skills/agent-native-cli/${version}.tar.gz`);
+    for (const host of Object.keys(dist.destinations)) {
+      expect(dist.install[host]).toBe(`anc skill install ${host}`);
+    }
+    expect(dist.update).toBe('anc skill update <host>');
   });
 
   test('dist/skill.json has every required key', async () => {
@@ -195,6 +205,7 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
       'update',
       'uninstall',
       'skill_page_html',
+      'destinations',
     ]) {
       expect(parsed).toHaveProperty(key);
     }
@@ -244,7 +255,17 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
     const html = await readFile(join(DIST, 'skill.html'), 'utf8');
     // Shiki wraps code blocks in <pre class="shiki ..."> with a <code> child.
     expect(html).toMatch(/<pre[^>]*class="[^"]*shiki/);
-    expect(html).toContain('agentnative-skill.git');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('anc skill install claude_code');
+  });
+
+  test('llms.txt names the install page, the record, and the archive under ## Skill', async () => {
+    const llms = await readFile(join(DIST, 'llms.txt'), 'utf8');
+    const record = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const section = llms.slice(llms.indexOf('## Skill'));
+    expect(section).toContain(`(https://anc.dev/skill.md)`);
+    expect(section).toContain(`(https://anc.dev/skill.json)`);
+    expect(section).toContain(`(${record.source.url})`);
+    expect(section).toContain('manual verifying install for agents without anc');
   });
 
   test('sitemap.xml contains /skill', async () => {
@@ -678,7 +699,15 @@ describe('regression #10 — one content date per page', () => {
         path: '/coverage',
         files: ['src/data/coverage-matrix.json', 'src/build/coverage.mjs', 'src/build/08-scorecards-emit.mjs'],
       },
-      { path: '/skill', files: ['src/data/skill/skill.json', 'src/build/skill.mjs'] },
+      {
+        path: '/skill',
+        files: [
+          'src/data/skill/skill.json',
+          'skill/agent-native-cli/VERSION',
+          'src/build/skill.mjs',
+          'src/build/skill-page.mjs',
+        ],
+      },
     ];
     for (const { path, files, board: ranksBoard } of inputMap) {
       const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : [])];

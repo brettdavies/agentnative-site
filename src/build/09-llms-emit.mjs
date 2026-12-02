@@ -10,6 +10,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCORECARDS_PATH, scoreMarkdownPath } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import { skillArchivePath } from '../shared/skill-package-routes';
 import { buildLlmsFull, buildLlmsIndex } from './llms.mjs';
 import { buildLeaderboardMarkdown } from './scorecards-render.mjs';
 import { absolutifyMarkdownLinks } from './util.mjs';
@@ -34,7 +35,7 @@ import { absolutifyMarkdownLinks } from './util.mjs';
  * @param {Array<object>} args.leaderboard         — per-tool entries; .tool.name is the canonical slug
  * @param {Array<{domain: string, name: string}>} args.webSeedEntries — the curated website seed
  * @param {string} args.coverageMarkdown            — pre-built coverage page body
- * @param {object} args.skillData                   — manifest object; .name embedded in the section heading
+ * @param {object} args.skillRecord                 — the skill record; .name embedded in the section heading
  * @param {string} args.skillMarkdown               — pre-built skill page body
  */
 /**
@@ -71,7 +72,7 @@ export async function emitLlmsSurface({
   leaderboard,
   webSeedEntries,
   coverageMarkdown,
-  skillData,
+  skillRecord,
   skillMarkdown,
 }) {
   const llmsIndex = buildLlmsIndex({
@@ -95,8 +96,17 @@ export async function emitLlmsSurface({
     ],
     websiteScorecardLinks: websiteScorecardLinks(webSeedEntries),
     skillLinks: [
-      { name: 'Skill (HTML)', path: '/skill.md' },
-      { name: 'Skill (canonical JSON)', path: '/skill.json' },
+      {
+        name: 'Skill (HTML)',
+        path: '/skill.md',
+        note: 'install steps, including the manual verifying install for agents without anc',
+      },
+      { name: 'Skill (canonical JSON)', path: '/skill.json', note: 'the record: version, archive URL, digest' },
+      {
+        name: 'Skill package (archive)',
+        path: skillArchivePath(skillRecord.version),
+        note: 'the package; check it against the record digest',
+      },
     ],
   });
   await writeFile(join(distDir, 'llms.txt'), llmsIndex);
@@ -133,7 +143,7 @@ export async function emitLlmsSurface({
         mdPath: '/coverage.md',
       },
       {
-        title: `Install ${skillData.name}`,
+        title: `Install ${skillRecord.name}`,
         body: absolutifyMarkdownLinks(skillMarkdown),
         htmlPath: '/skill',
         mdPath: '/skill.md',

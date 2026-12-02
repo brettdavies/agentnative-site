@@ -137,11 +137,9 @@ function bundleMarkdown(): string[] {
 
 function installDestinations(): Record<string, string> {
   const source = JSON.parse(readFileSync(join(REPO_ROOT, 'src/data/skill/skill.json'), 'utf8')) as {
-    install: Record<string, string>;
+    destinations: Record<string, string>;
   };
-  return Object.fromEntries(
-    Object.entries(source.install).map(([host, command]) => [host, command.split(' ').at(-1) ?? '']),
-  );
+  return source.destinations;
 }
 
 describe('skill description', () => {

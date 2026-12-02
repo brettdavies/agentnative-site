@@ -62,6 +62,8 @@ import { extractDefinitionParagraph, extractDescription, extractTitle } from './
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
 import { renderMarkdown } from './render.mjs';
 import { emitShell, emitShellTemplate } from './shell.mjs';
+import { skillMdDescription } from './skill.mjs';
+import { buildSkillPackage, emitSkillPackage, SKILL_PACKAGE_DIR } from './skill-package.mjs';
 import { composeTwin, escHtml, parseFilename, sortedGlob } from './util.mjs';
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..');
@@ -264,21 +266,37 @@ export async function build() {
     );
   }
 
+  // 5b. Skill package — the archive, the version pointer, and the private
+  // file copy, built once from the tracked skill tree. The record, the
+  // discovery index, and the MCP skills extension all read this one result.
+  const skillPackage = await buildSkillPackage(REPO_ROOT);
+  await emitSkillPackage(skillPackage, DIST_DIR);
+
   // 6. Scorecard surface — leaderboard, per-tool pages, badges, coverage,
   // skill. Runs BEFORE the homepage because the homepage board panes render
   // the computed leaderboard rows.
-  const { leaderboard, boardDate, pageDates, scorecardPaths, badgePaths, coverageMarkdown, skillData, skillMarkdown } =
-    await emitScorecardSurface({
-      distDir: DIST_DIR,
-      registryPath: REGISTRY_PATH,
-      hintsPath: HINTS_PATH,
-      coverageMatrixPath: COVERAGE_MATRIX_PATH,
-      skillDataPath: SKILL_DATA_PATH,
-      scorecardsDir: SCORECARDS_DIR,
-      themeInit,
-      laneInit,
-      fileDate,
-    });
+  const {
+    leaderboard,
+    boardDate,
+    pageDates,
+    scorecardPaths,
+    badgePaths,
+    coverageMarkdown,
+    skillRecord,
+    skillMarkdown,
+  } = await emitScorecardSurface({
+    distDir: DIST_DIR,
+    registryPath: REGISTRY_PATH,
+    hintsPath: HINTS_PATH,
+    coverageMatrixPath: COVERAGE_MATRIX_PATH,
+    skillDataPath: SKILL_DATA_PATH,
+    skillVersionPath: join(REPO_ROOT, SKILL_PACKAGE_DIR, 'VERSION'),
+    skillPackage,
+    scorecardsDir: SCORECARDS_DIR,
+    themeInit,
+    laneInit,
+    fileDate,
+  });
 
   // 6a. Web seed — the domain list feeding the 11d runtime projection.
   // Every web board surface renders from R2 at request time; the build
@@ -325,7 +343,7 @@ export async function build() {
     leaderboard,
     webSeedEntries: webSeed.entries,
     coverageMarkdown,
-    skillData,
+    skillRecord,
     skillMarkdown,
   });
 
@@ -404,6 +422,8 @@ export async function build() {
   const agentReadinessStats = await emitAgentReadiness({
     distDir: DIST_DIR,
     webAuditSkills: webAuditSkillStats.pages,
+    skillRecord,
+    skillDescription: skillMdDescription(skillPackage),
   });
 
   // 11c. Web-audit registry — normalized JSON projection of the vendored
