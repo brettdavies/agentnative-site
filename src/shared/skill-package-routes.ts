@@ -9,6 +9,9 @@ export const SKILL_PACKAGE_PATH = `/.well-known/agent-skills/${SKILL_NAME}`;
 export const SKILL_VERSION_POINTER_PATH = `${SKILL_PACKAGE_PATH}/VERSION`;
 export const SKILL_ARCHIVE_MEDIA_TYPE = 'application/gzip';
 
+// The first `anc` release whose `anc skill install` reads this archive; older releases clone a git remote.
+export const SKILL_HOSTED_INSTALL_MIN_ANC = '0.8.0';
+
 const ARCHIVE_SUFFIX = '.tar.gz';
 
 export function skillArchivePath(version: string): string {

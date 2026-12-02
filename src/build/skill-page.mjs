@@ -7,9 +7,9 @@
 
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SKILL_HOSTED_INSTALL_MIN_ANC } from '../shared/skill-package-routes';
 import { renderMarkdown } from './render.mjs';
 
-const MIN_ANC_VERSION = '0.8.0';
 const ARCHIVE_FILE = 'agent-native-cli.tar.gz';
 
 const HOST_LABELS = {
@@ -59,7 +59,7 @@ export function buildSkillMarkdown(record) {
   lines.push('## Install with anc');
   lines.push('');
   lines.push(
-    `\`anc skill install\` installs the hosted package from \`anc\` ${MIN_ANC_VERSION} on. Run \`anc --version\`. Below ${MIN_ANC_VERSION}, use the manual install below.`,
+    `\`anc skill install\` installs the hosted package from \`anc\` ${SKILL_HOSTED_INSTALL_MIN_ANC} on. Run \`anc --version\`. Below ${SKILL_HOSTED_INSTALL_MIN_ANC}, use the manual install below.`,
   );
   lines.push('');
   for (const host of hosts) {
@@ -75,14 +75,14 @@ export function buildSkillMarkdown(record) {
   lines.push('');
   lines.push(
     'For a host `anc` does not map, or an `anc` below ' +
-      `${MIN_ANC_VERSION}. Replace \`<dest>\` with the host's skills directory plus \`agent-native-cli\` (the paths are in \`destinations\` in [\`/skill.json\`](/skill.json)). The \`rm -rf\` clears an older install first, so no file a newer version dropped stays behind.`,
+      `${SKILL_HOSTED_INSTALL_MIN_ANC}. Replace \`<dest>\` with the host's skills directory plus \`agent-native-cli\` (the paths are in \`destinations\` in [\`/skill.json\`](/skill.json)). The \`rm -rf\` clears an older install first, so no file a newer version dropped stays behind. Each step runs only when the one before it succeeded, so a failed download or checksum leaves the current install untouched. On Linux, use \`sha256sum -c -\` in place of \`shasum -a 256 -c -\`.`,
   );
   lines.push('');
   lines.push(
     ...fenced([
-      `curl -fsSL -o ${ARCHIVE_FILE} ${url}`,
-      `echo "${digestHex(digest)}  ${ARCHIVE_FILE}" | shasum -a 256 -c -    # Linux: sha256sum -c -`,
-      `rm -rf <dest> && mkdir -p <dest> && tar -xzf ${ARCHIVE_FILE} -C <dest>`,
+      `curl -fsSL -o ${ARCHIVE_FILE} ${url} \\`,
+      `  && echo "${digestHex(digest)}  ${ARCHIVE_FILE}" | shasum -a 256 -c - \\`,
+      `  && rm -rf <dest> && mkdir -p <dest> && tar -xzf ${ARCHIVE_FILE} -C <dest>`,
     ]),
   );
 
