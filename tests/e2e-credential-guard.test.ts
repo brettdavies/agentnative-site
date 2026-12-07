@@ -118,6 +118,14 @@ describe('credentials outside Playwright', () => {
     expect(source).toContain(`https://${STAGING_HOSTNAME}/`);
   });
 
+  test('the audit engine attaches the token only where the same predicate says the target is staging', async () => {
+    const source = await readFile(join(REPO_ROOT, 'scripts', 'web-audit', 'audit.ts'), 'utf8');
+    expect(source).toContain("from './staging-host'");
+    expect(source).toContain('if (isStagingUrl(url)) {');
+    expect(source).not.toContain('agentnative-site-staging');
+    expect(source).not.toMatch(/\.host(?:name)?\.includes\(/);
+  });
+
   test("preflight redacts the cookie from every failed gate's tail", async () => {
     const source = await readFile(join(REPO_ROOT, 'scripts', 'release', 'preflight.sh'), 'utf8');
     const definition = /redact_access_cookie\(\) \{\n[^}]*\n\}/.exec(source)?.[0];

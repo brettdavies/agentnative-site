@@ -37,18 +37,21 @@ afterEach(() => {
 });
 
 /** A local host that records every request it hears. */
-function host(answer: (req: Request) => Response | Promise<Response>): { base: string; seen: Seen[] } {
+function host(
+  answer: (req: Request) => Response | Promise<Response>,
+  hostname = '127.0.0.1',
+): { base: string; seen: Seen[] } {
   const seen: Seen[] = [];
   const server = Bun.serve({
     port: 0,
-    hostname: '127.0.0.1',
+    hostname,
     fetch(req) {
       seen.push({ secret: req.headers.get('cf-access-client-secret') });
       return answer(req);
     },
   });
   servers.push(server);
-  return { base: `http://127.0.0.1:${server.port}`, seen };
+  return { base: `http://${hostname}:${server.port}`, seen };
 }
 
 const login = (): Response =>
@@ -191,6 +194,13 @@ describe('mintAccessState', () => {
     expect(mayReceiveToken(new URL(`http://${STAGING_HOSTNAME}/`))).toBe(false);
     expect(mayReceiveToken(new URL('https://agentnative-site-staging.another-account.workers.dev/'))).toBe(false);
     expect(mayReceiveToken(new URL('https://anc.dev/'))).toBe(false);
+  });
+
+  test('a gated target that is neither the staging Worker nor this machine stops the run before the token is sent', async () => {
+    // 0.0.0.0 reaches the local listener, and it is not a host mayReceiveToken admits.
+    const target = host(login, '0.0.0.0');
+    expect(await reasonOf(mintAccessState({ base: target.base, ...credentials }))).toBe('access-target-not-staging');
+    expect(target.seen.map((s) => s.secret)).toEqual([null]);
   });
 
   test('a target that does not answer stops the run with a named reason', async () => {
