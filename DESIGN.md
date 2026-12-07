@@ -522,10 +522,10 @@ Both answer with `Access-Control-Allow-Origin: *` and `X-Robots-Tag: noindex`, a
 `source.url` and `source.digest`.
 
 **Source split.** `src/data/skill/skill.json` holds only the stable fields (identity, description, license,
-`destinations`, `uninstall`, `skill_page_html`). The build owns `version`, `source`, `install`, and `update`, and
-`loadSkillData()` rejects a source that carries one of them, so the source cannot disagree with the package. Other
-failures reject the build at startup too: a missing required key, an empty `destinations` map, a destination that does
-not start with `~/` or end with `/agent-native-cli`.
+`destinations`, `uninstall`, `skill_page_html`). The build owns `version`, `source`, `install`, `update`, and
+`anc_min_version`, and `loadSkillData()` rejects a source that carries one of them, so the source cannot disagree with
+the package. Other failures reject the build at startup too: a missing required key, an empty `destinations` map, a
+destination that does not start with `~/` or end with `/agent-native-cli`.
 
 **`/skill.json` shape (`schema_version` 1; only keys are added):**
 
@@ -547,6 +547,7 @@ not start with `~/` or end with `/agent-native-cli`.
 | `destinations`      | object  | Per-host map: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode` → install path. |
 | `install`           | object  | Per-host map → `anc skill install <host>`.                                                    |
 | `update`            | string  | `anc skill update <host>`.                                                                    |
+| `anc_min_version`   | string  | The first `anc` release whose `anc skill install` reads the archive.                          |
 | `uninstall`         | string  | `rm -rf <install-dir>`.                                                                       |
 | `skill_page_html`   | string  | `https://anc.dev/skill`.                                                                      |
 

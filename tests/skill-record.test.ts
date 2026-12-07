@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSkillRecord, emitSkillJson } from '../src/build/skill.mjs';
+import { SKILL_HOSTED_INSTALL_MIN_ANC } from '../src/shared/skill-package-routes';
 
 const ARCHIVE_DIGEST = `sha256:${'a'.repeat(64)}`;
 
@@ -89,6 +90,12 @@ describe('buildSkillRecord', () => {
       opencode: 'anc skill install opencode',
     });
     expect(built.update).toBe('anc skill update <host>');
+  });
+
+  test('names the anc release the install commands need, from the one constant the page reads', () => {
+    const built = record() as unknown as Record<string, unknown>;
+    expect(built.anc_min_version).toBe(SKILL_HOSTED_INSTALL_MIN_ANC);
+    expect(built.anc_min_version).toBe('0.8.0');
   });
 
   test('the archive URL follows the base URL the build targets', () => {

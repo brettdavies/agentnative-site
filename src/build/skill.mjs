@@ -3,8 +3,9 @@
 // and per-file digests, and src/data/skill/skill.json supplies the stable
 // fields (identity, license, destinations).
 //
-//   - The stable source carries no version, source, install, or update. Each
-//     of those has one home, so the source cannot disagree with the package.
+//   - The stable source carries no version, source, install, update, or
+//     anc_min_version. Each of those has one home, so the source cannot
+//     disagree with the package.
 //   - dist/skill.json is byte-stable across runs: keys sorted at every level,
 //     two-space indent, trailing newline. It keeps every schema_version 1 key
 //     and JSON type and only adds keys, because downstream parsers read it.
@@ -12,7 +13,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
-import { SKILL_ARCHIVE_MEDIA_TYPE, SKILL_NAME, skillArchivePath } from '../shared/skill-package-routes';
+import {
+  SKILL_ARCHIVE_MEDIA_TYPE,
+  SKILL_HOSTED_INSTALL_MIN_ANC,
+  SKILL_NAME,
+  skillArchivePath,
+} from '../shared/skill-package-routes';
 import { escapeNonAscii } from './util.mjs';
 
 /**
@@ -24,6 +30,7 @@ import { escapeNonAscii } from './util.mjs';
  *   files: Array<{ digest: string, path: string, size: number }> }} source
  * @property {Record<string, string>} install
  * @property {string} update
+ * @property {string} anc_min_version
  * @property {string} uninstall
  * @property {Record<string, string>} destinations
  */
@@ -39,7 +46,7 @@ const REQUIRED_STABLE_KEYS = [
   'uninstall',
   'skill_page_html',
 ];
-const BUILD_OWNED_KEYS = ['version', 'source', 'install', 'update'];
+const BUILD_OWNED_KEYS = ['version', 'source', 'install', 'update', 'anc_min_version'];
 const DESTINATION_SUFFIX = `/${SKILL_NAME}`;
 
 /**
@@ -113,6 +120,7 @@ export function buildSkillRecord(data, pkg, baseUrl) {
     },
     install: Object.fromEntries(Object.keys(data.destinations).map((host) => [host, `anc skill install ${host}`])),
     update: 'anc skill update <host>',
+    anc_min_version: SKILL_HOSTED_INSTALL_MIN_ANC,
   };
 }
 

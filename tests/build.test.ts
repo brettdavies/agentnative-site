@@ -2291,7 +2291,7 @@ describe('loadSkillData — fail-fast validation', () => {
     await expect(writeAndLoad(m)).rejects.toThrow(/must end with "\/agent-native-cli"/);
   });
 
-  test.each(['version', 'source', 'install', 'update'])(
+  test.each(['version', 'source', 'install', 'update', 'anc_min_version'])(
     'the build-owned key %s is rejected when the source carries it',
     async (key) => {
       const m = validSource() as Record<string, unknown>;
