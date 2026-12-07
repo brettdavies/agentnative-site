@@ -103,12 +103,27 @@ describe('IPv4 ranges that hold no public audit target', () => {
     expect(blockedHostReason(dotted)).toBe(`ipv4 ${dotted} is in blocked range ${range}`);
   });
 
-  test.each(['8.8.8.8', '1.1.1.1', '198.17.255.255', '198.20.0.1', '223.255.255.255', '168.63.129.17', '192.0.1.1'])(
-    'allows the public address %s',
-    (dotted) => {
-      expect(blockedHostReason(dotted)).toBeNull();
-    },
-  );
+  test.each([
+    '8.8.8.8',
+    '1.1.1.1',
+    '191.255.255.255',
+    '192.0.1.1',
+    '192.0.1.255',
+    '192.0.3.0',
+    '192.88.98.255',
+    '192.88.100.0',
+    '198.17.255.255',
+    '198.20.0.1',
+    '198.51.99.255',
+    '198.51.101.0',
+    '203.0.112.255',
+    '203.0.114.0',
+    '223.255.255.255',
+    '168.63.129.15',
+    '168.63.129.17',
+  ])('allows the public address %s', (dotted) => {
+    expect(blockedHostReason(dotted)).toBeNull();
+  });
 });
 
 describe('IPv6 spellings that carry an IPv4 address', () => {
