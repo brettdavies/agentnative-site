@@ -118,6 +118,7 @@ describe('IPv6 spellings that carry an IPv4 address', () => {
     ['6to4 2002::/16', (hi, lo) => `[2002:${hi}:${lo}::]`],
     ['ISATAP interface identifier', (hi, lo) => `[2607:f8b0::5efe:${hi}:${lo}]`],
     ['ISATAP interface identifier, universal bit set', (hi, lo) => `[2607:f8b0::200:5efe:${hi}:${lo}]`],
+    ['ISATAP interface identifier under a 6to4 prefix', (hi, lo) => `[2002:808:808:1:0:5efe:${hi}:${lo}]`],
     ['IPv4-mapped ::ffff:0:0/96', (hi, lo) => `[::ffff:${hi}:${lo}]`],
     ['IPv4-compatible ::/96', (hi, lo) => `[::${hi}:${lo}]`],
   ];
@@ -150,6 +151,7 @@ describe('IPv6 spellings that carry an IPv4 address', () => {
     ['uppercase hex', '[64:FF9B::A9FE:A9FE]'],
     ['every zero written out', '[0064:ff9b:0000:0000:0000:0000:a9fe:a9fe]'],
     ['subnet and interface bits after a 6to4 address', '[2002:a9fe:a9fe:1::5]'],
+    ['a 6to4 address whose ISATAP identifier carries a public address', '[2002:a9fe:a9fe:1:0:5efe:808:808]'],
   ])('reads the same address through %s', (_how, host) => {
     expect(blockedHostReason(host)).toBe('ipv4-in-ipv6: ipv4 169.254.169.254 is in blocked range 169.254.0.0/16');
   });
@@ -211,6 +213,7 @@ describe('IPv6 outside global unicast and its special-purpose blocks', () => {
     '[2002:a9fe:a9fe::]',
     '[2001:0:a9fe:a9fe::1]',
     '[2607:f8b0::5efe:a9fe:a9fe]',
+    '[2002:808:808:1:0:5efe:a9fe:a9fe]',
     '[ff02::1]',
   ])('a redirect from a public target to %s is refused before it is sent', async (host) => {
     const fetched: string[] = [];

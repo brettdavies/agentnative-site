@@ -305,8 +305,11 @@ function blockedIpv6Reason(bytes: Uint8Array): string | null {
   for (const prefix of REFUSED_IPV6_PREFIXES) {
     if (inPrefix(bytes, prefix)) return prefix.reason;
   }
-  for (const form of IPV4_CARRYING_PREFIXES) {
-    if (inPrefix(bytes, form)) return carriedIpv4Reason(readIpv4(bytes, form.ipv4At));
+  const carrier = IPV4_CARRYING_PREFIXES.find((form) => inPrefix(bytes, form));
+  if (carrier !== undefined) {
+    const reason = carriedIpv4Reason(readIpv4(bytes, carrier.ipv4At));
+    // A 6to4 address is global unicast, so its interface identifier still takes the ISATAP read.
+    if (reason !== null || !inPrefix(bytes, GLOBAL_UNICAST)) return reason;
   }
   if (!inPrefix(bytes, GLOBAL_UNICAST)) return 'ipv6 outside global unicast (2000::/3)';
   return hasIsatapIdentifier(bytes) ? carriedIpv4Reason(readIpv4(bytes, 12)) : null;
