@@ -20,8 +20,11 @@ while [ $# -gt 0 ]; do
       cat <<EOF
 Usage: $0 [--env staging|production] [--dry-run]
 
-Reads SCORE_KV.scoring_disabled via wrangler and emits a JSON verdict.
-With --dry-run, prints the wrangler command it would run inside the
+Reads SCORE_KV.scoring_disabled from deployed (--remote) KV via wrangler
+and emits a JSON verdict. When get answers 404, evidence.wrangler_exit
+and evidence.wrangler_stderr come from the list call that tells an
+absent key from a missing namespace.
+With --dry-run, prints the wrangler commands it would run inside the
 JSON envelope under evidence.would_run and exits 0 without calling
 wrangler.
 Exit: 0 ok, 1 warn, 3 prerequisite missing, 4 wrangler error.

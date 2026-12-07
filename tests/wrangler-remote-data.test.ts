@@ -1,8 +1,8 @@
 // Guard: every wrangler command that reads or writes KV or R2 data names its store.
 //
 // Without --remote these commands act on a local store and exit 0, so they report
-// success having never touched deployed data. A kill-switch flip that ran this way
-// reported `ok` and left production serving. Scripts and the runbooks an operator
+// success having never touched deployed data. A kill-switch flip run this way
+// reports `ok` and leaves production serving. Scripts and the runbooks an operator
 // pastes from both count.
 
 import { describe, expect, test } from 'bun:test';

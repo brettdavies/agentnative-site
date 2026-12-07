@@ -23,9 +23,9 @@ Usage: $0 [--env staging|production] [--dry-run]
 
 Counts scores/ prefix objects via the R2 API and confirms
 the scores-7day-ttl lifecycle rule is intact. Emits a JSON verdict.
-With --dry-run, prints the wrangler commands it would run inside the
+With --dry-run, prints the commands it would run inside the
 JSON envelope under evidence.would_run and exits 0 without calling
-wrangler.
+either.
 Exit: 0 ok, 1 warn, 2 alarm, 3 prerequisite missing, 4 error.
 EOF
       exit 0

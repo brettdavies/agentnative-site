@@ -31,7 +31,7 @@ while [ $# -gt 0 ]; do
       cat <<EOF
 Usage: $0 --on|--off [--env staging|production] [--dry-run] [--yes]
 
-Flips SCORE_KV.scoring_disabled via wrangler.
+Flips SCORE_KV.scoring_disabled in deployed (--remote) KV via wrangler.
   --on   sets scoring_disabled=true  (kill switch ON; /api/score live path returns 503)
   --off  deletes the key            (kill switch OFF; live path serves)
 
