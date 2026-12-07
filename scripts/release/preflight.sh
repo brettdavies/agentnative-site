@@ -593,6 +593,7 @@ gate_do_smoke() {
 #     environment.
 #   - local:   no auth; we verify $ENV_URL reachability before delegating.
 # A prefix on delegate_to_subscript itself would reach its mktemp and rm as well.
+# Reads gate_mcp's local cid and csec through bash's dynamic scope, so only gate_mcp can call it.
 mcp_smoke_with_access() {
   CF_ACCESS_CLIENT_ID="$cid" CF_ACCESS_CLIENT_SECRET="$csec" \
     "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$@"

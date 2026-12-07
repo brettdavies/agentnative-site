@@ -12,7 +12,7 @@ import { REPO_ROOT } from './helpers/workflows';
 const FAKE_CURL = `#!/usr/bin/env bash
 url="" html="" out=/dev/stdout format=""
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
-env | grep -q '^CF_ACCESS_' && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
+grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 while [ $# -gt 0 ]; do
   case "$1" in
     http://* | https://* | HTTPS://*) url="$1" ;;
@@ -54,7 +54,7 @@ exit "\${FAKE_CURL_EXIT:-0}"
 
 // The helpers a gate runs around its fetches, which have no business holding the secret.
 const recordsItsEnvironment = (tool: string): string => `#!/usr/bin/env bash
-env | grep -q '^CF_ACCESS_' && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
+grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 PATH="$REAL_PATH" exec ${tool} "$@"
 `;
 
