@@ -19,7 +19,7 @@ import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-disco
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
-import { headTitle as brandedTitle } from '../shared/search-head';
+import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { loadInstallCommands } from './install-commands.mjs';
 import { ANC_VERSION, canonicalBaseUrl, escHtml, SITE_SPEC_VERSION } from './util.mjs';
@@ -32,7 +32,7 @@ const FIX_ROOT = FIX_PREFIX.replace(/\/$/, '');
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../content');
 const INSTALL_COMMANDS = loadInstallCommands(CONTENT_DIR);
 
-const SITE_NAME = 'anc.dev';
+const SITE_HOST = new URL(CANONICAL_SITE_URL).hostname;
 const SITE_TAGLINE = 'the agent-native standard';
 
 // Grouped primary nav. Each entry covers a route group; `match` lists the
@@ -317,7 +317,7 @@ export function emitShell({
       {
         '@type': 'Organization',
         '@id': orgId,
-        name: SITE_NAME,
+        name: BRAND,
         description:
           'Publishes the agent-native CLI standard, eight principles for command-line tools that AI agents operate, with a linter that audits a CLI against it and an audit of a website for agent readiness.',
         url: base,
@@ -336,8 +336,8 @@ export function emitShell({
         // and advertising one sends a crawler somewhere that does not exist.
         '@type': 'WebSite',
         '@id': siteId,
-        name: SITE_NAME,
-        alternateName: SITE_TAGLINE,
+        name: BRAND,
+        alternateName: [SITE_HOST, SITE_TAGLINE],
         url: base,
         inLanguage: 'en',
         publisher: { '@id': orgId },
@@ -446,7 +446,7 @@ ${dateMeta ? `    ${dateMeta}\n` : ''}    <meta property="og:image" content="${e
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="${esc(resolvedOgAlt)}" />
-${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${SITE_NAME}" />
+${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${BRAND}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${esc(title)}" />
     <meta name="twitter:description" content="${esc(description)}" />
@@ -479,7 +479,7 @@ ${MACHINE_ENTRY_POINTS.map((e) => `          <li>${e.linked === false ? `<code>$
     <header class="site-header">
       <div class="container site-header__row">
         <a class="site-brand" href="/">
-          <span class="site-brand__name">${SITE_NAME}</span>
+          <span class="site-brand__name">${SITE_HOST}</span>
           <span class="site-brand__tag">${SITE_TAGLINE}</span>
         </a>
         <nav class="site-nav" aria-label="Primary">
@@ -542,7 +542,7 @@ ${SOURCE_REPOS.map(
 ).join('\n')}
         </p>
         <p class="site-footer__meta">
-          <span>${SITE_NAME} · v${SITE_SPEC_VERSION}</span>
+          <span>${SITE_HOST} · v${SITE_SPEC_VERSION}</span>
           <a href="/changelog">Changelog</a>
           <a href="/methodology">Methodology</a>
           <a href="/coverage">Coverage</a>

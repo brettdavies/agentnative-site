@@ -14,6 +14,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
 import { ANC_VERSION, SITE_SPEC_VERSION } from '../src/build/util.mjs';
+import { BRAND } from '../src/shared/search-head';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
 
 type Node = Record<string, unknown> & { '@type': string; '@id'?: string };
@@ -67,6 +68,21 @@ describe('JSON-LD graph', () => {
   test('the organization states what it is', () => {
     const org = nodeOf(graphOf(shell()), 'Organization');
     expect(String(org?.description ?? '').length).toBeGreaterThan(40);
+  });
+
+  test('the organization and the site carry the brand as their name, with the host as an alternate', () => {
+    const graph = graphOf(shell());
+    expect(nodeOf(graph, 'Organization')?.name).toBe(BRAND);
+    const site = nodeOf(graph, 'WebSite');
+    expect(site?.name).toBe(BRAND);
+    expect(site?.alternateName).toContain(new URL(CANONICAL_SITE_URL).hostname);
+  });
+
+  test('og:site_name is the brand while the header and footer keep naming the host', () => {
+    const html = shell();
+    expect(html).toContain(`<meta property="og:site_name" content="${BRAND}" />`);
+    expect(html).toContain('<span class="site-brand__name">anc.dev</span>');
+    expect(html).toContain('<span>anc.dev · v');
   });
 
   test('the organization states a contact point', () => {
