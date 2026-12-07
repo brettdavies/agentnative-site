@@ -399,17 +399,20 @@ gate_pages() {
 }
 
 # Gate: retired -------------------------------------------------------------
-# Every path R20 removed answers the site 404 with no redirect. Run this after
-# the zone purge: a cached 200 or 301 from the pre-cut deploy would otherwise
-# pass as a live answer. No --retry-all-errors here, for the same reason: a
-# retry would paper over the very status this gate exists to read.
+# Every path here has nothing behind it and answers the site 404 with no
+# redirect. `/web-audit/skill/not-a-check` is the miss side of the fix-page
+# rule: an id outside the remediation catalog is a 404, while a catalog id
+# 301s (see RETIRED_REDIRECTS). Run this after the zone purge: a cached 200 or
+# 301 from the pre-cut deploy would otherwise pass as a live answer. No
+# --retry-all-errors here, for the same reason: a retry would paper over the
+# very status this gate exists to read.
 
 RETIRED_PATHS=(
   /check
   /web
   /web.md
   /web/scoring
-  /web-audit/skill/openapi
+  /web-audit/skill/not-a-check
   /score/live/ouch
   # The legacy GET read lane. `/api/score` itself still answers POST, which is
   # the transact endpoint, so only the suffixed representations are listed; the
@@ -425,17 +428,20 @@ RETIRED_PATHS=(
 )
 
 # Retired paths that still resolve, as `<path>|<location>`. The entry page is
-# one path; the website result is a rule over every audited host, and the row
-# below is one live sample of it rather than the whole set. The gate pins each
-# destination so a redirect cannot quietly become a 404 or start pointing
-# somewhere else. Every row of RETIRED_REDIRECTS in src/shared/audit-routes.ts
-# appears here; tests/postflight-retired.test.ts fails when one is missing.
+# one path; the website result and the fix page are each a rule, over every
+# audited host and every remediation catalog id, and `/web/anc.dev` and
+# `/web-audit/skill/openapi` are one live sample of each rather than the whole
+# set. The gate pins each destination so a redirect cannot quietly become a
+# 404 or start pointing somewhere else. Every row of RETIRED_REDIRECTS in
+# src/shared/audit-routes.ts appears here; tests/postflight-retired.test.ts
+# fails when one is missing, and when a RETIRED_PATHS row is not a 404.
 RETIRED_REDIRECTS=(
   "/web-audit|/audit?lane=web"
   "/web-audit.md|/audit.md"
   "/mcp.md|/mcp-docs.md"
   "/mcp.html|/mcp-docs"
   "/web/anc.dev|/score/anc.dev"
+  "/web-audit/skill/openapi|/fix/openapi"
 )
 
 gate_retired() {
