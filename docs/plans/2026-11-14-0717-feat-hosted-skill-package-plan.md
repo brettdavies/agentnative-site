@@ -266,6 +266,7 @@ Brett answered these after the plan's three reviews, each with the recommended o
 | URL | `/.well-known/agent-skills/agent-native-cli/VERSION` | new: the version pointer `bin/check-update` reads | OD3 |
 | `/skill.json` | `source.type`, `source.url`, `install.<host>`, `update` | values change (D1) | decided |
 | `/skill.json` | `source.digest`, `source.size`, `source.media_type`, `source.files`, `destinations` | new keys (D1) | decided |
+| `/skill.json` | `anc_min_version` (`"0.8.0"`) | new top-level key: the lowest `anc` whose `skill install` takes the hosted package, from the same constant `/skill` and the WebMCP tool read (S3) | Brett, on S3 code-review finding #4 |
 | Index | entry `agent-native-cli`, `type: archive` | new | decided |
 | MCP | capability `extensions["io.modelcontextprotocol/skills"]` with `directoryRead: true`; `skills/list`, `skills/get`, `resources/directory/read`; resources `skill://agent-native-cli/<path>`, with `SKILL.md` in `resources/list`; one resource template | new (S4) | OD8 |
 | MCP | `MCP_SERVER_VERSION` `0.3.0` | bump (S4) | OD8 |
@@ -969,7 +970,7 @@ These are Brett's: each is a GitHub setting, a release, or a decision on his own
 - **O3. Freeze the skill repo.** Merge nothing to `dev` or `main` except K1, and give S1 the frozen `origin/dev` SHA. The three open remote branches (`feat/revendor-canons`, `feat/vendor-editorconfig`, `fix/vendor-spec-v0.7.0`) stay unmerged.
 - **O4. Merge each PR in § PR sequence order.**
 - **O5. Run R1** (`RELEASES.md` § Releasing dev to main) with preflight and postflight, including the purge. R1 is the first site release that carries S3, whatever else it carries, so the skill purge list, postflight's skill checks, the `gh workflow list` check that `skill-availability` is gone, and O6 all attach to that release.
-- **O6. Cut `anc` 0.8.0 after R1 is live.** Run the CLI's release flow, the Homebrew tap chain, and its live install smoke, in the same operator session, right after R1's postflight, because `/skill` names 0.8.0 from R1 on.
+- **O6. Cut `anc` 0.8.0 after R1 is live.** Run the CLI's release flow, the Homebrew tap chain, and its live install smoke, in the same operator session, right after R1's postflight, because `/skill` names 0.8.0 from R1 on. Until then an `anc` 0.7.0 install still clones the git copy at 0.5.0, and `/skill` tells an older `anc` to use the manual install, so the page stays as written and the gap closes by releasing the same day. K1's release follows in the same session.
 - **O7. Retire the skill repo, per OD4, after K1's release.**
   - (a) `gh repo edit brettdavies/agentnative-skill --description "Moved: the agent-native-cli skill is published at https://anc.dev/skill; source in brettdavies/agentnative-site under skill/"`, then `gh repo archive brettdavies/agentnative-skill --yes`.
   - (b) The same description, then `gh repo delete brettdavies/agentnative-skill --yes` after a waiting period of Brett's choosing.
