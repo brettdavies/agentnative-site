@@ -75,7 +75,7 @@ describe('JSON-LD graph', () => {
     expect(nodeOf(graph, 'Organization')?.name).toBe(BRAND);
     const site = nodeOf(graph, 'WebSite');
     expect(site?.name).toBe(BRAND);
-    expect(site?.alternateName).toContain(new URL(CANONICAL_SITE_URL).hostname);
+    expect(site?.alternateName).toEqual([new URL(CANONICAL_SITE_URL).hostname, 'the agent-native standard']);
   });
 
   test('og:site_name is the brand while the header and footer keep naming the host', () => {
