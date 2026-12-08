@@ -52,6 +52,12 @@ const isAuditor = (c: string): boolean => /^anc( |$)/.test(plainCommand(c));
 const isInstall = (c: string): boolean => !isCheck(c) && !isWhich(c) && !isAuditor(c);
 const label = (spec: InstallSpec): string => spec.pm;
 
+// An npm or bun install prints the command its package declares.
+const declaring =
+  (spec: InstallSpec): Override =>
+  (plain) =>
+    (spec.pm === 'npm' || spec.pm === 'bun') && isInstall(plain) ? ok(`DETECTED_BINARY=${spec.binary}\n`) : undefined;
+
 function pathOf(command: string): string[] {
   const value = /(?:^| )PATH=(\S+)/.exec(command)?.[1];
   if (value === undefined) throw new Error(`no PATH in ${command}`);
@@ -60,7 +66,7 @@ function pathOf(command: string): string[] {
 
 describe('every sandbox command runs as the audit user', () => {
   test.each(COMMAND_SPECS.map((spec) => [label(spec), spec] as const))('%s audit', async (_pm, spec) => {
-    const { stub, commands } = record();
+    const { stub, commands } = record(declaring(spec));
     await score(stub, spec);
     expect(commands.length).toBeGreaterThanOrEqual(4);
     for (const command of commands) {
