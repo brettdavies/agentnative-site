@@ -742,3 +742,4 @@ Read-only probes run while planning, 2026-12-08 (CST). None sent a submission, r
 ## Review log
 
 - 2026-12-08: plan written, with Brett's B6 answer (2026-12-08: local timer only, no CI gate) applied.
+- 2026-12-08: /plan-devex-review round 1 started on db29996 (local; dev hold on, pushed when it lifts).
