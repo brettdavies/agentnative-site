@@ -784,3 +784,4 @@ Read-only probes run while planning, 2026-12-08 (CST). None sent a submission, r
 - 2026-12-08: plan written, with Brett's B6 answer (2026-12-08: local timer only, no CI gate) applied.
 - 2026-12-08: /plan-devex-review round 1 started on db29996 (local; dev hold on, pushed when it lifts).
 - 2026-12-08: /plan-devex-review round 1 ended on 2cb7bb6: no P0, 5 P1, 6 P2, 7 P3 (Opus, 455 s). All five P1 and six P2 applied, and the P3s, except the `.context/` path in S1's header comment, which the code-comment rule bans in committed comments. Its one owner question (should a release run's failure stay visible) is answered from evidence: yes, through `alert.md` (§ Decided from evidence).
+- 2026-12-08: /plan-eng-review round 1 started on 23e2e92 (local; dev hold on).
