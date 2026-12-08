@@ -339,8 +339,8 @@ a `skip` or a `fail` as much as a `pass`. The array is never empty; a row withou
 
 The row's `evidence` names each waiver as well. On `p5-must-force-yes`, whatever its status, `evidence` also names each
 `[p5] not_destructive` entry `anc` did not apply, and why: an entry for `delete`, `destroy`, `purge`, or `wipe`, which no
-declaration covers; an entry that is not lowercase; or an entry that names no subcommand the top-level help lists. The
-per-tool page does not render `waivers`; the scorecard JSON carries it.
+declaration covers; an entry that is not lowercase; or an entry that names no subcommand the top-level help lists.
+**Added in 0.10.** The per-tool page does not render `waivers`; the scorecard JSON carries it.
 
 ## What is *not* in the scorecard (yet)
 
