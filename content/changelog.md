@@ -8,6 +8,34 @@ The standard's own version history lives in the
 the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
 date is the UTC day the release shipped.
 
+## 2026-12-08
+
+### Added
+
+- [llms.txt](/llms.txt) lists each curated website scorecard under a `## Website scorecards` heading, as a link to the
+  scorecard's markdown twin named by its domain.
+
+### Changed
+
+- Every page title names agentnative and runs 15 to 70 characters: the home page reads "agentnative: the agent-native
+  CLI standard", and every other title ends in "· agentnative". Each page's meta description is plain text of 25 to 160
+  characters that ends on a whole sentence, so a search engine can show it whole.
+- The MCP server's `tools/list`, `resources/list`, and `resources/templates/list` results carry a five-minute cache
+  hint (`ttlMs: 300000`); `resources/read` keeps one hour. Both handshake lanes and the
+  [SEP-1649 server card](/.well-known/mcp/server-card.json) declare one capabilities set, with `listChanged: false` for
+  tools and resources and no prompts. `set_website_public_listing` declares `openWorldHint: true`, since it changes
+  what the public website leaderboard shows.
+
+### Fixed
+
+- The [website audit](/audit) fetches only global addresses, IPv6 included. An IPv6 address that carries an IPv4
+  address follows the rule for that IPv4 address.
+- The live CLI audit runs an npm or bun package under the command its `package.json` `bin` declares, so the audit of
+  `@hono/cli` runs `hono`. When the scorer cannot pick one command, the error names the commands the package declares.
+- `get_scorecard`, `get_web_remediation`, and `POST /api/score` answer a name that is not one of their own entries as
+  unknown. Curated `get_scorecard` answers and `/score/<tool>/json` report `freshness.scored_at` from the committed
+  scorecard's run, and scorecard pages and their markdown twins name P4, P5, and P6 the way the principle pages do.
+
 ## 2026-11-13
 
 ### Added
