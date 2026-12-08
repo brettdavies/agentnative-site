@@ -689,13 +689,16 @@ function directInstallCommand(url: string, preferredBinary: string): string {
 // `bin` names one, after the package name without its scope, and an object
 // `bin` names its keys. The install's own output goes to stderr, so stdout
 // carries one DETECTED_BINARY=<name> line per declared command and nothing
-// else. A package.json the reader cannot read fails the install.
+// else. Each name is percent-encoded, which leaves a valid command name as
+// it is and keeps any other name on one line, unchanged by trimming, so the
+// name check sees the name exactly as declared. A package.json the reader
+// cannot read fails the install.
 const DECLARED_BINARIES_SCRIPT =
   'const p=JSON.parse(require("fs").readFileSync(process.argv[1]+"/package.json","utf8"));' +
   'const b=p.bin;' +
   'const names=typeof b==="string"?(typeof p.name==="string"?[p.name.split("/").pop()]:[])' +
   ':b&&typeof b==="object"&&!Array.isArray(b)?Object.keys(b):[];' +
-  `for(const n of names)process.stdout.write("${DETECTED_BINARY_PREFIX}"+n+"\\n");`;
+  `for(const n of names)process.stdout.write("${DETECTED_BINARY_PREFIX}"+encodeURIComponent(n)+"\\n");`;
 
 function withDeclaredBinaries(install: string, pm: keyof typeof GLOBAL_PACKAGE_ROOT, pkg: string): string {
   const packageDir = `${GLOBAL_PACKAGE_ROOT[pm]}/${registryName(pkg)}`;
@@ -809,9 +812,10 @@ export function extractDetectedBinary(stdout: string): string | null {
 }
 
 // A detected or declared name reaches the `which` check and `anc audit
-// --command` only when it is a plain filename of at most 64 characters.
+// --command` only when it is a command name: at most 64 characters of
+// [A-Za-z0-9._-], starting with a letter or digit.
 function isDetectedBinaryName(name: string): boolean {
-  return /^[A-Za-z0-9._-]{1,64}$/.test(name);
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name);
 }
 
 // Every DETECTED_BINARY=<name> value an npm or bun install printed, in order

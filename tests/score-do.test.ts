@@ -404,7 +404,7 @@ describe('sandbox-exec.score() — install table per PM', () => {
       'const b=p.bin;' +
       'const names=typeof b==="string"?(typeof p.name==="string"?[p.name.split("/").pop()]:[])' +
       ':b&&typeof b==="object"&&!Array.isArray(b)?Object.keys(b):[];' +
-      `for(const n of names)process.stdout.write("DETECTED_BINARY="+n+"\\n");' '${packageDir}'`
+      `for(const n of names)process.stdout.write("DETECTED_BINARY="+encodeURIComponent(n)+"\\n");' '${packageDir}'`
     );
   }
 
@@ -1069,6 +1069,22 @@ describe('sandbox-exec.score() — direct-install auto-detect (Fix 1)', () => {
     // Stays 'safe' (the original spec.binary) because the malicious
     // detected name failed the [A-Za-z0-9._-] whitelist.
     expect(whichCall?.command).toBe("which 'safe'");
+  });
+
+  test.each([
+    ['a leading hyphen', '-a'],
+    ['a leading dot', '.gog'],
+    ['only a dot', '.'],
+    ['only two dots', '..'],
+  ])('a detected name with %s is not used; a command name starts with a letter or digit', async (_label, name) => {
+    const responder: ExecResponder = (cmd) =>
+      cmd.startsWith('(') && cmd.includes('GATE:download')
+        ? { success: true, stdout: `DETECTED_BINARY=${name}\n`, stderr: '' }
+        : defaultResponder(cmd);
+    const { stub, calls } = makeStub(responder);
+    await score(stub, { pm: 'direct', url: 'https://example.com/x.tar.gz', binary: 'safe' });
+    const whichCall = calls.find((c) => c.kind === 'exec' && c.command.startsWith('which '));
+    expect(whichCall?.kind === 'exec' ? whichCall.command : '').toBe("which 'safe'");
   });
 });
 

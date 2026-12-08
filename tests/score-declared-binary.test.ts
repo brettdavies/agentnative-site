@@ -132,6 +132,10 @@ describe('npm and bun installs are audited under a declared command', () => {
     ['a quote', "hono'x"],
     ['command substitution', '$(hono)'],
     ['more than 64 characters', 'h'.repeat(65)],
+    ['a leading hyphen', '-a'],
+    ['a leading dot', '.hono'],
+    ['only a dot', '.'],
+    ['only two dots', '..'],
   ])('a declared command name with %s is not used', async (_label, name) => {
     const { stub, commands } = record(markers(name));
     const result = await score(stub, NPM_HONO);
@@ -204,6 +208,24 @@ describe('the declared-command reader, run against package.json fixtures', () =>
     const result = await score(stub, NPM_HONO);
     expect(result.ok).toBe(true);
     expect(commands).toContain("which 'hono'");
+  });
+
+  test.each([
+    ['a trailing space', 'git '],
+    ['a leading space', ' git'],
+    ['a line break', 'git\nfoo'],
+    ['a carriage return and line break', 'git\r\nfoo'],
+  ])('a declared key with %s is checked as declared, and not used', async (label, key) => {
+    const dir = fixture(`key-${label.replaceAll(/\W+/g, '-')}`, { name: 'tool', bin: { [key]: 'cli.js' } });
+    const stdout = await readerOutput(NPM_HONO, dir);
+    const { stub, commands } = record(stdout);
+    const result = await score(stub, NPM_HONO);
+    expect(result).toEqual({
+      ok: false,
+      error: 'chain_resolved_no_binary_produced',
+      details: 'binary=@hono/cli@1.0.0; declared commands: (name not accepted)',
+    });
+    expect(commands.filter((c) => c.startsWith('which ') || c.startsWith('anc audit '))).toEqual([]);
   });
 
   test('a package.json the reader cannot read fails the install', async () => {
