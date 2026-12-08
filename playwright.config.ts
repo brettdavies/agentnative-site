@@ -10,10 +10,6 @@
 //   mobile-android — Pixel 7, Android Chrome. Runs flows only.
 //   mobile-ios     — iPhone 13, iOS Safari (WebKit). Runs flows only.
 //   tablet         — iPad Pro 11, iPadOS Safari (WebKit). Runs flows only.
-//   skill          — Live network e2e for skill distribution. Excluded from
-//                    the default suite so deep-check's daily schedule does
-//                    not break against the still-private producer pre-cutover.
-//                    Run with `bun x playwright test --project=skill`.
 //
 // WebKit projects use the shared browsers in $PLAYWRIGHT_BROWSERS_PATH
 // (dotfiles-provisioned on this host; never run `playwright install`), plus
@@ -92,16 +88,15 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}) },
-      // Live opt-in projects (skill, homepage-score-live, staging-mcp,
-      // edge-hit) are excluded from the default suite — they hit real
-      // network endpoints (github.com clone hosts, the staging Worker)
-      // that the deep-check daily schedule shouldn't depend on.
+      // Live opt-in projects (homepage-score-live, staging-mcp, edge-hit)
+      // are excluded from the default suite — they hit real network
+      // endpoints (the staging Worker) that the deep-check daily schedule
+      // shouldn't depend on.
       //
       // mcp-card.e2e.ts is deliberately absent from this list. The card
       // surface needs no JSON-RPC lane, so the local webServer proves it
       // and it runs on every PR; `mcp\.e2e\.ts` does not match it.
       testIgnore: [
-        /skill\.e2e\.ts/,
         /homepage-score-live\.e2e\.ts/,
         /mcp\.e2e\.ts/,
         /discoverability\.e2e\.ts/,
@@ -113,13 +108,6 @@ export default defineConfig({
     { name: 'mobile-android', use: { ...devices['Pixel 7'], ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}) }, testMatch: /flows\.e2e\.ts/ },
     { name: 'mobile-ios', use: { ...devices['iPhone 13'] }, testMatch: /flows\.e2e\.ts/ },
     { name: 'tablet', use: { ...devices['iPad Pro 11'] }, testMatch: /flows\.e2e\.ts/ },
-    {
-      name: 'skill',
-      use: { ...devices['Desktop Chrome'], ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}) },
-      testMatch: /skill\.e2e\.ts/,
-      // Live `git clone` against github.com over the network — give it room.
-      timeout: 60_000,
-    },
     {
       name: 'homepage-score-live',
       // Live staging Worker. Set ANC_STAGING_BASE_URL before invoking;

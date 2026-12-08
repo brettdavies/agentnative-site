@@ -4,6 +4,7 @@
 // curl itself, so those cases live in postflight-pages-curl.test.ts.
 
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,7 +37,10 @@ fi
 case "$url" in
   */api/score) cat "$FAKE_CURL_DIR/score.json" >"$out"; printf '200 '; exit 0 ;;
   */sitemap.xml) cat "$FAKE_CURL_DIR/sitemap.xml" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
-  */skill.json) printf '{"version":"%s"}' "\${FAKE_SKILL_VERSION:-0.0.0}" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
+  */skill.json) printf '{"version":"%s","source":{"url":"https://fixture.invalid/.well-known/agent-skills/agent-native-cli/%s.tar.gz","digest":"%s"}}' "\${FAKE_SKILL_VERSION:-0.0.0}" "\${FAKE_SKILL_VERSION:-0.0.0}" "$FAKE_ARCHIVE_DIGEST" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
+  */agent-native-cli/*.tar.gz) printf '%s' "$FAKE_ARCHIVE_BYTES" >"$out"; printf '200 '; exit 0 ;;
+  */agent-skills/index.json) printf '{"skills":[{"name":"agent-native-cli","url":"https://fixture.invalid/.well-known/agent-skills/agent-native-cli/%s.tar.gz","digest":"%s"}]}' "\${FAKE_SKILL_VERSION:-0.0.0}" "$FAKE_ARCHIVE_DIGEST" >"$out"; printf '200 '; exit 0 ;;
+  */agent-native-cli/VERSION) printf '%s\\n' "\${FAKE_SKILL_VERSION:-0.0.0}" >"$out"; printf '200 '; exit 0 ;;
 esac
 case "$format" in
   '%{http_code}') printf '%s' "\${FAKE_WALK_CODE:-200}"; exit "\${FAKE_WALK_EXIT:-0}" ;;
@@ -72,9 +76,9 @@ const SITEMAP = [
   '<url><loc>https://anc.dev/privacy</loc></url>',
   '</urlset>',
 ].join('\n');
-const SOURCE_SKILL_VERSION: string = JSON.parse(
-  readFileSync(join(REPO_ROOT, 'src/data/skill/skill.json'), 'utf8'),
-).version;
+const SOURCE_SKILL_VERSION = readFileSync(join(REPO_ROOT, 'skill/agent-native-cli/VERSION'), 'utf8').trim();
+const ARCHIVE_BYTES = 'archive bytes';
+const ARCHIVE_DIGEST = `sha256:${createHash('sha256').update(ARCHIVE_BYTES).digest('hex')}`;
 const LOGIN_REDIRECT = 'https://team.cloudflareaccess.com/cdn-cgi/access/login/fixture';
 
 const PROD = ['--env', 'prod', '--prod-url', 'https://fixture.invalid'];
@@ -131,6 +135,8 @@ function postflight(
         PATH: `${bin}:${process.env.PATH}`,
         REAL_PATH: process.env.PATH,
         FAKE_CURL_DIR: bin,
+        FAKE_ARCHIVE_BYTES: ARCHIVE_BYTES,
+        FAKE_ARCHIVE_DIGEST: ARCHIVE_DIGEST,
         OP_SKILL: token ? bin : '/nonexistent',
         CF_ACCESS_CLIENT_ID: '',
         CF_ACCESS_CLIENT_SECRET: '',
@@ -428,7 +434,7 @@ describe('postflight gates that read staging through CF Access', () => {
       token: true,
       env: { FAKE_SKILL_VERSION: SOURCE_SKILL_VERSION },
     });
-    expect(matches.output).toContain('matches src/data/skill/skill.json');
+    expect(matches.output).toContain('matches skill/agent-native-cli/VERSION');
     expect(matches.status).toBe(0);
     const drifted = postflight(HOME, SCORECARDS, {
       gate: 'purge',

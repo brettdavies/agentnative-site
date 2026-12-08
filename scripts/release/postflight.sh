@@ -39,7 +39,10 @@
 #              bypass_cache=true + cache-hit on the same binary); prod runs
 #              accept either outcome (the bypass-gated path requires
 #              MCP_CACHE_BYPASS_ALLOWED which is staging-only).
-#   purge      `/skill.json` served version matches src/data/skill/skill.json
+#   purge      The skill package after its cache purge: the served record's version equals
+#              skill/agent-native-cli/VERSION at HEAD, the archive at its source.url hashes to its
+#              source.digest with no Content-Encoding, the agent-skills index entry equals the
+#              record, and the version pointer equals the version.
 #   backport   Merged PR to dev with the release slug in its title (prod only;
 #              SKIPped on staging)
 #   all        Run every above sequentially.
@@ -87,6 +90,7 @@ readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
 # Shared output helpers, gate counters, dependency checks ------------------
 
 . "$REPO_ROOT/scripts/release/_lib.sh"
+. "$REPO_ROOT/scripts/release/skill-hash.sh"
 
 # Argument parsing -----------------------------------------------------------
 
@@ -543,25 +547,75 @@ gate_mcp() {
 # Gate: purge ----------------------------------------------------------------
 
 gate_purge() {
-  header "Skill manifest cache-purge confirmation"
+  header "Skill package cache-purge confirmation"
   require_bin curl
   require_bin jq
   require_access purge || return 0
 
-  local served_v src_v
+  local record served_v src_v url digest
   fetch_to --retry-all-errors "${ENV_URL}/skill.json"
-  served_v=$(jq -r '.version // empty' "$FETCH_BODY" 2>/dev/null || true)
-  src_v=$(jq -r '.version' "$REPO_ROOT/src/data/skill/skill.json" 2>/dev/null || true)
+  record=$(<"$FETCH_BODY")
+  served_v=$(jq -r '.version // empty' <<<"$record" 2>/dev/null || true)
+  src_v=$(git -C "$REPO_ROOT" show "HEAD:skill/agent-native-cli/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
   if [[ "$FETCH_STATUS" -ne 0 || "$FETCH_CODE" != "200" || -z "$served_v" || -z "$src_v" ]]; then
     gate_fail "skill.json served vs source" \
-      "could not read one (served=$served_v source=$src_v; curl exited $FETCH_STATUS, $(fetch_detail))"
+      "could not read one (served=${served_v:-none} source=${src_v:-none}; curl exited $FETCH_STATUS, $(fetch_detail)); check that ${ENV_URL}/skill.json answers, then rerun"
     return
   fi
   if [[ "$served_v" == "$src_v" ]]; then
-    gate_pass "${ENV_URL}/skill.json version $served_v matches src/data/skill/skill.json"
+    gate_pass "${ENV_URL}/skill.json version $served_v matches skill/agent-native-cli/VERSION"
   else
     gate_fail "${ENV_URL}/skill.json version drift" \
-      "served=$served_v source=$src_v (purge edge cache: RELEASES.md § Skill releases step 5)"
+      "served=$served_v source=$src_v (purge edge cache: RELEASES.md § Skill releases step 4)"
+    return
+  fi
+
+  # The archive is fetched from this environment's own origin: the record's
+  # url names the origin the build targeted, which a staging run does not reach.
+  url=$(jq -r '.source.url // empty' <<<"$record")
+  digest=$(jq -r '.source.digest // empty' <<<"$record")
+  local path=${url#*://}
+  path=/${path#*/}
+  if [[ -z "$url" || -z "$digest" ]]; then
+    gate_fail "skill.json source" "the served record names no archive url or digest"
+    return
+  fi
+  local headers body_digest
+  headers=$(mktemp)
+  fetch_to --retry-all-errors -m 30 -D "$headers" "${ENV_URL}${path}"
+  body_digest=$(sha256_hex <"$FETCH_BODY")
+  if [[ "$FETCH_STATUS" -ne 0 || "$FETCH_CODE" != "200" ]]; then
+    gate_fail "skill archive" "no complete 200 from ${ENV_URL}${path} (curl exited $FETCH_STATUS, $(fetch_detail))"
+  else
+    if [[ "sha256:$body_digest" == "$digest" ]]; then
+      gate_pass "archive at ${ENV_URL}${path} hashes to the record digest"
+    else
+      gate_fail "skill archive digest" "served sha256:${body_digest:-none} vs record $digest (purge edge cache: RELEASES.md § Skill releases step 4)"
+    fi
+    if grep -qi '^content-encoding:' "$headers"; then
+      gate_fail "skill archive Content-Encoding" "the archive answers with a Content-Encoding, so a client can inflate it before the digest check"
+    else
+      gate_pass "archive answers with no Content-Encoding"
+    fi
+  fi
+  rm -f "$headers"
+
+  local entry
+  fetch_to --retry-all-errors "${ENV_URL}/.well-known/agent-skills/index.json"
+  entry=$(jq -r '.skills[] | select(.name == "agent-native-cli") | .url + " " + .digest' "$FETCH_BODY" 2>/dev/null || true)
+  if [[ "$FETCH_STATUS" -eq 0 && "$FETCH_CODE" == "200" && "$entry" == "$url $digest" ]]; then
+    gate_pass "agent-skills index entry equals the record"
+  else
+    gate_fail "agent-skills index entry" "index says '${entry:-none}', record says '$url $digest' (curl exited $FETCH_STATUS, $(fetch_detail); purge edge cache: RELEASES.md § Skill releases step 4)"
+  fi
+
+  local pointer
+  fetch_to --retry-all-errors "${ENV_URL}/.well-known/agent-skills/agent-native-cli/VERSION"
+  pointer=$(tr -d '[:space:]' <"$FETCH_BODY")
+  if [[ "$FETCH_STATUS" -eq 0 && "$FETCH_CODE" == "200" && "$pointer" == "$served_v" ]]; then
+    gate_pass "version pointer equals the record version ($served_v)"
+  else
+    gate_fail "skill version pointer" "pointer says '${pointer:-none}', record says $served_v (curl exited $FETCH_STATUS, $(fetch_detail); purge edge cache: RELEASES.md § Skill releases step 4)"
   fi
 }
 

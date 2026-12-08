@@ -489,48 +489,79 @@ request time in the Worker. The Worker only routes. This matches the Shiki-at-bu
 documentation surface pattern at
 `docs/solutions/architecture-patterns/agent-native-documentation-surface-2026-04-13.md`.
 
-### 3.9 Skill distribution — `/skill` and `/skill.json`
+### 3.9 Skill distribution: `/skill`, `/skill.json`, and the hosted package
 
-Two surfaces, one source. Agents fetch `/skill.json` (canonical, machine-primary). Humans fetch `/skill` (HTML render,
-identical commands). Both derive from `src/data/skill/skill.json` at build time, so drift is structurally impossible
-because there's only one source.
+One tree, one package, one record. The skill's files live in this repo under `skill/agent-native-cli/`. The build packs
+the git-tracked files into one archive and emits a record that every surface projects from, so a version, a digest, and
+an install command cannot differ between the surfaces that state them. Agents fetch `/skill.json` (canonical,
+machine-primary). Humans fetch `/skill` (HTML render, identical commands).
 
 **Architecture: agent-primary.** The JSON is the contract; the HTML is a templated render. v1 ships singular `/skill`
 for the single advertised skill (`agent-native-cli`); per-skill `/skill/<name>` URLs remain deferred until N>1. When a
 second skill ships, `/skill` becomes an index and per-skill content moves under `/skill/<name>`. The Worker's
 JSON-extension dispatch is already shape-agnostic, so no Worker code change is anticipated for that transition.
 
-**Source repo coupling.** This site vendors the skill manifest's per-host install commands and metadata at site build
-time into `src/data/skill/skill.json`. No fetch-on-build, no submodule, no `marketplace.json` machinery. Per
-`docs/solutions/architecture-patterns/cross-repo-artifact-sync-commit-over-fetch-20260420.md`. The skill repo
-(`brettdavies/agentnative-skill`) holds `main` as the published-release pointer and `dev` as the integration branch; the
-install command's bare `git clone --depth 1` lands on the skill repo's default branch (`main`), which the skill
-maintainer fast-forwards to each new release tag. Update detection is delegated to the skill bundle's
-`bin/check-update`, which compares the local bundle's `VERSION` against `main` on GitHub.
+**Package (`src/build/skill-package.mjs`).** The builder lists the tracked files with `git ls-files -s`, sorts them by
+path, and writes a `ustar` archive with owner and group IDs 0, `mtime` 0, no owner names, and the index's mode (`0644`
+or `0755`), inside a gzip stream of stored deflate blocks with header bytes `1f 8b 08 00 00 00 00 00 00 ff`. The bytes
+depend on the tracked tree and its index modes alone, so one tree has one SHA-256. The build fails by path on a tracked
+symlink, a file whose name starts with a dot, a path over 100 bytes, or a path segment outside `[A-Za-z0-9._-]`, because
+the installer enforces the same rules, and on a `VERSION` that is not one SemVer line. The archive's root holds
+`SKILL.md`, with no wrapper directory.
 
-**`/skill.json` shape (v1):**
+**URLs.** The package adds two URLs under `/.well-known/agent-skills/agent-native-cli/`:
 
-| Key               | Type    | Notes                                                                                         |
-| ----------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `schema_version`  | integer | `1`. Bump on incompatible structural change.                                                  |
-| `type`            | string  | `"agent-skill"`.                                                                              |
-| `name`            | string  | `"agent-native-cli"`. Slug, kebab-case.                                                       |
-| `version`         | string  | Semver. Bumped per skill release.                                                             |
-| `description`     | string  | One sentence.                                                                                 |
-| `principles_url`  | string  | `https://anc.dev/p1`.                                                                         |
-| `license`         | string  | `"MIT"`.                                                                                      |
-| `source.type`     | string  | `"git"`.                                                                                      |
-| `source.url`      | string  | `https://github.com/brettdavies/agentnative-skill.git`.                                       |
-| `install`         | object  | Per-host map: `claude_code`, `codex`, `cursor`, `opencode` → `git clone --depth 1 …` command. |
-| `update`          | string  | `cd <install-dir> && git pull --ff-only`.                                                     |
-| `uninstall`       | string  | `rm -rf <install-dir>`.                                                                       |
-| `skill_page_html` | string  | `https://anc.dev/skill`.                                                                      |
+| URL                | Content                                                | Cache                                 |
+| ------------------ | ------------------------------------------------------ | ------------------------------------- |
+| `<version>.tar.gz` | The archive, `application/gzip`, no `Content-Encoding` | `public, max-age=31536000, immutable` |
+| `VERSION`          | The version, one line, `text/plain; charset=utf-8`     | Path-keyed short cache                |
 
-**Build-emitter validation (`src/build/skill.mjs`).** `loadSkillData()` is fail-fast: missing required keys, non-semver
-`version`, empty `install` map, install commands not starting with `git clone --depth 1`, and bare-clone commands (no
-explicit destination path) all reject the build at startup. The explicit-destination invariant is non-optional defense
-for the repo-name asymmetry: the skill repo is named `agentnative-skill` but the skill itself is named
-`agent-native-cli`; a bare `git clone` lands on the repo name and breaks every host's skill-discovery convention.
+Both answer with `Access-Control-Allow-Origin: *` and `X-Robots-Tag: noindex`, and neither carries a markdown twin, a
+`Link` header, or `Vary`: each has one representation, and a client that hashes the bytes must receive them unchanged.
+`/.well-known/agent-skills/index.json` lists the skill as an `archive` entry whose `url` and `digest` equal the record's
+`source.url` and `source.digest`.
+
+**Source split.** `src/data/skill/skill.json` holds only the stable fields (identity, description, license,
+`destinations`, `uninstall`, `skill_page_html`). The build owns `version`, `source`, `install`, `update`, and
+`anc_min_version`, and `loadSkillData()` rejects a source that carries one of them, so the source cannot disagree with
+the package. Other failures reject the build at startup too: a missing required key, an empty `destinations` map, a
+destination that does not start with `~/` or end with `/agent-native-cli`.
+
+**`/skill.json` shape (`schema_version` 1; only keys are added):**
+
+| Key                 | Type    | Notes                                                                                         |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `schema_version`    | integer | `1`. Bump on incompatible structural change.                                                  |
+| `type`              | string  | `"agent-skill"`.                                                                              |
+| `name`              | string  | `"agent-native-cli"`. Slug, kebab-case.                                                       |
+| `version`           | string  | SemVer, read from `skill/agent-native-cli/VERSION`.                                           |
+| `description`       | string  | One sentence.                                                                                 |
+| `principles_url`    | string  | `https://anc.dev/p1`.                                                                         |
+| `license`           | string  | `"MIT OR Apache-2.0"`.                                                                        |
+| `source.type`       | string  | `"archive"`.                                                                                  |
+| `source.url`        | string  | The archive URL for this version, on the origin the build targets.                            |
+| `source.digest`     | string  | `sha256:` plus 64 lowercase hex characters, over the archive's bytes.                         |
+| `source.size`       | integer | The archive's length in bytes.                                                                |
+| `source.media_type` | string  | `"application/gzip"`.                                                                         |
+| `source.files`      | array   | One `{path, digest, size}` object per packed file, sorted by path.                            |
+| `destinations`      | object  | Per-host map: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode` → install path. |
+| `install`           | object  | Per-host map → `anc skill install <host>`.                                                    |
+| `update`            | string  | `anc skill update <host>`.                                                                    |
+| `anc_min_version`   | string  | The first `anc` release whose `anc skill install` reads the archive.                          |
+| `uninstall`         | string  | `rm -rf <install-dir>`.                                                                       |
+| `skill_page_html`   | string  | `https://anc.dev/skill`.                                                                      |
+
+`dist/skill.json` is byte-stable: keys sorted at every level, two-space indent, trailing newline, and pure ASCII (a
+non-ASCII character is a `\uXXXX` escape). The post-build minification step leaves it as written.
+
+**Verification.** A consumer verifies in three steps: fetch the record, download `source.url`, and compare the archive's
+SHA-256 with `source.digest`. The check proves the archive is the one the record names. It adds no second root of trust,
+because both come from anc.dev over HTTPS. `/skill` states this in its trust paragraph.
+
+**`/skill` content.** One page, from the record: `anc skill install <host>` per host and `--all`, a manual install
+(`curl`, a checksum check, and `tar -xzf` into the host's directory), the `npx skills add https://anc.dev --skill
+agent-native-cli -g -a <agent> -y` line, update, uninstall, the trust paragraph, and a programmatic pointer. The page and
+its markdown twin read the record's values, never their own copies.
 
 **Header contract (`src/worker/headers.ts`).** The Worker's HTML/markdown branches are joined by a JSON-extension branch
 detected by URL ending in `.json` (extension, not prefix; any `/<slug>.json` endpoint reuses the branch, so the v2
@@ -546,21 +577,23 @@ X-Robots-Tag:                noindex
 No `Link: rel="alternate"` and no `X-Llms-Txt` on JSON paths, because there's no markdown twin for `.json`. The
 `Accept: text/markdown` content-negotiation rewrite in `src/worker/index.ts` short-circuits on `.json` paths so
 `Accept: text/markdown` against `/skill.json` returns the JSON unchanged rather than 404'ing on a non-existent
-`/skill.json.md` twin.
+`/skill.json.md` twin. The archive and pointer branches are in the URL table above.
 
 **Build-step outputs (added to the §3.4.1 table):**
 
-| Source                      | Emitted as                                            | Notes                                                              |
-| --------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
-| `src/data/skill/skill.json` | `dist/skill.json`, `dist/skill.html`, `dist/skill.md` | Canonical JSON + HTML render + markdown twin, all from one source. |
+| Source                                    | Emitted as                                                                        | Notes                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `skill/agent-native-cli/` (tracked files) | `dist/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and `…/VERSION` | The archive and its pointer, from one package build.               |
+| `skill/agent-native-cli/` (tracked files) | `dist/_internal/skill/agent-native-cli/**`                                        | A private per-file copy for the Worker; `/_internal/*` is a 404.   |
+| `src/data/skill/skill.json` + the package | `dist/skill.json`, `dist/skill.html`, `dist/skill.md`                             | Canonical JSON + HTML render + markdown twin, all from one record. |
 
 `/skill` enters `sitemap.xml` and `llms.txt` (under a `## Skill` section); `/skill.json` enters `llms.txt` but NOT the
 sitemap because `X-Robots-Tag: noindex` keeps it out of search engines.
 
-**Release runbook entry.** The skill-release procedure lives in `RELEASES.md`. Each skill release bumps `version` in
-`src/data/skill/skill.json` if the manifest's user-facing fields changed (cache-purge `/skill`, `/skill.json`, and
-`/skill.md` against the Cloudflare cache-purge API after deploy). Update detection at install sites is handled by the
-skill bundle's `bin/check-update`, not by a manifest field.
+**Release runbook entry.** The skill-release procedure lives in `RELEASES.md` § Skill releases: the versioning
+contract, the preflight identity gate, the five-URL cache purge, the postflight checks, and the rollback rules. Update
+detection at install sites is handled by the skill bundle's `bin/check-update`, which reads the version pointer, not by
+a record field.
 
 ### 3.10 CLI install — `/install`
 
@@ -1226,7 +1259,7 @@ progress twin and the not-found twin carry no block.
 | `/scorecards`           | every scorecard's audit day, `registry.yaml`, `08-scorecards-emit.mjs`, `scorecards-render.mjs`                                                         |
 | `/score/<tool>`         | the scorecard's audit day                                                                                                                               |
 | `/coverage`             | `coverage-matrix.json`, `coverage.mjs`, `08-scorecards-emit.mjs`                                                                                        |
-| `/skill`                | `skill.json`, `skill.mjs`                                                                                                                               |
+| `/skill`                | `skill.json`, `skill/agent-native-cli/VERSION`, `skill.mjs`, `skill-page.mjs`                                                                           |
 
 **Served dates.** The Worker dates what it fills from stored scorecards, in the same four places, with the same day
 format. A record or row whose date does not parse states no date; the Worker never invents one.

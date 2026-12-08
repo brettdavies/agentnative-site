@@ -53,6 +53,7 @@ import {
   resetMcpTestState,
   STAGING_TEST_ORIGIN,
 } from './helpers/mcp-rpc';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const NON_CANONICAL_ORIGIN = STAGING_TEST_ORIGIN;
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
@@ -536,7 +537,12 @@ describe('discovery documents name the origin they were served from', () => {
     seedDir = await mkdtemp(join(tmpdir(), 'site-origin-discovery-'));
     await emitDiscovery({ distDir: seedDir, baseUrl: CANONICAL_SITE_URL });
     await writeFile(join(seedDir, 'mcp-skill.md'), '# MCP skill\n');
-    await emitAgentReadiness({ distDir: seedDir, baseUrl: CANONICAL_SITE_URL });
+    await emitAgentReadiness({
+      distDir: seedDir,
+      baseUrl: CANONICAL_SITE_URL,
+      skillRecord: FIXTURE_SKILL_RECORD,
+      skillDescription: FIXTURE_SKILL_DESCRIPTION,
+    });
   });
 
   afterAll(async () => {

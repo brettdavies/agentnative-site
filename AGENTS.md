@@ -54,11 +54,16 @@ anchors, and semantic HTML. Keep this framing in every decision.
 - `/install`: human-facing install page for the `agentnative` CLI itself (HTML + markdown twin only, no JSON manifest;
   `brew`, `cargo`, and platform archives, sourced from `content/install.md`)
 - `/about`: attribution, versioning, credits (subtle: the site does not lead with Brett's name)
-- `/skill`: human-facing install page for the `agent-native-cli` skill bundle (rendered HTML; mixed-register prose +
-  per-host clone commands)
-- `/skill.json`: canonical machine-primary skill manifest. Same data, agent-readable. `Content-Type: application/json`,
-  `X-Robots-Tag: noindex`. Both `/skill` and `/skill.json` derive from `src/data/skill/skill.json` at build time; full
-  surface contract in `DESIGN.md` §3.9
+- `/skill`: human-facing install page for the `agent-native-cli` skill (rendered HTML; mixed-register prose + `anc skill
+  install <host>`, a manual download-and-verify install, and the `npx skills add` line)
+- `/skill.json`: canonical machine-primary skill record. Same data, agent-readable. `Content-Type: application/json`,
+  `X-Robots-Tag: noindex`. `/skill`, `/skill.json`, the agent-skills index entry, and the archive derive from one
+  record, built from `skill/agent-native-cli/` (the skill's files, in this repo) and `src/data/skill/skill.json` (its
+  stable fields); full surface contract in `DESIGN.md` §3.9
+- `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and `/.well-known/agent-skills/agent-native-cli/VERSION`:
+  the hosted package (a deterministic archive, its digest in the record) and the one-line version pointer the skill's
+  `bin/check-update` reads. A PR that changes the package bumps `skill/agent-native-cli/VERSION`;
+  `RELEASES.md` § Skill releases holds the contract
 - `content/*.md`: markdown source of truth for every page (principle files, check, about, index)
 - Cloudflare Worker: routes requests. `.md` suffix OR `Accept: text/markdown` returns raw markdown source; otherwise
   returns HTML rendered from the same markdown via CommonMark
@@ -381,6 +386,11 @@ exercising `score_cli`.
 default capabilities refuse, so an audit through `bun run dev` fails closed with `anc_version_unreadable` naming the
 refused namespace. Cloudflare's default scheduling policy grants the capability; the `durable_object` policy does not
 (`tests/wrangler-config.test.ts`).
+
+**The skill package's URLs follow `PUBLIC_BASE_URL`.** `bun run dev` builds without it, so the local `/skill`,
+`/skill.json`, and agent-skills index name `https://anc.dev` for the archive, and the manual install and the
+`npx skills add` line fetch production's. To install the skill from the local Worker, run
+`PUBLIC_BASE_URL=http://localhost:8787 bun run dev`.
 
 **The video binding has no local simulation.** `--local` turns remote bindings off, so a local render cannot call the
 Media binding. Set `OG_VIDEO_ENABLED="true"` in the site's `.dev.vars.staging` and `LOCAL_MEDIA_STANDIN="true"` in the
