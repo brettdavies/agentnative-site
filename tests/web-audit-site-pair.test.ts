@@ -209,8 +209,8 @@ describe('without a redirect between them the two hosts stay separate sites', ()
   });
 
   test('a host with no pair is audited alone and requests no sibling', async () => {
-    const { complete, wire } = await run('203.0.113.7', { 'https://203.0.113.7/': html });
-    expect(complete?.scorecard.tool.name).toBe('203.0.113.7');
+    const { complete, wire } = await run('8.8.8.8', { 'https://8.8.8.8/': html });
+    expect(complete?.scorecard.tool.name).toBe('8.8.8.8');
     expect(complete?.pair).toBeUndefined();
     expect(wire.some((line) => line.includes('www.'))).toBe(false);
   });

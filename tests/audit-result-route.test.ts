@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { emitShellTemplate } from '../src/build/shell.mjs';
-import { scoreJsonPath, scoreMarkdownPath, scorePath } from '../src/shared/audit-routes';
+import { scoreJsonPath, scoreMarkdownPath, scorePath, TARGET_MAX_LENGTH } from '../src/shared/audit-routes';
 import type { RenderService } from '../src/shared/og-render';
 import { SCORE_OG_TEMPLATE, scoreOgClipPath, scoreOgPath } from '../src/shared/score-og';
 import { WEBMCP_SCRIPT } from '../src/shared/webmcp-script';
@@ -70,6 +70,7 @@ const CURATED_SCORECARD = {
   spec_version: SPEC_VERSION,
   tool: { name: 'ripgrep', binary: 'rg', version: '15.1.0' },
   badge: { score_pct: 92, eligible: true, embed_markdown: '![badge](/badge/ripgrep.svg)' },
+  run: { started_at: '2026-10-28T15:52:55.243773537Z' },
   results: [],
 };
 const CURATED_HTML = `<!doctype html><html><head><title>ripgrep</title>
@@ -302,6 +303,7 @@ describe('curated slugs (registry first)', () => {
     expect(body).toMatchObject({ kind: 'cli', tier: 'registry', target: 'ripgrep', score_pct: 92 });
     expect(body.scorecard_url).toBe(`${ORIGIN}${scorePath('ripgrep')}`);
     expect(body.json_url).toBe(`${ORIGIN}${scoreJsonPath('ripgrep')}`);
+    expect(body.freshness).toEqual({ cached: true, scored_at: '2026-10-28T15:52:55.243773537Z', refresh_after: null });
     expect(env._r2Gets).toEqual([]);
     for (const [path, target] of [
       ['/score/rg/json', '/score/ripgrep/json'],
@@ -345,6 +347,15 @@ describe('curated slugs (registry first)', () => {
     const res = await route('/score/ripgrep', env);
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain('not found page');
+  });
+
+  test('a name that is an inherited object property and not a registry key answers 404 not_found', async () => {
+    const env = await seededEnv();
+    for (const target of ['constructor', 'toString']) {
+      const res = await route(`/score/${target}/json`, env);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('not_found');
+    }
   });
 
   test('a registry entry without a committed scorecard is not a curated hit and a metadata-only slug resolves like a live target', async () => {
@@ -1577,5 +1588,92 @@ describe('a Worker-rendered result page carries the day its scoring ran', () => 
       twin: undefined,
       twinOpensWith: ['title', 'description', 'url', 'target'],
     });
+  });
+});
+
+describe('a Worker-rendered result page states a description search engines can show whole', () => {
+  const realShell = { '/_internal/score-live-shell.html': emitShellTemplate() };
+  const longHost = `${'a'.repeat(63)}.${'b'.repeat(30)}.example.com`;
+
+  const descriptionOf = (html: string) => html.match(/<meta name="?description"? content="([^"]*)"/)?.[1] ?? '';
+
+  test('a scorecard names its target when the sentence fits', async () => {
+    const env = await seededEnv({ assets: realShell });
+    const html = await (await route('/score/anc.dev', env, { accept: 'text/html' })).text();
+    expect(descriptionOf(html)).toMatch(/^anc\.dev scored \d+% for agent-readiness/);
+  });
+
+  test('a scorecard for a 100-character host drops the host and stays in range', async () => {
+    expect(longHost.length).toBeGreaterThan(100);
+    const env = await makeEnv({
+      cache: { [await webKeyFor(`https://${longHost}/`, SPEC_VERSION)]: WEB_RECORD },
+      assets: realShell,
+    });
+    const res = await route(`/score/${longHost}`, env, { accept: 'text/html' });
+    expect(res.status).toBe(200);
+    const description = descriptionOf(await res.text());
+    expect(description).toMatch(/^Scored \d+% for agent-readiness against the agentnative web audit/);
+    expect(description.length).toBeGreaterThanOrEqual(25);
+    expect(description.length).toBeLessThanOrEqual(160);
+  });
+
+  test('the not-audited page for a target at the length cap states a description in range', async () => {
+    const env = await makeEnv({ assets: realShell });
+    const target = `${'a'.repeat(63)}.${'b'.repeat(TARGET_MAX_LENGTH - 66)}.c`;
+    expect(target).toHaveLength(TARGET_MAX_LENGTH);
+    const res = await route(`/score/${target}`, env, { accept: 'text/html' });
+    expect(res.status).toBe(404);
+    expect(descriptionOf(await res.text())).toBe(`No audit exists for ${target} yet.`);
+    expect(`No audit exists for ${target} yet.`.length).toBeLessThanOrEqual(160);
+  });
+
+  test('the not-audited page for a one-character target states a description in range', async () => {
+    const env = await makeEnv({ assets: realShell });
+    const description = descriptionOf(await (await route('/score/x', env, { accept: 'text/html' })).text());
+    expect(description).toBe('No audit exists for x yet.');
+    expect(description.length).toBeGreaterThanOrEqual(25);
+  });
+});
+
+describe('a Worker-rendered result page states a title that names the brand', () => {
+  const realShell = { '/_internal/score-live-shell.html': emitShellTemplate() };
+  const longHost = `${'a'.repeat(63)}.${'b'.repeat(30)}.example.com`;
+
+  const headOf = (html: string) => ({
+    title: html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '',
+    ogTitle: html.match(/<meta property="?og:title"? content="([^"]*)"/)?.[1] ?? '',
+  });
+
+  test('a website scorecard adds the brand to <title> and leaves og:title bare', async () => {
+    const env = await seededEnv({ assets: realShell });
+    const head = headOf(await (await route('/score/anc.dev', env, { accept: 'text/html' })).text());
+    expect(head).toEqual({
+      title: 'anc.dev — Agent-Readiness Audit · agentnative',
+      ogTitle: 'anc.dev — Agent-Readiness Audit',
+    });
+  });
+
+  test('a CLI scorecard adds the brand to <title>', async () => {
+    const env = await seededEnv({ assets: realShell });
+    const head = headOf(await (await route('/score/ouch', env, { accept: 'text/html' })).text());
+    expect(head.title).toBe('ouch — Agent-Native Scorecard · agentnative');
+  });
+
+  test('a 100-character host leaves the lane label out of <title> to stay within 70 characters', async () => {
+    const env = await makeEnv({
+      cache: { [await webKeyFor(`https://${longHost}/`, SPEC_VERSION)]: WEB_RECORD },
+      assets: realShell,
+    });
+    const head = headOf(await (await route(`/score/${longHost}`, env, { accept: 'text/html' })).text());
+    expect(head.title.length).toBeLessThanOrEqual(70);
+    expect(head.title).toContain('agentnative');
+    expect(head.title.startsWith(longHost.slice(0, 20))).toBe(true);
+    expect(head.ogTitle).toBe(`${longHost} — Agent-Readiness Audit`);
+  });
+
+  test('the not-audited page states its own title and the brand', async () => {
+    const env = await makeEnv({ assets: realShell });
+    const head = headOf(await (await route('/score/nosuchtool', env, { accept: 'text/html' })).text());
+    expect(head).toEqual({ title: 'Not audited yet · agentnative', ogTitle: 'Not audited yet' });
   });
 });
