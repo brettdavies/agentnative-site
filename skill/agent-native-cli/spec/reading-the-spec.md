@@ -16,13 +16,9 @@ against instead of prose. Each entry has:
   requirement binds.
 - **`summary`**: one sentence, mirrored by the prose bullet.
 
-Requirement text names a flag by its double-dash spelling (`--force`, `--quiet`, `--output`). A tool whose help declares
-no double-dash name follows the Go `flag` convention, where one dash and two name the same flag, and meets the
-requirement with the single-dash spelling: `-force` on `terraform force-unlock` satisfies a requirement that names
-`--force`. In a help that declares any double-dash name, a single-dash word is a name of its own and does not stand in
-for the double-dash spelling. A single letter is a different name in either case and meets only a requirement that names
-that letter, so `-f` meets `--force` only where the requirement also names `-f`.
+[`principles/flag-names.md`](https://github.com/brettdavies/agentnative/blob/v0.8.0/principles/flag-names.md) defines how a flag name in requirement text applies to a tool's
+help, single-dash spellings and single letters included.
 
-[`principles/AGENTS.md`](https://github.com/brettdavies/agentnative/blob/v0.7.0/principles/AGENTS.md) is the full authoring and governance contract: frontmatter fields,
+[`principles/AGENTS.md`](https://github.com/brettdavies/agentnative/blob/v0.8.0/principles/AGENTS.md) is the full authoring and governance contract: frontmatter fields,
 requirement-ID conventions, the conditional-applicability propagation table, the `last-revised` discipline, the status
 lifecycle, and the coupled-release protocol with the linter.
