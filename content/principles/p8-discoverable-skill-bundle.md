@@ -16,6 +16,10 @@ durably register what it learned, and re-pays the discovery cost on every fresh 
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - *(Applies when: CLI ships a skill bundle.)* An install path that registers the bundle with installed agent runtimes.

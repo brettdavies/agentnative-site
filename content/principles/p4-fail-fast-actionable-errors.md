@@ -19,6 +19,10 @@ errors at the exit-code layer; this standard adopts `sysexits.h` numbering so ag
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - Parse arguments with `try_parse()` instead of `parse()`. Clap's `parse()` calls `process::exit()` directly, bypassing
@@ -46,8 +50,8 @@ errors at the exit-code layer; this standard adopts `sysexits.h` numbering so ag
 - *(Applies when: CLI makes network calls.)* Config and auth validation happen before any network call, failing at the
   earliest possible point. The three-tier structure (meta-commands, local-only commands, network commands) is defined in
   [P6](/p6); this requirement covers the network-call ordering it implies.
-- Error output respects `--output json`: JSON-formatted errors go to stderr when JSON output is selected, consistent
-  with [P2](/p2)'s stream discipline (stdout for data, stderr for diagnostics).
+- Error output respects the active JSON output mode, as [P2](/p2) defines it: JSON-formatted errors go to stderr when
+  JSON output is selected, consistent with P2's stream discipline (stdout for data, stderr for diagnostics).
 - *(Applies when: rejecting input against an enum or a fixed-allowed-values set.)* The error message includes the valid
   set. `unknown command 'lst' (valid: list, get, create, update, delete)` is more useful than `unknown command 'lst'`:
   the agent learns the surface from the failure instead of going back to `--help`.

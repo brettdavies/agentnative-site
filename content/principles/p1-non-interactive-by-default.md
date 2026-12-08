@@ -14,6 +14,10 @@ deadlock.
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - Every flag settable via environment variable. Use a falsey-value parser for booleans so that `TOOL_QUIET=0` and
@@ -27,12 +31,16 @@ deadlock.
 
 - When stdin is not a TTY, or when `--no-interactive` is set, every blocking-input surface (prompt libraries, read-line
   calls, TUI session initialization) resolves from defaults, reads from stdin, or exits non-zero with an actionable
-  error. The tool MUST NOT block waiting for input that cannot arrive.
-- *(Applies when: CLI authenticates against a remote service.)* A headless authentication path. The canonical flag is
-  `--no-browser`, which triggers the OAuth 2.0 Device Authorization Grant
+  error. The tool MUST NOT block waiting for input that cannot arrive. `--no-interactive` is the canonical name;
+  `--non-interactive`, `--batch`, `--yes`, `--no-input`, `--print`, and `--assume-yes` are accepted spellings of the
+  same switch.
+- *(Applies when: CLI authenticates through a browser-based flow.)* A headless authentication path. The canonical flag
+  is `--no-browser`, which triggers the OAuth 2.0 Device Authorization Grant
   ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)): the CLI prints a URL and a code; the user authorizes on another
   device. Agents cannot open browsers. Non-canonical alternatives (`--device-code`, `--remote`, `--headless`) are
-  acceptable but SHOULD migrate toward `--no-browser`.
+  acceptable when they select that headless path, but SHOULD migrate toward `--no-browser`. A tool whose only
+  credentials are static (an API key or token from the environment or a file) has no browser to avoid, so this
+  requirement does not apply to it; the secret-input requirement below governs how it reads them.
 - *(Applies when: CLI accepts secret material as input.)* At least one input path that does not leak the secret into
   process listings, shell history, or the parent environment. The two leak-resistant paths are stdin and a `--*-file`
   flag pointing at a credential file. Flag-value forms (`--token <value>`) and environment variables (`TOOL_TOKEN`) MAY
@@ -42,16 +50,18 @@ deadlock.
 
 **SHOULD:**
 
-- Auto-detect non-interactive context via TTY detection on stdin (and stderr, where prompts target it) and suppress
-  prompts when no terminal is present, even without an explicit `--no-interactive` flag. Language-specific entry points:
-  `std::io::IsTerminal` in Rust 1.70+, `process.stdin.isTTY` in Node, `sys.stdin.isatty()` in Python.
+- Auto-detect non-interactive context via TTY detection on stdin, plus stderr where a prompt renders there, and suppress
+  prompts when no terminal is present, even without an explicit `--no-interactive` flag. A check on stdout alone does
+  not count: a prompt reads stdin, so stdout says nothing about whether an answer can arrive. Language-specific entry
+  points: `std::io::IsTerminal` in Rust 1.70+, `process.stdin.isTTY` in Node, `sys.stdin.isatty()` in Python.
 - Document default values for prompted inputs in `--help` output so agents can pass them explicitly instead of accepting
   whatever default ships.
 
 **MAY:**
 
 - Offer rich interactive experiences (spinners, progress bars, multi-select menus) when a TTY is detected and
-  `--no-interactive` is not set, provided the non-interactive path remains fully functional.
+  `--no-interactive` is not set, provided the non-interactive path remains fully functional. A flag that selects such an
+  experience is named `--tui`, `--interactive`, or `--ui`.
 
 ## Scope
 
@@ -62,10 +72,13 @@ verdicts for TTY-driving-agent scenarios are probable-but-not-verified; see [/co
 
 ## Evidence
 
-- `--no-interactive` flag in the CLI struct with an env-var binding.
+- `--no-interactive` flag, or an accepted spelling (`--non-interactive`, `--batch`, `--yes`, `--no-input`, `--print`,
+  `--assume-yes`), in the CLI struct with an env-var binding.
 - Boolean env vars parsed with a falsey-value parser (not the default string parser).
-- TTY guard wrapping every `dialoguer`, `inquire`, or equivalent prompt call.
-- `--no-browser` flag present on authenticated CLIs.
+- A stdin TTY guard wrapping every `dialoguer`, `inquire`, or equivalent prompt call: `std::io::stdin().is_terminal()`
+  in Rust, `process.stdin.isTTY` in Node, `sys.stdin.isatty()` in Python. A prompt that renders on stderr also checks
+  stderr (`std::io::stderr().is_terminal()`, `process.stderr.isTTY`, `sys.stderr.isatty()`).
+- `--no-browser`, or an accepted alternative, defined as a flag on CLIs that open a browser to authenticate.
 - `env = "TOOL_..."` attribute on every flag that takes user input.
 - A stdin or `--*-file` path for every secret-accepting flag, present alongside (not instead of) any convenience
   flag-value or env-var alternative.
@@ -83,5 +96,5 @@ verdicts for TTY-driving-agent scenarios are probable-but-not-verified; see [/co
   listings.
 
 Measured by audit IDs `p1-env-hints`, `p1-env-flags-source`, `p1-non-interactive`, `p1-flag-existence`,
-`p1-non-interactive-source`, `p1-headless-auth`, `p1-secret-non-leaky-path`, `p1-tty-detection-source`,
+`p1-non-interactive-source`, `p1-headless-auth`, `p1-secret-non-leaky-path`, `p1-prompt-tty-source`,
 `p1-defaults-in-help`, `p1-rich-tui`. Run `anc audit --principle 1 .` against the CLI under test to see each.

@@ -108,7 +108,7 @@ audited says so; a miss returns a typed redirect. None of the three is an error.
   "markdown_url": "https://anc.dev/score/cowsay/md",
   "json_url": "https://anc.dev/score/cowsay/json",
   "freshness": { "cached": true, "scored_at": "2026-09-14T18:02:11.000Z", "refresh_after": "2026-09-21T18:02:11.000Z" },
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
   "anc_version": "0.7.2"
 }
@@ -125,7 +125,7 @@ audited says so; a miss returns a typed redirect. None of the three is an error.
 {
   "found": false,
   "next_tool": "score_cli",
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "message": "no cached scorecard for this input. Call score_cli with the same arguments to run a fresh audit (subject to the audit rate limit and the operator-controlled live-scoring kill switch)."
 }
 ```
@@ -153,7 +153,7 @@ container run, no cost). On a true cache miss it runs a metered audit and return
   "markdown_url": "https://anc.dev/score/some-new-cli/md",
   "json_url": "https://anc.dev/score/some-new-cli/json",
   "freshness": { "cached": true, "scored_at": "2026-09-14T18:02:11.000Z", "refresh_after": "2026-09-21T18:02:11.000Z" },
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
   "message": "a cached live-score result already exists; call get_scorecard for the inline record."
 }
@@ -169,7 +169,7 @@ container run, no cost). On a true cache miss it runs a metered audit and return
   "markdown_url": "https://anc.dev/score/some-new-cli/md",
   "json_url": "https://anc.dev/score/some-new-cli/json",
   "freshness": { "cached": false, "scored_at": "2026-09-14T18:09:02.000Z", "refresh_after": "2026-09-21T18:09:02.000Z" },
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
   "anc_version": "0.7.2"
 }
@@ -394,7 +394,7 @@ look up exactly which requirement a finding maps to.
 
 // tools/call list_spec_sections
 {
-  "spec_version": "0.7.0",
+  "spec_version": "0.8.0",
   "sections": [
     { "slug": "readme", "title": "README", "level": 1, "parent_slug": null },
     { "slug": "p1-non-interactive-by-default", "title": "Non-interactive by default", "level": 2, "parent_slug": "principles" },
@@ -408,7 +408,7 @@ look up exactly which requirement a finding maps to.
   "section": {
     "slug": "scoring", "title": "Scoring",
     "body_markdown": "...",
-    "spec_version": "0.7.0"
+    "spec_version": "0.8.0"
   }
 }
 ```
