@@ -2,7 +2,7 @@
 
 The agent-native CLI spec is `status: active` because the contracts are stable enough to cite, not because anything is
 locked. The pressure-test mechanism is how the spec revises a position when a finding warrants it. This page is the
-navigation across the four repos that make up the project, plus the honest expectations on response time.
+navigation across the three repos that make up the project, plus the honest expectations on response time.
 
 ## What kinds of contribution are welcome
 
@@ -51,12 +51,13 @@ This site. The leaderboard renderer, the live-scoring loop, the per-tool scoreca
 - [File a site bug](https://github.com/brettdavies/agentnative-site/issues/new?template=site-bug.yml) (Tier 1)
 - [Source repo](https://github.com/brettdavies/agentnative-site)
 
-### Skill bundle: [agentnative-skill](https://github.com/brettdavies/agentnative-skill)
+### Skill bundle: [skill/agent-native-cli](https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli)
 
 The `agent-native-cli` bundle that agents discover via filesystem convention. The install paths, the host-runtime
 detection, the SKILL.md prose.
 
-- [Source repo + intake](https://github.com/brettdavies/agentnative-skill)
+- [Source](https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli)
+- [File an issue](https://github.com/brettdavies/agentnative-site/issues/new/choose)
 
 ## Response expectations (the honest part)
 

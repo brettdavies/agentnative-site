@@ -93,7 +93,8 @@ For now: rerun `./scripts/sync-spec.sh` manually whenever `cat src/data/spec/VER
 
 - Site rendering source — that's `content/`.
 - Generated HTML/CSS/JS — that's `dist/` (gitignored).
-- Skill bundle metadata — that's `src/data/skill.json`, hand-edited (not vendored).
+- Skill bundle — that's `skill/agent-native-cli/`, with its stable record fields in `src/data/skill/skill.json`;
+  both are authored in this repo, not vendored. The bundle's own `spec/` copy is written by `scripts/sync-spec.sh`.
 - Coverage matrix — that's `src/data/coverage-matrix.json`, vendored from agentnative-cli via
   `scripts/sync-coverage-matrix.sh`.
 
