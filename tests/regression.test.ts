@@ -714,6 +714,14 @@ describe('regression #10 — one content date per page', () => {
           'src/build/skill-page.mjs',
         ],
       },
+      ...['openapi', 'well-known-mcp-card'].map((id) => ({
+        path: `/fix/${id}`,
+        files: [
+          'src/data/web-audit/registry.yaml',
+          'src/data/web-audit/remediation.yaml',
+          'src/build/15-web-audit-skills.mjs',
+        ],
+      })),
     ];
     for (const { path, files, board: ranksBoard } of inputMap) {
       const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : [])];
