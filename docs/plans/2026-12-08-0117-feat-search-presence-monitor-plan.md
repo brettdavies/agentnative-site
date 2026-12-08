@@ -105,7 +105,7 @@ The quota ledger, the submission ledger (`~/.local/state/search-presence/submiss
 
 ### KTD5: The alert is a failed systemd user unit, kept failed by an alert file until acknowledged
 
-This follows `docs/solutions/design-patterns/headless-scheduled-check-alerts-by-failing-its-unit-and-agent-sessions-list-failed-units.md`. The dotfiles SessionStart hook `failed-user-units.sh` names every failed user unit under the banner of every Claude session on the host, and in the agent's context. When `report.py worse` exits 1, D1 appends the worse list to `.context/search-presence/alert.md` and exits 1. Every later run of either unit also exits 1 while `alert.md` exists, so the 30-minute release tick keeps the alert up instead of clearing it on its next quiet run. Acknowledging means trashing `alert.md`; the next tick exits 0 and the failed state clears. No mail, chat or push channel is added.
+This follows `docs/solutions/design-patterns/headless-scheduled-check-alerts-by-failing-its-unit-and-agent-sessions-list-failed-units.md`. The dotfiles SessionStart hook `failed-user-units.sh` names every failed user unit under the banner of every Claude session on the host, and in the agent's context. When `report.py worse` exits 1, D1 appends the worse list to `.context/search-presence/alert.md` and exits 1. Every later run of either unit also exits 1 while `alert.md` exists, so the 30-minute release tick keeps the alert up instead of clearing it on its next quiet run. Acknowledging is one command, `trash ~/dev/agentnative-site/.context/search-presence/alert.md && systemctl --user reset-failed search-presence-weekly.service search-presence-release.service`; without `reset-failed` the weekly unit would stay failed until its next Monday run. On exit 1 or 2, D1 sets the unit's status text with `systemd-notify --status="<n> worse | <reason>; read <alert.md path>; ack: trash it and reset-failed both units"`, which `failed-user-units.sh` prints beside the unit's name, so the session banner carries the next step (the `nvidia-gpu-verify` unit's pattern, with `NotifyAccess=all`). Two run failures also go into `alert.md`, because each would otherwise clear at the next 30-minute tick: the IndexNow first-run gate refusing a release run, and a release run that fails outright (§ The release run). No mail, chat or push channel is added.
 
 ### KTD6: Common Crawl is read from its ZipNum index over HTTP ranges, not from the CDX server
 
@@ -152,7 +152,7 @@ Under B6, CI keeps only the PR gate's build-time guards: `tests/search-head-guar
 
 ### KTD12: The dotfiles units follow the `stow/local` pattern
 
-User units live in `stow/local/dot-config/systemd/user/` with `ConditionHost=bigdaddy`, and `scripts/host-jobs-enable.sh` enables them through its `TIMERS` array (`github-stars`, `brew-upgrade` and others follow this pattern). The wrapper reads `OP_SERVICE_ACCOUNT_TOKEN` from `~/.secrets` by key and never sources the file, as `os_env_get` in `scripts/openseo/lib/env.sh` does, because the user manager's environment does not carry the token (`systemctl --user show-environment` has no `OP_SERVICE_ACCOUNT_TOKEN`). It then reads each key with the 1password skill's `read_field.sh`, never raw `op`, naming each item by id with its title in a comment, as `host-jobs-enable.sh` names its token item.
+User units live in `stow/local/dot-config/systemd/user/` with `ConditionHost=` set to the Linux server's hostname, and `scripts/host-jobs-enable.sh` enables them through its `TIMERS` array (`github-stars`, `brew-upgrade` and others follow this pattern). The wrapper reads `OP_SERVICE_ACCOUNT_TOKEN` from `~/.secrets` by key and never sources the file, as `os_env_get` in `scripts/openseo/lib/env.sh` does, because the user manager's environment does not carry the token (`systemctl --user show-environment` has no `OP_SERVICE_ACCOUNT_TOKEN`). It then reads each key with the 1password skill's `read_field.sh`, never raw `op`, naming each item by id with its title in a comment, as `host-jobs-enable.sh` names its token item.
 
 ### KTD13: The Brave log keeps the prime's existing format
 
@@ -167,10 +167,12 @@ The Brave lane's domain inventory (E10) sends `site:anc.dev` searches at 20 resu
 - **Bing pace 8 s.** On 2026-11-14 a 5 s pace was throttled after 19 lookups, and an 8 s pace finished 174 unthrottled (`findings.md`). K5 changes the default rather than adding a fleet flag.
 - **Coverage `--max 300` in the wrapper.** The sitemap grows to 243 URLs once the `/fix/` pages ship (174 now, plus 69). Fleet's default of 100 would take three runs to cover it.
 - **G8 (impressions) under OpenSEO reads `n/a`.** A5 asks for index state. Search Analytics through OpenSEO's `get_search_console_performance` would widen the allowlist, so it is deferred.
-- **Weekly at Monday 09:30 UTC.** That is after Google's quota day turns at 08:00 UTC and Bing's at 00:00 UTC (`SKILL.md` step 4).
+- **Weekly at Monday 09:30 UTC.** That is after Google's quota day turns at 08:00 UTC and Bing's at 00:00 UTC (`SKILL.md` § 4).
 - **No auto-baseline.** A release run never chooses `--first-run` on its own (the skill's explicit-choice rule). O1 records the baseline once.
 - **Rescore changes wait for a release.** Web scorecards change between releases when the weekly rescore runs. A weekly run only dry-runs `submit.py`, so those URLs go to IndexNow with the next release run (B8 names releases).
 - **A release whose IndexNow step failed is still marked seen.** Retrying every 30 minutes would rerun the fleet each time, spending about 0.09 USD of Anthropic budget and a batch of inspections per tick. The ledger records nothing for an unsent URL, so the next release run's fingerprint diff still finds it and sends it.
+- **A release run's failure stays visible until acknowledged.** The devex review asked whether a release run that fails, or that the IndexNow first-run gate refuses, should alert. It does, through `alert.md`: the failed-unit pattern relies on a failure staying visible, a failed release unit would clear at the next 30-minute tick, and retrying the release on each tick is ruled out above on cost. B7 leaves what counts as worse to this plan, and a release whose IndexNow never went out, or whose run never finished, is worse for B8 and B4.
+- **`--requested` only when the log exists.** `coverage.py` stops with `invalid-input` when the `--requested` file is missing (`read_requested`), and the log does not exist until Brett's first `request_log.py add`. D1 passes `--requested`, and runs `request_log.py update`, only when `requests.tsv` exists. Writing the header itself would put the log's format in two repositories.
 
 ---
 
@@ -179,27 +181,29 @@ The Brave lane's domain inventory (E10) sends `site:anc.dev` searches at 20 resu
 | Where                     | When                                     | What                                                                                                                        | Credentials                                           |
 | ------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | GitHub Actions, PR gate   | Each PR (existing, unchanged)            | `tests/search-head-guard.test.ts` over the built `dist/`                                                                    | None                                                  |
-| bigdaddy, release unit    | Every 30 min; acts on a new deployment   | IndexNow through OpenSEO, then a fleet run at release depth (its `audit` step is the post-deploy check, KTD11), the queue, the request-log update, the report, worse detection | 1Password through `read_field.sh` (D1)                |
-| bigdaddy, weekly unit     | Monday 09:30 UTC                         | A fleet run at full depth (no sends), the queue, the request-log update, the report, worse detection                        | Same                                                  |
+| The Linux server, release unit | Every 30 min; acts on a new deployment   | IndexNow through OpenSEO, then a fleet run at release depth (its `audit` step is the post-deploy check, KTD11), the queue, the request-log update, the report, worse detection | 1Password through `read_field.sh` (D1)                |
+| The Linux server, weekly unit | Monday 09:30 UTC                         | A fleet run at full depth (no sends), the queue, the request-log update, the report, worse detection                        | Same                                                  |
 | Brett, by hand            | Whenever the queue has rows              | Request indexing in Search Console, then `request_log.py add`                                                               | His Google account                                    |
 | The prime, interactive    | From the next production release, over days | Brave submit-url form, logged to `brave-submissions.tsv`                                                                | None                                                  |
 
 ### The release run, in order
 
-1. Take the monitor lock (`flock -n` on `$XDG_RUNTIME_DIR/search-presence-monitor.lock`). If it is busy, exit 75 and let the next tick retry.
+1. Take the monitor lock (`flock -n` on `$XDG_RUNTIME_DIR/search-presence-monitor.lock`). If it is busy, exit 75 and let the next tick retry; with `--json` the summary carries `"skipped": "monitor-lock"`.
 2. Read the newest production deployment and its newest status (KTD4). No new id, or a status that is not `success`: exit 0, or exit 1 while `alert.md` exists. With no `state/last-release.json` yet, record the current deployment as seen and exit 0, so the first tick never acts on an old release.
-3. Load the keys (KTD12). An unreadable item ends the run with `item-unreadable` before any step.
-4. `submit.py --config <site>/search-presence.toml --channel indexnow --crawler-hints <on|off> [--hints-overlap send] --apply --json > submit/<stem>.json`. A busy submission lock (exit 2 with `unsafe-change`) leaves the release unseen and exits 75. Any other failure is recorded in the report as "IndexNow not sent: <reason>", and the run goes on (§ Decided from evidence).
-5. `fleet.py run --config ... --deployed-at <status created_at> [--submit-report submit/<stem>.json] --answers presence --requested requests.tsv --max 300 --json`. `--submit-report` is passed only when step 4 wrote a report.
-6. `request_log.py update --config ... --log requests.tsv`.
+3. Load the keys (KTD12). An unreadable item ends the run with `item-unreadable` before any step. D1 creates `reports/`, `submit/`, `state/` and `logs/` under `.context/search-presence/` when they are absent.
+4. `submit.py --config <site>/search-presence.toml --channel indexnow --crawler-hints <on|off> [--hints-overlap send] --apply --json > submit/<stem>.json`. A busy submission lock (exit 2 with `unsafe-change`) leaves the release unseen and exits 75 (`"skipped": "submission-lock"`). The first-run gate's refusal (`usage-error` with `value` `first-run`, K2) sends nothing, appends `- indexnow-first-run: Q2 holds every URL; record the baseline with O1` to `alert.md`, and the run goes on. Any other failure is recorded in the report as "IndexNow not sent: <reason>", appended to `alert.md` as `- step-failed: submit: <reason>`, and the run goes on (§ Decided from evidence).
+5. `fleet.py run --config ... --deployed-at <status created_at> [--submit-report submit/<stem>.json] --answers presence [--requested requests.tsv] --max 300 --json`. `--submit-report` is passed only when step 4 wrote a report, and `--requested` only when `requests.tsv` exists.
+6. `request_log.py update --config ... --log requests.tsv`, skipped when `requests.tsv` does not exist.
 7. `report.py queue <snapshot> --config ...` into `queue.tsv` (temp file, then rename).
 8. `report.py worse <snapshot> --json > reports/<stem>.worse.json`, then write `reports/<stem>.md` (§ Files).
-9. Record the deployment in `state/last-release.json`, even when step 4 failed or step 5 left some steps `unknown`: those gaps are in the report, and the release is not processed twice.
+9. Record the deployment in `state/last-release.json`, even when step 4 failed or step 5 left some steps `unknown`: those gaps are in the report, and the release is not processed twice. When step 5, 6, 7 or 8 fails outright (exit 2, or no snapshot or report to read), D1 still records the deployment, appends `- step-failed: <step>: <reason>` to `alert.md`, and exits 2 with `step-failed`.
 10. On worse, append to `alert.md`. Exit 1 when worse was found or `alert.md` exists, else 0.
 
 ### The weekly run
 
-Steps 1, 3 and 5 to 10 of the release run, except that step 5 runs `fleet.py run --config ... --answers --requested requests.tsv --max 300 --json`, with no `--deployed-at` and no `--submit-report`. Fleet's own submit step dry-runs, so nothing is sent. The lock waits up to 2 hours (`flock -w 7200`) instead of exiting 75. The stem is `<YYYY-MM-DD>-weekly`. The queue file is rebuilt each week, which is A3's weekly batch while a backlog remains; an empty backlog leaves only the header, and the report says so.
+Steps 1, 3 and 5 to 10 of the release run, except that step 5 runs `fleet.py run --config ... --answers [--requested requests.tsv] --max 300 --json`, with no `--deployed-at` and no `--submit-report`. Fleet's own submit step dry-runs, so nothing is sent. The lock waits up to 2 hours (`flock -w 7200`) instead of exiting 75; a wait that times out is `step-failed` with `value` `monitor-lock`, exit 2. A weekly run's failure leaves its unit failed until the next weekly run, so it is not copied into `alert.md`. The stem is `<YYYY-MM-DD>-weekly`. The queue file is rebuilt each week, which is A3's weekly batch while a backlog remains; an empty backlog leaves only the header, and the report says so.
+
+In both runs, each child's stdout and stderr go to `logs/<stem>.log`. Only D1's own error and alert lines reach stderr, and so the journal.
 
 ---
 
@@ -210,13 +214,14 @@ Steps 1, 3 and 5 to 10 of the release run, except that step 5 runs `fleet.py run
 | Path                                         | Written by                                    | Format                                                                                                                                         |
 | -------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `queue.tsv`                                  | D1 (from `report.py queue`), each run         | TSV, header row, rebuilt whole each run                                                                                                        |
-| `requests.tsv`                               | `request_log.py add` (Brett), `update` (D1)   | TSV, header row, append-only except blank `status_after` and `after_crawl` cells                                                               |
+| `requests.tsv`                               | `request_log.py add` (Brett), `update` (D1)   | TSV, header row, append-only except blank `status_after` and `after_crawl` cells. Created by the first `add`                                   |
 | `brave-submissions.tsv`                      | The prime, interactively                      | TSV `url`, `date`, `result`, `note` (KTD13)                                                                                                    |
 | `reports/<YYYY-MM-DD>-weekly.md`             | D1                                            | Markdown, below. A second run on the same UTC date adds `-2`                                                                                   |
 | `reports/<YYYY-MM-DD>-release-<sha7>.md`     | D1                                            | Same                                                                                                                                           |
 | `reports/<stem>.worse.json`                  | D1 (from `report.py worse --json`)            | `search-presence-worse` v1 (K6)                                                                                                                |
 | `submit/<stem>.json`                         | D1 (from `submit.py --json`), release runs    | `submit.py`'s JSON report, the key already redacted by K2                                                                                      |
-| `alert.md`                                   | D1, on worse                                  | One section per worsening run: date, trigger, the worse lines, the report path. Present only while unacknowledged                              |
+| `alert.md`                                   | D1, on worse or a release-run failure         | One section per run: date, trigger, the lines, the report path, and KTD5's acknowledge command as its header. Present only while unacknowledged |
+| `logs/<stem>.log`                            | D1, each run that acts                        | Every child's stdout and stderr, in order. The report and a `step-failed` envelope name it                                                     |
 | `state/last-release.json`                    | D1                                            | `{"deployment_id": <int>, "sha": "<40 hex>", "deployed_at": "<ISO>", "seen_at": "<ISO>"}`                                                      |
 
 **`queue.tsv` columns:** `rank`, `tier`, `priority`, `url`, `state`, `coverage`, `last_crawl`, `source`, `inspection_link`, `why`.
@@ -243,7 +248,7 @@ requested_at	url	status_before	status_after	after_crawl
 2026-12-15T15:04:11Z	https://anc.dev/score/ripgrep	Discovered - currently not indexed
 ```
 
-The file starts empty with its header (A1). No row from any earlier tracker is imported.
+The first `request_log.py add` creates the file with its header (A1). No row from any earlier tracker is imported.
 
 **A report:**
 
@@ -255,7 +260,8 @@ The file starts empty with its header (A1). No row from any earlier tracker is i
 - IndexNow through OpenSEO: 212 sent, 0 refused, 31 unchanged (submit/2026-12-10-release-1a2b3c4.json)
 - Brave: found 3 of 243 sitemap URLs (E10); 140 submitted through the form (brave-submissions.tsv)
 - Request indexing: 37 in queue.tsv, 6 requested and awaiting recrawl, 0 fix first
-- Log a request: uv run --script ~/.claude/skills/search-presence/scripts/request_log.py add --config ~/dev/agentnative-site/search-presence.toml --log ~/dev/agentnative-site/.context/search-presence/requests.tsv <url>
+- Log requests (one command takes a whole session's URLs): uv run --script ~/.claude/skills/search-presence/scripts/request_log.py add --config ~/dev/agentnative-site/search-presence.toml --log ~/dev/agentnative-site/.context/search-presence/requests.tsv <url>...
+- Log: logs/2026-12-10-release-1a2b3c4.log
 
 ## Worse since the last observation
 
@@ -295,9 +301,11 @@ The Brave count of submitted URLs is the number of distinct `url` values with `r
 | Anthropic, core questions       | E4                                                      | Never alerts: E4 is `info` when not every run cites, by design                                                                          |                                                                                                   |
 | What anc.dev serves crawlers    | The audit's rows (P, U, X, R, M, H, ...)                | A row's status rises (`pass`, `info` or `n/a`, then `warn`, then `fail`), or a new `warn` or `fail` row appears                         |                                                                                                   |
 | IndexNow                        | N2                                                      | A send refused (N2 `fail`), for example a key file that no longer verifies                                                              | URLs held by Q2 or N3, which count under "not measured"                                           |
+| IndexNow, first-run gate        | The release run's submit step                           | `submit.py` refused for Q2: no baseline is recorded, so nothing is sent                                                                 | A weekly run, which only dry-runs                                                                 |
+| A release run                   | D1                                                      | A step failed outright (§ The release run, step 9)                                                                                      | A busy lock (exit 75)                                                                             |
 | Not measured                    | Any step (F1), lane (E1) or row                         | A measure observed before reads `unknown` in two consecutive runs                                                                       | One `unknown` run                                                                                 |
 
-The alert channel is in KTD5. D1 writes each worsening into `alert.md` as `- <rule>: <id> <subject>: <before> → <after> (since <date of the earlier observation>)`. To acknowledge, trash the file. The runbook (D2) says so, and the session-start warning points at `systemctl --user status`, whose journal lines name `alert.md`.
+The alert channel is in KTD5. D1 writes each worsening into `alert.md` as `- <rule>: <id> <subject>: <before> → <after> (since <date of the earlier observation>)`. To acknowledge, run KTD5's command, which trashes the file and runs `reset-failed` on both units. The runbook (D2) says so, and the session banner shows the unit's status text, which names `alert.md` and that command.
 
 ---
 
@@ -354,13 +362,21 @@ Every new script output follows the global error contract. The skill's scripts u
 | The fingerprint ledger lost                         | K2, D1          | Q2 holds every URL and nothing is sent. The report shows it; "not measured" alerts after two runs. Recovery is O1's baseline command                          |
 | The answer budget spent                             | K5              | The lane stops with E1 `unknown`; it alerts only on a second consecutive run                                                                                  |
 
-**D1's envelope** (stdout with `--json`, a human line on stderr otherwise): `{"reason", "exit_code", "message", "value", "next_step": {"action", "command", "docs"}}`, following `scripts/openseo/lib/errors.sh` in dotfiles.
+**D1's envelope.** D1 is self-contained and does not source dotfiles' `scripts/openseo/lib/errors.sh`, whose `os_fail` exits 1 (D1's "worse" code) and whose actions differ. It keeps that file's flat shape: with `--json`, stdout carries `{"reason", "exit_code", "message", "value", "next_step": {"action", "command", "docs"}, "cause"?}`; without it, stderr carries `ERROR: <reason>: <message>` and then `fix: <command>`. Every error exits 2.
 
-- Reasons (closed set): `usage`, `item-unreadable`, `config-missing`, `release-check-failed`, `step-failed`.
-- Actions (closed set): `rerun`, `set-credential`, `fix-input`, `wait`, `none`.
-- `docs` points at the runbook's anchor for the reason.
-- `value` names the item title, the path, or the step, never a value read from 1Password.
-- Exit codes: 0 ran with nothing worse and no pending alert; 1 worse found, or `alert.md` present; 2 could not run; 75 the monitor lock was busy or the submission lock refused (release mode only; the unit sets `SuccessExitStatus=75`).
+| Reason                 | `next_step.action`                | `next_step.command`                                                                                                     | `value`                                                                 |
+| ---------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `usage`                | `fix-input`                       | `search-presence-monitor --help`                                                                                        | The bad argument                                                        |
+| `item-unreadable`      | `set-credential`                  | null                                                                                                                    | The 1Password item title                                                |
+| `config-missing`       | `fix-input`                       | `uv run --script ~/.claude/skills/search-presence/scripts/fleet.py validate --config <site-repo>/search-presence.toml` | The config path                                                         |
+| `release-check-failed` | `rerun`                           | `gh api 'repos/<repo>/deployments?environment=production&per_page=1'`                                                  | The repository                                                          |
+| `step-failed`          | The child's action, else `rerun`  | The child's `next_step.command`, else the unit's `systemctl --user start --no-block` command                           | The step: `submit`, `fleet`, `request_log`, `queue`, `worse`, `monitor-lock` |
+
+- `docs` is `https://github.com/brettdavies/dotfiles/blob/dev/docs/runbooks/search-presence-monitor.md#<reason>`, as `errors.sh` builds its links.
+- `step-failed` carries the child's `{reason, message, next_step}` under `cause`; the child's full output is in `logs/<stem>.log`.
+- `value` never holds a value read from 1Password or the OpenSEO host.
+- D1's own actions are `rerun`, `set-credential` and `fix-input`; under `step-failed` the action is the child's, from the skill's closed set.
+- Exit codes: 0 ran with nothing worse and no pending alert; 1 worse found, or `alert.md` present; 2 could not run (any reason above); 75 the monitor lock was busy or the submission lock refused (release mode only; the unit sets `SuccessExitStatus=75`), and with `--json` the summary carries `"skipped": "monitor-lock"` or `"submission-lock"`.
 
 D1's success summary with `--json`:
 
@@ -408,12 +424,12 @@ Each review runs one round on Opus in its own process from a clone of the pushed
 - **Files:** `search-presence.toml` (new, repo root):
   - The validated draft's keys: `version`, `origin`, `sitemaps`, `since = 2026-04-30`, `fail_on`, `pages` (the five key pages), `[questions] brand` and `core`, `[inventory] seeds`, `[google] property`, `[bing] site`.
   - The monitor's keys: `[google] via = "openseo"`, `[indexnow] via = "openseo"`, the three `[[queue.tiers]]` from KTD8, `[answers] lanes = ["anthropic", "brave"]`, and `[inventory] queries = 10`.
-  - A header comment naming the schema's home (`references/monitoring.md` § The site config, in the search-presence skill), not a local path.
+  - A header comment naming the schema's home (`references/monitoring.md` § The site config, in the search-presence skill) and the monitor's runbook (`https://github.com/brettdavies/dotfiles/blob/dev/docs/runbooks/search-presence-monitor.md`). No local path: the code-comment rule bans `.context/` paths in committed comments.
 - **Approach:** config only. Nothing private goes in: OpenSEO's host and project are resolved at run time (KTD1).
 - **Test scenarios:** none beyond validation; the skill's tests own the keys. No repo test or lint reads a root `.toml` (the builder confirms with `rg -n 'search-presence' tests scripts`).
 - **Verification:**
   - `uv run --script ~/.claude/skills/search-presence/scripts/fleet.py validate --config search-presence.toml` prints the normalized config (quoted).
-  - `submit.py --config search-presence.toml --channel indexnow --crawler-hints <on|off> --json` with the OpenSEO variables exported (a dry run, which sends nothing) shows the IndexNow plan with `via: openseo` (summary quoted).
+  - `submit.py --config search-presence.toml --channel indexnow --crawler-hints <on|off> --json` with the OpenSEO variables loaded (§ Operator steps, Loading the OpenSEO variables), a dry run that sends nothing, shows the IndexNow plan with `via: openseo` (summary quoted).
 - **Reviews:** ce-code-review.
 
 ---
@@ -449,7 +465,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - An SSE-framed answer parses.
   - `coverage.py --google-via openseo` builds G7 over the stub end to end.
   - `fleet.py run` with `[google] via = "openseo"` and no account runs the coverage and queue steps (no skip).
-- **Verification:** from a clone, with `OPENSEO_URL` and `OPENSEO_API_KEY` read through `read_field.sh` from the 1Password item:
+- **Verification:** from a clone, with `OPENSEO_URL` and `OPENSEO_API_KEY` loaded from the 1Password item (§ Operator steps, Loading the OpenSEO variables):
   - `coverage.py --site sc-domain:anc.dev --google-via openseo --origin https://anc.dev --engine google --max 10 --json` inspects 10 URLs (G7 counts quoted), and `quota.py` shows `google-url-inspection` for `sc-domain:anc.dev` up by 10 (before and after quoted).
   - One of those URLs, inspected once more through the MCP `inspect_urls` tool, gives the same `verdict` and `coverageState`.
   - `rg -F` for the key and the host over the run's outputs and the state directory finds nothing (the command quoted, never the values).
@@ -462,7 +478,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
 - **Goal:** `submit.py --apply` sends the IndexNow channel's added and changed URLs through `submit_indexnow_urls` and records each host's answer in the submission ledger (B8, KTD10).
 - **Requirements:** B8.
 - **Files:**
-  - `scripts/submit.py`: `--indexnow-via {direct,openseo}` (default `direct`, the config's value winning when the flag is absent). Under OpenSEO, `INDEXNOW_KEY` is not read.
+  - `scripts/submit.py`: `--indexnow-via {direct,openseo}` (default `direct`, the config's value winning when the flag is absent). Under OpenSEO, `INDEXNOW_KEY` is not read. The first-run refusal (`usage-error`, Q2) gains `value: "first-run"`, so a caller can tell it from other usage errors without matching the message (D1).
   - `scripts/_openseo.py`: `submit_indexnow(project, urls)`, at most 10,000 URLs per call. It drops `key` from the answer and replaces the key string with `<key>` in every message.
   - `scripts/_submit.py`: N1 under OpenSEO reads `info`, "OpenSEO checks the key file when it sends". N2 rows come from host results.
   - `scripts/_submissions.py`: records carry `via: "openseo"`. Accepted means host status `submitted`; `failed` and `skipped` are refused.
@@ -472,7 +488,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - `tests/test_submit.py`.
 - **Test scenarios:**
   - An unchanged URL is never sent under OpenSEO.
-  - A first-run site holds everything (Q2), and `--apply` refuses until `--first-run` is chosen.
+  - A first-run site holds everything (Q2), and `--apply` refuses until `--first-run` is chosen, with `value` `first-run` in the envelope.
   - With `--crawler-hints on`, the plan holds until `--hints-overlap` is chosen (N3).
   - A `failed` host's URLs stay due on the next plan.
   - `skipped` URLs are recorded as refused.
@@ -513,6 +529,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - The whitespace log format still parses.
   - A TSV row with four fields refuses with `invalid-input` naming its line.
   - A second concurrent `add` refuses with `unsafe-change`.
+  - `add` with a URL whose origin differs from the config's (a pasted Search Console link) refuses with `invalid-input`, `value` the URL.
   - A config with a duplicate tier name, or a tier named `rest`, refuses with `invalid-config`.
 - **Verification:** once K1 has run coverage on production:
   - `report.py queue <that snapshot> --config <a scratch copy of the anc.dev config with KTD8's tiers>` prints the first 15 rows (quoted), showing the tier order.
@@ -604,6 +621,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
     - An audit row going `pass` to `warn` is worse.
     - A step `unknown` once is not; twice is.
   - A release snapshot without E3 rows between two weekly snapshots neither resolves nor re-adds them.
+  - An earlier snapshot without `states` (written before K6) is skipped for the per-URL Google and Bing rules: never an error, never a mass worse.
   - Exit 2 on an unreadable snapshot.
   - `render`'s coverage table reads its counts from the same evidence as `worse`.
 - **Verification:**
@@ -625,7 +643,10 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   ```text
   search-presence-monitor weekly  --site-repo <path> [--json]
   search-presence-monitor release --site-repo <path> --repo <owner/name> --crawler-hints <on|off> [--json]
+  search-presence-monitor [<mode>] --help
   ```
+
+  `--help` prints the synopsis, the modes, the exit codes, the files written and the runbook URL.
 
   `--site-repo` holds `search-presence.toml`, and the outputs go to `<site-repo>/.context/search-presence/`. With `--crawler-hints on`, the release run passes `--hints-overlap send`: the site's changes and Cloudflare's cache-miss notices cover different pages, per the solutions note on change-driven submission.
 - **Approach:**
@@ -639,6 +660,9 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - Keys reach a child only through its environment (`VAR=... uv run ...`), never argv. The child environment is built from an explicit list, so the other lanes' variables (`PERPLEXITY_API_KEY`, `EXA_API_KEY`, `XAI_API_KEY`, `OPENAI_API_KEY`) never reach it even when set in the caller.
   - The skill path is `~/.claude/skills/search-presence`, run with `uv run --script`.
   - Release detection through `gh api` (KTD4).
+  - Output directories and `--requested` as § The release run steps 3 and 5 set out.
+  - Each child's stdout and stderr go to `logs/<stem>.log`. A failing child's `--json` envelope is read from that output and carried under `cause`.
+  - On exit 1 or 2, `systemd-notify --status=...` as KTD5 sets out.
 - **Test scenarios** (stubs for `read_field.sh`, `gh`, `uv`, the skill scripts and `flock`, each logging its argv and environment to files):
   - An unreadable item gives `item-unreadable`, exit 2, and no skill stub runs.
   - No stub's argv holds any stub key value, and neither does stdout, stderr or any output file.
@@ -646,16 +670,23 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - Release: no new deployment exits 0 with no steps. A new `success` deployment runs submit (`--apply`, `--channel indexnow`), then fleet with `--deployed-at` equal to the status's `created_at`, and records the deployment. `in_progress` exits 0 and records nothing. With no state file, it records and runs nothing. A busy lock exits 75. The submission lock refused exits 75 and leaves the deployment unrecorded. Submit failing with `fetch-failed` still runs fleet (without `--submit-report`), records the deployment, and names the failure in the report.
   - Weekly: fleet gets bare `--answers` and no `--deployed-at`, and submit is never called.
   - `worse` exit 1 writes `alert.md` and exits 1. The next clean run with `alert.md` present exits 1; with `alert.md` removed, it exits 0.
-  - Fleet exit 2 with no snapshot gives `step-failed`, exit 2.
+  - Fleet exit 2 with no snapshot gives `step-failed`, exit 2, with the child's envelope under `cause`. On a release run it also records the deployment and appends `- step-failed: fleet: <reason>` to `alert.md`.
+  - Submit exiting 2 with `usage-error` and `value` `first-run` appends the `indexnow-first-run` line to `alert.md`, still runs fleet, and exits 1.
+  - No `requests.tsv`: fleet's argv has no `--requested`, and `request_log.py update` is not called.
+  - A weekly lock wait that times out gives `step-failed`, `value` `monitor-lock`, exit 2. Exit 75 with `--json` prints the summary with `skipped`.
+  - A child's stdout lands in `logs/<stem>.log`, not in D1's stdout or stderr.
+  - The `systemd-notify` stub receives a status naming `alert.md` on exit 1 and the reason on exit 2.
+  - A stub OpenSEO host string never appears in stdout, stderr or any output file.
+  - `--help` and `release --help` exit 0 and name the exit codes.
   - `queue.tsv` is replaced atomically (a reader stub never sees a partial file).
   - Report names follow § Files, including the `-2` suffix.
   - The JSON summary has the documented keys.
   - A `brave-submissions.tsv` with two `submitted` rows for one URL counts 1.
 - **Verification:**
   - `bats tests/search-presence-monitor.bats` (quoted).
-  - Live, once K1 to K6 are on agent-skills `main` and S1 is merged: `search-presence-monitor weekly --site-repo <scratch dir holding a copy of S1's search-presence.toml> --json` writes the report, `queue.tsv` and `requests.tsv` under the scratch dir's `.context/search-presence/` (the JSON summary and the report's first 20 lines quoted). It spends about 0.66 USD of the month's budget, which § Budgets includes.
+  - Live, once K1 to K6 are on agent-skills `main` and S1 is merged, run in the background (`run_in_background`, under `timeout 7200`), never in an agent's foreground, because the Bing pass alone takes about 33 minutes: `search-presence-monitor weekly --site-repo <scratch dir holding a copy of S1's search-presence.toml> --json` writes the report, `queue.tsv` and `requests.tsv` under the scratch dir's `.context/search-presence/` (the JSON summary and the report's first 20 lines quoted). It spends about 0.66 USD of the month's budget, which § Budgets includes.
   - `search-presence-monitor release ... --json` with no new deployment exits 0 (quoted).
-  - `rg -F` for each key value, read into a variable at test time and never printed, over the scratch outputs and `journalctl --user` finds nothing.
+  - `rg -F` for each key value and for the OpenSEO host name, each read into a variable at test time and never printed, over the scratch outputs, `logs/` and `journalctl --user` finds nothing.
 - **Reviews:** ce-code-review; /devex-review (a new command); /cso (1Password reads, the service-account token).
 
 ### D2: The systemd units, enabling them, the runbook
@@ -665,14 +696,14 @@ Each review runs one round on Opus in its own process from a clone of the pushed
 - **Goal:** the wrapper runs weekly and on each release with no session open, its failures surface at session start, and the operator has one runbook (B4, B6, B7, KTD5, KTD12).
 - **Requirements:** B4, B6, B7.
 - **Files (dotfiles):**
-  - `stow/local/dot-config/systemd/user/search-presence-weekly.service`: `Type=oneshot`, `ConditionHost=bigdaddy`, `Environment=PATH=` as `github-stars.service` sets it, `ExecStart=%h/.local/bin/search-presence-monitor weekly --site-repo %h/dev/agentnative-site`, `TimeoutStartSec=3h`, `NoNewPrivileges=true`, `StandardError=journal`, `SyslogLevel=err` (the failed-unit alert pattern).
+  - `stow/local/dot-config/systemd/user/search-presence-weekly.service`: `Type=oneshot`, `ConditionHost=` the Linux server's hostname as the other units set it, `Environment=PATH=` as `github-stars.service` sets it, `ExecStart=%h/.local/bin/search-presence-monitor weekly --site-repo %h/dev/agentnative-site`, `TimeoutStartSec=3h`, `NoNewPrivileges=true`, `StandardError=journal`, `SyslogLevel=err` (the failed-unit alert pattern; D1 keeps its children's output out of the journal), `NotifyAccess=all` (D1 sets the status text through `systemd-notify`, which is not the main process).
   - `search-presence-weekly.timer`: `OnCalendar=Mon *-*-* 09:30:00 UTC`, `RandomizedDelaySec=600`, `Persistent=true`.
   - `search-presence-release.service`: as the weekly service, with `ExecStart=... release --site-repo %h/dev/agentnative-site --repo brettdavies/agentnative-site --crawler-hints <the zone's state>`, `TimeoutStartSec=2h`, `SuccessExitStatus=75`.
   - `search-presence-release.timer`: `OnCalendar=*:0/30`, `RandomizedDelaySec=120`, `Persistent=true`.
   - `scripts/host-jobs-enable.sh`: both timers join `TIMERS`, and the header comment names them.
-  - `tests/host-scheduled-jobs.bats`, `tests/user-unit-sandboxing.bats`: rows for the four units, where those tests enumerate units.
-  - `docs/runbooks/search-presence-monitor.md`: what runs when; the keys by 1Password item title; the outputs; the alert and how to acknowledge it; every reason in D1's envelope with its fix; the budgets; pausing (`systemctl --user disable --now search-presence-weekly.timer search-presence-release.timer`); reconnecting Search Console in OpenSEO.
-- **Approach:** the builder reads the zone's Crawler Hints state once with `crawler_access.py hints --zone anc.dev --token-env <var>`, the variable holding the zone-reading token from the 1Password item "CF Token - Wrangler (bigdaddy)" read through `read_field.sh` (read-only), and writes `on` or `off` into the release unit. The value is quoted in the PR body.
+  - `tests/host-scheduled-jobs.bats`, `tests/user-unit-sandboxing.bats`: rows for the four units, where those tests enumerate units, and a `NotifyAccess=all` assertion for both services, as `host-scheduled-jobs.bats` holds for `nvidia-gpu-verify`.
+  - `docs/runbooks/search-presence-monitor.md`: what runs when; the keys by 1Password item title; the outputs; the alert and KTD5's acknowledge command; every reason in D1's envelope with its fix, each under a heading whose anchor is the reason; loading the OpenSEO variables (the block in § Operator steps); after toggling the zone's Crawler Hints, editing the release unit's `--crawler-hints` and running `systemctl --user daemon-reload`; the budgets; pausing (`systemctl --user disable --now search-presence-weekly.timer search-presence-release.timer`); reconnecting Search Console in OpenSEO.
+- **Approach:** the builder reads the zone's Crawler Hints state once with `crawler_access.py hints --zone anc.dev --token-env <var>`, the variable holding the zone-reading token from the Linux server's Cloudflare Wrangler token item in 1Password (title `CF Token - Wrangler (<server>)`), read through `read_field.sh` (read-only), and writes `on` or `off` into the release unit. The value is quoted in the PR body.
 - **Test scenarios:** the dotfiles unit tests' existing assertions (ConditionHost, no namespace settings) cover the new units.
 - **Verification:**
   - `systemd-analyze --user verify` on the four units is clean (quoted).
@@ -685,11 +716,20 @@ Each review runs one round on Opus in its own process from a clone of the pushed
 
 ## Operator steps
 
+**Loading the OpenSEO variables.** O1 and the S1 and K1 verifications run a skill script with the OpenSEO key and URL in its environment only:
+
+```bash
+rf=~/.claude/skills/1password/scripts/read_field.sh
+item="OpenSEO API Key - Claude Code (openseo)"
+OPENSEO_API_KEY=$("$rf" "$item" credential) OPENSEO_URL="https://$("$rf" "$item" hostname)/mcp" \
+  uv run --script ~/.claude/skills/search-presence/scripts/<script>.py <arguments>
+```
+
 | #  | Who                                   | When                                                     | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -- | ------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O1 | openseo-exploration or the prime      | After K2 and S1 merge; before the next production release when it can | Record the fingerprint baseline, sending nothing: `submit.py --config search-presence.toml --channel indexnow --crawler-hints <on\|off> --first-run baseline --apply`, with the OpenSEO variables exported. **Ordering:** when O1 comes before the release, the first release run sends that release's changed and added pages, and no manual IndexNow batch for them goes out. When the release comes first, the planned manual batch covers it, and O1 then baselines the post-release state. Either way, the retired `/web-audit/skill/<id>` URLs are not in the sitemap and stay a one-time manual send |
-| O2 | Brett on bigdaddy                     | After D2 merges                                          | Pull dotfiles, restow `local`, `bash scripts/host-jobs-enable.sh`. `systemctl --user list-timers 'search-presence-*'` shows both                                                                                                                                                                                                                                                                                                                                                                       |
-| O3 | The agentnative-site prime            | After O2                                                 | The first run, A1's fresh start: `systemctl --user start search-presence-weekly.service`. Every sitemap URL is inspected fresh through OpenSEO; `requests.tsv` starts with its header only; the first report and `queue.tsv` appear. The release unit's first tick records the current deployment as seen                                                                                                                                                                                             |
+| O1 | openseo-exploration or the prime      | After K2 and S1 merge; before the next production release when it can | Record the fingerprint baseline, sending nothing: the block above with `submit.py` and the arguments `--config ~/dev/agentnative-site/search-presence.toml --channel indexnow --crawler-hints <on\|off> --first-run baseline --apply --json`. **Ordering:** when O1 comes before the release, the first release run sends that release's changed and added pages, and no manual IndexNow batch for them goes out. When the release comes first, the planned manual batch covers it, and O1 then baselines the post-release state. Either way, the retired `/web-audit/skill/<id>` URLs are not in the sitemap and stay a one-time manual send |
+| O2 | Brett on the Linux server             | After D2 merges                                          | Pull dotfiles, restow `local`, `bash scripts/host-jobs-enable.sh`. `systemctl --user list-timers 'search-presence-*'` shows both                                                                                                                                                                                                                                                                                                                                                                       |
+| O3 | The agentnative-site prime            | After O2                                                 | The first run, A1's fresh start: `systemctl --user start --no-block search-presence-weekly.service`, then a background wait bounded at 2 hours, `until [ "$(systemctl --user show -p ActiveState --value search-presence-weekly.service)" != activating ]; do sleep 10; done` (`is-active` fails at once on a running oneshot, so the wait reads `ActiveState`), then `systemctl --user show -p Result -p ExecMainStatus search-presence-weekly.service` and the report. URLs that K1's and D1's verification runs inspected in the last 7 days come from the cache; the rest are inspected fresh through OpenSEO. The first report and `queue.tsv` appear; `requests.tsv` appears with O4's first request. The release unit's first tick records the current deployment as seen                                                                                                                                                                                             |
 | O4 | Brett                                 | Whenever `queue.tsv` has rows                            | Request indexing by hand, top down, from each row's inspection link; after each accepted request, the `request_log.py add` command the report prints. Stop when Search Console reports the quota spent                                                                                                                                                                                                                                                                                                 |
 | O5 | The agentnative-site prime            | From the next production release                         | Brave submissions as § Brave submissions sets out                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
@@ -743,3 +783,4 @@ Read-only probes run while planning, 2026-12-08 (CST). None sent a submission, r
 
 - 2026-12-08: plan written, with Brett's B6 answer (2026-12-08: local timer only, no CI gate) applied.
 - 2026-12-08: /plan-devex-review round 1 started on db29996 (local; dev hold on, pushed when it lifts).
+- 2026-12-08: /plan-devex-review round 1 ended on 2cb7bb6: no P0, 5 P1, 6 P2, 7 P3 (Opus, 455 s). All five P1 and six P2 applied, and the P3s, except the `.context/` path in S1's header comment, which the code-comment rule bans in committed comments. Its one owner question (should a release run's failure stay visible) is answered from evidence: yes, through `alert.md` (§ Decided from evidence).
