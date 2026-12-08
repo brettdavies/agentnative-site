@@ -34,7 +34,7 @@ date is the UTC day the release shipped.
   `@hono/cli` runs `hono`. When the scorer cannot pick one command, the error names the commands the package declares.
 - `get_scorecard`, `get_web_remediation`, and `POST /api/score` answer a name that is not one of their own entries as
   unknown. Curated `get_scorecard` answers and `/score/<tool>/json` report `freshness.scored_at` from the committed
-  scorecard's run, and scorecard pages and their markdown twins name P4, P5, and P6 the way the principle pages do.
+  scorecard's run, and scorecard pages name P4, P5, and P6 the way the principle pages do.
 
 ## 2026-11-13
 
