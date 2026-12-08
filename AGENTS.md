@@ -481,6 +481,9 @@ engine against a public URL) and for operating the web-board rescore (weekly cro
   asserts against whatever the *previous* checkout left in `dist/` and fails with output that reads exactly like a
   content regression, when the actual cause is a stale build artifact. `ci.yml` already encodes the correct order (lint
   · build · test); mirror it locally.
+- **A changed `<title>` or meta description needs the record rewritten.** `src/data/head-dates.json` holds the day each
+  built page's pair last changed (`DESIGN.md` §4.14). A change that rewords one, or adds a page, fails `bun test` until
+  `bun run head-dates` rewrites the record; commit it with the change.
 - **Assert against the representation you actually received.** Every `/score/<target>` and content page serves an HTML
   page and a markdown twin from one URL, chosen by `Accept`. `curl` sends `Accept: */*` and resolves to the twin, so
   grepping a bare `curl` response for HTML markers (`data-web-audit-context`, `class="web-check"`, a `<time>` element)

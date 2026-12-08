@@ -1230,9 +1230,10 @@ Schema.org `TechArticle` JSON-LD in `<head>` per page, `isPartOf` pointing to th
 host until production cut-over; swap via a single constant in the HTML shell. Documented in `wrangler.toml` per CEO plan
 (resolving open question 5.6 with "yes").
 
-**Content dates.** Each built page carries one `YYYY-MM-DD` date: the newest change among the content it renders. The
-build computes it once per page (`src/build/content-dates.mjs`) and states it four times: the sitemap `<lastmod>`, the
-`TechArticle` `dateModified`, `article:modified_time`, and a `dateModified` key in the markdown twin's frontmatter.
+**Content dates.** Each built page carries one `YYYY-MM-DD` date: the newest change among the content it renders and its
+search head. The build computes it once per page (`src/build/content-dates.mjs`, `src/build/head-dates.mjs`) and states
+it four times: the sitemap `<lastmod>`, the `TechArticle` `dateModified`, `article:modified_time`, and a `dateModified`
+key in the markdown twin's frontmatter.
 The twin of every dated page, built or Worker-rendered, opens with one frontmatter block whose first keys are `title`,
 `description`, `url` (the canonical HTML URL), and `dateModified`, written by `src/shared/twin-frontmatter.ts`. A result
 twin's block goes on to name the page's representations (`target`, `lane`, `tier`, `scorecard_url`, `markdown_url`,
@@ -1249,6 +1250,14 @@ progress twin and the not-found twin carry no block.
 - **A page built from one entry of a shared file** takes the entry's own date, never the shared file's: a per-tool
   scorecard page takes the day its audit run started (`run.started_at`).
 - **An aggregate page** takes the newest date among the rows it ranks plus its own copy.
+- **The search head** is the page's `<title>` and meta description. Build modules compose it, and they are not dated
+  inputs, because they also change for reasons that leave every head as it was. `src/data/head-dates.json` records, for
+  each built page, a fingerprint of the pair and the day it last changed, and no page is dated earlier than that day. A
+  head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites the
+  record. The recorded day is the day of that rewrite, which can precede the release that publishes the change. An entry
+  for a page the build no longer renders dates nothing.
+
+Each page also takes its search head's day. Its other inputs:
 
 | Page                    | Inputs                                                                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1260,6 +1269,7 @@ progress twin and the not-found twin carry no block.
 | `/score/<tool>`         | the scorecard's audit day                                                                                                                               |
 | `/coverage`             | `coverage-matrix.json`, `coverage.mjs`, `08-scorecards-emit.mjs`                                                                                        |
 | `/skill`                | `skill.json`, `skill/agent-native-cli/VERSION`, `skill.mjs`, `skill-page.mjs`                                                                           |
+| `/fix/<id>`             | `web-audit/registry.yaml`, `web-audit/remediation.yaml`, `15-web-audit-skills.mjs`                                                                      |
 
 **Served dates.** The Worker dates what it fills from stored scorecards, in the same four places, with the same day
 format. A record or row whose date does not parse states no date; the Worker never invents one.
@@ -1273,9 +1283,6 @@ format. A record or row whose date does not parse states no date; the Worker nev
 A board row's `scored_at` is copied from its per-domain record when the rescore rebuilds the aggregates. The served
 sitemap reads the same board data as the board pages, so it is cached the same way: HIT-min under the `home` tag the
 rebuild already purges. Its `<loc>` list stays the build's; an on-demand result is never listed.
-
-The `/fix/<id>` skill pages render from the shared web-audit registry and remediation catalog, which carry no per-check
-date, so they carry no `dateModified`, and their twins open with no frontmatter block.
 
 The build refuses to run without the history: on a shallow clone it stops before its first stage and names the fix
 (`git fetch --unshallow`, or `fetch-depth: 0` on the CI checkout). It never falls back to the build date. Every workflow

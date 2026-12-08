@@ -1,0 +1,85 @@
+// The day each page's search head last changed. `<title>` and the meta
+// description are composed by build modules that are not among a page's dated
+// inputs, because those modules also change for reasons that leave every head
+// as it was. A committed record holds, for each page the build dates, a
+// fingerprint of that pair and the day it last changed, and a page's content
+// day is never earlier than that day.
+
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ContentDateError, newestDate, utcDay } from './content-dates.mjs';
+import { documentTitle } from './shell.mjs';
+
+export const HEAD_RECORD_PATH = 'src/data/head-dates.json';
+export const REFRESH_COMMAND = 'bun run head-dates';
+
+const HEAD_RECORD_FILE = join(fileURLToPath(import.meta.url), '..', '..', '..', HEAD_RECORD_PATH);
+
+/**
+ * @param {string} title — the `<title>` text, unescaped
+ * @param {string} description — the meta description, unescaped
+ * @returns {string}
+ */
+export function headFingerprint(title, description) {
+  return createHash('sha256')
+    .update(JSON.stringify([title, description]))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function readRecord(file) {
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return {};
+    throw err;
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new ContentDateError(
+      `content dates: ${file} is not valid JSON (${err.message}). Resolve it, keeping either side of a merge conflict, then run \`${REFRESH_COMMAND}\`.`,
+    );
+  }
+}
+
+/**
+ * @param {string=} file — the record to read, and to rewrite on `save`
+ * @returns {((page: { canonicalPath: string, title: string, headTitle?: string, description: string }, inputDay: string) => string)
+ *   & { save: () => { total: number, changed: string[], removed: string[] } }}
+ *   a page's content day: the newer of `inputDay` and the day its head last
+ *   changed, which is today for a head the record does not hold. `save`
+ *   rewrites the record to the pages dated since it was loaded.
+ */
+export function loadHeadDates(file = HEAD_RECORD_FILE) {
+  const recorded = readRecord(file);
+  const today = utcDay(Date.now());
+  const rendered = new Map();
+
+  const pageDate = (page, inputDay) => {
+    const head = headFingerprint(documentTitle(page), page.description);
+    const known = recorded[page.canonicalPath];
+    const entry = known?.head === head ? known : { head, day: today };
+    rendered.set(page.canonicalPath, entry);
+    return newestDate([inputDay, entry.day]);
+  };
+
+  pageDate.save = () => {
+    const paths = [...rendered.keys()].sort();
+    // One line per page, so two branches that move different heads merge cleanly.
+    const lines = paths.map((path) => {
+      const { head, day } = rendered.get(path);
+      return `  ${JSON.stringify(path)}: { "head": "${head}", "day": "${day}" }`;
+    });
+    writeFileSync(file, `{\n${lines.join(',\n')}\n}\n`);
+    return {
+      total: paths.length,
+      changed: paths.filter((path) => rendered.get(path) !== recorded[path]),
+      removed: Object.keys(recorded).filter((path) => !rendered.has(path)),
+    };
+  };
+  return pageDate;
+}

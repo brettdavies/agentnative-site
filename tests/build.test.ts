@@ -2160,6 +2160,7 @@ describe('buildLeaderboardBody — audience filter wiring', () => {
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
+import { inputDayOnly } from './helpers/head-record';
 
 describe('audience kebab-case regression guard (H6 Unit 0.5)', () => {
   // The CLI v0.1.3 contract: audience values serialize as kebab-case.
@@ -3124,9 +3125,9 @@ function homepageLeaderboardFixture() {
 }
 
 const HOMEPAGE_PRINCIPLES_FIXTURE = [
-  { n: 1, title: 'P1: Non-Interactive by Default', shortDesc: 'No prompts.', dateModified: '2026-03-01' },
-  { n: 2, title: 'P2: Structured, Parseable Output', shortDesc: 'JSON out.', dateModified: '2026-05-01' },
-  { n: 3, title: 'P3: Progressive Help Discovery', shortDesc: 'Layered help.', dateModified: '2026-04-01' },
+  { n: 1, title: 'P1: Non-Interactive by Default', shortDesc: 'No prompts.', sourceDate: '2026-03-01' },
+  { n: 2, title: 'P2: Structured, Parseable Output', shortDesc: 'JSON out.', sourceDate: '2026-05-01' },
+  { n: 3, title: 'P3: Progressive Help Discovery', shortDesc: 'Layered help.', sourceDate: '2026-04-01' },
 ];
 
 // Every file the stub is asked about dates to one older day, so a page's
@@ -3154,6 +3155,7 @@ describe('emitHomepage — index.md twin frontmatter', () => {
         homepageInputs.push(...paths);
         return stubFileDate(...paths);
       },
+      pageDate: inputDayOnly,
     });
   });
 
@@ -3242,6 +3244,7 @@ describe('emitSubPages — twin frontmatter', () => {
         },
         { published: () => STUB_FILE_DAY },
       ),
+      pageDate: inputDayOnly,
     });
   });
 

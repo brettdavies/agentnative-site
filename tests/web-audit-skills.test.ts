@@ -16,6 +16,7 @@ import {
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
+import { inputDayOnly } from './helpers/head-record';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
@@ -28,7 +29,7 @@ afterAll(async () => {
   for (const dir of tmpDirs) await rm(dir, { recursive: true, force: true });
 });
 
-async function emitToTmp() {
+async function emitToTmp(pageDate = inputDayOnly) {
   const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
   tmpDirs.push(distDir);
   const emitted = await emitWebAuditSkillPages({
@@ -37,6 +38,7 @@ async function emitToTmp() {
     remediationPath: REMEDIATION_PATH,
     themeInit: '',
     fileDate: FILE_DATE,
+    pageDate,
     baseUrl: 'https://anc.dev',
   });
   return { distDir, ...emitted };
@@ -148,9 +150,13 @@ describe('emitWebAuditSkillPages', () => {
     expect(md).not.toContain('Issue:');
   });
 
-  test('every page, a retired id included, carries the one content day in its twin and its JSON-LD', async () => {
-    const { distDir, fixPaths, dateModified } = await emitToTmp();
-    expect(dateModified).toBe('2026-01-02');
+  test('every page, a retired id included, carries its own content day in its twin and its JSON-LD', async () => {
+    const headMoved = Object.assign(
+      (page: { canonicalPath: string }, inputDay: string) =>
+        page.canonicalPath === '/fix/openapi' ? '2026-03-04' : inputDay,
+      { save: inputDayOnly.save },
+    );
+    const { distDir, fixPaths, pageDates } = await emitToTmp(headMoved);
     expect(fixPaths).toContain('/fix/openapi');
     expect(fixPaths).toContain('/fix/well-known-mcp-card');
     for (const path of fixPaths) {
@@ -159,9 +165,11 @@ describe('emitWebAuditSkillPages', () => {
       expect(md.startsWith('---\n')).toBe(true);
       const frontmatter = md.slice(0, md.indexOf('\n---\n'));
       expect(frontmatter).toContain(`url: https://anc.dev/fix/${id}`);
-      expect(frontmatter).toContain("dateModified: '2026-01-02'");
+      const day = path === '/fix/openapi' ? '2026-03-04' : '2026-01-02';
+      expect(pageDates.get(path)).toBe(day);
+      expect(frontmatter).toContain(`dateModified: '${day}'`);
       const html = await readFile(join(distDir, 'fix', `${id}.html`), 'utf8');
-      expect(html).toContain('"dateModified":"2026-01-02"');
+      expect(html).toContain(`"dateModified":"${day}"`);
     }
   }, 30_000);
 
@@ -191,6 +199,7 @@ describe('emitWebAuditSkillPages', () => {
       remediationPath: REMEDIATION_PATH,
       themeInit: '',
       fileDate: FILE_DATE,
+      pageDate: inputDayOnly,
       baseUrl: 'https://anc.dev',
     });
     expect(await readdir(stale).catch(() => null)).toBeNull();

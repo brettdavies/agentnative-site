@@ -156,14 +156,22 @@ async function buildSkillHtmlBody(check, remediation, categories, baseUrl) {
 /**
  * Emit every fix-skill page (HTML + markdown twin) and return the entries
  * the agent-skills discovery index lists, plus the canonical path of every
- * page emitted, a retired check's included, and the one content day they
- * share. Every page renders from the registry and the remediation catalog, so
- * its content day is the newest change among those two files and this module.
+ * page emitted, a retired check's included, and each page's content day. Every
+ * page renders from the registry and the remediation catalog, so its inputs
+ * are those two files and this module.
  *
- * @param {{ distDir: string, registryPath: string, remediationPath: string, themeInit: string, fileDate: (...paths: string[]) => string, baseUrl?: string }} opts
- * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], dateModified: string }>}
+ * @param {{ distDir: string, registryPath: string, remediationPath: string, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string }} opts
+ * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], pageDates: Map<string, string> }>}
  */
-export async function emitWebAuditSkillPages({ distDir, registryPath, remediationPath, themeInit, fileDate, baseUrl }) {
+export async function emitWebAuditSkillPages({
+  distDir,
+  registryPath,
+  remediationPath,
+  themeInit,
+  fileDate,
+  pageDate,
+  baseUrl,
+}) {
   const base = resolveBaseUrl(baseUrl);
   const registry = normalizeWebAuditRegistry(yaml.load(await readFile(registryPath, 'utf8')));
   const retired = registry.retired ?? {};
@@ -173,7 +181,8 @@ export async function emitWebAuditSkillPages({ distDir, registryPath, remediatio
     Object.keys(retired),
   );
 
-  const dateModified = fileDate(registryPath, remediationPath, THIS_MODULE);
+  const inputDay = fileDate(registryPath, remediationPath, THIS_MODULE);
+  const pageDates = new Map();
   const skillDir = join(distDir, 'fix');
   // dist/ survives between builds, and the Worker no longer claims the retired
   // path: a page left there would be served straight off the assets binding
@@ -186,19 +195,20 @@ export async function emitWebAuditSkillPages({ distDir, registryPath, remediatio
   for (const check of registry.checks) {
     const markdown = buildSkillMarkdown(check, remediation[check.id], registry.categories, base);
     const description = `Fix the "${check.title}" web-audit check.`;
-    const served = composeTwin(
-      { title: `Fix: ${check.title}`, description, canonicalPath: fixPath(check.id), dateModified },
-      markdown,
-      baseUrl,
-    );
+    const head = {
+      title: `Fix: ${check.title}`,
+      headTitle: headTitle(`Fix: ${check.title}`, `Fix: ${check.breadcrumb}`),
+      description,
+      canonicalPath: fixPath(check.id),
+    };
+    const dateModified = pageDate(head, inputDay);
+    pageDates.set(head.canonicalPath, dateModified);
+    const served = composeTwin({ ...head, dateModified }, markdown, baseUrl);
     await writeFile(join(skillDir, `${check.id}.md`), served);
     await writeFile(
       join(skillDir, `${check.id}.html`),
       emitShell({
-        title: `Fix: ${check.title}`,
-        headTitle: headTitle(`Fix: ${check.title}`, `Fix: ${check.breadcrumb}`),
-        description,
-        canonicalPath: fixPath(check.id),
+        ...head,
         breadcrumb: check.breadcrumb,
         bodyHtml: await buildSkillHtmlBody(check, remediation[check.id], registry.categories, base),
         themeInitJs: themeInit,
@@ -222,16 +232,14 @@ export async function emitWebAuditSkillPages({ distDir, registryPath, remediatio
     const markdown = buildRetiredSkillMarkdown(id, entry, successor, remediation[id], registry.categories, base);
     const title = `Fix: ${remediation[id].title}`;
     const description = `The retired "${id}" web-audit check, replaced by ${entry.successor}.`;
-    await writeFile(
-      join(skillDir, `${id}.md`),
-      composeTwin({ title, description, canonicalPath: fixPath(id), dateModified }, markdown, baseUrl),
-    );
+    const head = { title, description, canonicalPath: fixPath(id) };
+    const dateModified = pageDate(head, inputDay);
+    pageDates.set(head.canonicalPath, dateModified);
+    await writeFile(join(skillDir, `${id}.md`), composeTwin({ ...head, dateModified }, markdown, baseUrl));
     await writeFile(
       join(skillDir, `${id}.html`),
       emitShell({
-        title,
-        description,
-        canonicalPath: fixPath(id),
+        ...head,
         breadcrumb: `${successor.breadcrumb} (retired)`,
         bodyHtml: await renderMarkdown(markdown),
         themeInitJs: themeInit,
@@ -240,5 +248,5 @@ export async function emitWebAuditSkillPages({ distDir, registryPath, remediatio
     );
     fixPaths.push(fixPath(id));
   }
-  return { pages, fixPaths, dateModified };
+  return { pages, fixPaths, pageDates };
 }

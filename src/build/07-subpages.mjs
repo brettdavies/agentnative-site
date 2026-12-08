@@ -104,16 +104,17 @@ async function renderLanes(source, widget, contentDir) {
  * @param {((...paths: string[]) => string) & { published: (...paths: string[]) => string }} args.fileDate
  *          newest last-commit day among files, and on `.published` the day the
  *          page's source first appeared (content-dates.mjs loadFileDates).
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
  * @returns {Promise<Array<{name: string, source: string, title: string, dateModified: string}>>}
  *          Per-page metadata (twin markdown) consumed by llms-full.txt assembly
  *          and the sitemap.
  */
-export async function emitSubPages({ distDir, contentDir, themeInit, fileDate }) {
+export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate }) {
   const subPageData = [];
   for (const { name, breadcrumb, extraScripts, widget } of SUB_PAGES) {
     const sourcePath = join(contentDir, `${name}.md`);
     const source = await readFile(sourcePath, 'utf8');
-    const dateModified = fileDate(
+    const inputDay = fileDate(
       sourcePath,
       ...(widget?.lanes ? [join(contentDir, widget.lanes.web)] : []),
       ...(widget?.sources ?? []),
@@ -121,6 +122,7 @@ export async function emitSubPages({ distDir, contentDir, themeInit, fileDate })
     const datePublished = fileDate.published(sourcePath);
     const title = extractTitle(source);
     const description = extractDescription(source);
+    const dateModified = pageDate({ title, description, canonicalPath: `/${name}` }, inputDay);
     const { html, twinSource } = widget?.lanes
       ? await renderLanes(source, widget, contentDir)
       : await renderPage(source, widget);

@@ -31,7 +31,8 @@
 // Fail-fast: the invariant check throws on violation so CI/`bun run build`
 // exits non-zero. Regression tests are the verification net. A shallow clone
 // is refused before any stage runs, because every page's date comes from git
-// history (content-dates.mjs).
+// history (content-dates.mjs). No page's date is earlier than the day its
+// <title> or meta description last changed (head-dates.mjs).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,6 +61,7 @@ import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
+import { loadHeadDates } from './head-dates.mjs';
 import { renderMarkdown } from './render.mjs';
 import { emitShell, emitShellTemplate } from './shell.mjs';
 import { skillMdDescription } from './skill.mjs';
@@ -170,7 +172,7 @@ export async function runInvariantChecks(distDir, principleSlugs, principleSourc
   }
 }
 
-export async function build() {
+export async function build({ pageDate = loadHeadDates() } = {}) {
   const fileDate = loadFileDates(REPO_ROOT);
   await ensureDir(DIST_DIR);
 
@@ -209,7 +211,8 @@ export async function build() {
     const title = extractTitle(source);
     const description = extractDescription(source);
     const shortDesc = extractDefinitionParagraph(source);
-    const dateModified = fileDate(file);
+    const sourceDate = fileDate(file);
+    const dateModified = pageDate({ canonicalPath: `/p${n}`, title, description }, sourceDate);
     const datePublished = fileDate.published(file);
     principles.push({
       n,
@@ -220,6 +223,7 @@ export async function build() {
       html,
       filename: file,
       shortDesc,
+      sourceDate,
       dateModified,
       datePublished,
     });
@@ -309,6 +313,7 @@ export async function build() {
     themeInit,
     laneInit,
     fileDate,
+    pageDate,
   });
 
   // 6a. Web seed — the domain list feeding the 11d runtime projection.
@@ -333,6 +338,7 @@ export async function build() {
     leaderboard,
     boardDate,
     fileDate,
+    pageDate,
   });
 
   // 7. content-driven sub-pages (HTML + MD twin via shared pipeline).
@@ -341,6 +347,7 @@ export async function build() {
     contentDir: CONTENT_DIR,
     themeInit,
     fileDate,
+    pageDate,
   });
 
   // 9. llms.txt + llms-full.txt (includes scorecard + skill sections).
@@ -381,6 +388,7 @@ export async function build() {
     remediationPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml'),
     themeInit,
     fileDate,
+    pageDate,
   });
 
   // 10. Sitemap (includes scorecard paths). /install (CLI) and /skill (skill
@@ -398,7 +406,7 @@ export async function build() {
     ...subPageData.map((page) => [`/${page.name}`, page.dateModified]),
     ...pageDates,
     ...webSeed.entries.map((entry) => [scorePath(entry.domain), null]),
-    ...webAuditSkillStats.fixPaths.map((path) => [path, webAuditSkillStats.dateModified]),
+    ...webAuditSkillStats.pageDates,
   ]);
   const sitemap = buildSitemap({
     principleNumbers: principles.map((p) => p.n),

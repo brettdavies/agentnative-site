@@ -262,14 +262,24 @@ ${buildWebCheckRows()}
  * @param {string} args.distDir
  * @param {string} args.contentDir
  * @param {string} args.themeInit
- * @param {Array<{n: number, title: string, shortDesc: string, dateModified: string}>} args.principles
+ * @param {Array<{n: number, title: string, shortDesc: string, sourceDate: string}>} args.principles
  * @param {Array} args.leaderboard — ranked entries from computeLeaderboard()
  * @param {string} args.boardDate — the CLI board's content date (08-scorecards-emit.mjs)
  * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
  *   among files (content-dates.mjs loadFileDates)
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
  * @returns {Promise<{introTitle: string, introSummary: string, introSource: string, specContextSource: string, useSource: string, introLede: string, dateModified: string}>}
  */
-export async function emitHomepage({ distDir, contentDir, themeInit, principles, leaderboard, boardDate, fileDate }) {
+export async function emitHomepage({
+  distDir,
+  contentDir,
+  themeInit,
+  principles,
+  leaderboard,
+  boardDate,
+  fileDate,
+  pageDate,
+}) {
   if (!Array.isArray(leaderboard) || leaderboard.length === 0) {
     throw new Error('emitHomepage: leaderboard is empty — board data must be computed before the homepage emits');
   }
@@ -303,9 +313,9 @@ export async function emitHomepage({ distDir, contentDir, themeInit, principles,
   }
 
   // This module and the shared form author the hero, web-check, and twin copy.
-  const dateModified = newestDate([
+  const inputDay = newestDate([
     boardDate,
-    ...principles.map((p) => p.dateModified),
+    ...principles.map((p) => p.sourceDate),
     fileDate(
       join(contentDir, '_intro.md'),
       join(contentDir, '_use.md'),
@@ -314,15 +324,14 @@ export async function emitHomepage({ distDir, contentDir, themeInit, principles,
       fileURLToPath(new URL('./audit-form.mjs', import.meta.url)),
     ),
   ]);
+  const head = { title: introTitle, headTitle: HOME_HEAD_TITLE, description: introDescription, canonicalPath: '/' };
+  const dateModified = pageDate(head, inputDay);
 
   const indexBody = buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml);
   await writeFile(
     join(distDir, 'index.html'),
     emitShell({
-      title: introTitle,
-      headTitle: HOME_HEAD_TITLE,
-      description: introDescription,
-      canonicalPath: '/',
+      ...head,
       bodyHtml: indexBody,
       themeInitJs: themeInit,
       isIndex: true,
@@ -364,13 +373,7 @@ export async function emitHomepage({ distDir, contentDir, themeInit, principles,
     ...principles.map((p) => `- [${p.title}](/p${p.n}) — ${p.shortDesc}`),
     '',
   ];
-  await writeFile(
-    join(distDir, 'index.md'),
-    composeTwin(
-      { title: introTitle, description: introDescription, canonicalPath: '/', dateModified },
-      indexMdLines.join('\n'),
-    ),
-  );
+  await writeFile(join(distDir, 'index.md'), composeTwin({ ...head, dateModified }, indexMdLines.join('\n')));
 
   return { introTitle, introSummary, introSource, specContextSource, useSource, introLede, dateModified };
 }

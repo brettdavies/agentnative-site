@@ -158,6 +158,17 @@ const esc = escHtml;
 // head cannot disagree about it.
 
 /**
+ * The `<title>` a page renders: its own wording when it passes one, else its
+ * title and the brand.
+ *
+ * @param {{ title: string, headTitle?: string }} page
+ * @returns {string}
+ */
+export function documentTitle({ title, headTitle }) {
+  return headTitle ?? brandedTitle(title);
+}
+
+/**
  * Emit a placeholder-only version of the shell. The Worker renders its
  * dynamic pages from it without duplicating the shell layout. Its main
  * placeholders:
@@ -205,7 +216,7 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  * @param {object} args
  * @param {string} args.title                — og:title, twitter:title, and the JSON-LD headline.
  * @param {string=} args.headTitle           — the document <title>; default is the title and the
- *     brand (`brandedTitle`), and a page whose own part runs long passes its own shorter wording.
+ *     brand (`documentTitle`), and a page whose own part runs long passes its own shorter wording.
  * @param {string} args.description          — meta description + og:description.
  * @param {string} args.canonicalPath        — site-relative path, e.g. '/p3'.
  * @param {string=} args.markdownTwinPath    — href of the page's markdown twin
@@ -237,7 +248,7 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  */
 export function emitShell({
   title,
-  headTitle = brandedTitle(title),
+  headTitle = documentTitle({ title }),
   description,
   canonicalPath,
   markdownTwinPath = canonicalPath === '/' ? '/index.md' : `${canonicalPath}.md`,
