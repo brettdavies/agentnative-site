@@ -378,7 +378,7 @@ root alongside their `.md` twins):
 | `/p3`        | 200 → serves `dist/p3.html`                                    |
 | `/audit`     | 200 → serves `dist/audit.html`                                 |
 | `/about`     | 200 → serves `dist/about.html`                                 |
-| `/audit/`    | 307 → redirects to `/audit`                                    |
+| `/audit/`    | 301 → redirects to `/audit` (the Worker upgrades the 307)      |
 | `/p3.html`   | 307 → redirects to `/p3`                                       |
 | `/p3.md`     | 200 → serves `dist/p3.md` (no html_handling applies; not HTML) |
 
