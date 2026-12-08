@@ -69,7 +69,7 @@ export function loadHeadDates(file = HEAD_RECORD_FILE) {
 
   pageDate.save = () => {
     const paths = [...rendered.keys()].sort();
-    // One line per page, so two branches that move different heads merge cleanly.
+    // One line per page keeps a head change to a one-line diff.
     const lines = paths.map((path) => {
       const { head, day } = rendered.get(path);
       return `  ${JSON.stringify(path)}: { "head": "${head}", "day": "${day}" }`;
