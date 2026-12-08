@@ -2,6 +2,45 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1796712206-gd29e8fe] - 2026-12-08
+
+### Added
+
+- Add a `## Website scorecards` section to `llms.txt` that lists each curated website scorecard as a markdown twin link named by its domain. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+### Changed
+
+- Change `postflight.sh pages`, `sitemap` and `purge` to retry each fetch twice before failing, so a page that recovers within the retries passes. The `/api/score` POST retries only on transient errors. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Change the `tools/list`, `resources/list`, and `resources/templates/list` cache hint from one hour to five minutes (`ttlMs: 300000`); `resources/read` keeps one hour. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+### Fixed
+
+- Fix `postflight.sh`, `preflight.sh` and `mcp-smoke.sh` following redirects on fetches that carry the CF Access credentials; the credentials now go only to the target a gate was given, and `postflight.sh sitemap` reads that target. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Fix `postflight.sh pages`, `sitemap` and `purge` passing a row whose transfer failed or answered other than 200; the row now fails and names curl's exit status and the HTTP status.
+- Fix `postflight.sh pages` passing the home row on the CF Access login page, and `postflight.sh purge` exiting 0 having verified nothing on a missing or rejected token; on staging, `pages`, `retired`, `sitemap`, `purge` and `mcp` now fail and name a missing token.
+- Fix `postflight.sh`, `preflight.sh` and `mcp-smoke.sh` keeping the CF Access credentials in a temp file and in every child's environment, and reading an operator's `.curlrc`.
+- Fix `postflight.sh --env prod mcp` and `mcp-smoke.sh` against a production host carrying exported staging credentials.
+- Fix `flip-kill-switch.sh` and the manual kill-switch recipes writing to wrangler's local store, which reported success and left the deployed Worker serving; they now write deployed KV. by @brettdavies in [#510](https://github.com/brettdavies/agentnative-site/pull/510)
+- Fix `check-kill-switch.sh` reading wrangler's local store instead of deployed KV, and reporting a failed read as `ok` when its error said "not found"; any failed read is now `error`.
+- Fix the website audit's address check so it audits only global unicast IPv6 addresses, and classifies the IPv6 translation and tunnel spellings of an IPv4 address (NAT64, IPv4-translated, 6to4, ISATAP) by the IPv4 address they carry. by @brettdavies in [#515](https://github.com/brettdavies/agentnative-site/pull/515)
+- Fix the website audit's address check so it refuses the multicast, reserved, benchmarking and documentation IPv4 ranges and Azure's metadata address.
+- Fix the MCP handshake on both lanes and the SEP-1649 server card to declare `listChanged: false` for tools and resources and no `prompts`; a `subscriptions/listen` call now gets an empty acknowledgement and a stream that ends. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+- Fix `get_web_remediation`, `get_scorecard`, and `POST /api/score` to treat a name that is not a table key (such as `constructor`) as unknown: `get_web_remediation` answers `found: false` instead of erroring, and the other two refuse it as unrecognized input.
+- Fix `get_scorecard` and `GET /score/<tool>/json` curated answers to report `freshness.scored_at` from the committed scorecard's run start.
+- Fix scorecard pages and twins to name principles P4, P5, and P6 as their principle pages do.
+- Fix meta descriptions on 18 pages so search engines show them whole: plain text, 25-160 characters, ending at a sentence boundary instead of an ellipsis. Scorecard page descriptions now end with a full stop. by @brettdavies in [#588](https://github.com/brettdavies/agentnative-site/pull/588)
+- Fix page titles so every page names agentnative and stays within 15-70 characters: the home page reads `agentnative: the agent-native CLI standard` and every other page ends in ` · agentnative`. by @brettdavies in [#589](https://github.com/brettdavies/agentnative-site/pull/589)
+- Fix the `/mcp` `tools/list` entry for `set_website_public_listing` to declare `openWorldHint: true`, because it changes the public listing of any audited website. by @brettdavies in [#593](https://github.com/brettdavies/agentnative-site/pull/593)
+- Fix live CLI scoring of npm and bun packages whose command differs from the package name (such as `@hono/cli`, which installs `hono`): the scorer now audits the command the package declares in its `package.json` `bin`, and when it cannot pick one command, the error names the commands the package declares. by @brettdavies in [#610](https://github.com/brettdavies/agentnative-site/pull/610)
+
+### Documentation
+
+- Fix the manual page checks in `RELEASES-POSTFLIGHT.md`, which could never print `leaderboard: ok`, and remove `-L` from the recipes carrying CF Access credentials. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Fix the R2 reachability recipe in `live-scoring-monitoring.md`, which named a wrangler command that does not exist. by @brettdavies in [#510](https://github.com/brettdavies/agentnative-site/pull/510)
+- Fix the client guide's example answers to carry the spec version the server sends; the curated `get_scorecard` example carries the spec, score, and `anc_version` of its committed scorecard. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+**Full Changelog**: [v0.0.1794552806-gcc795eb...v0.0.1796712206-gd29e8fe](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794552806-gcc795eb...v0.0.1796712206-gd29e8fe)
+
 ## [0.0.1794552806-gcc795eb] - 2026-11-13
 
 ### Added
