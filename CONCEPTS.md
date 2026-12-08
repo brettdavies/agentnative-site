@@ -456,5 +456,5 @@ recorded commit, never dev's current tip.
 ### Retired path
 
 A URL the site once served that now answers the site's 404 or a permanent redirect to its replacement, never a 200; the
-release's retired gate checks the live edge for each. A rule that retires a whole family of paths answers 301 for
-members and 404 for the rest.
+release's retired gate checks each listed path, and one sample of each family rule, against the live edge. A rule that
+retires a whole family of paths answers 301 for members and 404 for the rest.
