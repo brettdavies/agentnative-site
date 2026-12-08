@@ -15,6 +15,7 @@ jobs:
   lint:
     uses: brettdavies/.github/.github/workflows/lint-basics.yml@main
     with:
+      shellcheck: true
       # docs/plans/ never reaches main (guard-main-docs), and the plans job
       # fails on a glob that matches no file, so it runs on PRs to dev only.
       plans: ${{ github.base_ref != 'main' }}
