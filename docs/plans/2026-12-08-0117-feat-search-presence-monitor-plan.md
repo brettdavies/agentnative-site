@@ -109,7 +109,7 @@ This follows `docs/solutions/design-patterns/headless-scheduled-check-alerts-by-
 
 ### KTD6: Common Crawl is read from its ZipNum index over HTTP ranges, not from the CDX server
 
-On 2026-12-08, `index.commoncrawl.org/<crawl>-index?url=...` answered 504 after about 10 s to every query, wildcard and exact URL alike, while `index.commoncrawl.org/collinfo.json` answered 200 with 130 crawls. Each crawl's secondary index `cc-index/collections/<crawl>/indexes/cluster.idx` on `data.commoncrawl.org` is a sorted text file (104,520,381 bytes for CC-MAIN-2026-43) served with `accept-ranges: bytes`. A binary search by `Range` request over it finds the block holding `dev,anc)/`, and one ranged GET of that block from its `cdx-NNNNN.gz` shard yields every capture. The planning probe did this in 16 requests per crawl. CC-MAIN-2026-47 (November 2026) holds 369 anc.dev captures covering 141 of the 174 sitemap URLs; the 33 it misses are all `/score/` pages. CC-MAIN-2026-43 holds none. A published crawl's index never changes, so each crawl is read once and cached.
+On 2026-12-08, `index.commoncrawl.org/<crawl>-index?url=...` answered 504 after about 10 s to every query, wildcard and exact URL alike, while `index.commoncrawl.org/collinfo.json` answered 200 with 130 crawls. Each crawl's secondary index `cc-index/collections/<crawl>/indexes/cluster.idx` on `data.commoncrawl.org` is a sorted text file (104,520,381 bytes for CC-MAIN-2026-43) served with `accept-ranges: bytes`. A binary search by `Range` request over it finds the block holding `dev,anc)/`, and one ranged GET of that block from its `cdx-NNNNN.gz` shard yields every capture. The planning probe did this in a HEAD and 16 ranged requests per crawl (14 probes, the 64 KiB window, one shard block). CC-MAIN-2026-47 (November 2026) holds 369 anc.dev captures covering 141 of the 174 sitemap URLs; the 33 it misses are all `/score/` pages. CC-MAIN-2026-43 holds none. A published crawl's index never changes, so each crawl is read once and cached.
 
 ### KTD7: Answer engines run at full depth weekly and at key-page depth after a release
 
@@ -175,7 +175,7 @@ The Brave lane's domain inventory (E10) sends `site:anc.dev` searches at 20 resu
 - **No manual IndexNow key check before O1.** The eng review asked for one. KTD10's evidence already shows the OpenSEO project's key and the site's key file match, and a later mismatch shows as N2 `fail`, which alerts.
 - **Weekly coverage at `--max-age 6`.** A weekly run starts within minutes of the last one, and the Bing pass takes about 33 minutes, so at the 7-day default the URLs read late in last week's pass are not yet due and would wait 14 days (`_coverage.py` `due`, `MAX_AGE_DAYS = 7`). Release runs keep the default.
 - **Brave and Common Crawl drops are debounced.** Both are sampled measures (Brave holds 1 of 174; Common Crawl went from 0 to 141 between two crawls), and each alert costs a manual acknowledgement. The Anthropic rules debounce for the same reason.
-- **SURT keys from a stdlib function.** The IIPC `surt` package pulls in `tldextract` and `requests` (`uv pip compile`, 2026-12-08), and `tldextract` fetches the Public Suffix List over the network on first use, which neither a timer nor the loopback-only tests allow. The skill's scripts are stdlib-only or depend on `brotli` alone.
+- **SURT keys from a stdlib function.** The Internet Archive's `surt` package depends on `six` and `tldextract`, and `tldextract` brings `requests`, `requests-file`, `filelock` and `idna` (`uv pip compile`, 2026-12-08), while the skill's scripts are stdlib-only or depend on `brotli` alone. A default `surt()` call makes no network request (`tldextract` fetches the Public Suffix List only under `public_suffix=True`), so the reason is the dependency footprint. The function reproduces the package's default canonicalizer for one known host, and K3's test pairs pin it to keys copied from a real crawl's index.
 - **`--requested` only when the log exists.** `coverage.py` stops with `invalid-input` when the `--requested` file is missing (`read_requested`), and the log does not exist until Brett's first `request_log.py add`. D1 passes `--requested`, and runs `request_log.py update`, only when `requests.tsv` exists. Writing the header itself would put the log's format in two repositories.
 
 ---
@@ -554,7 +554,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
     - `cluster.idx` length by HEAD, then a binary search with 8 KiB `Range` requests comparing each first full line's SURT key with the prefix, then a 64 KiB window.
     - Block selection: the last block whose key sorts before the prefix, plus every block whose key starts with it.
     - Each block's byte range fetched from its `cdx-NNNNN.gz` and decompressed with a 64 MiB bound; lines starting with the prefix kept.
-    - Sitemap URLs matched by a SURT key that a small stdlib function builds for the one configured host: lowercase the host, strip `www.`, reverse the labels, add `)`, the path and the sorted query, drop the fragment. No third-party package (§ Decided from evidence).
+    - Sitemap URLs matched by a SURT key that a small stdlib function builds for the one configured host, as the `surt` package's default canonicalizer does: drop the scheme and the fragment, lowercase the host, strip a leading `www` plus any digits and its dot, reverse the labels joined by commas, add `)`, then the lowercased path without a trailing `/` (unless it is `/`), then the lowercased query with its parameters sorted. No third-party package (§ Decided from evidence).
     - Pacing of 1 request a second, with 3 retries at 2, 4 and 8 s on a 5xx or 429.
     - Each crawl's result cached in `<state>/commoncrawl/<host>/<crawl>.json`.
   - `scripts/fleet.py`, `scripts/_fleet.py`, `scripts/_fleet_plan.py`: a `commoncrawl` step, which always runs and needs no credential.
@@ -567,7 +567,7 @@ Each review runs one round on Opus in its own process from a clone of the pushed
   - An absent prefix gives 0 captured.
   - A 504 on `collinfo.json` gives `unknown` after three retries (the stub counts four requests).
   - The oversized block refuses.
-  - Ten SURT pairs, covering the host's case, `www.`, a trailing slash, a query and a fragment, with expected keys taken from the CC-MAIN-2026-47 index.
+  - Ten SURT pairs, covering the host's case, `www` and `www2`, a trailing slash, an uppercase path, a query in two orders and a fragment, with expected keys copied from the CC-MAIN-2026-47 index.
   - A cached crawl is never refetched (zero requests to the stub for it).
   - `--classify` replays a snapshot with no network.
 - **Verification:**
@@ -788,7 +788,7 @@ Read-only probes run while planning, 2026-12-08 (CST). None sent a submission, r
 - OpenSEO, over plain `curl` with the API key from 1Password, never printed: `initialize`; `tools/call whoami` (keys only); `tools/call list_projects` (two projects; the anc.dev one is "Default", domain `anc.dev`); `tools/list` (84 tools; `inspect_urls` takes `urls` 1 to 10, `submit_indexnow_urls` takes `urls` 1 to 10,000, output keys as KTD10 says). All stateless JSON on protocol `2025-06-18`.
 - OpenSEO source at v0.1.34 (`~/github-stars/every-app/open-seo`): `src/server/mcp/api-key-auth.ts`, `src/server/mcp/tools/search-console-tools.ts`, `src/server/mcp/tools/submit-indexnow-urls.ts`, `src/server/features/indexnow/services/IndexNowService.ts`, `src/server/features/gsc/services/GscService.ts` (`INSPECT_CONCURRENCY = 5`), `src/server/lib/gscClient.ts` (the 429 message).
 - GitHub: `brettdavies/agent-skills` and `brettdavies/dotfiles` visibility; production deployments and statuses; deployments per month.
-- Common Crawl: `collinfo.json` (200); the CDX server (504 after about 10 s, three queries); `cluster.idx` HEAD for CC-MAIN-2026-43; the ranged ZipNum probe for CC-MAIN-2026-47 and CC-MAIN-2026-43 (16 requests each); anc.dev's public `sitemap.xml` (174 URLs).
+- Common Crawl: `collinfo.json` (200); the CDX server (504 after about 10 s, three queries); `cluster.idx` HEAD for CC-MAIN-2026-43; the ranged ZipNum probe for CC-MAIN-2026-47 and CC-MAIN-2026-43 (16 ranged requests each, after the HEAD); anc.dev's public `sitemap.xml` (174 URLs).
 - 1Password, through the 1password skill's scripts: item titles and redacted field labels; two `read_field.sh` reads into shell variables for the OpenSEO probes.
 - The skill: `~/.claude/skills` resolves to the agent-skills prime (`RELEASES.md` there: consumed live from `main`); `submit.py --crawler-hints` takes `on` or `off`; `crawler_access.py hints --zone`; the lane variables in `_lanes.py`; the state directory's `quota.json` meters and the coverage cache's counts (Google 0, Bing 174).
 
@@ -800,3 +800,4 @@ Read-only probes run while planning, 2026-12-08 (CST). None sent a submission, r
 - 2026-12-08: /plan-eng-review round 1 started on 23e2e92 (local; dev hold on).
 - 2026-12-08: /plan-eng-review round 1 ended on 7253274: no P0, 2 P1, 7 P2, 9 P3 (Opus, 623 s). P1 1 (the fleet's dry-run submit step got `--google-via`) applied. P1 2 (an unchecked OpenSEO IndexNow key) refuted from evidence and recorded in KTD10; its owner question is moot. All P2 and P3 applied, including the stdlib SURT key after `uv pip compile` confirmed the `surt` package pulls in `tldextract`.
 - 2026-12-08: /compound-engineering:ce-doc-review round 1 started on 9ade204 (local; dev hold on).
+- 2026-12-08: correction from the grounding check on this session's Common Crawl learning: the `surt` package's default call makes no network request, so the stdlib SURT key rests on the dependency footprint; K3's recipe now matches the package's default canonicalizer; the probe count is a HEAD and 16 ranged requests.
