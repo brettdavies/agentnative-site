@@ -40,6 +40,15 @@ const EMPTY_SCORE_CACHE = {
   },
 } as unknown as R2Bucket;
 
+/** What the gate's `curl -I` sees: the Worker's answer to a HEAD request. */
+function headFromWorker(path: string): Promise<Response> {
+  return worker.fetch(
+    new Request(`https://anc.dev${path}`, { method: 'HEAD' }),
+    { ...distAssetsEnv(DIST_DIR), SCORE_CACHE: EMPTY_SCORE_CACHE },
+    {} as ExecutionContext,
+  );
+}
+
 describe('postflight retired gate', () => {
   beforeEach(() => {
     _resetIndexCache();
@@ -59,15 +68,24 @@ describe('postflight retired gate', () => {
     const paths = gateRetiredPaths();
     expect(paths.length).toBeGreaterThan(5);
     for (const path of paths) {
-      const res = await worker.fetch(
-        new Request(`https://anc.dev${path}`, { method: 'HEAD' }),
-        { ...distAssetsEnv(DIST_DIR), SCORE_CACHE: EMPTY_SCORE_CACHE },
-        {} as ExecutionContext,
-      );
+      const res = await headFromWorker(path);
       expect(
         { status: res.status, location: res.headers.get('location') },
         `scripts/release/postflight.sh RETIRED_PATHS lists "${path}", which the Worker must answer 404 with no Location`,
       ).toEqual({ status: 404, location: null });
+    }
+  });
+
+  test('every redirect it pins, rule samples included, is a 301 to that destination from the Worker', async () => {
+    requireDistBuild(DIST_DIR);
+    const rows = [...gateRedirects()];
+    expect(rows.length).toBeGreaterThan(Object.keys(RETIRED_REDIRECTS).length);
+    for (const [path, want] of rows) {
+      const res = await headFromWorker(path);
+      expect(
+        { status: res.status, location: res.headers.get('location') },
+        `scripts/release/postflight.sh RETIRED_REDIRECTS pins "${path}|${want}", which the Worker must answer with a 301 to that destination`,
+      ).toEqual({ status: 301, location: want });
     }
   });
 });

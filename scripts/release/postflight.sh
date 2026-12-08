@@ -434,7 +434,9 @@ RETIRED_PATHS=(
 # set. The gate pins each destination so a redirect cannot quietly become a
 # 404 or start pointing somewhere else. Every row of RETIRED_REDIRECTS in
 # src/shared/audit-routes.ts appears here; tests/postflight-retired.test.ts
-# fails when one is missing, and when a RETIRED_PATHS row is not a 404.
+# fails when one is missing, when a row here, rule samples included, is not
+# a 301 from the Worker to its destination, and when a RETIRED_PATHS row is
+# not a 404.
 RETIRED_REDIRECTS=(
   "/web-audit|/audit?lane=web"
   "/web-audit.md|/audit.md"
