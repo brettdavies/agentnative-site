@@ -38,7 +38,8 @@ const CLONE_DEST = '/tmp/anc-clone-target';
 // sets the working directory because the SDK session starts in /root.
 const AUDIT_UID = 1000;
 const AUDIT_HOME = '/home/anc-audit';
-const AUDIT_BIN = `${AUDIT_HOME}/.local/bin`;
+const AUDIT_PREFIX = `${AUDIT_HOME}/.local`;
+const AUDIT_BIN = `${AUDIT_PREFIX}/bin`;
 const AUDITOR = '/usr/local/bin/anc';
 const EMPTY_REPO = '/opt/anc-empty';
 const ROOT_OWNED_PATH =
@@ -46,13 +47,18 @@ const ROOT_OWNED_PATH =
 const AUDIT_PATH = `${AUDIT_BIN}:${ROOT_OWNED_PATH}`;
 const DROP_TO_AUDIT_USER = `setpriv --reuid=${AUDIT_UID} --regid=${AUDIT_UID} --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all`;
 const INSTALL_PREFIX_ENV = [
-  `BUN_INSTALL=${AUDIT_HOME}/.local`,
+  `BUN_INSTALL=${AUDIT_PREFIX}`,
   `UV_TOOL_BIN_DIR=${AUDIT_BIN}`,
   `UV_TOOL_DIR=${AUDIT_HOME}/.local/share/uv/tools`,
-  `npm_config_prefix=${AUDIT_HOME}/.local`,
+  `npm_config_prefix=${AUDIT_PREFIX}`,
   'npm_config_ignore_scripts=true',
   'PIP_USER=1',
 ].join(' ');
+// Where a global install under each prefix above keeps a package's own files.
+const GLOBAL_PACKAGE_ROOT = {
+  npm: `${AUDIT_PREFIX}/lib/node_modules`,
+  bun: `${AUDIT_PREFIX}/install/global/node_modules`,
+} as const;
 // Without these, anc reads an .anc.toml from the audited package's own files.
 const COMMAND_AUDIT_CONFIG_ENV = `AGENTNATIVE_REPO=${EMPTY_REPO} AGENTNATIVE_HOME_CONFIG=/dev/null`;
 const AUDITOR_NOT_WRITABLE_CHECK = `${DROP_TO_AUDIT_USER} /usr/bin/test ! -w ${AUDITOR} -a ! -w /usr/local/bin`;
@@ -293,9 +299,17 @@ async function runScore(
   // --command <binary>` invocation targets the file that actually got
   // installed. The detected name is the basename, character-validated
   // by the install command's filter before it lands here.
-  const detected = extractDetectedBinary(installResult.stdout);
-  if (detected) {
-    binary = detected;
+  if (spec.pm === 'npm' || spec.pm === 'bun') {
+    const declared = declaredBinary(spec.binary, extractDeclaredBinaries(installResult.stdout));
+    if (!declared.ok) {
+      return { ok: false, error: 'chain_resolved_no_binary_produced', details: declared.details };
+    }
+    binary = declared.binary;
+  } else {
+    const detected = extractDetectedBinary(installResult.stdout);
+    if (detected) {
+      binary = detected;
+    }
   }
   if (spec.pm === 'direct' && binary === AUDITOR_BINARY) {
     return {
@@ -423,7 +437,7 @@ function installCommandFor(spec: InstallSpec): string | null {
       // lifecycle as npm. --no-summary cuts noise from the install
       // output that would otherwise pollute the truncated details
       // field on failure.
-      return `bun add -g --ignore-scripts ${shellQuote(spec.package)}`;
+      return withDeclaredBinaries(`bun add -g --ignore-scripts ${shellQuote(spec.package)}`, 'bun', spec.package);
     case 'uv':
       // Native uv (2026-05-18 rework — split from pm=pip). uv tool
       // install places the binary at $UV_TOOL_BIN_DIR (default
@@ -499,7 +513,11 @@ function installCommandFor(spec: InstallSpec): string | null {
       // inner npm such a dependency starts. A full-commit dependency on a
       // hosted repository arrives as a tarball; --git=/bin/false fails the
       // rest.
-      return `npm install -g --ignore-scripts --git=/bin/false ${shellQuote(spec.package)}`;
+      return withDeclaredBinaries(
+        `npm install -g --ignore-scripts --git=/bin/false ${shellQuote(spec.package)}`,
+        'npm',
+        spec.package,
+      );
     case 'go':
       // pm=go bounces here so resolveSpec()'s go discovery-fallback
       // (resolve-spec.ts:resolveGoFallback) translates `go install <module>`
@@ -667,6 +685,50 @@ function directInstallCommand(url: string, preferredBinary: string): string {
   );
 }
 
+// A package's `bin` names the commands its global install links: a string
+// `bin` names one, after the package name without its scope, and an object
+// `bin` names its keys. The install's own output goes to stderr, so stdout
+// carries one DETECTED_BINARY=<name> line per declared command and nothing
+// else. A package.json the reader cannot read fails the install.
+const DECLARED_BINARIES_SCRIPT =
+  'const p=JSON.parse(require("fs").readFileSync(process.argv[1]+"/package.json","utf8"));' +
+  'const b=p.bin;' +
+  'const names=typeof b==="string"?(typeof p.name==="string"?[p.name.split("/").pop()]:[])' +
+  ':b&&typeof b==="object"&&!Array.isArray(b)?Object.keys(b):[];' +
+  `for(const n of names)process.stdout.write("${DETECTED_BINARY_PREFIX}"+n+"\\n");`;
+
+function withDeclaredBinaries(install: string, pm: keyof typeof GLOBAL_PACKAGE_ROOT, pkg: string): string {
+  const packageDir = `${GLOBAL_PACKAGE_ROOT[pm]}/${registryName(pkg)}`;
+  return `${install} >&2 && node -e ${shellQuote(DECLARED_BINARIES_SCRIPT)} ${shellQuote(packageDir)}`;
+}
+
+// The package name a registry token installs under: `@scope/name@1.0.0` is
+// `@scope/name`, `name@latest` is `name`.
+function registryName(pkg: string): string {
+  const version = pkg.indexOf('@', 1);
+  return version === -1 ? pkg : pkg.slice(0, version);
+}
+
+type DeclaredBinary = { ok: true; binary: string } | { ok: false; details: string };
+
+// The requested name is kept when the package declares it, so a package
+// declaring several commands, one named after the package, audits as before.
+// Otherwise the one declared command is the binary, when it passes the same
+// name check and reserved name as a direct install's detected binary.
+function declaredBinary(requested: string, declared: string[]): DeclaredBinary {
+  if (declared.includes(requested)) return { ok: true, binary: requested };
+  const [only] = declared;
+  if (declared.length === 1 && isDetectedBinaryName(only) && only !== AUDITOR_BINARY) {
+    return { ok: true, binary: only };
+  }
+  const named = declared.map((name) => (isDetectedBinaryName(name) ? name : '(name not accepted)'));
+  const reserved = declared.length === 1 && only === AUDITOR_BINARY ? `. ${RESERVED_NAME_NOTE}` : '';
+  return {
+    ok: false,
+    details: truncate(`binary=${requested}; declared commands: ${named.join(', ') || 'none'}${reserved}`),
+  };
+}
+
 function installHostsFor(spec: InstallSpec): readonly string[] {
   if (spec.pm === 'git-clone') {
     // git clone over https hits github.com directly; for some repos the
@@ -743,10 +805,23 @@ function timeoutAfter(ms: number): Promise<ScoreFailure> {
 // it lands back in spec.binary, since downstream it shell-quotes the
 // value rather than re-validating its shape.
 export function extractDetectedBinary(stdout: string): string | null {
-  // Whitelist filename characters: the install command's own filter
-  // rejects path-traversal upstream, but defense in depth keeps any
-  // smuggled bytes out of the shell-quoted `anc audit --command` slot.
-  return extractTrailingMarker(stdout, DETECTED_BINARY_PREFIX, (name) => /^[A-Za-z0-9._-]{1,64}$/.test(name));
+  return extractTrailingMarker(stdout, DETECTED_BINARY_PREFIX, isDetectedBinaryName);
+}
+
+// A detected or declared name reaches the `which` check and `anc audit
+// --command` only when it is a plain filename of at most 64 characters.
+function isDetectedBinaryName(name: string): boolean {
+  return /^[A-Za-z0-9._-]{1,64}$/.test(name);
+}
+
+// Every DETECTED_BINARY=<name> value an npm or bun install printed, in order
+// and unchecked; declaredBinary() applies the name check.
+function extractDeclaredBinaries(stdout: string): string[] {
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(DETECTED_BINARY_PREFIX))
+    .map((line) => line.slice(DETECTED_BINARY_PREFIX.length).trim());
 }
 
 // The commit the clone checked out, printed by the clone command as its
