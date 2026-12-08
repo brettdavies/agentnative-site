@@ -128,4 +128,37 @@ test.describe('hosted skill package', () => {
     expect(body).toContain(record.source.digest);
     expect(body).toContain(record.version);
   });
+
+  test('/skill registers get_skill_package and the tool answers with the record version and digest', async ({
+    page,
+    request,
+  }) => {
+    const record = await fetchRecord(request);
+    await page.addInitScript(() => {
+      const captured: unknown[] = [];
+      (window as Window & { __ancTools?: unknown[] }).__ancTools = captured;
+      Object.defineProperty(document, 'modelContext', {
+        configurable: true,
+        value: {
+          registerTool(tool: unknown) {
+            captured.push(tool);
+            return Promise.resolve();
+          },
+        },
+      });
+    });
+    await page.goto(`${BASE}/skill`);
+    await page.waitForFunction(() => ((window as Window & { __ancTools?: unknown[] }).__ancTools ?? []).length > 0);
+    const names = await page.evaluate(() =>
+      ((window as Window & { __ancTools?: Array<{ name: string }> }).__ancTools ?? []).map((tool) => tool.name),
+    );
+    expect(names).toContain('get_skill_package');
+    const answer = await page.evaluate(async () => {
+      type Executable = { name: string; execute: (input: Record<string, unknown>) => Promise<string> };
+      const tools = (window as Window & { __ancTools?: Executable[] }).__ancTools ?? [];
+      return (await tools.find((tool) => tool.name === 'get_skill_package')?.execute({})) ?? '';
+    });
+    expect(answer).toContain(`agent-native-cli ${record.version}`);
+    expect(answer).toContain(record.source.digest);
+  });
 });
