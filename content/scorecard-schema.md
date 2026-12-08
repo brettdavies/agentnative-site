@@ -23,7 +23,7 @@ informational; when both are present and disagree, the build aborts with an inte
 
 ```json
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "spec_version": "...",
   "tool":   { "name": "...", "binary": "...", "version": "..." },
   "anc":    { "version": "..." },
@@ -42,7 +42,7 @@ informational; when both are present and disagree, the build aborts with an inte
 
 | Field              | Type                | Source        | Meaning                                                                                                          |
 | ------------------ | ------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `schema_version`   | string              | `anc` emitted | Version of the JSON envelope itself. Pre-1.0; bumped when fields are added, removed, or renamed. Current: 0.9.   |
+| `schema_version`   | string              | `anc` emitted | Version of the JSON envelope itself. Pre-1.0; bumped when fields are added, removed, or renamed. Current: 0.10.  |
 | `spec_version`     | string              | `anc` emitted | Version of the [agentnative spec](/) the run conformed to. Independent of `schema_version`.                       |
 | `tool`             | object              | `anc` emitted | Self-describing identity for the tool that was scored. See [tool](#tool) below. **Added in 0.4.**                |
 | `anc`              | object              | `anc` emitted | Provenance of the `anc` build that produced the scorecard. See [anc](#anc) below. **Added in 0.4.**              |
@@ -236,8 +236,8 @@ and the cohort-band colors.
 
 Array of one object per evaluated requirement row. Order is stable across runs of the same `anc` version. One probe can
 back several requirement rows (for example, the `--version` probe answers both a MUST and a SHOULD); each row is scored
-independently and carries its own `tier`. Three fields are optional and appear only on the rows they describe:
-`using_domain_verbs`, `domain_match_count`, and `config_hint`.
+independently and carries its own `tier`. Four fields are optional and appear only on the rows they describe:
+`using_domain_verbs`, `domain_match_count`, `config_hint`, and `waivers`.
 
 ```json
 {
@@ -267,6 +267,7 @@ independently and carries its own `tier`. Three fields are optional and appear o
 | `using_domain_verbs` | boolean        | `true` when the verdict relied on a `.anc.toml` `[p6] domain_verbs` list that recognized a subcommand. Absent otherwise. **Added in 0.8.**                                                                                                                                                                                                                                                                                                                           |
 | `domain_match_count` | integer        | Subcommands recognized through `domain_verbs` rather than the built-in verb list. Present exactly when `using_domain_verbs` is. **Added in 0.8.**                                                                                                                                                                                                                                                                                                                    |
 | `config_hint`        | object         | The `.anc.toml` setting that would clear this row's warning. Absent from every other row. See [`config_hint`](#config_hint). **Added in 0.9.**                                                                                                                                                                                                                                                                                                                       |
+| `waivers`            | array          | Each subcommand a `.anc.toml` `[p5] not_destructive` entry took out of this row's audit, and the file that declared it. Absent from every other row. See [`waivers`](#waivers). **Added in 0.10.**                                                                                                                                                                                                                                                                   |
 
 ### `status` semantics in detail
 
@@ -315,8 +316,31 @@ Each `scope` value says which audits read the file:
 - `user`: the user-level file, `~/.anc.toml` or the file `$AGENTNATIVE_HOME_CONFIG` names. Personal vocabulary that
   applies to every tool audited on that machine.
 
-The set is closed for schema 0.9, and a later schema version can add a value. The per-tool page does not render
+The set is closed for schema 0.10, and a later schema version can add a value. The per-tool page does not render
 `config_hint`; the scorecard JSON carries it.
+
+### `waivers`
+
+An optional array on the row whose audit a `.anc.toml` `[p5] not_destructive` declaration shaped. Each entry is one
+subcommand the declaration took out of that audit, on the tool author's claim that the subcommand does not have the
+destructive effect [P5](/p5) defines. `p5-must-force-yes` is the one row that carries it, on any status: a waiver shapes
+a `skip` or a `fail` as much as a `pass`. The array is never empty; a row without a waiver omits it. **Added in 0.10.**
+
+```json
+"waivers": [
+  { "subcommand": "remove", "file": "$AGENTNATIVE_HOME_CONFIG" }
+]
+```
+
+| Field        | Type   | Meaning                                                                                                                                                                                                                   |
+| ------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subcommand` | string | The subcommand, spelled as the tool's help lists it.                                                                                                                                                                      |
+| `file`       | string | The file that declared it, named as evidence names files: repository-relative inside a repository, `~/.anc.toml`, or `$AGENTNATIVE_HOME_CONFIG` when that variable relocates the user-level file. Never an absolute path. |
+
+The row's `evidence` names each waiver as well. On `p5-must-force-yes`, whatever its status, `evidence` also names each
+`[p5] not_destructive` entry `anc` did not apply, and why: an entry for `delete`, `destroy`, `purge`, or `wipe`, which no
+declaration covers; an entry that is not lowercase; or an entry that names no subcommand the top-level help lists. The
+per-tool page does not render `waivers`; the scorecard JSON carries it.
 
 ## What is *not* in the scorecard (yet)
 
