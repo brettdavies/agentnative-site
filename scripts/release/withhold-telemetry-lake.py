@@ -317,6 +317,13 @@ BANNER_SECTIONS = (
 
 # Regex-delimited regions, as (path, pattern, replacement, titles it removes).
 REGIONS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    # Matched by its key alone: the entry's fingerprint and day move with the page.
+    (
+        "src/data/head-dates.json",
+        r'  "/privacy": [^\n]*\n',
+        "",
+        (),
+    ),
     (
         "tests/build.test.ts",
         r"\n  test\('privacy twin opens with frontmatter derived from its source; HTML stays clean'.*?\n  \}\);\n",
