@@ -1,7 +1,8 @@
 // Page content dates. Each built page carries one date: the newest change
-// among the content it renders. The same value feeds the sitemap
-// `<lastmod>`, the JSON-LD `dateModified`, `article:modified_time`, and the
-// markdown twin's `dateModified` frontmatter key.
+// among the content it renders and its `<title>` and meta description
+// (head-dates.mjs). The same value feeds the sitemap `<lastmod>`, the
+// JSON-LD `dateModified`, `article:modified_time`, and the markdown twin's
+// `dateModified` frontmatter key.
 //
 // A file's date is the UTC committer day of the last commit that changed
 // it, read from one `git log` walk over the whole history; a file with

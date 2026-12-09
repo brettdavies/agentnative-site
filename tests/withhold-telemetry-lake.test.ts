@@ -250,6 +250,31 @@ describe('withhold-telemetry-lake.py privacy page date assertion', () => {
   );
 });
 
+const HEAD_RECORD = 'src/data/head-dates.json';
+
+describe('withhold-telemetry-lake.py privacy page head record', () => {
+  const record = readFileSync(join(REPO_ROOT, HEAD_RECORD), 'utf8');
+
+  test("the cut drops the page's entry from the committed record and leaves it valid JSON", () => {
+    plant(HEAD_RECORD, record);
+    const { status, stdout, stderr } = withhold();
+    expect(stderr).toBe('');
+    expect(stdout).toContain('withheld the telemetry lake (1 change(s)); no references survive');
+    expect(status).toBe(0);
+    const { '/privacy': dropped, ...kept } = JSON.parse(record) as Record<string, unknown>;
+    expect(dropped).toBeDefined();
+    expect(JSON.parse(readFileSync(join(tree, HEAD_RECORD), 'utf8'))).toEqual(kept);
+  });
+
+  test('--check reports the entry as a pending removal, not as residue', () => {
+    plant(HEAD_RECORD, record);
+    const { status, stdout, stderr } = withhold(['--check']);
+    expect(stderr).toBe('');
+    expect(stdout).toContain(`region ${HEAD_RECORD}`);
+    expect(status).toBe(2);
+  });
+});
+
 describe('withhold-telemetry-lake.py residue scan trust', () => {
   test.each([[[]], [['--check']]])('scans the tree when stdin is a pipe (%j)', (args) => {
     plant('src/worker/planted.ts', EVERY_MARKER);

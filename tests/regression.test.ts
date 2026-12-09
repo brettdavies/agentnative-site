@@ -19,8 +19,9 @@
 //      per-tool scorecard page exists, and sitemap includes scorecard paths.
 //
 //  10. One content date per page: each page's sitemap <lastmod> is the
-//      newest day among its inputs, and every dated page carries that one
-//      date in its sitemap entry, JSON-LD, article:modified_time, and twin.
+//      newest day among its inputs and the day its <title> or meta
+//      description last changed, and every dated page carries that one date
+//      in its sitemap entry, JSON-LD, article:modified_time, and twin.
 //
 // Run `bun run build` before these tests (bun test does not auto-build).
 
@@ -29,6 +30,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { headDayOf, sitemapEntries } from './helpers/head-record';
 
 const REPO_ROOT = join(import.meta.dir, '..');
 const DIST = join(REPO_ROOT, 'dist');
@@ -133,7 +135,7 @@ describe('regression #3 — markdown twin is frontmatter + source with site-rela
         title: extractTitle(sourceContent),
         description: extractDescription(sourceContent),
         canonicalPath: `/p${n}`,
-        dateModified: lastCommitDay(join('content', 'principles', sourceName)),
+        dateModified: newest(lastCommitDay(join('content', 'principles', sourceName)), await headDayOf(`/p${n}`)),
       },
       sourceContent,
     );
@@ -605,6 +607,8 @@ function firstCommitDay(repoPath: string): string {
   return out === '' ? new Date().toISOString().slice(0, 10) : (out.split('\n').at(-1) as string);
 }
 
+const newest = (...days: string[]) => [...days].sort().at(-1) as string;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -617,13 +621,6 @@ async function auditDayOf(scorePathname: string): Promise<string> {
   const startedAt = isRecord(run) ? run.started_at : undefined;
   if (typeof startedAt !== 'string') throw new Error(`${scorePathname}.json carries no scorecard.run.started_at`);
   return new Date(startedAt).toISOString().slice(0, 10);
-}
-
-async function sitemapEntries(): Promise<Array<{ path: string; lastmod: string | null }>> {
-  const xml = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
-  return [
-    ...xml.matchAll(/<url>\s*<loc>https:\/\/anc\.dev([^<]*)<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?\s*<\/url>/g),
-  ].map(([, path, lastmod]) => ({ path: path || '/', lastmod: lastmod ?? null }));
 }
 
 function techArticleField(html: string, field: 'dateModified' | 'datePublished'): unknown {
@@ -647,10 +644,11 @@ function frontmatterDate(md: string): string | null {
 
 describe('regression #10 — one content date per page', () => {
   test.each(LOCKED_SLUGS.map((slug, i) => [i + 1, slug] as const))(
-    "sitemap lastmod for /p%s is its source file's last commit day",
+    "sitemap lastmod for /p%s is the newer of its source file's last commit day and its head's day",
     async (n, slug) => {
       const entry = (await sitemapEntries()).find((e) => e.path === `/p${n}`);
-      expect(entry?.lastmod).toBe(lastCommitDay(join('content', 'principles', `${slug}.md`)));
+      const source = lastCommitDay(join('content', 'principles', `${slug}.md`));
+      expect(entry?.lastmod).toBe(newest(source, await headDayOf(`/p${n}`)));
     },
   );
 
@@ -705,11 +703,12 @@ describe('regression #10 — one content date per page', () => {
     }
   });
 
-  test('each tool page takes its audit day, read from its emitted envelope', async () => {
+  test("each tool page takes the newer of its envelope's audit day and its head's day", async () => {
     const rows = (await sitemapEntries()).filter((e) => /^\/score\/[a-z0-9-]+$/.test(e.path) && e.lastmod !== null);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect({ path: row.path, lastmod: row.lastmod }).toEqual({ path: row.path, lastmod: await auditDayOf(row.path) });
+      const lastmod = newest(await auditDayOf(row.path), await headDayOf(row.path));
+      expect({ path: row.path, lastmod: row.lastmod }).toEqual({ path: row.path, lastmod });
     }
   });
 
@@ -772,9 +771,11 @@ describe('regression #10 — one content date per page', () => {
       })),
     ];
     for (const { path, files, board: ranksBoard } of inputMap) {
-      const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : [])];
-      const newest = [...days].sort().at(-1);
-      expect({ path, lastmod: entries.find((e) => e.path === path)?.lastmod }).toEqual({ path, lastmod: newest });
+      const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : []), await headDayOf(path)];
+      expect({ path, lastmod: entries.find((e) => e.path === path)?.lastmod }).toEqual({
+        path,
+        lastmod: newest(...days),
+      });
     }
   });
 

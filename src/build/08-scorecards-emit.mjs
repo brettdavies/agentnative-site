@@ -121,6 +121,7 @@ export function curatedResultEnvelope(tool, scorecard, ancVersion, version) {
  * @param {string} args.themeInit
  * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
  *   among files (content-dates.mjs loadFileDates).
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
  * @returns {Promise<{
  *   leaderboard: Array<object>,
  *   boardDate: string,
@@ -144,6 +145,7 @@ export async function emitScorecardSurface({
   themeInit,
   laneInit,
   fileDate,
+  pageDate,
 }) {
   const registry = await loadRegistry(registryPath);
 
@@ -197,10 +199,12 @@ export async function emitScorecardSurface({
   // change what a board shows.
   const boardDate = newestDate([...leaderboard.map((entry) => scorecardDate(entry.scorecard)), fileDate(registryPath)]);
   const pageDates = new Map();
-  pageDates.set(
-    SCORECARDS_PATH,
-    newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
-  );
+  // Dates a page from its inputs and its head, and files the day for the sitemap.
+  const dated = (page, inputDay) => {
+    const dateModified = pageDate(page, inputDay);
+    pageDates.set(page.canonicalPath, dateModified);
+    return { ...page, dateModified };
+  };
 
   const methodologyHtml = `  <p>Every score is the output of <code>anc audit &lt;binary&gt;</code> against a real CLI tool.
   The <strong>score</strong> column is the behavioral-layer compliance score: requirement checks,
@@ -214,13 +218,15 @@ export async function emitScorecardSurface({
   <code>anc audit &lt;binary&gt;</code>.</p>`;
 
   const leaderboardBody = buildLeaderboardBody(leaderboard, methodologyHtml);
-  const leaderboardMeta = {
-    title: 'ANC 100 — Agent-Native CLI Leaderboard',
-    description:
-      'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
-    canonicalPath: SCORECARDS_PATH,
-    dateModified: pageDates.get(SCORECARDS_PATH),
-  };
+  const leaderboardMeta = dated(
+    {
+      title: 'ANC 100 — Agent-Native CLI Leaderboard',
+      description:
+        'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
+      canonicalPath: SCORECARDS_PATH,
+    },
+    newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
+  );
   await writeFile(
     join(distDir, 'scorecards.html'),
     emitShell({
@@ -271,16 +277,17 @@ export async function emitScorecardSurface({
 
     const scorecardBody = buildScorecardBody(tool, scorecard, topIssues, principleScore, version, metadata);
     const canonicalPath = scorePath(tool.name);
-    pageDates.set(canonicalPath, scorecardDate(scorecard));
-    const toolMeta = {
-      title: `${tool.name} — Agent-Native Scorecard`,
-      description: fitDescription(
-        endSentence(`Agent-readiness scorecard for ${tool.name}: ${tool.description}`),
-        `Agent-readiness scorecard for ${tool.name}.`,
-      ),
-      canonicalPath,
-      dateModified: pageDates.get(canonicalPath),
-    };
+    const toolMeta = dated(
+      {
+        title: `${tool.name} — Agent-Native Scorecard`,
+        description: fitDescription(
+          endSentence(`Agent-readiness scorecard for ${tool.name}: ${tool.description}`),
+          `Agent-readiness scorecard for ${tool.name}.`,
+        ),
+        canonicalPath,
+      },
+      scorecardDate(scorecard),
+    );
     const ogKey = scoreOgKey({
       scorePct: scorecard.badge.score_pct,
       specVersion: scorecard.spec_version,
@@ -334,13 +341,14 @@ export async function emitScorecardSurface({
   const coverageMatrix = await loadCoverageMatrix(coverageMatrixPath);
   const coverageBody = buildCoverageBody(coverageMatrix);
   const coverageMarkdown = buildCoverageMarkdown(coverageMatrix);
-  pageDates.set('/coverage', fileDate(coverageMatrixPath, moduleSource('./coverage.mjs'), THIS_MODULE));
-  const coverageMeta = {
-    title: 'Spec Coverage Matrix',
-    description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
-    canonicalPath: '/coverage',
-    dateModified: pageDates.get('/coverage'),
-  };
+  const coverageMeta = dated(
+    {
+      title: 'Spec Coverage Matrix',
+      description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
+      canonicalPath: '/coverage',
+    },
+    fileDate(coverageMatrixPath, moduleSource('./coverage.mjs'), THIS_MODULE),
+  );
   await writeFile(
     join(distDir, 'coverage.html'),
     emitShell({
@@ -359,16 +367,10 @@ export async function emitScorecardSurface({
   const skillRecord = buildSkillRecord(await loadSkillData(skillDataPath), skillPackage, resolveBaseUrl());
   await emitSkillJson(skillRecord, distDir);
   const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillRecord);
-  pageDates.set(
-    '/skill',
+  const skillMeta = dated(
+    { title: `Install ${skillRecord.name}`, description: skillRecord.description, canonicalPath: '/skill' },
     fileDate(skillDataPath, skillVersionPath, moduleSource('./skill.mjs'), moduleSource('./skill-page.mjs')),
   );
-  const skillMeta = {
-    title: `Install ${skillRecord.name}`,
-    description: skillRecord.description,
-    canonicalPath: '/skill',
-    dateModified: pageDates.get('/skill'),
-  };
   await writeFile(
     join(distDir, 'skill.html'),
     emitShell({
