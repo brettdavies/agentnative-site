@@ -4,19 +4,14 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { HEAD_RECORD_PATH, headFingerprint } from '../../src/build/head-dates.mjs';
+import { headFingerprint, readHeadRecord } from '../../src/build/head-dates.mjs';
 
-const REPO_ROOT = join(import.meta.dir, '..', '..');
-const DIST = join(REPO_ROOT, 'dist');
+const DIST = join(import.meta.dir, '..', '..', 'dist');
 
 /** A page date that adds nothing to a page's inputs, for emitter tests that assert input days. */
 export const inputDayOnly = Object.assign((_page: { canonicalPath: string }, inputDay: string) => inputDay, {
   save: () => ({ total: 0, changed: [], removed: [] }),
 });
-
-export async function headRecord(): Promise<Record<string, { head: string; day: string }>> {
-  return JSON.parse(await readFile(join(REPO_ROOT, HEAD_RECORD_PATH), 'utf8'));
-}
 
 /** Every URL the built sitemap lists, with its `<lastmod>` or null. */
 export async function sitemapEntries(): Promise<Array<{ path: string; lastmod: string | null }>> {
@@ -44,6 +39,6 @@ export async function builtHeadFingerprint(path: string): Promise<string> {
 
 /** The head's share of a built page's day: the recorded day, or today when the record is behind the page. */
 export async function headDayOf(path: string): Promise<string> {
-  const entry = (await headRecord())[path];
+  const entry = readHeadRecord()[path];
   return entry?.head === (await builtHeadFingerprint(path)) ? entry.day : new Date().toISOString().slice(0, 10);
 }

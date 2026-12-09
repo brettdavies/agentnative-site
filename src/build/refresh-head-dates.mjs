@@ -10,6 +10,8 @@ try {
   await build({ pageDate });
   const { total, changed, removed } = pageDate.save();
   console.log(`${HEAD_RECORD_PATH}: ${total} pages recorded, ${changed.length} re-dated, ${removed.length} removed`);
+  for (const path of changed) console.log(`  re-dated ${path}`);
+  for (const path of removed) console.log(`  removed  ${path}`);
 } catch (err) {
   if (!(err instanceof ContentDateError)) throw err;
   console.error(`error: ${err.message}`);

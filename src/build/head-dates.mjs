@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDay } from '../shared/page-date';
 import { ContentDateError, newestDate, utcDay } from './content-dates.mjs';
 import { documentTitle } from './shell.mjs';
 
@@ -29,21 +30,30 @@ export function headFingerprint(title, description) {
     .slice(0, 16);
 }
 
-function readRecord(file) {
-  let text;
+/**
+ * The committed record. An absent or damaged one is refused, because a build
+ * that read nothing from it would date every page today.
+ *
+ * @param {string=} file
+ * @returns {Record<string, { head: string, day: string }>}
+ */
+export function readHeadRecord(file = HEAD_RECORD_FILE) {
+  const refuse = (problem) =>
+    new ContentDateError(
+      `content dates: ${file} ${problem}. Restore it with \`git checkout origin/dev -- ${HEAD_RECORD_PATH}\`, then run \`${REFRESH_COMMAND}\`.`,
+    );
+  let record;
   try {
-    text = readFileSync(file, 'utf8');
+    record = JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
-    if (err.code === 'ENOENT') return {};
+    if (err.code === 'ENOENT') throw refuse('is missing');
+    if (err instanceof SyntaxError) throw refuse(`is not valid JSON (${err.message})`);
     throw err;
   }
-  try {
-    return JSON.parse(text);
-  } catch (err) {
-    throw new ContentDateError(
-      `content dates: ${file} is not valid JSON (${err.message}). Resolve it, keeping either side of a merge conflict, then run \`${REFRESH_COMMAND}\`.`,
-    );
+  for (const [path, entry] of Object.entries(record)) {
+    if (!isDay(entry?.day)) throw refuse(`gives ${path} the day "${entry?.day}", which is not a YYYY-MM-DD day`);
   }
+  return record;
 }
 
 /**
@@ -55,7 +65,7 @@ function readRecord(file) {
  *   rewrites the record to the pages dated since it was loaded.
  */
 export function loadHeadDates(file = HEAD_RECORD_FILE) {
-  const recorded = readRecord(file);
+  const recorded = readHeadRecord(file);
   const today = utcDay(Date.now());
   const rendered = new Map();
 

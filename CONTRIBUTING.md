@@ -48,7 +48,6 @@ push-to-main. Each release is tagged `v<version>`, the deploy stamp for the site
 git clone https://github.com/brettdavies/agentnative-site && cd agentnative-site
 bun install
 bun run build              # produces dist/
-bun run head-dates         # builds, then rewrites src/data/head-dates.json
 bun run dev                # local dev server with hot reload
 bun x playwright test      # end-to-end suite
 ```
@@ -56,7 +55,8 @@ bun x playwright test      # end-to-end suite
 Each built page's `<title>` and meta description are recorded in `src/data/head-dates.json` with the day they last
 changed, and that day dates the page (see [`DESIGN.md` § 4.14](./DESIGN.md)). A change that rewords either one, or adds
 a page, fails `bun test` and lists the pages. Run `bun run head-dates` and commit the record with the change. On a merge
-conflict in the record, keep either side and run the command again.
+conflict in the record, take `dev`'s copy (`git checkout origin/dev -- src/data/head-dates.json`) and run the command
+again.
 
 Worker dev against the staging bindings:
 

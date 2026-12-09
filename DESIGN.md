@@ -1252,10 +1252,10 @@ progress twin and the not-found twin carry no block.
 - **An aggregate page** takes the newest date among the rows it ranks plus its own copy.
 - **The search head** is the page's `<title>` and meta description. Build modules compose it, and they are not dated
   inputs, because they also change for reasons that leave every head as it was. `src/data/head-dates.json` records, for
-  each built page, a fingerprint of the pair and the day it last changed, and no page is dated earlier than that day. A
-  head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites the
+  each built page, a fingerprint of the pair and the UTC day it last changed, and no page is dated earlier than that day.
+  A head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites the
   record. The recorded day is the day of that rewrite, which can precede the release that publishes the change. An entry
-  for a page the build no longer renders dates nothing.
+  for a page the build no longer renders dates nothing. A missing or damaged record stops the build.
 
 Each page also takes its search head's day. Its other inputs:
 

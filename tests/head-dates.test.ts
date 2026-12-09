@@ -6,9 +6,15 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ContentDateError } from '../src/build/content-dates.mjs';
-import { HEAD_RECORD_PATH, headFingerprint, loadHeadDates, REFRESH_COMMAND } from '../src/build/head-dates.mjs';
+import {
+  HEAD_RECORD_PATH,
+  headFingerprint,
+  loadHeadDates,
+  REFRESH_COMMAND,
+  readHeadRecord,
+} from '../src/build/head-dates.mjs';
 import { headTitle } from '../src/shared/search-head';
-import { builtHeadFingerprint, headRecord, sitemapEntries } from './helpers/head-record';
+import { builtHeadFingerprint, sitemapEntries } from './helpers/head-record';
 
 const scratch: string[] = [];
 afterAll(async () => {
@@ -61,9 +67,16 @@ describe('loadHeadDates', () => {
     );
   });
 
-  test('a record that does not parse is refused with the command that rewrites it', async () => {
-    const file = await recordFile('{\n<<<<<<< HEAD\n}\n');
+  test.each([
+    ['has a merge conflict', '{\n<<<<<<< HEAD\n}\n', 'is not valid JSON'],
+    ['holds a day that is not YYYY-MM-DD', '{ "/p1": { "head": "0", "day": "2026-3-4" } }\n', '/p1 the day "2026-3-4"'],
+    ['is missing', null, 'is missing'],
+  ])('a record that %s is refused with the commands that repair it', async (_case, body, problem) => {
+    const file = await recordFile(body ?? '');
+    if (body === null) await rm(file);
     expect(() => loadHeadDates(file)).toThrow(ContentDateError);
+    expect(() => loadHeadDates(file)).toThrow(problem);
+    expect(() => loadHeadDates(file)).toThrow(`git checkout origin/dev -- ${HEAD_RECORD_PATH}`);
     expect(() => loadHeadDates(file)).toThrow(REFRESH_COMMAND);
   });
 });
@@ -79,7 +92,7 @@ async function datedPages(): Promise<Array<{ path: string; lastmod: string }>> {
 // are held to the record.
 describe('the committed head record matches the build', () => {
   test('every dated page is recorded with the <title> and meta description it ships', async () => {
-    const record = await headRecord();
+    const record = readHeadRecord();
     const behind: string[] = [];
     for (const { path } of await datedPages()) {
       if (record[path]?.head !== (await builtHeadFingerprint(path))) behind.push(path);
@@ -90,7 +103,7 @@ describe('the committed head record matches the build', () => {
   });
 
   test('no page is dated earlier than the day its head last changed', async () => {
-    const record = await headRecord();
+    const record = readHeadRecord();
     const early = (await datedPages()).flatMap(({ path, lastmod }) => {
       const day = record[path]?.day;
       return day !== undefined && lastmod < day ? [{ path, lastmod, headChanged: day }] : [];
