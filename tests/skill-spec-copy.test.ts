@@ -20,6 +20,10 @@ describe('vendored spec copies', () => {
     expect(principleNames(BUNDLE_SPEC)).toEqual(principleNames(SITE_SPEC));
   });
 
+  test('the site copy carries the reference documents the principles rely on', () => {
+    expect(principleNames(SITE_SPEC)).toEqual(expect.arrayContaining(['flag-names.md', 'scoring.md']));
+  });
+
   test('every principle file is byte-equal in the bundle copy', () => {
     const differing = principleNames(SITE_SPEC).filter(
       (name) =>

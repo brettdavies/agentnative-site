@@ -16,12 +16,16 @@ durably register what it learned, and re-pays the discovery cost on every fresh 
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - *(Applies when: CLI ships a skill bundle.)* An install path that registers the bundle with installed agent runtimes.
   The canonical form is a `tool skill install [<host>]` subcommand that writes into the runtime's filesystem cascade
   (`~/.claude/skills/`, `~/.cursor/skills/`, `~/.codex/skills/`, etc.). Non-canonical alternatives (`tool init --skill`,
-  `tool skills add`, `tool agents add`) are acceptable but should migrate toward `tool skill install`. A bundle without
+  `tool skills add`, `tool agents add`) are acceptable but SHOULD migrate toward `tool skill install`. A bundle without
   an install path sits unread until a human manually copies it; the install path is what turns the bundle from
   documentation into discoverable runtime knowledge.
 

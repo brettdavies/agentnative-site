@@ -2,11 +2,11 @@
 # Vendor agentnative-spec into src/data/spec/ and into the skill bundle's spec/.
 #
 # Default behavior: resolves the latest v* tag of agentnative-spec via the
-# GitHub API and pulls VERSION, CHANGELOG.md, principles/p*-*.md, and
+# GitHub API and pulls VERSION, CHANGELOG.md, principles/p*-*.md,
 # principles/scoring.md (the scoring-formula SoT the methodology page
-# mirrors) at that tag. The vendored tree is the build-time input for
-# src/build/util.mjs (SPEC_VERSION read), which feeds the site footer, OG
-# card, and badge URLs.
+# mirrors), and principles/flag-names.md (the flag-name reading rule the
+# /about page mirrors) at that tag. The vendored tree is the build-time
+# input for src/build/util.mjs, which reads SPEC_VERSION from it.
 #
 # Override behavior (--ref / SPEC_REF): vendors an explicit branch HEAD,
 # tag, or commit SHA instead of the latest v* tag. Use for cross-repo
@@ -236,13 +236,14 @@ fetch_file "VERSION" "$DEST_DIR/VERSION"
 fetch_file "CHANGELOG.md" "$DEST_DIR/CHANGELOG.md"
 
 # Enumerate principle files at the ref and extract each one. Filter to
-# p*-*.md (the principle bodies) plus scoring.md (the scoring-formula SoT
-# the methodology page mirrors). principles/AGENTS.md (spec-side design
-# context, not consumed by the site) is skipped. scoring.md is driven off
-# the directory listing so refs predating it (before the scoring unit) sync
-# cleanly without a hard failure.
+# p*-*.md (the principle bodies) plus the reference documents they rely on:
+# scoring.md (the scoring-formula SoT the methodology page mirrors) and
+# flag-names.md (the flag-name reading rule the /about page mirrors).
+# principles/AGENTS.md (spec-side design context, not consumed by the site)
+# is skipped. The reference documents are driven off the directory listing
+# so refs predating them sync cleanly without a hard failure.
 copied=0
-scoring_found=false
+references=""
 while IFS= read -r name; do
     [[ -z "$name" ]] && continue
     case "$name" in
@@ -250,9 +251,9 @@ while IFS= read -r name; do
             fetch_file "principles/$name" "$DEST_PRINCIPLES/$name"
             copied=$((copied + 1))
             ;;
-        scoring.md)
+        scoring.md|flag-names.md)
             fetch_file "principles/$name" "$DEST_PRINCIPLES/$name"
-            scoring_found=true
+            references+=" principles/$name"
             ;;
     esac
 done < <(list_dir "principles")
@@ -268,13 +269,13 @@ mkdir -p "$BUNDLE_PRINCIPLES"
 cp "$DEST_DIR/VERSION" "$DEST_DIR/CHANGELOG.md" "$BUNDLE_DIR/"
 cp "$DEST_PRINCIPLES"/*.md "$BUNDLE_PRINCIPLES/"
 
-# The rules for reading requirement text (the requirements[] fields, and how a
-# flag name applies to single-dash help) live in the README's "Reading the
-# spec" section, not in a principle file. The section runs from its heading
-# to the next level-2 heading. awk reads all of its input rather than exiting
-# at the section end, so the upstream reader never takes a SIGPIPE that
-# pipefail would turn into a failure. Relative links name spec files this
-# script does not vendor, so they point at the spec repo at the same ref.
+# The rules for reading the requirements[] fields live in the README's
+# "Reading the spec" section, not in a principle file. The section runs
+# from its heading to the next level-2 heading. awk reads all of its input
+# rather than exiting at the section end, so the upstream reader never takes
+# a SIGPIPE that pipefail would turn into a failure. A relative link can name
+# a spec file this script does not vendor (principles/AGENTS.md), so every
+# relative link points at the spec repo at the same ref.
 reading_section="$(show_file "README.md" | awk -v heading="$READING_HEADING" '
     /^## / { inside = ($0 == heading) }
     inside { print }
@@ -288,7 +289,9 @@ printf '%s\n' "$reading_section" \
     >"$BUNDLE_DIR/$READING_FILE"
 
 echo "wrote $copied principle file(s) to $DEST_PRINCIPLES and $BUNDLE_PRINCIPLES"
-$scoring_found && echo "wrote principles/scoring.md to both"
+for reference in $references; do
+    echo "wrote $reference to both"
+done
 echo "wrote VERSION + CHANGELOG.md to $DEST_DIR and $BUNDLE_DIR"
 echo "wrote $READING_FILE to $BUNDLE_DIR"
 echo

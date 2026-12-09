@@ -14,6 +14,9 @@ What lives here:
 - `principles/scoring.md` — the spec's scoring-formula authority (denominator set, credit weights, eligibility floor,
   cohort bands). **Reference only**; nothing in the site build consumes it. The `/methodology` page mirrors this formula
   by hand, the same way `content/principles/` mirrors the principle prose.
+- `principles/flag-names.md` — the spec's flag-name reading rule: how a flag name in requirement text applies to a
+  tool's `--help`, single-dash spellings and single letters included. **Reference only**; nothing in the site build
+  consumes it. The "Flag names" section of `/about` (`content/about.md`) mirrors it by hand.
 
 For the full spec landing page — leaderboard, badge convention, and acknowledgements — see [anc.dev](https://anc.dev) or
 the upstream [`README`](https://github.com/brettdavies/agentnative#readme).
