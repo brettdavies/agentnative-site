@@ -20,6 +20,20 @@ retries with explicit mutation boundaries, composable predictable commands, boun
 discoverable skill bundle. A scorecard asserts which principles a tool meets and at what score. The canonical principle
 text is the vendored spec; site copy is written from it deliberately, not imported at build time.
 
+### Flag-name reading rule
+
+The standard's rule for matching a flag named in a requirement against a tool's help: a single-dash spelling stands in
+for the double-dash name only in a help that declares no double-dash names, and a single letter meets a requirement
+only when its help definition states that requirement's meaning. Every **Agent-native principle** that names a flag is
+read through it, and the site states it once and links to it from each principle rather than restating it per page.
+
+### Reconciled spec version
+
+The spec version the site's hand-written principle copy has been checked against, bullet by bullet, and brought in line
+with; it is the version the footer and the social card claim. It moves only after that reconciliation, so it may trail
+the version of the vendored spec snapshot but never leads it, and it is independent of the spec version each
+**Scorecard** records about the auditor that produced it.
+
 ### Badge
 
 The agent-native badge a tool earns when its scorecard clears the credit-weighted pass threshold. It is the headline
