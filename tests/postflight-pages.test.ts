@@ -73,7 +73,7 @@ const SITEMAP = [
   '<urlset>',
   '<url><loc>https://anc.dev</loc></url>',
   '<url><loc>https://anc.dev/</loc></url>',
-  '<url><loc>https://anc.dev/privacy</loc></url>',
+  '<url><loc>https://anc.dev/about</loc></url>',
   '</urlset>',
 ].join('\n');
 const SOURCE_SKILL_VERSION = readFileSync(join(REPO_ROOT, 'skill/agent-native-cli/VERSION'), 'utf8').trim();
@@ -245,14 +245,14 @@ describe('postflight gates that read staging through CF Access', () => {
       'https://fixture.invalid/sitemap.xml',
       'https://fixture.invalid/',
       'https://fixture.invalid/',
-      'https://fixture.invalid/privacy',
+      'https://fixture.invalid/about',
     ]);
     expect(output).toContain('all 3 sitemap entries return 200');
     expect(status).toBe(0);
   });
 
   test('sitemap fails an entry naming a host other than the canonical one, and does not fetch it', () => {
-    const elsewhere = 'https://other.invalid/privacy';
+    const elsewhere = 'https://other.invalid/about';
     const { status, output, urls } = postflight(HOME, SCORECARDS, {
       gate: 'sitemap',
       sitemap: `<urlset><url><loc>https://anc.dev/</loc></url><url><loc>${elsewhere}</loc></url></urlset>`,
