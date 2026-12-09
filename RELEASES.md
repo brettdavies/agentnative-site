@@ -1031,37 +1031,108 @@ gh api -X PUT repos/brettdavies/agentnative-site/rulesets/<id> \
 
 ## Skill releases
 
-`/skill.json` and `/skill` advertise the `agent-native-cli` skill, hosted at
-[`brettdavies/agentnative-skill`](https://github.com/brettdavies/agentnative-skill). Site vendors the manifest in
-`src/data/skill/skill.json`; the skill repo holds the actual content.
+The `agent-native-cli` skill lives in this repo under `skill/agent-native-cli/`. The build packs its git-tracked files
+into one deterministic archive and publishes it with its record: `/skill.json` (the record), `/skill` (the install
+page), `/.well-known/agent-skills/index.json` (the discovery index), and
+`/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` plus its `VERSION` pointer (the package). The archive's
+bytes depend on the tracked tree and its index modes alone, so one tree always has one SHA-256. Surface contract in
+`DESIGN.md` §3.9.
+
+### The versioning contract
+
+The skill's version lives in `skill/agent-native-cli/VERSION`, one SemVer line, and is independent of the site's release
+stamp and of the spec the bundle vendors. The skill has no tags or GitHub Releases of its own: its release notes are the
+site release's `skill`-scoped changelog bullets.
+
+A PR that changes any tracked file under `skill/agent-native-cli/` bumps `VERSION` in the same PR, files its change
+under the PR's `## Changelog` section, and uses the commit scope `skill` (`feat(skill):`, `fix(skill):`). Preflight
+refuses a release whose package changed without a higher version.
+
+The rules cover only the surfaces the contract names. The contract is what hosts, `anc skill install`, and agents
+running an installed copy rely on:
+
+- **The archive:** one `.tar.gz` whose root holds `SKILL.md`, at `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz`,
+  named by the record's `source.url`, `source.digest`, and `source.size`. The installer extracts it into the host's
+  skills directory as `agent-native-cli`.
+- **Skill identity:** the `name: agent-native-cli` field of `SKILL.md`'s frontmatter, which hosts find the skill by and
+  which names the install directory.
+- **The record:** the `/skill.json` keys at `schema_version` 1. A key is only ever added.
+- **Update check:** `bin/check-update`'s path; its output, one `UPGRADE_AVAILABLE <old> <new>` line or nothing; its exit
+  code, 0 in every case; its `AGENTNATIVE_SKILL_DIR`, `AGENTNATIVE_SKILL_REMOTE_URL`, and `AGENTNATIVE_SKILL_STATE_DIR`
+  overrides; and the `update-snoozed` and `disabled` files an agent writes under `$HOME/.cache/agent-native-cli/`, as
+  `references/update-check.md` describes.
+- **Version file and pointer:** `VERSION`, one SemVer line at the archive root, and the same line at
+  `/.well-known/agent-skills/agent-native-cli/VERSION`, which every installed copy's `bin/check-update` fetches and
+  compares with its own.
+- **Vendored spec:** `spec/`, holding the spec release `spec/VERSION` names, and its principles and their MUSTs. A
+  re-vendor that renames or removes a principle, or tightens a MUST existing consumers meet, is a break; one that adds
+  requirements without tightening an existing tier is an addition; prose-only edits are neither, whatever level the spec
+  release itself took.
+
+The names, layout, wording, and examples of `getting-started.md`, `references/`, and `templates/` are not contract, nor
+is the wording of `SKILL.md`'s body, the `description` field's wording while it keeps the skill findable for the tasks it
+covers, the code inside `templates/`, or `bin/check-update`'s cache file and TTLs.
+
+| Bump  | Holds                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------- |
+| Patch | Doc updates, internal cleanups, non-substantive template edits, a vendored patch-level spec bump            |
+| Minor | New templates, reference docs, or bundle files (additions), a vendored spec bump that adds requirements     |
+| Major | A contract surface removed, renamed, or retyped, or a vendored spec bump that tightens MUSTs consumers meet |
+
+Before 1.0, a break or an addition moves the middle number and a fix moves the last: `0.6.0` becomes `0.7.0` or
+`0.6.1`.
 
 ### Release procedure
 
-1. **Cut the skill release** (in `agentnative-skill`): edit, commit, tag `v0.x.y`, push `dev --follow-tags`.
-   Fast-forward `main` to the new tag and push:
+1. **Change the package** in a PR to `dev`: edit under `skill/agent-native-cli/`, bump `skill/agent-native-cli/VERSION`
+   by the table above, and commit with the `skill` scope. CI builds the package and runs the package tests.
+2. **Staging.** The `dev` merge deploys the candidate package to staging.
+3. **Release `dev` → `main`** through the standard `release/*` flow above. Preflight's `build` group compares the
+   build's `version` and `source.digest` with production's `/skill.json`. It passes when both are equal or the version is
+   higher by SemVer, and fails with `skill-package-changed-without-version-bump`, `skill-version-decreased`, or
+   `skill-tree-dirty` (an uncommitted edit under `skill/agent-native-cli/`). With production unreachable it compares the
+   release branch's `skill/agent-native-cli/` with `origin/main`'s and never skips. Its `dist` group checks the deployed
+   staging build's record version and archive SHA-256 against the source.
+4. **Cache-purge** after the deploy, through the Cloudflare cache-purge API (token in 1Password). The purge stays a
+   manual step; no repo script calls it. Purge these five mutable URLs:
+
+   - `https://anc.dev/skill.json`
+   - `https://anc.dev/skill`
+   - `https://anc.dev/skill.md`
+   - `https://anc.dev/.well-known/agent-skills/index.json`
+   - `https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION`
+
+   With a Cloudflare API token that holds Cache Purge on the `anc.dev` zone in `CF_API_TOKEN` and the zone ID in
+   `CF_ZONE_ID`:
 
    ```bash
-   git checkout main && git merge --ff-only v0.x.y && git push origin main
+   curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+     -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+     --data '{"files":["https://anc.dev/skill.json","https://anc.dev/skill","https://anc.dev/skill.md",
+       "https://anc.dev/.well-known/agent-skills/index.json",
+       "https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION"]}'
    ```
 
-2. **Bump the manifest in this repo (only when user-facing fields changed)**: edit `src/data/skill/skill.json` to bump
-   `version` and update any per-host install commands, description, or other surface fields.
-3. **PR to `dev`**: CI runs unit + worker tests on the bumped manifest. Squash-merge on green.
-4. **Release `dev` → `main`** via the standard `release/*` flow above. Site deploys to `anc.dev`.
-5. **Cache-purge** `/skill`, `/skill.json`, `/skill.md` via the Cloudflare cache-purge API (token in 1Password).
-   First-deploy-after-rename: also purge `/install`, `/install.json`, `/install.md` once.
-6. **Verify**: `curl -s https://anc.dev/skill.json | jq -r .version` matches the new version. Run the Playwright `skill`
-   project (`bun x playwright test --project=skill`) against the live host.
+   The archive at `<version>.tar.gz` is immutable and is not purged: its URL names its version.
+5. **Verify** with `scripts/release/postflight.sh --env prod purge`. It checks that the served record's `version` equals
+   `skill/agent-native-cli/VERSION` at HEAD, that the archive at `source.url` hashes to `source.digest` with no
+   `Content-Encoding`, that the index entry equals the record, and that the version pointer equals the version.
+
+### Rollback
+
+- A rollback across a skill version purges the same five mutable URLs as a release.
+- A version that ever reached production is never reused: a fix after a bad release is a higher version. Preflight
+  compares with what production serves now, so after a rollback it cannot see the version the rollback removed. Before
+  choosing a version, list those that reached `main` and pick one above all of them:
+
+  ```bash
+  git log --format= -p origin/main -- skill/agent-native-cli/VERSION | grep -E '^\+[0-9]'
+  ```
+
+- Once `anc` 0.8.0 ships, the hosted install is fixed forward and never rolled back past: a record older than the
+  archive shape is git-shaped, and every 0.8.0 install refuses it with `record-invalid`.
 
 → Rationale: [`RELEASES-RATIONALE.md` § Skill releases](./RELEASES-RATIONALE.md#skill-releases).
-
-### Skill-availability probe
-
-`.github/workflows/skill-availability.yml` runs
-`git ls-remote --exit-code https://github.com/brettdavies/agentnative-skill.git HEAD` daily at 13:00 UTC and on
-`workflow_dispatch`. Catches visibility regressions (repo deletion, accidental flip back to private, branch rename).
-After flipping the skill repo public, run `gh workflow run skill-availability.yml` once to seed a green run on the
-schedule.
 
 ## Related docs
 

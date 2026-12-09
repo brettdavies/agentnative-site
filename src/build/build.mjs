@@ -31,7 +31,8 @@
 // Fail-fast: the invariant check throws on violation so CI/`bun run build`
 // exits non-zero. Regression tests are the verification net. A shallow clone
 // is refused before any stage runs, because every page's date comes from git
-// history (content-dates.mjs).
+// history (content-dates.mjs). No page's date is earlier than the day its
+// <title> or meta description last changed (head-dates.mjs).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -60,8 +61,11 @@ import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
+import { loadHeadDates } from './head-dates.mjs';
 import { renderMarkdown } from './render.mjs';
 import { emitShell, emitShellTemplate } from './shell.mjs';
+import { skillMdDescription } from './skill.mjs';
+import { buildSkillPackage, emitSkillPackage, SKILL_PACKAGE_DIR } from './skill-package.mjs';
 import { composeTwin, escHtml, parseFilename, sortedGlob } from './util.mjs';
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..');
@@ -168,7 +172,7 @@ export async function runInvariantChecks(distDir, principleSlugs, principleSourc
   }
 }
 
-export async function build() {
+export async function build({ pageDate = loadHeadDates() } = {}) {
   const fileDate = loadFileDates(REPO_ROOT);
   await ensureDir(DIST_DIR);
 
@@ -207,8 +211,22 @@ export async function build() {
     const title = extractTitle(source);
     const description = extractDescription(source);
     const shortDesc = extractDefinitionParagraph(source);
-    const dateModified = fileDate(file);
-    principles.push({ n, slug, title, description, source, html, filename: file, shortDesc, dateModified });
+    const sourceDate = fileDate(file);
+    const dateModified = pageDate({ canonicalPath: `/p${n}`, title, description }, sourceDate);
+    const datePublished = fileDate.published(file);
+    principles.push({
+      n,
+      slug,
+      title,
+      description,
+      source,
+      html,
+      filename: file,
+      shortDesc,
+      sourceDate,
+      dateModified,
+      datePublished,
+    });
   }
 
   // 4. Per-principle pages — the rendered markdown wrapped in the reading
@@ -216,7 +234,7 @@ export async function build() {
   // prev/next pager. The markdown twin keeps the authored source bytes
   // behind its frontmatter block.
   for (const [i, p] of principles.entries()) {
-    const { n, title, description, source, dateModified } = p;
+    const { n, title, description, source, dateModified, datePublished } = p;
     const tier = principleTier(n);
     const shortTitle = (t) => escHtml(t.replace(/^P\d+:\s*/, ''));
 
@@ -251,6 +269,7 @@ export async function build() {
       themeInitJs: themeInit,
       extraScripts: [WEBMCP_SCRIPT],
       dateModified,
+      datePublished,
     });
     await writeFile(join(DIST_DIR, `p${n}.html`), page);
 
@@ -264,21 +283,38 @@ export async function build() {
     );
   }
 
+  // 5b. Skill package — the archive, the version pointer, and the private
+  // file copy, built once from the tracked skill tree. The record, the
+  // discovery index, and the MCP skills extension all read this one result.
+  const skillPackage = await buildSkillPackage(REPO_ROOT);
+  await emitSkillPackage(skillPackage, DIST_DIR);
+
   // 6. Scorecard surface — leaderboard, per-tool pages, badges, coverage,
   // skill. Runs BEFORE the homepage because the homepage board panes render
   // the computed leaderboard rows.
-  const { leaderboard, boardDate, pageDates, scorecardPaths, badgePaths, coverageMarkdown, skillData, skillMarkdown } =
-    await emitScorecardSurface({
-      distDir: DIST_DIR,
-      registryPath: REGISTRY_PATH,
-      hintsPath: HINTS_PATH,
-      coverageMatrixPath: COVERAGE_MATRIX_PATH,
-      skillDataPath: SKILL_DATA_PATH,
-      scorecardsDir: SCORECARDS_DIR,
-      themeInit,
-      laneInit,
-      fileDate,
-    });
+  const {
+    leaderboard,
+    boardDate,
+    pageDates,
+    scorecardPaths,
+    badgePaths,
+    coverageMarkdown,
+    skillRecord,
+    skillMarkdown,
+  } = await emitScorecardSurface({
+    distDir: DIST_DIR,
+    registryPath: REGISTRY_PATH,
+    hintsPath: HINTS_PATH,
+    coverageMatrixPath: COVERAGE_MATRIX_PATH,
+    skillDataPath: SKILL_DATA_PATH,
+    skillVersionPath: join(REPO_ROOT, SKILL_PACKAGE_DIR, 'VERSION'),
+    skillPackage,
+    scorecardsDir: SCORECARDS_DIR,
+    themeInit,
+    laneInit,
+    fileDate,
+    pageDate,
+  });
 
   // 6a. Web seed — the domain list feeding the 11d runtime projection.
   // Every web board surface renders from R2 at request time; the build
@@ -302,6 +338,7 @@ export async function build() {
     leaderboard,
     boardDate,
     fileDate,
+    pageDate,
   });
 
   // 7. content-driven sub-pages (HTML + MD twin via shared pipeline).
@@ -310,6 +347,7 @@ export async function build() {
     contentDir: CONTENT_DIR,
     themeInit,
     fileDate,
+    pageDate,
   });
 
   // 9. llms.txt + llms-full.txt (includes scorecard + skill sections).
@@ -325,7 +363,7 @@ export async function build() {
     leaderboard,
     webSeedEntries: webSeed.entries,
     coverageMarkdown,
-    skillData,
+    skillRecord,
     skillMarkdown,
   });
 
@@ -338,6 +376,20 @@ export async function build() {
   // finds both ends.
   await ensureDir(join(DIST_DIR, '_internal'));
   await writeFile(join(DIST_DIR, '_internal', 'score-live-shell.html'), emitShellTemplate({ themeInitJs: themeInit }));
+
+  // 9c. Web-audit fix skills — one content page per check at /fix/<id>
+  // (+ .md twin), generated from the registry + remediation catalog. Runs
+  // BEFORE the sitemap, which lists every page it emits, and before the
+  // agent-readiness stage, whose agent-skills discovery index lists the
+  // pages with digests.
+  const webAuditSkillStats = await emitWebAuditSkillPages({
+    distDir: DIST_DIR,
+    registryPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml'),
+    remediationPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml'),
+    themeInit,
+    fileDate,
+    pageDate,
+  });
 
   // 10. Sitemap (includes scorecard paths). /install (CLI) and /skill (skill
   // bundle) are indexed for humans; /skill.json carries X-Robots-Tag: noindex
@@ -354,6 +406,7 @@ export async function build() {
     ...subPageData.map((page) => [`/${page.name}`, page.dateModified]),
     ...pageDates,
     ...webSeed.entries.map((entry) => [scorePath(entry.domain), null]),
+    ...webAuditSkillStats.pageDates,
   ]);
   const sitemap = buildSitemap({
     principleNumbers: principles.map((p) => p.n),
@@ -366,6 +419,7 @@ export async function build() {
       '/web-scorecard-schema',
       ...scorecardPaths,
       ...webSeed.entries.map((entry) => scorePath(entry.domain)),
+      ...webAuditSkillStats.fixPaths,
     ],
     lastmodOf: (path) => lastmods.get(path),
   });
@@ -387,23 +441,14 @@ export async function build() {
   // in 11a-discovery-emit.mjs.
   const discoveryStats = await emitDiscovery({ distDir: DIST_DIR });
 
-  // 11a-bis. Web-audit fix skills — one content page per check at
-  // /web-audit/skill/<id> (+ .md twin), generated from the registry +
-  // remediation catalog. Runs BEFORE the agent-readiness stage because
-  // the agent-skills discovery index lists these pages with digests.
-  const webAuditSkillStats = await emitWebAuditSkillPages({
-    distDir: DIST_DIR,
-    registryPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml'),
-    remediationPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml'),
-    themeInit,
-  });
-
   // 11b. Agent-readiness discovery surfaces — .well-known/{api-catalog,
   // agent-skills/index.json} + auth.md. MCP descriptor aliases are
   // Worker-served from dist/_internal/mcp-server-card.json (SEP-1649 canonical path).
   const agentReadinessStats = await emitAgentReadiness({
     distDir: DIST_DIR,
     webAuditSkills: webAuditSkillStats.pages,
+    skillRecord,
+    skillDescription: skillMdDescription(skillPackage),
   });
 
   // 11c. Web-audit registry — normalized JSON projection of the vendored

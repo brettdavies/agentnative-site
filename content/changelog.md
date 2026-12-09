@@ -8,6 +8,40 @@ The standard's own version history lives in the
 the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
 date is the UTC day the release shipped.
 
+## 2026-12-09
+
+### Added
+
+- The `agent-native-cli` skill installs from a hosted package. [/skill.json](/skill.json) names the archive at
+  `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` with its `source.digest` and `source.size`:
+  `source.type` reads `archive` and `source.url` names the archive instead of the git remote. A `VERSION` file beside
+  the archive names the current version, and [/skill](/skill) installs the package with `anc skill install <host>` (anc
+  0.8.0 or later), a manual download and digest check, or `npx skills add`. Browser agents read the same record through
+  the WebMCP tool `get_skill_package`. The skill is at 0.7.0 and carries spec v0.8.0.
+
+### Changed
+
+- The principle pages move to spec v0.8.0, and the footer and social card show v0.8.0. [P5](/p5) defines a destructive
+  operation by its effect and accepts an author's declaration except for `delete`, `destroy`, `purge`, and `wipe`;
+  [P2](/p2) accepts an output-format option under another name and defines JSON errors by role; [P1](/p1)'s
+  headless-auth requirement covers browser-based flows only; [P7](/p7)'s timeout requirement covers commands that can
+  run unbounded; [P1](/p1), [P6](/p6), and [P7](/p7) name more accepted flag spellings; and [P3](/p3)'s bare invocation
+  line may carry argument placeholders. [P4](/p4) and [P8](/p8) take wording updates.
+- The "Flag names" section on [/about](/about#flag-names) states the v0.8.0 rule: a single-letter flag meets a
+  requirement only when its help definition states that requirement's meaning. Every principle page links to it.
+
+### Fixed
+
+- `sitemap.xml` lists every `/fix/<id>` page, and the old `/web-audit/skill/<id>` paths and their `.md` twins redirect
+  to `/fix/<id>` with a 301. A URL with a trailing slash, such as `/p1/`, redirects with a 301 instead of a temporary
+  307.
+- Search engines and social cards read the site name as agentnative: `og:site_name` and the JSON-LD `Organization` and
+  `WebSite` names say `agentnative`, with `anc.dev` as an alternate name. Pages name the POST-only `/mcp` endpoint as
+  code and link [/mcp-docs](/mcp-docs) instead.
+- A page's sitemap `<lastmod>`, JSON-LD `dateModified`, `article:modified_time`, and markdown twin date move when only
+  its title or meta description changes. Scorecards at schema 0.10 build, and the [scorecard schema](/scorecard-schema)
+  documents its `waivers` row field.
+
 ## 2026-12-08
 
 ### Added

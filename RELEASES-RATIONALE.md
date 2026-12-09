@@ -541,21 +541,35 @@ as either.
 
 ## Skill releases
 
-`/skill.json` and `/skill` advertise the `agent-native-cli` skill, hosted at
-[`brettdavies/agentnative-skill`](https://github.com/brettdavies/agentnative-skill). This site vendors the skill's
-manifest (per-host install commands, version, surface metadata) in `src/data/skill.json`; the skill repo holds the
-actual content. Surface contract in `DESIGN.md` §3.9.
+`/skill.json` and `/skill` advertise the `agent-native-cli` skill, which lives in this repo under
+`skill/agent-native-cli/` and ships as one archive built from its git-tracked files. Surface contract in `DESIGN.md`
+§3.9.
 
-Update detection at install sites is delegated to the skill bundle's `bin/check-update`, which compares the local
-bundle's `VERSION` against `main` on GitHub.
+**Why identity gates the release, not the PR.** A package's bytes change whenever any tracked file under the skill
+directory changes, and hosts and `anc` install by the archive's SHA-256. Two different archives under one version would
+make `anc skill update` report "up to date" while the bytes differ, and `bin/check-update` compares versions only. The
+`build` group's gate therefore refuses a release whose package differs from production's at the same version. It runs on
+the release build, because only that build is what production will serve.
 
-The skill repo's branch model: `main` is the published-release pointer (default branch); `dev` is the integration
-branch. The bare `git clone --depth 1` in each install command lands on `main`, so each release requires the skill
-maintainer to fast-forward `main` to the new tag.
+**Why a fixed archive.** The builder writes sorted `ustar` entries with fixed owner, `mtime`, and modes from the git index,
+inside a stored-block gzip with a fixed header. The bytes depend on the tracked tree and its index modes alone, never on
+the machine, the day, or the compressor version, so the digest in the record is reproducible from the commit and the
+release gates can compare digests between builds and between environments.
 
-The cache-purge step after a manifest bump exists because users see the manifest via `/skill.json` (24 h `s-maxage`);
-without a purge they'd pick up the old shape for a day. The first-deploy-after-rename note (cutover from `/install*` →
-`/skill*`) is a one-time eviction so legacy cached paths don't serve stale content.
+**Why the update check reads a pointer.** Update detection at install sites is delegated to the skill bundle's
+`bin/check-update`, which compares the local `VERSION` against `/.well-known/agent-skills/agent-native-cli/VERSION`. The
+pointer is a one-line file served `text/plain` with a short cache, so a check costs one small request and never touches
+the archive.
+
+**Why five purged URLs and an archive that is never purged.** The record, the install page and its markdown twin, the discovery
+index, and the version pointer are mutable: each is cached at the edge (`/skill.json` for 24 h `s-maxage`), and
+without a purge a visitor sees the previous version for a day. The archive's URL names its version and its bytes are
+immutable, so it is cached `immutable` and never purged. A version that reached production is never reused, because a
+cached or installed copy of it must stay the bytes its digest names.
+
+**Why a rollback past 0.8.0 is refused.** From `anc` 0.8.0 on, the installer reads only the archive-shaped record. A
+record from before the archive is git-shaped, and every 0.8.0 install refuses it with `record-invalid`. A bad release is
+therefore fixed forward with a higher version.
 
 ## Related docs
 
