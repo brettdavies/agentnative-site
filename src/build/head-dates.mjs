@@ -19,13 +19,16 @@ export const REFRESH_COMMAND = 'bun run head-dates';
 const HEAD_RECORD_FILE = join(fileURLToPath(import.meta.url), '..', '..', '..', HEAD_RECORD_PATH);
 
 /**
+ * Whitespace runs in the title count as one space, as the minified page ships
+ * it; attribute values reach `dist/` as written.
+ *
  * @param {string} title — the `<title>` text, unescaped
  * @param {string} description — the meta description, unescaped
  * @returns {string}
  */
 export function headFingerprint(title, description) {
   return createHash('sha256')
-    .update(JSON.stringify([title, description]))
+    .update(JSON.stringify([title.replace(/\s+/g, ' ').trim(), description]))
     .digest('hex')
     .slice(0, 16);
 }

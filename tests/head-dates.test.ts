@@ -2,9 +2,11 @@
 // and the PR gate that holds the committed record to what the build ships.
 
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { emitScorecardSurface } from '../src/build/08-scorecards-emit.mjs';
+import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { ContentDateError } from '../src/build/content-dates.mjs';
 import {
   HEAD_RECORD_PATH,
@@ -13,18 +15,26 @@ import {
   REFRESH_COMMAND,
   readHeadRecord,
 } from '../src/build/head-dates.mjs';
+import { buildSkillPackage, SKILL_PACKAGE_DIR } from '../src/build/skill-package.mjs';
+import { scorePath } from '../src/shared/audit-routes';
 import { headTitle } from '../src/shared/search-head';
-import { builtHeadFingerprint, sitemapEntries } from './helpers/head-record';
+import { builtHeadFingerprint, inputDayOnly, sitemapEntries } from './helpers/head-record';
+
+const REPO_ROOT = join(import.meta.dir, '..');
 
 const scratch: string[] = [];
 afterAll(async () => {
   for (const dir of scratch) await rm(dir, { recursive: true, force: true });
 });
 
-async function recordFile(body: string): Promise<string> {
+async function scratchDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'head-dates-'));
   scratch.push(dir);
-  const file = join(dir, 'head-dates.json');
+  return dir;
+}
+
+async function recordFile(body: string): Promise<string> {
+  const file = join(await scratchDir(), 'head-dates.json');
   await writeFile(file, body);
   return file;
 }
@@ -80,6 +90,51 @@ describe('loadHeadDates', () => {
     expect(() => loadHeadDates(file)).toThrow(REFRESH_COMMAND);
   });
 });
+
+test('a title the minifier reflows keeps the fingerprint the emitter gave it', async () => {
+  const dir = await scratchDir();
+  const title = 'P1:  Non-interactive \tby default · agentnative';
+  await writeFile(join(dir, 'page.html'), `<!doctype html><html><head><title>${title}</title></head></html>`);
+  await minifyDist(dir);
+  const shipped = (await readFile(join(dir, 'page.html'), 'utf8')).match(/<title>([^<]*)<\/title>/)?.[1] as string;
+  expect(shipped).not.toBe(title);
+  expect(headFingerprint(shipped, page.description)).toBe(headFingerprint(title, page.description));
+});
+
+// The record's day is newer than most pages' inputs, so a built page cannot show
+// which input day its emitter passed. One audit moved back keeps a tool's own day
+// apart from the board's.
+test('the scorecard emitter passes each page its own input day', async () => {
+  const scorecardsDir = await scratchDir();
+  await cp(join(REPO_ROOT, 'scorecards'), scorecardsDir, { recursive: true });
+  for (const name of (await readdir(scorecardsDir)).filter((file) => file.startsWith('ripgrep-v'))) {
+    const card = JSON.parse(await readFile(join(scorecardsDir, name), 'utf8'));
+    card.run.started_at = '2026-02-02T12:00:00Z';
+    await writeFile(join(scorecardsDir, name), JSON.stringify(card));
+  }
+  const { leaderboard, pageDates } = await emitScorecardSurface({
+    distDir: await scratchDir(),
+    registryPath: join(REPO_ROOT, 'registry.yaml'),
+    hintsPath: join(REPO_ROOT, 'discovery-hints.yaml'),
+    coverageMatrixPath: join(REPO_ROOT, 'src', 'data', 'coverage-matrix.json'),
+    skillDataPath: join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json'),
+    skillVersionPath: join(REPO_ROOT, SKILL_PACKAGE_DIR, 'VERSION'),
+    skillPackage: await buildSkillPackage(REPO_ROOT),
+    scorecardsDir,
+    themeInit: '',
+    fileDate: () => '2026-01-01',
+    pageDate: inputDayOnly,
+  });
+  expect(pageDates.get('/coverage')).toBe('2026-01-01');
+  expect(pageDates.get('/skill')).toBe('2026-01-01');
+  expect(leaderboard.length).toBeGreaterThan(1);
+  expect(pageDates.get(scorePath('ripgrep'))).toBe('2026-02-02');
+  const rows = leaderboard as Array<{ tool: { name: string }; scorecard: { run: { started_at: string } } }>;
+  for (const { tool, scorecard } of rows) {
+    const auditDay = new Date(scorecard.run.started_at).toISOString().slice(0, 10);
+    expect({ tool: tool.name, day: pageDates.get(scorePath(tool.name)) }).toEqual({ tool: tool.name, day: auditDay });
+  }
+}, 30_000);
 
 async function datedPages(): Promise<Array<{ path: string; lastmod: string }>> {
   const dated = (await sitemapEntries()).flatMap(({ path, lastmod }) => (lastmod === null ? [] : [{ path, lastmod }]));
