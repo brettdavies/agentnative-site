@@ -1559,10 +1559,10 @@ describe('loadScoredTools — schema 0.4 metadata', () => {
     }
   });
 
-  test('rejects a schema version above the supported set (e.g. 0.10)', async () => {
+  test('rejects a schema version above the supported set (e.g. 0.11)', async () => {
     const dir = join(tmpdir(), `scorecards-future-${Date.now()}`);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'fixture-v1.2.3.json'), JSON.stringify(makeV06Scorecard({ schema_version: '0.10' })));
+    await writeFile(join(dir, 'fixture-v1.2.3.json'), JSON.stringify(makeV06Scorecard({ schema_version: '0.11' })));
     try {
       const registry = [
         {
@@ -1576,7 +1576,7 @@ describe('loadScoredTools — schema 0.4 metadata', () => {
         },
       ];
       await expect(loadScoredTools(dir, registry)).rejects.toThrow(
-        /schema_version "0\.10" not supported.*Site supports schema 0\.5, 0\.6, 0\.7, 0\.8, 0\.9\./,
+        /schema_version "0\.11" not supported.*Site supports schema 0\.5, 0\.6, 0\.7, 0\.8, 0\.9, 0\.10\./,
       );
     } finally {
       await rm(dir, { recursive: true, force: true });
