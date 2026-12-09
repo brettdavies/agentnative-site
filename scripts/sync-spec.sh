@@ -6,8 +6,7 @@
 # principles/scoring.md (the scoring-formula SoT the methodology page
 # mirrors), and principles/flag-names.md (the flag-name reading rule the
 # /about page mirrors) at that tag. The vendored tree is the build-time
-# input for src/build/util.mjs (SPEC_VERSION read), which feeds the site
-# footer, OG card, and badge URLs.
+# input for src/build/util.mjs, which reads SPEC_VERSION from it.
 #
 # Override behavior (--ref / SPEC_REF): vendors an explicit branch HEAD,
 # tag, or commit SHA instead of the latest v* tag. Use for cross-repo
@@ -274,8 +273,9 @@ cp "$DEST_PRINCIPLES"/*.md "$BUNDLE_PRINCIPLES/"
 # "Reading the spec" section, not in a principle file. The section runs
 # from its heading to the next level-2 heading. awk reads all of its input
 # rather than exiting at the section end, so the upstream reader never takes
-# a SIGPIPE that pipefail would turn into a failure. Relative links name spec files this
-# script does not vendor, so they point at the spec repo at the same ref.
+# a SIGPIPE that pipefail would turn into a failure. A relative link can name
+# a spec file this script does not vendor (principles/AGENTS.md), so every
+# relative link points at the spec repo at the same ref.
 reading_section="$(show_file "README.md" | awk -v heading="$READING_HEADING" '
     /^## / { inside = ($0 == heading) }
     inside { print }
