@@ -6,9 +6,11 @@
 import { describe, expect, test } from 'bun:test';
 import { instrumentAuditEvents } from '../src/worker/audit-web/audit-log';
 import { sha256Hex } from '../src/worker/audit-web/cache';
+import { runWebAuditStream } from '../src/worker/audit-web/core';
 import { type AuditEvent, runWebAudit } from '../src/worker/audit-web/engine';
 import type { DomainBudget } from '../src/worker/audit-web/follow-requests';
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
+import { targetOfHost } from '../src/worker/audit-web/web-target';
 import { notifyFailure } from '../src/worker/notify';
 import {
   aiCatalog,
@@ -372,5 +374,46 @@ describe('notifyFailure', () => {
     } finally {
       logs.restore();
     }
+  });
+});
+
+// Staging and production send to one inbox, so the subject is what tells the
+// operator which environment's audit engine threw.
+describe('audit-engine failure alert', () => {
+  test('names the environment in the subject', async () => {
+    const sent: SentMessage[] = [];
+    const env = {
+      ASSETS: { fetch: async () => new Response('', { status: 500 }) } as unknown as Fetcher,
+      SCORE_CACHE: {} as unknown as R2Bucket,
+      SCORE_KV: fakeKv(),
+      EMAIL: {
+        send: async (m: SentMessage) => {
+          sent.push(m);
+          return {};
+        },
+      },
+      ALERT_EMAIL_FROM: 'alerts@anc.dev',
+      ALERT_EMAIL_TO: '97-boss-beetle@icloud.com',
+      TELEMETRY_ENVIRONMENT: 'staging',
+    };
+    const logs = captureLogs();
+    const types: string[] = [];
+    try {
+      for await (const event of runWebAuditStream({
+        env,
+        target: targetOfHost('example.com'),
+        siteType: null,
+        listing: false,
+        followDeclarations: false,
+        origin: 'https://anc.dev',
+        surface: 'stream',
+      })) {
+        types.push(event.type);
+      }
+    } finally {
+      logs.restore();
+    }
+    expect(types.at(-1)).toBe('error');
+    expect(sent.map((m) => m.subject)).toEqual(['web-audit stream task failed (staging)']);
   });
 });

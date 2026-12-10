@@ -339,8 +339,8 @@ cannot honestly reach.
 production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
 same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
 Alerts go from `alerts@anc.dev` to `97-boss-beetle@icloud.com`, the contact `/.well-known/security.txt` publishes. An
-environment without the binding or either address gets `unprovisioned` from `notifyFailure`, and its only failure signal
-is `web-audit.error` in Workers Logs.
+environment without the binding or either address gets `unprovisioned` from `notifyFailure`, and its failures show only
+in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake check.
 
 Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
