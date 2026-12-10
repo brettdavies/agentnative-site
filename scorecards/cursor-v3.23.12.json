@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "results": [
     {
       "id": "p3-must-top-level-examples",
@@ -14,7 +14,7 @@
     },
     {
       "id": "p3-must-version",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -25,7 +25,7 @@
     },
     {
       "id": "p3-should-version-short",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -365,7 +365,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/run/start/stream); vacuous skip for the conditional SHOULD.",
+      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/stream), and the top-level help describes no server or watcher, the two signals P7 names; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-timeout-behavioral"
@@ -394,22 +394,22 @@
     },
     {
       "id": "p2-must-json-errors",
-      "label": "Errors emit JSON envelope with discriminant + type id + message roles under `--output json`",
+      "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); MUST applies only to CLIs that opt into the JSON contract.",
+      "evidence": "`agent --this-flag-does-not-exist-anc --output-format json --help` answered --help rather than rejecting the flag, and anc calls a subcommand only with --help, so its JSON error path could not be measured. `agent --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
     },
     {
       "id": "p4-should-json-error-output",
-      "label": "`--output json` produces JSON-formatted errors",
+      "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); SHOULD applies only to CLIs that opt into the JSON contract.",
+      "evidence": "`agent --this-flag-does-not-exist-anc --output-format json --help` answered --help rather than rejecting the flag, and anc calls a subcommand only with --help, so its JSON error path could not be measured. `agent --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -420,7 +420,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "`agent --this-flag-does-not-exist-anc --output-format json --help` answered --help rather than rejecting the flag, and anc calls a subcommand only with --help, so its JSON error path could not be measured. `agent --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -471,7 +471,7 @@
     },
     {
       "id": "p5-must-force-yes",
-      "label": "Destructive subcommands require `--force` or `--yes`",
+      "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
       "status": "skip",
@@ -529,19 +529,19 @@
   },
   "audience": "agent-optimized",
   "audit_profile": null,
-  "spec_version": "0.6.0",
+  "spec_version": "0.8.0",
   "tool": {
     "name": "cursor",
     "binary": "cursor",
     "version": "3.23.12"
   },
   "anc": {
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "run": {
     "invocation": "anc audit --command cursor --output json",
-    "started_at": "2026-10-28T15:40:21.777992019Z",
-    "duration_ms": 11052,
+    "started_at": "2026-12-10T03:58:22.634856036Z",
+    "duration_ms": 8635,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

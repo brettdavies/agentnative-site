@@ -17,7 +17,8 @@ date is the UTC day the release shipped.
   `source.type` reads `archive` and `source.url` names the archive instead of the git remote. A `VERSION` file beside
   the archive names the current version, and [/skill](/skill) installs the package with `anc skill install <host>` (anc
   0.8.0 or later), a manual download and digest check, or `npx skills add`. Browser agents read the same record through
-  the WebMCP tool `get_skill_package`. The skill is at 0.7.0 and carries spec v0.8.0.
+  the WebMCP tool `get_skill_package`. The skill is at 0.7.1: it carries spec v0.8.0 and describes anc 0.8.0 and
+  scorecard schema 0.10, including the `waivers` field on `p5-must-force-yes` rows.
 
 ### Changed
 
@@ -26,9 +27,16 @@ date is the UTC day the release shipped.
   [P2](/p2) accepts an output-format option under another name and defines JSON errors by role; [P1](/p1)'s
   headless-auth requirement covers browser-based flows only; [P7](/p7)'s timeout requirement covers commands that can
   run unbounded; [P1](/p1), [P6](/p6), and [P7](/p7) name more accepted flag spellings; and [P3](/p3)'s bare invocation
-  line may carry argument placeholders. [P4](/p4) and [P8](/p8) take wording updates.
-- The "Flag names" section on [/about](/about#flag-names) states the v0.8.0 rule: a single-letter flag meets a
-  requirement only when its help definition states that requirement's meaning. Every principle page links to it.
+  line may carry argument placeholders. [P4](/p4) and [P8](/p8) take wording updates. The "Flag names" section on
+  [/about](/about#flag-names) states the v0.8.0 rule: a single-letter flag meets a requirement only when its help
+  definition states that requirement's meaning. Every principle page links to it.
+- Live CLI audits run on anc 0.8.0, which writes scorecard schema 0.10, and every CLI scorecard on
+  [/scorecards](/scorecards) comes from anc 0.8.0 and spec v0.8.0: `p3-must-version` judges `--version` alone, the
+  JSON error rows run under a JSON mode a top-level subcommand declares, and `p7-should-timeout` applies only to serving
+  and watching commands, so 23 tools score higher, 29 lower, and 60 hold the badge. The [coverage matrix](/coverage)
+  follows anc 0.8.0: `p1-should-tty-detection` has its own source audit for prompts read without a stdin terminal
+  check, the color terminal check counts toward `p6-must-no-color`, and `p6-agents-md` is gone. The leaderboard lists
+  97 tools and no longer lists xsv: Homebrew disabled the xsv formula, so the tool no longer installs.
 
 ### Fixed
 

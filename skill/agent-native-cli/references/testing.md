@@ -28,9 +28,9 @@ the artifact its tool emits, never from memory or from a neighboring number.
 
 | Number  | Identifies               | Source of truth                                               |
 | ------- | ------------------------ | ------------------------------------------------------------- |
-| `0.7.0` | The spec, principle text | `spec/VERSION`                                                |
-| `0.7.0` | The `anc` release        | `anc --version`                                               |
-| `0.9`   | The scorecard schema     | `schema_version` in the scorecard; `$id` of `anc emit schema` |
+| `0.8.0` | The spec, principle text | `spec/VERSION`                                                |
+| `0.8.0` | The `anc` release        | `anc --version`                                               |
+| `0.10`  | The scorecard schema     | `schema_version` in the scorecard; `$id` of `anc emit schema` |
 
 The spec file cited in each section is the source of truth for the principle; these items do not restate it.
 

@@ -78,11 +78,11 @@ so the tool result and the page you follow it to cannot disagree.
   "scorecard_url": "https://anc.dev/score/ripgrep",
   "markdown_url": "https://anc.dev/score/ripgrep/md",
   "json_url": "https://anc.dev/score/ripgrep/json",
-  "freshness": { "cached": true, "scored_at": "2026-10-28T15:52:55.243773537Z", "refresh_after": null },
-  "spec_version": "0.6.0",
+  "freshness": { "cached": true, "scored_at": "2026-12-10T04:11:41.405747147Z", "refresh_after": null },
+  "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
   "score_pct": 78,
-  "anc_version": "0.7.0"
+  "anc_version": "0.8.0"
 }
 ```
 
@@ -110,7 +110,7 @@ audited says so; a miss returns a typed redirect. None of the three is an error.
   "freshness": { "cached": true, "scored_at": "2026-09-14T18:02:11.000Z", "refresh_after": "2026-09-21T18:02:11.000Z" },
   "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
-  "anc_version": "0.7.2"
+  "anc_version": "0.8.0"
 }
 
 // ALREADY RUNNING
@@ -171,7 +171,7 @@ container run, no cost). On a true cache miss it runs a metered audit and return
   "freshness": { "cached": false, "scored_at": "2026-09-14T18:09:02.000Z", "refresh_after": "2026-09-21T18:09:02.000Z" },
   "spec_version": "0.8.0",
   "scorecard": { "...": "..." },
-  "anc_version": "0.7.2"
+  "anc_version": "0.8.0"
 }
 ```
 

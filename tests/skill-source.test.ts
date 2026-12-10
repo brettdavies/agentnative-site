@@ -155,7 +155,7 @@ describe('skill description', () => {
   });
 
   test('the description keeps the literal scorecard schema version the version model tracks', () => {
-    expect(frontmatter().description).toContain('scorecard schema 0.9');
+    expect(frontmatter().description).toContain('scorecard schema 0.10');
   });
 });
 
