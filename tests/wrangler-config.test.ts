@@ -592,6 +592,14 @@ describe('wrangler.jsonc — operator alert email binding', () => {
     });
   }
 
+  // Every other test compares against these constants, so this is the one
+  // place a changed address fails: the contact is published in security.txt
+  // and ai.txt, and the recipient must stay a verified destination address.
+  test('the shared module holds the published contact and the onboarded sender', () => {
+    expect(OPERATOR_CONTACT_EMAIL).toBe('97-boss-beetle@icloud.com');
+    expect(ALERT_SENDER_EMAIL).toBe('alerts@anc.dev');
+  });
+
   test('names neither alert address, which the shared module holds', () => {
     const raw = readFileSync(WRANGLER_PATH, 'utf8');
     expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
