@@ -16,7 +16,7 @@ topic: operator-audit-and-views-email
 - **Objective:** the operator learns by email of each audit a visitor starts on anc.dev, and once a day reads how often each scorecard was viewed and by which kind of client.
 - **Means:** one audit notice per started run, sent from the three places a run ends (KTD1), under a daily cap (KTD4); a per-environment Durable Object tallies scorecard page views at the gateway, and the existing daily cron mails the previous day's tally (KTD6, KTD7).
 - **Authority:** R1 to R14 are the product contract. Brett's answers to § Open Questions override any KTD they touch. KTDs bind mechanism; units override neither.
-- **Execution profile:** two PRs, stacked (KTD11). PR1 (U1) is cut from #630's branch `feat/email-alerts` and targets it; PR2 (U2) is cut from PR1's branch and targets it. The stack lands on `dev` with `gh stack merge`.
+- **Execution profile:** two PRs, stacked (KTD11). PR1 (U1) is cut from `dev`, which carries #630, and targets it; PR2 (U2) is cut from PR1's branch and targets it. The stack lands on `dev` with `gh stack merge`.
 - **Stop conditions:**
   - An email, log record, or stored tally would carry a client IP, a raw User-Agent, a session id, a `cf-ray`, a location field, or any value that links one visit to another: stop and remove it (R11).
   - A weekly rescore, a post-deploy rescore, the og curated pass, the release smoke, or any staging run would send an audit email: stop (R3, R6).
@@ -34,7 +34,7 @@ Every audit a visitor starts on production (website or CLI, through the audit fo
 
 ### Problem Frame
 
-The site runs audits for visitors on two surfaces and serves about 1,362 `GET /score/*` responses a day, an upper bound on scorecard views because it also counts the JSON representation, redirects and 404s (zone sampled counts for the 24 hours to 2026-12-10 09:20Z, beside 4 `POST /api/score` and 424 `POST /mcp`). The operator sees none of it unless they query Workers Logs inside its 7-day window: `audit.request` and `mcp.request` records for audits, `page.request` records for views. The email path exists (`src/worker/notify.ts`), and PR #630 binds `EMAIL` in both environments with the addresses in `src/shared/operator-contact.ts`, but today only an audit-engine throw and the production lake-freshness check send anything.
+The site runs audits for visitors on two surfaces and serves about 1,362 `GET /score/*` responses a day, an upper bound on scorecard views because it also counts the JSON representation, redirects and 404s (zone sampled counts for the 24 hours to 2026-12-10 09:20Z, beside 4 `POST /api/score` and 424 `POST /mcp`). The operator sees none of it unless they query Workers Logs inside its 7-day window: `audit.request` and `mcp.request` records for audits, `page.request` records for views. The email path exists (`src/worker/notify.ts`), and #630, on `dev`, binds `EMAIL` in both environments with the addresses in `src/shared/operator-contact.ts`, but today only an audit-engine throw and the production lake-freshness check send anything.
 
 ### Requirements
 
@@ -130,7 +130,7 @@ Considered and not built:
   - Digest subject: `anc.dev scorecard views <date>: <total> across <n> scorecards`.
 - KTD9. **Three new log scopes:** `notify.audit-run` (one record per started run: lane, surface, target, result, outcome, day count), `notify.views-digest` (one per daily run: environment, day, scorecards, views, outcome), and `views.tally` (written only when a tally write fails, level `warn`).
 - KTD10. **Fresh or cached comes from the terminal envelope.** `tier: 'live'` is fresh and `tier: 'cache'` is cached; after admission that happens only on the CLI lane's post-discovery hit. Saved means `scorecard_url` is not null: a run that does not follow declared hosts, and a CLI run whose scorecard reports errors, are returned unsaved with null URLs.
-- KTD11. **The PRs stack on #630.** Brett directed this on 2026-12-10. #630 creates what U1 edits (`notify.ts` without the `ALERT_EMAIL_*` vars, `src/shared/operator-contact.ts`, the `EMAIL` binding in both blocks), so stacking lets U1 build before #630 merges. The stack lands with `gh stack merge <top-pr> --squash --yes`, never by force-pushing over a restack.
+- KTD11. **PR1 is cut from `dev`, and PR2 stacks on PR1.** Brett asked on 2026-12-10 for the PRs to stack on #630. #630 is on `dev` (`b4b7a6f`), so `dev` already carries what U1 edits: `notify.ts` reading its addresses from `src/shared/operator-contact.ts`, and the `EMAIL` binding in both blocks. The stack lands with `gh stack merge <top-pr> --squash --yes`, never by force-pushing over a restack.
 
 ### Digest data source
 
@@ -206,7 +206,7 @@ U2 also changes "three retention tiers" to "four" in the sentence U1 rewrote, an
 
 ### Assumptions
 
-- PR #630 merges in its present shape: `notify.ts` reads the addresses from `src/shared/operator-contact.ts`, `NotifyEnv` is `{ EMAIL, SCORE_KV }`, and audit-engine alerts send from both environments with the environment in the subject.
+- U1 builds on #630 as it is on `dev`: `notify.ts` reads the addresses from `src/shared/operator-contact.ts`, `NotifyEnv` is `{ EMAIL, SCORE_KV }`, and audit-engine alerts send from both environments with the environment in the subject.
 - Real visitor audits are a handful a day (4 `POST /api/score` in the sampled day), so a cap of 50 is rarely reached.
 - Cloudflare Email Sending delivers to the verified destination without a per-message charge, as `docs/runbooks/web-audit-operations.md` records.
 
@@ -225,7 +225,7 @@ U2 also changes "three retention tiers" to "four" in the sentence U1 rewrote, an
 
 ### PR1: Audit emails
 
-Waits on: PR #630, needed before this group can start: U1 edits the `notify.ts` and `operator-contact.ts` that #630 creates. PR1 is cut from #630's branch and targets it (KTD11), and its emails can be observed only once the `EMAIL` binding is deployed.
+Waits on: nothing; #630, which creates the `notify.ts` and `operator-contact.ts` U1 edits, is on `dev`, and PR1 is cut from `dev` (KTD11). Production sends need a release carrying #630's top-level `EMAIL` binding, which any release carrying PR1 does.
 
 ### U1. One email per visitor-started audit
 
@@ -233,7 +233,7 @@ Waits on: PR #630, needed before this group can start: U1 edits the `notify.ts` 
 
 **Requirements:** R1, R2, R3, R4, R5, R6, R11, R12, R13, R14.
 
-**Dependencies:** PR #630.
+**Dependencies:** #630, on `dev`.
 
 **Files:**
 
@@ -404,3 +404,4 @@ Each answer gates its PR's merge, not its build.
 - 2026-12-10: plan written; PR1 stacks on #630 per Brett's instruction of 2026-12-10.
 - 2026-12-10: /plan-eng-review round 1 started on f6a5201.
 - 2026-12-10: /plan-eng-review round 1 ended (Opus, 413 s): 0 P0, 1 P1, 5 P2, 7 P3, all applied. P1: the privacy text left the "all on Cloudflare" retention sentence and the Cloudflare-only processor line standing; U1 now rewrites the one and adds to the other, naming the mailbox by category (OQ5). P2: the postflight sitemap walk GETs about 150 scorecards per release, so U2 moves it to `HEAD` (OQ6) and the volume figure is labeled an upper bound; legacy-lane MCP calls carry no client name, so every notice adds the derived client class and tool name (KTD8); the red-first gate splits into stashed-change runs for positive scenarios and a named mutant per file for negative ones; a `tests/worker-mcp-dispatch.test.ts` scenario covers the client-name wiring through the Worker's `fetch`; the MCP sites fire the notice through `waitUntil` carried in the MCP request context, replacing the awaited-send risk. P3: the engine-throw double email is stated and accepted (KTD1); `audit_website`'s hook moves into `hostWebAudit`'s `finally`, its only caller, which covers a throw and never an attach; two relay-timing risks added; control characters stripped from visitor text; the counter counts runs that reached a send and the score field is `score_pct`; the tally prunes on every add and read; three citations corrected and #630 described by content. Owner questions: Q1 became OQ6, Q2 folded into OQ5, Q3 answered from the code (the derived client is already disclosed).
+- 2026-12-10: #630 landed on `dev` (`b4b7a6f`) during the eng review, so PR1 is cut from `dev` instead of #630's branch; PR2 still stacks on PR1.
