@@ -4,7 +4,7 @@ description: >-
   Guide to designing, building, and auditing CLI tools for use by AI agents. Pairs with `anc` (the compliance auditor)
   and the agentnative spec (vendored at `spec/`). Provides starter templates, idioms for Rust/clap, Python Click and
   argparse, Go Cobra, JS Commander/yargs/oclif, and Ruby Thor, and a getting-started guide for `anc audit --output json`
-  (scorecard schema 0.9) and `anc skill install <host>`. Use when designing a new CLI tool, building a Rust/clap binary
+  (scorecard schema 0.10) and `anc skill install <host>`. Use when designing a new CLI tool, building a Rust/clap binary
   for agents, reviewing one for agent-readiness, claiming the agent-native badge (≥70% credit-weighted score), or
   remediating `anc` findings. Triggers on agentic CLI, agent-native, CLI design, agent-first, agent-friendly CLI, CLI
   compliance, agent-readiness, anc audit, anc emit schema, anc skill install, anc skill update, agent-native badge,
@@ -75,7 +75,7 @@ applies to single-dash and single-letter flags; read it before judging whether a
 Once `anc` is installed (one-line install in [`getting-started.md`](./getting-started.md)), the work is a four-step
 loop:
 
-**1. Audit.** `anc audit --output json . > scorecard.json`. The JSON envelope is schema `0.9` and contains:
+**1. Audit.** `anc audit --output json . > scorecard.json`. The JSON envelope is schema `0.10` and contains:
 
 - `summary`: counter object covering the full status set (`total / pass / warn / fail / skip / error / opt_out / n_a`).
   Spans all three audit layers (behavioral, source, project).
@@ -95,7 +95,9 @@ loop:
   `spec/principles/p<N>-*.md` frontmatter, e.g. `p1-must-no-interactive`), `audit_id` (the probe that produced the row,
   e.g. `p1-non-interactive`), `tier` (`must` / `should` / `may`), `status`, `evidence`, `group`, `layer`, `confidence`,
   and `label`. A single probe like `p3-version` emits two rows (one tier-stamped `must`, one `should`), so you can
-  attribute the verdict to a specific RFC 2119 level without joining the coverage matrix.
+  attribute the verdict to a specific RFC 2119 level without joining the coverage matrix. A `p5-must-force-yes` row also
+  carries `waivers` when `.anc.toml [p5] not_destructive` took a subcommand out of its audit: one `{subcommand, file}`
+  entry per subcommand, naming the file that declared it.
 - `audit_profile`: the exemption category in effect (or `null`).
 - `tool / anc / run / target` metadata: identifies the scored tool, the `anc` build, the invocation, and the resolved
   target.
@@ -143,7 +145,7 @@ anc emit schema                # print to stdout
 anc emit schema | jq '.title'  # inspect a field
 ```
 
-The schema `$id` is `https://anc.dev/scorecard-v0.9.schema.json`. Pre-0.6 consumers treated `opt_out` / `n_a` as
+The schema `$id` is `https://anc.dev/scorecard-v0.10.schema.json`. Pre-0.6 consumers treated `opt_out` / `n_a` as
 unknown, so feature-detect the status enum rather than pinning to an exact list.
 
 ## Implementation guidance (when fixing findings)
