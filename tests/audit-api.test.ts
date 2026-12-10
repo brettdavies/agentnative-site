@@ -4,7 +4,11 @@ import { streamedResultLine, streamedRowHost } from '../src/shared/scoring-copy'
 import { isAuditApiPath } from '../src/worker/audit/api';
 import { WEB_AUDIT_STALE_AFTER_MS, keyFor as webKeyFor } from '../src/worker/audit-web/cache';
 import { rowHostsOf } from '../src/worker/audit-web/provenance';
-import { registryFingerprintPrefix, type WebAuditRegistry } from '../src/worker/audit-web/registry';
+import {
+  registryFingerprintPrefix,
+  resetWebAuditRegistryCacheForTests,
+  type WebAuditRegistry,
+} from '../src/worker/audit-web/registry';
 import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
@@ -37,7 +41,9 @@ import {
   siteDeclaring,
 } from './helpers/follow-fixtures';
 import { captureLogs } from './helpers/log-capture';
+import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
+import { stubFetch } from './helpers/stub-fetch';
 
 beforeEach(() => {
   _resetIndexCache();
@@ -1325,5 +1331,188 @@ describe('POST /api/score: a run that does not follow declared hosts', () => {
     );
     expect(first.res.status).toBe(400);
     expect((await errorOf(first.res)).code).toBe('listing_requires_follow');
+  });
+});
+
+describe('POST /api/score: the operator audit email', () => {
+  function notifying(overrides: Parameters<typeof makeEnv>[0] = {}, environment = 'production') {
+    const sent: SentMessage[] = [];
+    const env = Object.assign(makeEnv(overrides), {
+      TELEMETRY_ENVIRONMENT: environment,
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    });
+    return { env, sent, subjects: () => sent.map((m) => m.subject) };
+  }
+
+  // The relay's task queues the notice while it runs, so the list grows as it drains.
+  async function settle(ctx: ReturnType<typeof makeCtx>) {
+    for (let i = 0; i < ctx._promises.length; i++) await ctx._promises[i];
+  }
+
+  // A sandbox run that answers only once `release` is called.
+  function heldSandbox() {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const doFetch = async () => {
+      await gate;
+      return new Response(
+        JSON.stringify({
+          scorecard: { tool: { name: 'ouch', binary: 'ouch', version: '0.5.0' }, badge: { score_pct: 71 } },
+          anc_version: ANC_VERSION,
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+    return { doFetch, release: () => release() };
+  }
+
+  const WEB_POST = { target: 'anc.dev', turnstile_token: 'x' };
+  const CLI_POST = { target: 'cargo binstall ouch', turnstile_token: 'x' };
+  const STREAM = { accept: 'application/x-ndjson' };
+  const FRESH_WEB = /^anc\.dev audit: anc\.dev \d+% \(website, form, fresh\)$/;
+
+  test('an admitted website run answered as one JSON body sends one email', async () => {
+    const { env, sent, subjects } = notifying();
+    const { res, ctx } = await call(post(WEB_POST), env);
+    expect(res.status).toBe(200);
+    await settle(ctx);
+    expect(subjects()).toEqual([expect.stringMatching(FRESH_WEB)]);
+    expect(sent[0]?.text).toContain('\nscorecard: https://anc.dev/score/anc.dev\n');
+    expect(sent[0]?.text).toContain('\nsurface: audit form (POST /api/score)\n');
+  });
+
+  test('an admitted website run read as a stream sends one email once the run ends', async () => {
+    const { env, subjects } = notifying();
+    const { res, ctx } = await call(post(WEB_POST, STREAM), env);
+    const lines = await ndjson(res);
+    await settle(ctx);
+    expect(lines.at(-1)?.type).toBe('complete');
+    expect(subjects()).toEqual([expect.stringMatching(FRESH_WEB)]);
+  });
+
+  test('a second request that attaches to the run sends no second email', async () => {
+    const sandbox = heldSandbox();
+    const tracker = newTracker();
+    const { env, subjects } = notifying({ tracker, doFetch: sandbox.doFetch });
+    const first = await call(post(CLI_POST, STREAM), env);
+    const second = await call(post(CLI_POST, STREAM), env);
+    sandbox.release();
+    const [a, b] = await Promise.all([ndjson(first.res), ndjson(second.res)]);
+    await settle(first.ctx);
+    await settle(second.ctx);
+    expect(tracker.doCalls).toBe(1);
+    expect(a.at(-1)?.type).toBe('complete');
+    expect(b.at(-1)?.type).toBe('complete');
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, fresh)']);
+  });
+
+  test('a request that starts no run sends nothing', async () => {
+    const { env, sent } = notifying({
+      cacheContent: {
+        [await webKeyFor('https://anc.dev/', SPEC_VERSION)]: WEB_RECORD('anc.dev'),
+        [cliKeyFor('ouch', SPEC_VERSION)]: CLI_RECORD,
+      },
+    });
+    const requests = [
+      post(WEB_POST),
+      post({ target: 'cargo binstall uncached' }),
+      post({ target: 'ripgrep', turnstile_token: 'x' }),
+      post(CLI_POST),
+    ];
+    const statuses: number[] = [];
+    for (const request of requests) {
+      const { res, ctx } = await call(request, env);
+      statuses.push(res.status);
+      await settle(ctx);
+    }
+    expect(statuses).toEqual([200, 403, 200, 200]);
+    expect(sent).toEqual([]);
+  });
+
+  test('a CLI run whose discovery finds a cached scorecard sends one email marked cached', async () => {
+    const tracker = newTracker();
+    const { env, subjects } = notifying({
+      tracker,
+      cacheContent: { [cliKeyFor('ouch', SPEC_VERSION)]: CLI_RECORD },
+    });
+    // The read ahead of admission misses and the read after discovery hits.
+    const bucket = env.SCORE_CACHE;
+    const get = bucket.get.bind(bucket);
+    let reads = 0;
+    bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+    const { res, ctx } = await call(post(CLI_POST), env);
+    expect(res.status).toBe(200);
+    await settle(ctx);
+    expect(tracker.doCalls).toBe(0);
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, cached)']);
+  });
+
+  test('a run that bounces after admission sends one email naming the error', async () => {
+    const { env, subjects } = notifying();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = stubFetch(() => new Response('', { status: 404 }));
+    try {
+      const { res, ctx } = await call(
+        post({ target: 'https://github.com/brettdavies/no-such-repo', turnstile_token: 'x' }),
+        env,
+      );
+      expect(res.status).toBe(404);
+      await settle(ctx);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    expect(subjects()).toEqual([expect.stringContaining('ended bounce: github_repo_not_accessible (CLI, form)')]);
+  });
+
+  test('a stream reader that leaves early still gets one email sent when the run ends', async () => {
+    const sandbox = heldSandbox();
+    const { env, subjects } = notifying({ doFetch: sandbox.doFetch });
+    const leaving = new AbortController();
+    const { res, ctx } = await call(new Request(post(CLI_POST, STREAM), { signal: leaving.signal }), env);
+    const reader = res.body?.getReader();
+    await reader?.read();
+    leaving.abort();
+    await reader?.cancel().catch(() => {});
+    expect(subjects()).toEqual([]);
+    sandbox.release();
+    await settle(ctx);
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, fresh)']);
+  });
+
+  test('a run whose engine throws sends the failure alert and one audit email', async () => {
+    resetWebAuditRegistryCacheForTests();
+    const { env, subjects } = notifying();
+    const assets = env.ASSETS;
+    env.ASSETS = {
+      fetch: async (request: Request) =>
+        new URL(request.url).pathname === '/_internal/web-audit-registry.json'
+          ? new Response('boom', { status: 500 })
+          : assets.fetch(request),
+    } as unknown as Fetcher;
+    try {
+      const { res, ctx } = await call(post(WEB_POST), env);
+      expect(res.status).toBe(502);
+      await settle(ctx);
+    } finally {
+      resetWebAuditRegistryCacheForTests();
+    }
+    expect(subjects().sort()).toEqual([
+      'anc.dev audit: anc.dev ended error: unreachable (website, form)',
+      'web-audit stream task failed (production)',
+    ]);
+  });
+
+  test('the same admitted run on staging sends nothing', async () => {
+    const { env, sent } = notifying({}, 'staging');
+    const { res, ctx } = await call(post(WEB_POST), env);
+    expect(res.status).toBe(200);
+    await settle(ctx);
+    expect(sent).toEqual([]);
   });
 });
