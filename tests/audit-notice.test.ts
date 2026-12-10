@@ -326,13 +326,9 @@ describe('audit notice: the release smoke', () => {
     const script = await readFile(join(REPO_ROOT, 'scripts', 'release', 'mcp-smoke.sh'), 'utf8');
     const body = script.slice(script.indexOf('do_score_cli_call() {'));
     const payload = body.slice(0, body.indexOf('\n}')).match(/-d "(\{.*\})" \\\n/)?.[1];
-    const request = JSON.parse(
-      (payload ?? 'null')
-        .replaceAll('\\"', '"')
-        .replace('${rpc_id}', '1')
-        .replace('${MCP_BINARY}', 'a-binary')
-        .replace('${bypass_json}', 'false'),
-    ) as { params: { clientInfo?: { name?: string } } };
+    // The shell fills each variable at run time; a 0 in each place still parses.
+    const json = (payload ?? 'null').replaceAll('\\"', '"').replace(/\$\{\w+\}/g, '0');
+    const request = JSON.parse(json) as { params: { clientInfo?: { name?: string } } };
     expect(request.params.clientInfo?.name).toBe(SMOKE_CLIENT_NAME);
   });
 });
