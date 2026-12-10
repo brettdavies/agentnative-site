@@ -1,0 +1,190 @@
+{
+  "origin": "https://anc.dev",
+  "mode": "urls",
+  "applied": true,
+  "rows": [
+    {
+      "id": "Q2",
+      "title": "The submission ledger knows this site",
+      "status": "info",
+      "detail": "each URL on anc.dev is compared with the fingerprint its channel last accepted",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    },
+    {
+      "id": "N1",
+      "title": "IndexNow key file is served",
+      "status": "pass",
+      "detail": "https://anc.dev/<key>.txt answers 200 (text/plain; charset=utf-8) and holds the key",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    },
+    {
+      "id": "N2",
+      "title": "New or changed URLs to IndexNow",
+      "status": "pass",
+      "detail": "2 URLs in 1 request: 2 accepted (URL submitted successfully)",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    },
+    {
+      "id": "N3",
+      "title": "Crawler Hints overlap",
+      "status": "info",
+      "detail": "Crawler Hints sends IndexNow when a request misses Cloudflare's cache, not when content changes, so it can miss a change and repeat an unchanged URL; changed URLs are sent alongside Crawler Hints (--hints-overlap send)",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    },
+    {
+      "id": "B9",
+      "title": "New or changed URLs to Bing URL submission",
+      "status": "info",
+      "detail": "off: not selected (--channel)",
+      "next_step": {
+        "action": "set-credential",
+        "command": "",
+        "docs": "https://www.bing.com/webmasters/help/url-submission-62f2860b"
+      }
+    },
+    {
+      "id": "G9",
+      "title": "Sitemap resubmitted to Google for changed URLs",
+      "status": "info",
+      "detail": "off: not selected (--channel)",
+      "next_step": {
+        "action": "fix-input",
+        "command": "",
+        "docs": "https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap"
+      }
+    }
+  ],
+  "plan": [
+    {
+      "url": "https://anc.dev/p1",
+      "fingerprint": "sha256:75a91b0c20d572d96f3a1cfae745fdd7118156c5a7136e901e2c6ddd3d73bb32",
+      "skip": null,
+      "channels": {
+        "indexnow": {
+          "action": "send",
+          "change": "new"
+        },
+        "bing": {
+          "action": "skip",
+          "reason": "channel-off"
+        },
+        "google-sitemap": {
+          "action": "skip",
+          "reason": "channel-off"
+        }
+      }
+    },
+    {
+      "url": "https://anc.dev/p2",
+      "fingerprint": "sha256:89ccfb03fc264af33c7af2102f2ba64a90456de016a1029bff22d5a007326e95",
+      "skip": null,
+      "channels": {
+        "indexnow": {
+          "action": "send",
+          "change": "new"
+        },
+        "bing": {
+          "action": "skip",
+          "reason": "channel-off"
+        },
+        "google-sitemap": {
+          "action": "skip",
+          "reason": "channel-off"
+        }
+      }
+    },
+    {
+      "url": "https://anc.dev/about",
+      "fingerprint": "sha256:3b63d8e4e4475f6662c946d079eaf8ef5c62e7f03dcfd5356230b0f2cb934794",
+      "skip": null,
+      "channels": {
+        "indexnow": {
+          "action": "skip",
+          "reason": "unchanged"
+        },
+        "bing": {
+          "action": "skip",
+          "reason": "channel-off"
+        },
+        "google-sitemap": {
+          "action": "skip",
+          "reason": "channel-off"
+        }
+      }
+    },
+    {
+      "url": "https://anc.dev/score/gone",
+      "fingerprint": null,
+      "skip": "not-200",
+      "channels": {
+        "indexnow": {
+          "action": "skip",
+          "reason": "not-200"
+        },
+        "bing": {
+          "action": "skip",
+          "reason": "channel-off"
+        },
+        "google-sitemap": {
+          "action": "skip",
+          "reason": "channel-off"
+        }
+      }
+    },
+    {
+      "url": "https://anc.dev/hidden",
+      "fingerprint": "sha256:13362771df8fb9a8edad659e8d741662740b053f041855a02843c4d9b146ce3b",
+      "skip": "noindex",
+      "channels": {
+        "indexnow": {
+          "action": "skip",
+          "reason": "noindex"
+        },
+        "bing": {
+          "action": "skip",
+          "reason": "channel-off"
+        },
+        "google-sitemap": {
+          "action": "skip",
+          "reason": "channel-off"
+        }
+      }
+    }
+  ],
+  "sitemaps": [],
+  "summary": {
+    "indexnow": {
+      "send": 2,
+      "skip:unchanged": 1,
+      "skip:not-200": 1,
+      "skip:noindex": 1
+    },
+    "bing": {
+      "skip:channel-off": 5
+    },
+    "google-sitemap": {
+      "skip:channel-off": 5
+    }
+  },
+  "identity": {
+    "as": "self",
+    "user_agent": null,
+    "caveat": null
+  }
+}

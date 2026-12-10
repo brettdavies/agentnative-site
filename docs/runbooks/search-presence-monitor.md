@@ -1,0 +1,258 @@
+# Search-presence monitor runbook
+
+`.github/workflows/search-presence-monitor.yml` measures how search engines and answer engines see anc.dev, sends each
+release's new and changed pages to IndexNow, and fails when something got worse. It runs
+`scripts/search-presence/monitor.ts`, which drives the `search-presence` skill from `brettdavies/agent-skills` at
+`main`.
+
+## What runs when
+
+| Run     | Starts                                                         | Sends to IndexNow                     | Measures                                |
+| ------- | -------------------------------------------------------------- | ------------------------------------- | --------------------------------------- |
+| release | When a `deploy` run on `main` succeeds and deployed production | Added, changed, tied and removed URLs | Key pages in the answer engines         |
+| weekly  | Mondays at 09:37 UTC                                           | Nothing; it previews what would go    | Full depth, rereading old Bing coverage |
+| by hand | `gh workflow run`, either mode                                 | Only with `dry_run=false`             | As the mode                             |
+
+The workflow acts from the copy on `main`. One run goes at a time and one waits; a newer waiting run cancels the older
+one. A cancelled release run sends nothing and moves no baseline, so the next release picks its pages up. GitHub sends
+no notice for a cancellation: each report's `Last accepted send` line shows the gap.
+
+A release run selects URLs by comparing the live sitemap's dates with what the last accepted send recorded
+(`scripts/search-presence/select.ts#nextBaseline`):
+
+- **added:** in the sitemap, not in the baseline.
+- **changed:** its date is later than the baseline's.
+- **tied:** its date equals the baseline's and the day of that send, which a day-only date cannot order.
+- **removed:** in the baseline, not in the sitemap. It is sent only when it answers 404, 410 or a redirect.
+
+With no baseline (the first run, or after 90 days without one), the selection is every URL dated on or after the
+previous production deployment's day.
+
+The baseline moves only when IndexNow accepted the URLs (`scripts/search-presence/indexnow.ts#judgeSend`), so whatever
+did not go out is selected again at the next release.
+
+## Dispatch
+
+Inputs: `mode` (`release` or `weekly`, default `weekly`), `sha` (release only: a full 40-hex commit; empty means the
+newest production deployment) and `dry_run` (release only, default `true`). A weekly run given a `sha` or
+`dry_run=false` fails with `usage`.
+
+Run the weekly measurements now:
+
+```bash
+gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=weekly
+```
+
+Preview what the newest release would send:
+
+```bash
+gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=release
+```
+
+Send for the newest release, when its own run never ran or was cancelled:
+
+```bash
+gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=release -f dry_run=false
+```
+
+Send for one release by its commit:
+
+```bash
+gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=release -f sha=<40-hex sha> -f dry_run=false
+```
+
+## Outputs
+
+- **Job summary:** what got worse, then the report.
+- **`search-presence-report` artifact:** `report.md`, `summary.json`, `urls.tsv` (every selected URL and why),
+  `submit.json` (what the skill did with each), `worse.json`, and `logs/<step>.log` with each script's full output.
+- **`search-presence-state` artifact:** what the next run starts from: the release baseline, the submission ledger, the
+  newest snapshots, the Bing coverage cache and the month's spend. A run restores it only from this workflow's own runs
+  on `main` (`scripts/search-presence/state.ts#restoreState`).
+
+Both artifacts are kept 90 days. The repository is public, so anyone can read the job summary and any signed-in GitHub
+user can download the artifacts. No secret's value is in either.
+
+In `summary.json`, `indexnow` is `sent`, `dry-run`, `nothing-to-send` or `not-sent`. On a dry run, `submitted.sent` and
+`removed.sent` count what would go out. `blocking` means the report holds a finding at or above the config's `fail_on`:
+a standing condition, which does not fail the run. A step reads `ran`, `failed` or `skipped`.
+
+### Pull the reports
+
+List the runs:
+
+```bash
+gh run list --repo brettdavies/agentnative-site --workflow search-presence-monitor.yml --branch main --limit 100 \
+  --json databaseId,event,conclusion,createdAt,displayTitle
+```
+
+Download every report not yet in `$REPORTS_DIR`, one directory per run:
+
+```bash
+gh run list --repo brettdavies/agentnative-site --workflow search-presence-monitor.yml --branch main --limit 100 \
+  --json databaseId,event,status,createdAt,displayTitle \
+  --jq '.[] | select(.status == "completed" and (.event | IN("workflow_run", "schedule", "workflow_dispatch")))
+        | "\(.databaseId) \(.createdAt[0:10]) \(.displayTitle | split(" ")[1])"' |
+  while read -r id day mode; do
+    [ -n "$(find "$REPORTS_DIR" -maxdepth 1 -name "*-$id")" ] && continue
+    gh run download "$id" --repo brettdavies/agentnative-site --name search-presence-report \
+      --dir "$REPORTS_DIR/$day-$mode-$id" </dev/null
+  done
+```
+
+Keep the event filter: a pull request from a fork whose branch is named `main` can run an edited copy of the workflow,
+and its report is not this site's. A run the guard skipped has no report, and `gh run download` says so.
+
+## When a run fails
+
+The failed run is the alert: GitHub emails it. Exit 1 means something got worse or URLs did not reach IndexNow; exit 2
+means the run could not do its job. Each cause is an annotation on the run page:
+
+```bash
+gh run view <run-id> --repo brettdavies/agentnative-site
+gh run download <run-id> --repo brettdavies/agentnative-site --name search-presence-report --dir /tmp/search-presence-<run-id>
+```
+
+For exit 1, `report.md`'s "Worse since the last observation" section names each thing as
+`<rule>: <id> <subject>: <before> → <after> (since <date>)`. Each worsening fails one run; the next run compares with
+the newer observation, so nothing needs acknowledging. For `IndexNow not sent`, read `logs/submit.log`, fix the cause,
+and rerun the failed run:
+
+```bash
+gh run rerun <run-id> --repo brettdavies/agentnative-site --failed
+```
+
+For exit 2, the annotation's title is one of the reasons below, and with `--json` the monitor prints
+`{reason, exit_code, message, value, next_step: {action, command, docs}}` as its last line.
+
+### usage
+
+An argument or a required variable is wrong; `value` names it. From a dispatch, the usual cause is a `sha` or
+`dry_run=false` with `mode=weekly`, or a short sha. `git rev-parse <sha>` gives the full one.
+`bun scripts/search-presence/monitor.ts --help` lists the arguments.
+
+### config-missing
+
+`search-presence.toml` is not in the checkout of `main`. Check it with the command in `next_step.command`.
+
+### skill-missing
+
+`SKILL_DIR` does not point at the skill (`value` is what it held). On a runner this means the skill moved inside
+`brettdavies/agent-skills`; update `SKILL_DIR` and `sparse-checkout` in the workflow.
+
+### key-file-missing
+
+`public/` must hold exactly one IndexNow key file: `<key>.txt` whose content is `<key>`. `value` is how many it holds.
+
+### release-not-found
+
+No successful production deployment matches. When `next_step.action` is `rerun`, production is live but its deploy run
+failed afterwards: see [production live, deploy run red](#production-live-deploy-run-red). Otherwise the sha was never
+deployed to production; `next_step.command` lists what was.
+
+### state-restore-failed
+
+The earlier run's state could not be listed, downloaded or read, so the run stopped before measuring and saved nothing.
+`value` is the API path that failed, or the run whose saved state could not be used. Rerun.
+
+When the message says that run's `release-baseline.json` is unreadable, a rerun restores the same file. Delete that
+run's state artifact, and the next run restores the one before it, or starts cold:
+
+```bash
+gh api repos/brettdavies/agentnative-site/actions/runs/<run-id>/artifacts \
+  --jq '.artifacts[] | select(.name == "search-presence-state") | .id'
+gh api -X DELETE repos/brettdavies/agentnative-site/actions/artifacts/<artifact-id>
+```
+
+### github-read-failed
+
+A GitHub API read failed; `value` is the path. Rerun.
+
+### sitemap-unreadable
+
+`https://anc.dev/sitemap.xml` did not answer 200 with a complete sitemap; `value` is the status or the transport error.
+Nothing was sent and the baseline did not move. Check the site, then rerun.
+
+### step-failed
+
+A skill script could not run; `value` is the step (`submit`, `fleet`, `worse` or `render`), `cause` is the script's own
+error, and `logs/<step>.log` holds its output. Follow `next_step.command`. The report holds whatever the other steps
+produced.
+
+### skill-checkout-failed
+
+The workflow could not check out `brettdavies/agent-skills`: `SEARCH_PRESENCE_SKILL_TOKEN` is empty, expired, or lost
+its read access. Set it again with the command under [Secrets](#secrets), then rerun.
+
+### production live, deploy run red
+
+`wrangler deploy` put the release live, then a later step of the deploy run failed (its web rescore or its social-card pass).
+No monitor run starts. Rerun the deploy run's failed jobs; their success records the deployment and starts the monitor:
+
+```bash
+gh run rerun <deploy-run-id> --repo brettdavies/agentnative-site --failed
+```
+
+Without a rerun, the next release's selection covers the pages.
+
+## Secrets
+
+All five live in the `search-presence` environment, whose deployment branch policy allows `main` only. Each comes from a
+1Password item and is set without the value appearing on a command line:
+
+```bash
+~/.claude/skills/1password/scripts/read_field.sh "Bing Webmaster API Key - Personal Account" credential | gh secret set BING_WEBMASTER_API_KEY --env search-presence --repo brettdavies/agentnative-site
+~/.claude/skills/1password/scripts/read_field.sh "Brave Search API Key (Free)" credential | gh secret set BRAVE_SEARCH_API_KEY --env search-presence --repo brettdavies/agentnative-site
+~/.claude/skills/1password/scripts/read_field.sh "Anthropic API Key - Personal" credential | gh secret set ANTHROPIC_API_KEY --env search-presence --repo brettdavies/agentnative-site
+~/.claude/skills/1password/scripts/read_field.sh "Anthropic API Key - Personal" workspace_id | gh secret set ANTHROPIC_WORKSPACE_ID --env search-presence --repo brettdavies/agentnative-site
+~/.claude/skills/1password/scripts/read_field.sh "GitHub Token - search-presence skill read (agent-skills)" credential | gh secret set SEARCH_PRESENCE_SKILL_TOKEN --env search-presence --repo brettdavies/agentnative-site
+```
+
+The skill token reads the contents of `brettdavies/agent-skills` and nothing else, and expires on 2027-10-06. An empty
+lane secret does not fail the run: what it measures reads `unknown`, and the report prints the command that sets it. The
+IndexNow key is not a secret; anc.dev serves it, and the run reads it from `public/`.
+
+## Settings
+
+`CRAWLER_HINTS` in the workflow's `Monitor` step says whether Cloudflare's Crawler Hints is on for the zone. It is
+`"on"`. Change it in the same week the zone setting changes (Cloudflare dashboard, Caching, Configuration).
+
+`UV_EXCLUDE_NEWER`, in the same step, is the newest date a Python dependency of the skill may have been published. Move
+it forward in a pull request when the skill needs a newer one.
+
+## Budgets
+
+| Resource               | Limit                                         | Use                                                               |
+| ---------------------- | --------------------------------------------- | ----------------------------------------------------------------- |
+| Actions minutes        | Free for a public repository                  | About 10 a release run, 45 a weekly run                           |
+| Bing URL info          | Throttles bursts                              | One URL every 8 s; a full weekly pass is about 33 minutes         |
+| Brave Search, free key | 1 request a second, 2,000 a month, shared     | About 25 calls a weekly run and 5 a release run                   |
+| Answer engines         | 10 USD a calendar month, metered in state     | Anthropic: about 0.66 USD weekly and 0.09 USD per release         |
+| Anthropic workspace    | The workspace's spend limit in its console    | The limit that holds if the metered figure is lost with the state |
+| GitHub API             | 1,000 requests an hour for the workflow token | About 35 a run                                                    |
+
+## Pause and resume
+
+```bash
+gh workflow disable search-presence-monitor.yml --repo brettdavies/agentnative-site
+gh workflow enable search-presence-monitor.yml --repo brettdavies/agentnative-site
+```
+
+A pause over 90 days lets the state expire; the next run then starts cold.
+
+## Google
+
+Google is not part of this workflow, and the report says so. A session reads Google's index state through OpenSEO after
+each production release, and weekly while a backlog remains, keeps the list of pages to request indexing for, and pulls
+the reports above
+([KTD8](https://github.com/brettdavies/agentnative-site/blob/dev/docs/plans/2026-12-08-0117-feat-search-presence-monitor-plan.md#ktd8-google-index-state-the-queue-and-the-request-log-stay-with-a-session)).
+
+## Run it locally
+
+Without `--apply` nothing is sent, and with no lane keys in the environment nothing is spent:
+
+```bash
+SKILL_DIR=<agent-skills checkout>/search-presence SEARCH_PRESENCE_STATE_DIR="$(mktemp -d)" \
+  GH_TOKEN="$(gh auth token)" GITHUB_REPOSITORY=brettdavies/agentnative-site \
+  bun scripts/search-presence/monitor.ts weekly --out "$(mktemp -d)" --json
+```
