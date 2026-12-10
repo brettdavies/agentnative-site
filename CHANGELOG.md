@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1796777648-gbebfcf4] - 2026-12-09
+
+### Breaking changes
+
+- Change `/skill.json` `source.type` from `git` to `archive` and `source.url` from the git remote to the archive URL. Readers that clone `source.url` must download the archive and check `source.digest`. The `install.<host>` and `update` values become `anc skill install <host>` and `anc skill update <host>`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+
+### Added
+
+- Add the hosted skill package: the archive at `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz`, a `VERSION` pointer beside it, and an `archive` entry in `/.well-known/agent-skills/index.json`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Add `source.digest`, `source.size`, `source.media_type`, `source.files`, and `destinations` to `/skill.json`.
+- Add `anc_min_version` to `/skill.json`: a top-level string, `"0.8.0"`, the first `anc` release whose `anc skill install` and `anc skill update` read the hosted archive. The page and the WebMCP tool read the same constant.
+- Add the WebMCP tool `get_skill_package`, which returns the skill's version, archive URL and digest, and per-host install commands to a browser agent on `/skill`, the homepage, `/mcp-docs`, and the principle pages. by @brettdavies in [#604](https://github.com/brettdavies/agentnative-site/pull/604)
+- Add `principles/flag-names.md` to the skill bundle's vendored spec, and bump the `agent-native-cli` skill to 0.7.0 with the spec at v0.8.0. by @brettdavies in [#621](https://github.com/brettdavies/agentnative-site/pull/621)
+
+### Changed
+
+- Change: the `/fix/<id>.md` markdown twins now open with the standard frontmatter block. by @brettdavies in [#587](https://github.com/brettdavies/agentnative-site/pull/587)
+- Change the agent-native-cli skill's description to 1,006 characters, so the agent-skills discovery index accepts it. by @brettdavies in [#596](https://github.com/brettdavies/agentnative-site/pull/596)
+- Change the skill's update check to compare against the version anc.dev publishes, and its upgrade prompt to check `anc --version` before it runs `anc skill update`.
+- Change the skill's update-check instruction to run from the directory `SKILL.md` was read from instead of `$(dirname "$0")`.
+- Bump the skill to 0.6.0.
+- Change `/skill` to install from the verified archive, with a manual download-and-check path and the `npx skills add` line. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Change the principle pages to spec v0.8.0: P5 defines a destructive operation by its effect and accepts an author's declaration except for `delete`, `destroy`, `purge`, and `wipe`; P2 accepts an output-format option under another name and defines JSON errors by role; P1's headless-auth requirement covers browser-based flows only; P7's timeout requirement covers commands that can run unbounded; and P1, P6, and P7 name more accepted flag spellings. by @brettdavies in [#621](https://github.com/brettdavies/agentnative-site/pull/621)
+- Change the "Flag names" section on `/about` to the v0.8.0 rule: a single letter meets a requirement only when its help definition states that requirement's meaning. Every principle page links to it.
+- Change the site's reconciled spec version, shown in the footer and on the social card, to v0.8.0.
+
+### Fixed
+
+- Fix: list every `/fix/<id>` page in `sitemap.xml`, with a `<lastmod>`. by @brettdavies in [#587](https://github.com/brettdavies/agentnative-site/pull/587)
+- Fix: redirect the retired `/web-audit/skill/<id>` fix-page paths, and their `.md` twins, to `/fix/<id>` with a 301.
+- Fix: link the spec, the web leaderboard, the audit page and the MCP skill page at their final URLs instead of retired or redirecting paths.
+- Fix: stop linking the POST-only `/mcp` endpoint from every page's entry list, the homepage and `/mcp-docs`; the endpoint is named as code and `/mcp-docs` is linked. by @brettdavies in [#591](https://github.com/brettdavies/agentnative-site/pull/591)
+- Fix: add the Organization `description`, the MCP application `operatingSystem` and the article `datePublished` to the structured data.
+- Fix: answer a trailing-slash URL such as `/p1/` with a 301 (a 308 for non-GET methods) instead of a temporary 307.
+- Fix the site name that search engines and social cards read: `og:site_name` and the JSON-LD `Organization` and `WebSite` names say `agentnative`, with `anc.dev` as an alternate name. by @brettdavies in [#608](https://github.com/brettdavies/agentnative-site/pull/608)
+- Fix the build to accept scorecards at schema 0.10, the version the next `anc` release emits. Scorecards at 0.5 through 0.9 still build. by @brettdavies in [#618](https://github.com/brettdavies/agentnative-site/pull/618)
+- Fix page dates staying put when only a page's title or meta description changes: the sitemap `<lastmod>`, JSON-LD `dateModified`, `article:modified_time` and markdown twin date now move with them. by @brettdavies in [#619](https://github.com/brettdavies/agentnative-site/pull/619)
+
+### Documentation
+
+- Document the skill versioning contract, the cache purge, and the rollback rules in `RELEASES.md`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Document that the `agent-native-cli` skill is built and released from this repo, and route skill bundle issues to this repo's templates. by @brettdavies in [#605](https://github.com/brettdavies/agentnative-site/pull/605)
+- Add schema 0.10's `waivers` row field to the scorecard schema reference: each subcommand a `.anc.toml` `[p5] not_destructive` declaration took out of `p5-must-force-yes`, and the file that declared it. by @brettdavies in [#618](https://github.com/brettdavies/agentnative-site/pull/618)
+
+**Full Changelog**: [v0.0.1796712206-gd29e8fe...v0.0.1796777648-gbebfcf4](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796712206-gd29e8fe...v0.0.1796777648-gbebfcf4)
+
 ## [0.0.1796712206-gd29e8fe] - 2026-12-08
 
 ### Added
