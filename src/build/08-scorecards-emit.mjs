@@ -25,6 +25,7 @@ import { resultAlternateLinks } from '../shared/result-head';
 import { scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgPath } from '../shared/score-og';
 import { endSentence, fitDescription } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
+import { WEBMCP_SCRIPT } from '../shared/webmcp-script';
 import { renderBadgeSvg } from './badge.mjs';
 import { newestDate, scorecardDate } from './content-dates.mjs';
 import { buildCoverageBody, buildCoverageMarkdown, loadCoverageMatrix } from './coverage.mjs';
@@ -43,8 +44,9 @@ import {
   buildScorecardMarkdown,
 } from './scorecards-render.mjs';
 import { emitShell } from './shell.mjs';
-import { emitSkillJson, emitSkillMarkdown, loadSkillData, renderSkillPage } from './skill.mjs';
-import { absolutifyMarkdownLinks, composeTwin, twinMeta } from './util.mjs';
+import { buildSkillRecord, emitSkillJson, loadSkillData } from './skill.mjs';
+import { emitSkillMarkdown, renderSkillPage } from './skill-page.mjs';
+import { absolutifyMarkdownLinks, composeTwin, resolveBaseUrl, twinMeta } from './util.mjs';
 
 // Build modules that author page copy, which dates those pages along with
 // their data. The per-tool scorecard template frames one entry's data, so a
@@ -113,10 +115,13 @@ export function curatedResultEnvelope(tool, scorecard, ancVersion, version) {
  * @param {string} args.hintsPath
  * @param {string} args.coverageMatrixPath
  * @param {string} args.skillDataPath
+ * @param {string} args.skillVersionPath absolute path to the skill package's VERSION file
+ * @param {{ version: string, files: Array<object>, digest: string, size: number }} args.skillPackage
  * @param {string} args.scorecardsDir
  * @param {string} args.themeInit
  * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
  *   among files (content-dates.mjs loadFileDates).
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
  * @returns {Promise<{
  *   leaderboard: Array<object>,
  *   boardDate: string,
@@ -124,7 +129,7 @@ export function curatedResultEnvelope(tool, scorecard, ancVersion, version) {
  *   scorecardPaths: string[],
  *   badgePaths: string[],
  *   coverageMarkdown: string,
- *   skillData: object,
+ *   skillRecord: object,
  *   skillMarkdown: string,
  * }>}
  */
@@ -134,10 +139,13 @@ export async function emitScorecardSurface({
   hintsPath,
   coverageMatrixPath,
   skillDataPath,
+  skillVersionPath,
+  skillPackage,
   scorecardsDir,
   themeInit,
   laneInit,
   fileDate,
+  pageDate,
 }) {
   const registry = await loadRegistry(registryPath);
 
@@ -191,10 +199,12 @@ export async function emitScorecardSurface({
   // change what a board shows.
   const boardDate = newestDate([...leaderboard.map((entry) => scorecardDate(entry.scorecard)), fileDate(registryPath)]);
   const pageDates = new Map();
-  pageDates.set(
-    SCORECARDS_PATH,
-    newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
-  );
+  // Dates a page from its inputs and its head, and files the day for the sitemap.
+  const dated = (page, inputDay) => {
+    const dateModified = pageDate(page, inputDay);
+    pageDates.set(page.canonicalPath, dateModified);
+    return { ...page, dateModified };
+  };
 
   const methodologyHtml = `  <p>Every score is the output of <code>anc audit &lt;binary&gt;</code> against a real CLI tool.
   The <strong>score</strong> column is the behavioral-layer compliance score: requirement checks,
@@ -208,13 +218,15 @@ export async function emitScorecardSurface({
   <code>anc audit &lt;binary&gt;</code>.</p>`;
 
   const leaderboardBody = buildLeaderboardBody(leaderboard, methodologyHtml);
-  const leaderboardMeta = {
-    title: 'ANC 100 — Agent-Native CLI Leaderboard',
-    description:
-      'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
-    canonicalPath: SCORECARDS_PATH,
-    dateModified: pageDates.get(SCORECARDS_PATH),
-  };
+  const leaderboardMeta = dated(
+    {
+      title: 'ANC 100 — Agent-Native CLI Leaderboard',
+      description:
+        'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
+      canonicalPath: SCORECARDS_PATH,
+    },
+    newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
+  );
   await writeFile(
     join(distDir, 'scorecards.html'),
     emitShell({
@@ -265,16 +277,17 @@ export async function emitScorecardSurface({
 
     const scorecardBody = buildScorecardBody(tool, scorecard, topIssues, principleScore, version, metadata);
     const canonicalPath = scorePath(tool.name);
-    pageDates.set(canonicalPath, scorecardDate(scorecard));
-    const toolMeta = {
-      title: `${tool.name} — Agent-Native Scorecard`,
-      description: fitDescription(
-        endSentence(`Agent-readiness scorecard for ${tool.name}: ${tool.description}`),
-        `Agent-readiness scorecard for ${tool.name}.`,
-      ),
-      canonicalPath,
-      dateModified: pageDates.get(canonicalPath),
-    };
+    const toolMeta = dated(
+      {
+        title: `${tool.name} — Agent-Native Scorecard`,
+        description: fitDescription(
+          endSentence(`Agent-readiness scorecard for ${tool.name}: ${tool.description}`),
+          `Agent-readiness scorecard for ${tool.name}.`,
+        ),
+        canonicalPath,
+      },
+      scorecardDate(scorecard),
+    );
     const ogKey = scoreOgKey({
       scorePct: scorecard.badge.score_pct,
       specVersion: scorecard.spec_version,
@@ -328,13 +341,14 @@ export async function emitScorecardSurface({
   const coverageMatrix = await loadCoverageMatrix(coverageMatrixPath);
   const coverageBody = buildCoverageBody(coverageMatrix);
   const coverageMarkdown = buildCoverageMarkdown(coverageMatrix);
-  pageDates.set('/coverage', fileDate(coverageMatrixPath, moduleSource('./coverage.mjs'), THIS_MODULE));
-  const coverageMeta = {
-    title: 'Spec Coverage Matrix',
-    description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
-    canonicalPath: '/coverage',
-    dateModified: pageDates.get('/coverage'),
-  };
+  const coverageMeta = dated(
+    {
+      title: 'Spec Coverage Matrix',
+      description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
+      canonicalPath: '/coverage',
+    },
+    fileDate(coverageMatrixPath, moduleSource('./coverage.mjs'), THIS_MODULE),
+  );
   await writeFile(
     join(distDir, 'coverage.html'),
     emitShell({
@@ -347,19 +361,16 @@ export async function emitScorecardSurface({
   await writeFile(join(distDir, 'coverage.md'), composeTwin(coverageMeta, coverageMarkdown));
 
   // 8c. /skill.json + /skill + /skill.md — skill-distribution surface.
-  // The same manifest is emitted as canonical JSON, rendered HTML (via the
-  // shared unified pipeline), and a markdown twin. Drift is structurally
-  // impossible because all three derive from the same data file.
-  const skillData = await loadSkillData(skillDataPath);
-  await emitSkillJson(skillData, distDir);
-  const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillData);
-  pageDates.set('/skill', fileDate(skillDataPath, moduleSource('./skill.mjs')));
-  const skillMeta = {
-    title: `Install ${skillData.name}`,
-    description: skillData.description,
-    canonicalPath: '/skill',
-    dateModified: pageDates.get('/skill'),
-  };
+  // The record joins the stable fields with the built package, and the
+  // canonical JSON, the rendered HTML (via the shared unified pipeline), and
+  // the markdown twin all derive from that one record, so they cannot drift.
+  const skillRecord = buildSkillRecord(await loadSkillData(skillDataPath), skillPackage, resolveBaseUrl());
+  await emitSkillJson(skillRecord, distDir);
+  const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillRecord);
+  const skillMeta = dated(
+    { title: `Install ${skillRecord.name}`, description: skillRecord.description, canonicalPath: '/skill' },
+    fileDate(skillDataPath, skillVersionPath, moduleSource('./skill.mjs'), moduleSource('./skill-page.mjs')),
+  );
   await writeFile(
     join(distDir, 'skill.html'),
     emitShell({
@@ -367,6 +378,7 @@ export async function emitScorecardSurface({
       breadcrumb: 'Skill',
       bodyHtml: `<article class="container doc">${skillBodyHtml}</article>`,
       themeInitJs: themeInit,
+      extraScripts: [WEBMCP_SCRIPT],
     }),
   );
   await emitSkillMarkdown(composeTwin(skillMeta, skillMarkdown), distDir);
@@ -378,7 +390,7 @@ export async function emitScorecardSurface({
     scorecardPaths,
     badgePaths,
     coverageMarkdown,
-    skillData,
+    skillRecord,
     skillMarkdown,
   };
 }

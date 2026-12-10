@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { RETIRED_REDIRECTS } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../src/shared/mcp-discovery';
+import { SKILL_VERSION_POINTER_PATH, skillArchivePath } from '../src/shared/skill-package-routes';
 import { classifyGatewayRequest, detectPreference } from '../src/worker/accept';
 import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass } from '../src/worker/headers';
 import worker from '../src/worker/index';
@@ -1061,6 +1062,118 @@ describe('worker.fetch — CN rewrite + asset lookup', () => {
     expect(res.headers.get('X-Echo-Path')).toBe('/skill.json');
     expect(res.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
+});
+
+describe('skill package files', () => {
+  const ARCHIVE = skillArchivePath('0.6.0');
+  const POINTER = SKILL_VERSION_POINTER_PATH;
+  const BYTES = '\u001f\u008bgzip bytes';
+
+  function stamped(path: string) {
+    return applyHeaders(new Response('x'), {
+      request: req(`https://anc.dev${path}`),
+      servedMarkdown: false,
+      pathname: path,
+    });
+  }
+
+  test('the archive: gzip type, no Content-Encoding, CORS, noindex, immutable, no twin headers', () => {
+    const res = stamped(ARCHIVE);
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+    expect(res.headers.get('Link')).toBeNull();
+    expect(res.headers.get('X-Llms-Txt')).toBeNull();
+    expect(res.headers.get('Vary')).toBeNull();
+    expect(res.headers.get('Content-Security-Policy')).toBeNull();
+  });
+
+  test('a Content-Encoding the asset layer set is removed from the archive', () => {
+    const res = applyHeaders(new Response('x', { headers: { 'Content-Encoding': 'gzip' } }), {
+      request: req(`https://anc.dev${ARCHIVE}`),
+      servedMarkdown: false,
+      pathname: ARCHIVE,
+    });
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+  });
+
+  test('an archive path that answers 404 keeps the asset layer content type and is not cached as immutable', () => {
+    const res = applyHeaders(new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html' } }), {
+      request: req(`https://anc.dev${skillArchivePath('9.9.9')}`),
+      servedMarkdown: false,
+      pathname: skillArchivePath('9.9.9'),
+    });
+    expect(res.headers.get('Content-Type')).toBe('text/html');
+    expect(res.headers.get('Cache-Control')).not.toContain('immutable');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+  });
+
+  test('the version pointer: plain text, short cache, CORS, noindex, no twin headers', () => {
+    const res = stamped(POINTER);
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(res.headers.get('Cache-Control')).toContain('stale-while-revalidate=60');
+    expect(res.headers.get('Cloudflare-CDN-Cache-Control')).toBeNull();
+    expect(res.headers.get('Link')).toBeNull();
+    expect(res.headers.get('X-Llms-Txt')).toBeNull();
+    expect(res.headers.get('Vary')).toBeNull();
+  });
+
+  test('both paths are pinned to one representation', () => {
+    expect(isRepresentationPinned(ARCHIVE)).toBe(true);
+    expect(isRepresentationPinned(POINTER)).toBe(true);
+  });
+
+  test.each([
+    ['no Accept header', undefined, undefined],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+    ['an agent User-Agent', undefined, UA.claudeUser],
+  ])('the archive answers its own bytes under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [ARCHIVE]: BYTES });
+    const res = await worker.fetch(req(`https://anc.dev${ARCHIVE}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.headers.get('X-Echo-Path')).toBe(ARCHIVE);
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(await res.text()).toBe(BYTES);
+  });
+
+  test.each([
+    ['no Accept header', undefined, undefined],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+    ['an agent User-Agent', undefined, UA.claudeUser],
+  ])('the version pointer answers its own bytes as text/plain under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [POINTER]: '0.6.0\n' });
+    const res = await worker.fetch(req(`https://anc.dev${POINTER}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Echo-Path')).toBe(POINTER);
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(await res.text()).toBe('0.6.0\n');
+  });
+
+  test('HEAD on the archive carries the same headers', async () => {
+    const env = makeEnv({ [ARCHIVE]: BYTES });
+    const res = await worker.fetch(
+      new Request(`https://anc.dev${ARCHIVE}`, { method: 'HEAD' }),
+      env,
+      {} as ExecutionContext,
+    );
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  test('a version with no archive answers 404', async () => {
+    const env = makeEnv({}, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${skillArchivePath('9.9.9')}`), env, {} as ExecutionContext);
+    expect(res.status).toBe(404);
   });
 });
 

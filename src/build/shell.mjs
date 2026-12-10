@@ -19,7 +19,7 @@ import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-disco
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
-import { headTitle as brandedTitle } from '../shared/search-head';
+import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { loadInstallCommands } from './install-commands.mjs';
 import { ANC_VERSION, canonicalBaseUrl, escHtml, SITE_SPEC_VERSION } from './util.mjs';
@@ -32,7 +32,7 @@ const FIX_ROOT = FIX_PREFIX.replace(/\/$/, '');
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../content');
 const INSTALL_COMMANDS = loadInstallCommands(CONTENT_DIR);
 
-const SITE_NAME = 'anc.dev';
+const SITE_HOST = new URL(CANONICAL_SITE_URL).hostname;
 const SITE_TAGLINE = 'the agent-native standard';
 
 // Grouped primary nav. Each entry covers a route group; `match` lists the
@@ -115,6 +115,10 @@ export const AI_PROVIDERS = [
 const GITHUB_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>';
 
+// The URL names the tree, not a version, so a skill release leaves every
+// page's bytes unchanged.
+const SKILL_SOURCE_URL = 'https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli';
+
 // Source-of-truth repos linked from the footer. Order: spec first (the
 // canonical SoT), then the three channel implementations in increasing
 // audience reach (cli for tool authors, site for visitors, skill for
@@ -123,17 +127,19 @@ const SOURCE_REPOS = [
   { name: 'spec', url: 'https://github.com/brettdavies/agentnative' },
   { name: 'cli', url: 'https://github.com/brettdavies/agentnative-cli' },
   { name: 'site', url: 'https://github.com/brettdavies/agentnative-site' },
-  { name: 'skill', url: 'https://github.com/brettdavies/agentnative-skill' },
+  { name: 'skill', url: SKILL_SOURCE_URL },
 ];
 
 // Machine entry points listed in the <noscript> fallback. An agent or
 // fetch-only crawler that never runs the client bundle still reads an
 // explicit, in-body list of the structured surfaces instead of inferring
-// them. Mirrors the head links below.
+// them. Mirrors the head links below. An entry with `linked: false` is named
+// as code: GET /mcp answers 405, so an anchor to it sends every crawler that
+// follows it to an error, and the next entry links the endpoint's description.
 const MACHINE_ENTRY_POINTS = [
   { href: '/llms.txt', note: 'LLM-friendly index' },
   { href: '/llms-full.txt', note: 'full spec corpus' },
-  { href: '/mcp', note: 'Streamable-HTTP MCP endpoint (POST)' },
+  { href: '/mcp', note: 'Streamable-HTTP MCP endpoint (POST)', linked: false },
   { href: '/mcp-docs', note: 'MCP endpoint docs' },
   ...MCP_DISCOVERY_DOCUMENTS.map((d) => ({ href: d.path, note: d.label })),
   { href: '/skill.json', note: 'agent-native skill bundle' },
@@ -150,6 +156,17 @@ const esc = escHtml;
 // the canonical path plus the segment the route builder appends. The
 // segment is read off the builders so the footer and the substituted
 // head cannot disagree about it.
+
+/**
+ * The `<title>` a page renders: its own wording when it passes one, else its
+ * title and the brand.
+ *
+ * @param {{ title: string, headTitle?: string }} page
+ * @returns {string}
+ */
+export function documentTitle({ title, headTitle }) {
+  return headTitle ?? brandedTitle(title);
+}
 
 /**
  * Emit a placeholder-only version of the shell. The Worker renders its
@@ -199,7 +216,7 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  * @param {object} args
  * @param {string} args.title                — og:title, twitter:title, and the JSON-LD headline.
  * @param {string=} args.headTitle           — the document <title>; default is the title and the
- *     brand (`brandedTitle`), and a page whose own part runs long passes its own shorter wording.
+ *     brand (`documentTitle`), and a page whose own part runs long passes its own shorter wording.
  * @param {string} args.description          — meta description + og:description.
  * @param {string} args.canonicalPath        — site-relative path, e.g. '/p3'.
  * @param {string=} args.markdownTwinPath    — href of the page's markdown twin
@@ -223,11 +240,15 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  * @param {string=} args.dateModified        — the page's `YYYY-MM-DD` content date
  *     (content-dates.mjs), emitted as the TechArticle `dateModified` and as
  *     `article:modified_time`. Omitted on pages the build cannot date.
+ * @param {string=} args.datePublished       — the `YYYY-MM-DD` day the page's
+ *     source first appeared at its path (content-dates.mjs `published`), emitted
+ *     as the TechArticle `datePublished`. Omitted on pages with no single
+ *     authored source; never later than `dateModified`.
  * @returns {string} full HTML document.
  */
 export function emitShell({
   title,
-  headTitle = brandedTitle(title),
+  headTitle = documentTitle({ title }),
   description,
   canonicalPath,
   markdownTwinPath = canonicalPath === '/' ? '/index.md' : `${canonicalPath}.md`,
@@ -247,9 +268,25 @@ export function emitShell({
   ogImageAlt = null,
   ogVideo = '',
   dateModified = null,
+  datePublished = null,
 }) {
   if (dateModified !== null && !isDay(dateModified)) {
     throw new Error(`emitShell: ${canonicalPath} dateModified "${dateModified}" is not a YYYY-MM-DD day`);
+  }
+  if (datePublished !== null) {
+    if (!isDay(datePublished)) {
+      throw new Error(`emitShell: ${canonicalPath} datePublished "${datePublished}" is not a YYYY-MM-DD day`);
+    }
+    if (dateModified === null) {
+      throw new Error(
+        `emitShell: ${canonicalPath} states a datePublished and needs a dateModified to order it against`,
+      );
+    }
+    if (datePublished > dateModified) {
+      throw new Error(
+        `emitShell: ${canonicalPath} datePublished ${datePublished} is after dateModified ${dateModified}`,
+      );
+    }
   }
   // Everything `base` feeds below is crawler-facing identity: the
   // canonical link, the OpenGraph/Twitter block, and the JSON-LD @id
@@ -291,7 +328,9 @@ export function emitShell({
       {
         '@type': 'Organization',
         '@id': orgId,
-        name: SITE_NAME,
+        name: BRAND,
+        description:
+          'Publishes the agent-native CLI standard, eight principles for command-line tools that AI agents operate, with a linter that audits a CLI against it and an audit of a website for agent readiness.',
         url: base,
         logo: `${base}/apple-touch-icon-180.png`,
         sameAs: SOURCE_REPOS.map((r) => r.url),
@@ -308,8 +347,8 @@ export function emitShell({
         // and advertising one sends a crawler somewhere that does not exist.
         '@type': 'WebSite',
         '@id': siteId,
-        name: SITE_NAME,
-        alternateName: SITE_TAGLINE,
+        name: BRAND,
+        alternateName: [SITE_HOST, SITE_TAGLINE],
         url: base,
         inLanguage: 'en',
         publisher: { '@id': orgId },
@@ -320,6 +359,7 @@ export function emitShell({
         description,
         url: canonical,
         image: resolvedOgImage,
+        ...(datePublished ? { datePublished } : {}),
         ...(jsonLdDate ? { dateModified: jsonLdDate } : {}),
         isPartOf: { '@id': siteId },
         author: {
@@ -356,6 +396,7 @@ export function emitShell({
         '@id': `${base}/#mcp-server`,
         name: 'anc.dev MCP server',
         applicationCategory: 'WebApplication',
+        operatingSystem: 'Any',
         description:
           'Streamable-HTTP MCP server exposing the agent-native CLI standard: scorecards, principles, vendored spec.',
         url: `${base}/mcp`,
@@ -379,7 +420,7 @@ export function emitShell({
         '@id': `${base}/#skill-bundle`,
         name: 'agent-native-cli skill bundle',
         description: 'Skill bundle for Claude Code, Codex, Cursor, OpenCode.',
-        codeRepository: 'https://github.com/brettdavies/agentnative-skill',
+        codeRepository: SKILL_SOURCE_URL,
         programmingLanguage: 'Markdown',
         url: `${base}/skill`,
         downloadUrl: `${base}/skill.json`,
@@ -416,7 +457,7 @@ ${dateMeta ? `    ${dateMeta}\n` : ''}    <meta property="og:image" content="${e
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="${esc(resolvedOgAlt)}" />
-${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${SITE_NAME}" />
+${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${BRAND}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${esc(title)}" />
     <meta name="twitter:description" content="${esc(description)}" />
@@ -442,14 +483,14 @@ ${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="$
       <nav class="machine-entry-points" aria-label="Machine entry points">
         <p>Machine entry points for agents and non-JS clients:</p>
         <ul>
-${MACHINE_ENTRY_POINTS.map((e) => `          <li><a href="${e.href}">${e.href}</a> (${e.note})</li>`).join('\n')}
+${MACHINE_ENTRY_POINTS.map((e) => `          <li>${e.linked === false ? `<code>${e.href}</code>` : `<a href="${e.href}">${e.href}</a>`} (${e.note})</li>`).join('\n')}
         </ul>
       </nav>
     </noscript>
     <header class="site-header">
       <div class="container site-header__row">
         <a class="site-brand" href="/">
-          <span class="site-brand__name">${SITE_NAME}</span>
+          <span class="site-brand__name">${SITE_HOST}</span>
           <span class="site-brand__tag">${SITE_TAGLINE}</span>
         </a>
         <nav class="site-nav" aria-label="Primary">
@@ -512,7 +553,7 @@ ${SOURCE_REPOS.map(
 ).join('\n')}
         </p>
         <p class="site-footer__meta">
-          <span>${SITE_NAME} · v${SITE_SPEC_VERSION}</span>
+          <span>${SITE_HOST} · v${SITE_SPEC_VERSION}</span>
           <a href="/changelog">Changelog</a>
           <a href="/methodology">Methodology</a>
           <a href="/coverage">Coverage</a>
@@ -521,7 +562,7 @@ ${SOURCE_REPOS.map(
           <a href="/web-scorecard-schema">Web scorecard schema</a>
           <a href="/llms.txt">llms.txt</a>
           <a href="/llms-full.txt">llms-full.txt</a>
-          <a href="/mcp-skill/">MCP</a>
+          <a href="/mcp-skill">MCP</a>
           <a href="/mcp-docs">MCP docs</a>
           <a href="${markdownTwinPath}">This page as markdown</a>
         </p>

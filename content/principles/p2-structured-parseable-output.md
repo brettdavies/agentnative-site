@@ -15,11 +15,18 @@ catastrophically later.
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - Structured-output CLIs offer at least one machine-readable format selectable via `--output`, with `json` and `jsonl`
-  as canonical values; `text` is the default human-facing form. The format selection threads through every output path,
-  so a single invocation never mixes formats.
+  as canonical values; `text` is the default human-facing form. An output-format option under another name, such as
+  `--format` or `--output-format`, meets this requirement when its definition in `--help` names `json`; `--output` stays
+  the canonical spelling. A JSON output mode is active when an invocation selects JSON through `--output json`, a
+  `--json` or `--jsonl` alias, or such an option, whether the top-level command or a subcommand declares the flag. The
+  format selection threads through every output path, so a single invocation never mixes formats.
 - Data goes to stdout. Diagnostics, progress indicators, and warnings go to stderr. An agent consuming JSON from stdout
   must never encounter an interleaved progress message.
 - Exit codes are structured and documented. Codes 77 and 78 follow BSD `sysexits.h` (`EX_NOPERM`, `EX_CONFIG`); the
@@ -33,8 +40,10 @@ catastrophically later.
   |   77 | Authentication / permission error |
   |   78 | Configuration error               |
 
-- When `--output json` is active, errors are emitted as JSON (to stderr) with at least `error`, `kind`, and `message`
-  fields. A plain-text error in a JSON run breaks the consumer's parser on the only shape it was told to expect.
+- When a JSON output mode is active, errors are emitted as JSON (to stderr) with fields that fill three roles: an error
+  class that marks the object as an error, a machine-matchable code an agent branches on, and a human message. Any field
+  names can carry the roles; `{error, kind, message}` and `{status, reason, exit_code, message}` are conforming
+  spellings. A plain-text error in a JSON run breaks the consumer's parser on the only shape it was told to expect.
 - *(Applies when: CLI emits structured output.)* The output schema is exposed at runtime. A `schema` subcommand (or a
   `--schema` flag on each data-emitting subcommand) is the recommended surface; an introspection command under another
   name satisfies the requirement when the tool's `--help` documents it as the command that describes the output's
@@ -64,6 +73,8 @@ catastrophically later.
 Rust reference implementation:
 
 - `OutputFormat` enum with `Text`, `Json`, `Jsonl` variants deriving `ValueEnum`.
+- An output-format option under another name whose `--help` definition lists `json`, such as
+  `--format <FORMAT>  Output format (text, json)`. A `--format` that offers only a template does not name `json`.
 - `OutputConfig` struct with `format`, `use_color`, and `quiet` fields threaded through every output-producing function.
 - `serde_json` in `Cargo.toml`.
 - No `println!` in `src/` outside the output module: every print goes through `OutputConfig`.

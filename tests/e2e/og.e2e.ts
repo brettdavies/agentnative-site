@@ -21,7 +21,7 @@ test('index has OG + Twitter card meta with 1200×630 image', async ({ page }) =
   expect(await meta('og:image')).toContain('/og-image.png');
   expect(await meta('og:image:width')).toBe('1200');
   expect(await meta('og:image:height')).toBe('630');
-  expect(await meta('og:site_name')).toBe('anc.dev');
+  expect(await meta('og:site_name')).toBe('agentnative');
 
   expect(await meta('twitter:card')).toBe('summary_large_image');
   expect(await meta('twitter:title')).toBeTruthy();
@@ -38,7 +38,7 @@ test('JSON-LD @graph carries Organization and TechArticle with author', async ({
 
   const org = data['@graph'].find((n: { '@type': string }) => n['@type'] === 'Organization');
   expect(org).toBeTruthy();
-  expect(org.name).toBe('anc.dev');
+  expect(org.name).toBe('agentnative');
   expect(org['@id']).toContain('#organization');
   expect(Array.isArray(org.sameAs)).toBe(true);
 

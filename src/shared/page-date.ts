@@ -1,9 +1,9 @@
 // A page's content date: the UTC `YYYY-MM-DD` day its content last changed.
 // One value per page feeds the sitemap `<lastmod>`, the JSON-LD
 // `dateModified`, `article:modified_time`, and the markdown twin's
-// `dateModified` key. The build dates built pages from git history
-// (src/build/content-dates.mjs); the Worker dates the pages it fills from
-// stored scorecards by the day each scoring ran.
+// `dateModified` key. The build dates built pages from git history and the
+// head record (src/build/content-dates.mjs, head-dates.mjs); the Worker dates
+// the pages it fills from stored scorecards by the day each scoring ran.
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 

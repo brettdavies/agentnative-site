@@ -7,9 +7,9 @@ not built*. Update this file whenever a sync script, workflow, endpoint, or vend
 
 Existing top-level docs cover adjacent concerns but none give a single map:
 
-- `RELEASES.md` documents the skill-release procedure (the downstream-facing `/skill.json` manifest bump) and the deploy
-  pipeline, but treats syncs as one step in a larger runbook.
-- `docs/DESIGN.md` §3.9 / §3.10 cover the `/skill` and `/install` build contracts, not the cross-repo data flow.
+- `RELEASES.md` documents the skill-release procedure (package version, cache purge, rollback) and the deploy pipeline,
+  but treats syncs as one step in a larger runbook.
+- `DESIGN.md` §3.9 / §3.10 cover the `/skill` and `/install` build contracts, not the cross-repo data flow.
 - `AGENTS.md` describes endpoints and content authorship, not sync direction.
 
 This file gives the bidirectional view in one place. Per-script detail still lives in each script's header comment.
@@ -123,15 +123,15 @@ site-own version (`package.json` is `"0.0.0"` deliberately: the spec version IS 
 
 ### Build-time vendoring by other repos
 
-| Consumer                                                     | Mechanism                                                                                | What's exported               | Trigger / cadence                                                                                                | Drift check                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `brettdavies/agentnative-cli` `src/skill_install/skill.json` | CLI's `scripts/sync-skill-fixture.sh` pulls from this repo's `src/data/skill/skill.json` | Skill bundle metadata fixture | When this repo bumps `src/data/skill/skill.json` (skill release manifest bump per RELEASES.md §"Skill releases") | CLI's `skill-fixture-drift` GitHub Actions workflow runs the fixture's `--check` equivalent on every PR; CLI side fails if its vendored copy lags this repo. Effectively the inverse of the coverage-matrix arrangement: source-of-truth lives here, drift gate lives there. |
+| Consumer                                                     | Mechanism                                                                                | What's exported        | Trigger / cadence                                                                                                         | Drift check                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brettdavies/agentnative-cli` `src/skill_install/skill.json` | CLI's `scripts/sync-skill-fixture.sh` pulls from this repo's `src/data/skill/skill.json` | Skill host map fixture | When this repo changes `src/data/skill/skill.json` (a host or stable metadata change; a skill release changes none of it) | CLI's `skill-fixture-drift` GitHub Actions workflow runs the fixture's `--check` equivalent on every PR; CLI side fails if its vendored copy lags this repo. Effectively the inverse of the coverage-matrix arrangement: source-of-truth lives here, drift gate lives there. |
 
 ### Deploy-time emission to Cloudflare Workers
 
 | Surface                        | Mechanism                                                   | What's emitted                                                                                                                                                                                                             | Trigger / cadence                                                                                                                                               | Drift check                                                                                                                                            |
 | ------------------------------ | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `anc.dev` (Cloudflare Workers) | `wrangler deploy` invoked by `.github/workflows/deploy.yml` | `dist/`: HTML pages, CSS, JS, 107 per-tool scorecard HTML pages + markdown twins, 96 badge SVGs, OG image, fonts, `skill.{json,html,md}`, `install.{html,md}` (no `install.json`; see DESIGN §3.10), llms.txt, sitemap.xml | Push to `dev` (staging Worker `agentnative-site-staging`) or `main` (production `anc.dev`); `paths-ignore: docs/**, *.md` skips deploy on planning-only commits | None automated; production canary is by hand. The pre-deploy CI pipeline (`ci.yml`) gates on `bun install → lint → build → test → wrangler --dry-run`. |
+| `anc.dev` (Cloudflare Workers) | `wrangler deploy` invoked by `.github/workflows/deploy.yml` | `dist/`: HTML pages, CSS, JS, 107 per-tool scorecard HTML pages + markdown twins, 96 badge SVGs, OG image, fonts, `skill.{json,html,md}`, the skill archive and its `VERSION` pointer under `/.well-known/agent-skills/agent-native-cli/`, `install.{html,md}` (no `install.json`; see DESIGN §3.10), llms.txt, sitemap.xml | Push to `dev` (staging Worker `agentnative-site-staging`) or `main` (production `anc.dev`); `paths-ignore: docs/**, *.md` skips deploy on planning-only commits | None automated; production canary is by hand. The pre-deploy CI pipeline (`ci.yml`) gates on `bun install → lint → build → test → wrangler --dry-run`. |
 
 ## Release / sync orchestration
 
@@ -168,13 +168,13 @@ The flows interact, but each is independently triggered:
    tagged yet, pass `--ref dev` (or a SHA, or set `CLI_REF=<ref>`) and record the resolved short SHA in the consumer PR
    body.
 
-5. **Skill repo cuts a release** → maintainer fast-forwards `agentnative-skill:main` to the new tag → if any user-facing
-   manifest fields changed (per-host install commands, version, description), edits the manifest at
-   `src/data/skill/skill.json` to bump `version` plus the changed fields → PR to `dev` → release flow to `main` →
-   `wrangler deploy` updates `/skill.json` on `anc.dev` → Cloudflare cache purge → CLI's next PR exercises
-   `skill-fixture-drift` against the new fixture. If the release didn't change any manifest fields, skip the manifest
-   bump entirely; installed users learn about the new release via the skill bundle's `bin/check-update`, not via a
-   manifest change here. Full runbook in `RELEASES.md` §"Skill-release procedure".
+5. **Skill change** → PR to `dev` edits `skill/agent-native-cli/` and bumps its `VERSION` → merge deploys the candidate
+   package to staging → release flow to `main` (preflight compares the package with production's `/skill.json`) →
+   `wrangler deploy` publishes the archive, the record, and the `VERSION` pointer on `anc.dev` → Cloudflare cache purge
+   → postflight checks the served package. Installed users learn about the release through the skill bundle's
+   `bin/check-update`, which reads the pointer. A change to `src/data/skill/skill.json` (a host or stable metadata
+   change) also moves the CLI's fixture: the CLI's next PR exercises `skill-fixture-drift` against it. Full runbook in
+   `RELEASES.md` §"Skill releases".
 
 6. **Site code/content change** → push to `dev` (auto-deploys to staging Worker) → PR `dev` → `main` → push to `main`
    (auto-deploys to `anc.dev`).
@@ -196,9 +196,9 @@ The flows interact, but each is independently triggered:
   and runs `score-anc100.sh` inside the container, writing scorecards back to the host via bind mount. The container is
   the single source of truth for scoring; host-side `regen-scorecards.sh` is deprecated.
 - `src/data/spec/README.md`: what's vendored, why, and the manual reconciliation workflow when spec prose drifts.
-- `RELEASES.md` §"Skill releases": the downstream manifest-bump procedure for `src/data/skill/skill.json` end-to-end
-  (manifest edit → cache-purge → live verify).
-- `docs/DESIGN.md` §3.9 (`/skill` + `/skill.json` build contract) and §3.10 (`/install` HTML-only contract).
+- `RELEASES.md` §"Skill releases": the skill versioning contract and the release procedure end-to-end (package change →
+  preflight identity gate → cache-purge → live verify → rollback).
+- `DESIGN.md` §3.9 (`/skill` + `/skill.json` build contract) and §3.10 (`/install` HTML-only contract).
 - `AGENTS.md`: repo conventions and the `content/principles/` vs `src/data/spec/principles/` separation rule.
 - `docs/plans/2026-04-23-001-feat-sync-spec-plan.md` (dev branch only, gated off main): the plan that introduced
   `sync-spec.sh` + vendored `src/data/spec/` + the SPEC_VERSION wiring.
@@ -208,4 +208,4 @@ The flows interact, but each is independently triggered:
   (commit-a-copy over build-time fetch over symlinks).
 - CLI's reference implementation of `sync-spec.sh`: `~/dev/agentnative-cli/scripts/sync-spec.sh`.
 - CLI's `scripts/sync-skill-fixture.sh` and `skill-fixture-drift` workflow: the inverse-direction drift gate that
-  protects the `src/data/skill/skill.json` → CLI fixture flow.
+  protects the `src/data/skill/skill.json` → CLI fixture flow (the host map, not the built record).

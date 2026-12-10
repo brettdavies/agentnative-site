@@ -14,17 +14,25 @@
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import { emitAgentReadiness, emitDiscovery } from '../src/build/11a-discovery-emit.mjs';
+import { load } from 'js-yaml';
+import {
+  buildAgentSkillsIndex,
+  emitAgentReadiness,
+  emitDiscovery,
+  skillPackageIndexEntry,
+} from '../src/build/11a-discovery-emit.mjs';
+import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
 import { distAssetsEnv } from './helpers/dist';
 import { mcpInitialize, resetMcpTestState } from './helpers/mcp-rpc';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const DIST_DIR = join(REPO_ROOT, 'dist');
@@ -403,6 +411,67 @@ describe('.well-known/agent-skills/index.json (built dist/)', () => {
       .digest('hex');
     expect(skill.digest).toBe(`sha256:${expected}`);
   });
+
+  async function distIndex() {
+    const raw = await readFile(join(DIST_DIR, '.well-known', 'agent-skills', 'index.json'), 'utf8');
+    return JSON.parse(raw) as {
+      $schema: string;
+      skills: Array<{ name: string; type: string; description: string; url: string; digest: string }>;
+    };
+  }
+
+  test("the agent-native-cli entry is an archive whose url and digest are the record's", async () => {
+    const record = JSON.parse(await readFile(join(DIST_DIR, 'skill.json'), 'utf8')) as {
+      source: { url: string; digest: string };
+    };
+    const entries = (await distIndex()).skills.filter((skill) => skill.name === 'agent-native-cli');
+    expect(entries).toHaveLength(1);
+    expect(entries[0].type).toBe('archive');
+    expect(entries[0].url).toBe(record.source.url);
+    expect(entries[0].digest).toBe(record.source.digest);
+  });
+
+  test("the agent-native-cli description is SKILL.md's frontmatter description", async () => {
+    const skillMd = await readFile(join(REPO_ROOT, 'skill', 'agent-native-cli', 'SKILL.md'), 'utf8');
+    const block = /^---\n([\s\S]*?)\n---\n/.exec(skillMd);
+    const { description } = load(block?.[1] ?? '') as { description: string };
+    const entry = (await distIndex()).skills.find((skill) => skill.name === 'agent-native-cli');
+    expect(entry?.description).toBe(description);
+  });
+
+  test('the $schema and the MCP entry stay as they were', async () => {
+    const index = await distIndex();
+    expect(index.$schema).toBe('https://schemas.agentskills.io/discovery/0.2.0/schema.json');
+    expect(index.skills[0].name).toBe('anc-mcp');
+  });
+
+  test('the index twin lists agent-native-cli with the archive url', async () => {
+    const record = JSON.parse(await readFile(join(DIST_DIR, 'skill.json'), 'utf8')) as { source: { url: string } };
+    const md = await readFile(join(DIST_DIR, '.well-known', 'agent-skills', 'index.md'), 'utf8');
+    expect(md).toContain(`[agent-native-cli](${record.source.url})`);
+  });
+
+  test('a non-ASCII description travels as a JSON escape and parses back to the same text', () => {
+    const entry = skillPackageIndexEntry(FIXTURE_SKILL_RECORD, 'Score of 70% or more (\u2265 70).');
+    const raw = buildAgentSkillsIndex('https://anc.dev', 'deadbeef', entry);
+    expect(raw).not.toMatch(/[\u0080-\uffff]/);
+    expect(JSON.parse(raw).skills[1].description).toBe('Score of 70% or more (\u2265 70).');
+  });
+});
+
+describe('minifyDist keeps a pure-ASCII JSON file pure ASCII', () => {
+  test('a \\uXXXX escape survives, and a raw non-ASCII file keeps its bytes', async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'anc-minify-ascii-'));
+    try {
+      await writeFile(join(tmp, 'escaped.json'), '{\n  "a": "\\u2265 70"\n}\n');
+      await writeFile(join(tmp, 'raw.json'), '{\n  "a": "\u2265 70"\n}\n');
+      await minifyDist(tmp);
+      expect(await readFile(join(tmp, 'escaped.json'), 'utf8')).toBe('{"a":"\\u2265 70"}');
+      expect(await readFile(join(tmp, 'raw.json'), 'utf8')).toBe('{"a":"\u2265 70"}');
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('auth.md (built dist/)', () => {
@@ -429,7 +498,12 @@ describe('emitAgentReadiness() emits pure ASCII (isolation pass)', () => {
     await mkdir(tmp, { recursive: true });
     try {
       await writeFile(join(tmp, 'mcp-skill.md'), '# Using the MCP server\n\nhello\n');
-      const stats = await emitAgentReadiness({ distDir: tmp, baseUrl: 'https://example.test' });
+      const stats = await emitAgentReadiness({
+        distDir: tmp,
+        baseUrl: 'https://example.test',
+        skillRecord: FIXTURE_SKILL_RECORD,
+        skillDescription: FIXTURE_SKILL_DESCRIPTION,
+      });
       for (const path of [stats.apiCatalogPath, stats.agentSkillsPath, stats.authMdPath]) {
         const hit = await findNonAsciiByte(path);
         expect(hit).toBeNull();
@@ -451,7 +525,12 @@ describe('emitAgentReadiness() in isolation', () => {
       );
       await mkdir(join(tmp, '.well-known'), { recursive: true });
       for (const path of oauthFiles) await writeFile(path, '{}\n');
-      const stats = await emitAgentReadiness({ distDir: tmp, baseUrl: 'https://example.test' });
+      const stats = await emitAgentReadiness({
+        distDir: tmp,
+        baseUrl: 'https://example.test',
+        skillRecord: FIXTURE_SKILL_RECORD,
+        skillDescription: FIXTURE_SKILL_DESCRIPTION,
+      });
       expect(oauthFiles.filter((path) => existsSync(path))).toEqual([]);
       expect(stats.apiCatalogPath).toBe(join(tmp, '.well-known', 'api-catalog'));
       expect(stats.agentSkillsPath).toBe(join(tmp, '.well-known', 'agent-skills', 'index.json'));

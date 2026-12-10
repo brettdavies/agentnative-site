@@ -16,7 +16,8 @@
     "deploy": "bun run build && wrangler deploy",
     "deploy:dryrun": "bun run build && wrangler deploy --dry-run",
     "og": "bun scripts/og/generate.ts",
-    "favicon": "bun scripts/favicon/generate.ts"
+    "favicon": "bun scripts/favicon/generate.ts",
+    "head-dates": "bun src/build/refresh-head-dates.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

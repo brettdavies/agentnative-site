@@ -44,7 +44,7 @@ import {
   SEP_1649_CARD_PATH,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
-import { canonicalBaseUrl, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
+import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
 
 const MCP_SPEC_VERSION = '2026-07-28';
 const MCP_CARD_VERSION = '1.0';
@@ -235,41 +235,63 @@ function buildApiCatalog(baseUrl) {
   )}\n`;
 }
 
-export function buildAgentSkillsIndex(baseUrl, skillDigest, webAuditSkills = []) {
-  // Agent Skills Discovery RFC v0.2.0 index — a directory of pointers
-  // only (KTD-7): the MCP client integration guide plus one fix skill
-  // per web-audit check, every url targeting its content page. No skill
-  // body is mimicked under .well-known. Digests are the SHA-256 of the
-  // served artifacts, computed at emit time so they never drift from the
-  // bytes on the wire (markdown twins are not minified post-build).
-  return `${JSON.stringify(
-    {
-      $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
-      skills: [
-        {
-          name: 'anc-mcp',
-          type: 'skill-md',
-          description:
-            "Connect to anc.dev's Model Context Protocol server to query the agent-native CLI standard: " +
-            'scorecards, the eight principles, and the vendored spec.',
-          url: `${baseUrl}/mcp-skill.md`,
-          digest: `sha256:${skillDigest}`,
-        },
-        ...webAuditSkills.map((skill) => ({
-          name: `web-audit-fix-${skill.id}`,
-          type: 'skill-md',
-          description: skill.description,
-          url: skill.url,
-          digest: `sha256:${skill.digest}`,
-        })),
-      ],
-    },
-    null,
-    2,
-  )}\n`;
+/**
+ * The index entry for the hosted skill package. The url and digest are the
+ * record's own, so the index and /skill.json name one archive.
+ *
+ * @param {{ name: string, source: { url: string, digest: string } }} skillRecord
+ * @param {string} description SKILL.md's frontmatter description
+ */
+export function skillPackageIndexEntry(skillRecord, description) {
+  return {
+    name: skillRecord.name,
+    type: 'archive',
+    description,
+    url: skillRecord.source.url,
+    digest: skillRecord.source.digest,
+  };
 }
 
-export function buildAgentSkillsIndexMd(baseUrl, webAuditSkills = []) {
+export function buildAgentSkillsIndex(baseUrl, skillDigest, packageEntry, webAuditSkills = []) {
+  // Agent Skills Discovery RFC v0.2.0 index — a directory of pointers:
+  // the MCP client integration guide, the hosted skill package as an
+  // `archive` entry, and one fix skill per web-audit check, every fix
+  // url targeting its content page. Digests are the SHA-256 of the
+  // served artifacts, computed at emit time so they never drift from the
+  // bytes on the wire (markdown twins are not minified post-build).
+  // The package description is SKILL.md's own text, so any non-ASCII in it
+  // travels as a JSON escape.
+  return escapeNonAscii(
+    `${JSON.stringify(
+      {
+        $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
+        skills: [
+          {
+            name: 'anc-mcp',
+            type: 'skill-md',
+            description:
+              "Connect to anc.dev's Model Context Protocol server to query the agent-native CLI standard: " +
+              'scorecards, the eight principles, and the vendored spec.',
+            url: `${baseUrl}/mcp-skill.md`,
+            digest: `sha256:${skillDigest}`,
+          },
+          packageEntry,
+          ...webAuditSkills.map((skill) => ({
+            name: `web-audit-fix-${skill.id}`,
+            type: 'skill-md',
+            description: skill.description,
+            url: skill.url,
+            digest: `sha256:${skill.digest}`,
+          })),
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+export function buildAgentSkillsIndexMd(baseUrl, skillRecord, webAuditSkills = []) {
   // Human-readable twin of the discovery index.
   return [
     '# Agent skills on anc.dev',
@@ -280,6 +302,10 @@ export function buildAgentSkillsIndexMd(baseUrl, webAuditSkills = []) {
     '',
     `- [anc-mcp](${baseUrl}/mcp-skill.md): connect to the anc.dev MCP server.`,
     `- [MCP endpoint docs](${baseUrl}/mcp-docs.md): \`GET /mcp\` returns 405; clients POST JSON-RPC to \`${baseUrl}/mcp\`.`,
+    '',
+    '## Agent-native CLI skill package',
+    '',
+    `- [${skillRecord.name}](${skillRecord.source.url}): ${skillRecord.description} Version ${skillRecord.version}, \`${skillRecord.source.digest}\`. Install steps: [${baseUrl}/skill.md](${baseUrl}/skill.md).`,
     '',
     '## Web-audit fix skills',
     '',
@@ -368,6 +394,8 @@ function buildAuthMd(baseUrl) {
  * @param {object} args
  * @param {string} args.distDir
  * @param {string=} args.baseUrl — explicit override; defaults via resolveBaseUrl
+ * @param {object} args.skillRecord — the skill record from buildSkillRecord()
+ * @param {string} args.skillDescription — SKILL.md's frontmatter description
  * @returns {Promise<{
  *   apiCatalogPath: string;
  *   agentSkillsPath: string;
@@ -375,7 +403,7 @@ function buildAuthMd(baseUrl) {
  *   skillDigest: string;
  * }>}
  */
-export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = [] }) {
+export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = [], skillRecord, skillDescription }) {
   const base = resolveBaseUrl(baseUrl);
   const wellKnownDir = join(distDir, '.well-known');
   const skillsDir = join(wellKnownDir, 'agent-skills');
@@ -391,8 +419,11 @@ export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = []
   const authMdPath = join(distDir, 'auth.md');
 
   await writeFile(apiCatalogPath, buildApiCatalog(base));
-  await writeFile(agentSkillsPath, buildAgentSkillsIndex(base, skillDigest, webAuditSkills));
-  await writeFile(join(skillsDir, 'index.md'), buildAgentSkillsIndexMd(base, webAuditSkills));
+  await writeFile(
+    agentSkillsPath,
+    buildAgentSkillsIndex(base, skillDigest, skillPackageIndexEntry(skillRecord, skillDescription), webAuditSkills),
+  );
+  await writeFile(join(skillsDir, 'index.md'), buildAgentSkillsIndexMd(base, skillRecord, webAuditSkills));
   await writeFile(authMdPath, buildAuthMd(base));
 
   // Retired: dist/.well-known/mcp.json was a separate server-card seed before the

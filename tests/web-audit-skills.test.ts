@@ -8,31 +8,40 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
-import { buildAgentSkillsIndex, buildAgentSkillsIndexMd } from '../src/build/11a-discovery-emit.mjs';
+import {
+  buildAgentSkillsIndex,
+  buildAgentSkillsIndexMd,
+  skillPackageIndexEntry,
+} from '../src/build/11a-discovery-emit.mjs';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
+import { inputDayOnly } from './helpers/head-record';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml');
 const REMEDIATION_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml');
+const FILE_DATE = () => '2026-01-02';
 
 const tmpDirs: string[] = [];
 afterAll(async () => {
   for (const dir of tmpDirs) await rm(dir, { recursive: true, force: true });
 });
 
-async function emitToTmp() {
+async function emitToTmp(pageDate = inputDayOnly) {
   const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
   tmpDirs.push(distDir);
-  const { pages } = await emitWebAuditSkillPages({
+  const emitted = await emitWebAuditSkillPages({
     distDir,
     registryPath: REGISTRY_PATH,
     remediationPath: REMEDIATION_PATH,
     themeInit: '',
+    fileDate: FILE_DATE,
+    pageDate,
     baseUrl: 'https://anc.dev',
   });
-  return { distDir, pages };
+  return { distDir, ...emitted };
 }
 
 describe('buildSkillMarkdown', () => {
@@ -115,7 +124,7 @@ describe('emitWebAuditSkillPages', () => {
     expect(html).toContain('<h1');
     expect(html).toContain('Copy-paste prompt');
     const md = await readFile(join(distDir, 'fix', 'openapi.md'), 'utf8');
-    expect(md.startsWith('# Fix: ')).toBe(true);
+    expect(md).toContain('\n---\n\n# Fix: ');
   });
 
   test('skill HTML carries the prompt in a hidden data attribute and renders no fenced prompt', async () => {
@@ -141,8 +150,32 @@ describe('emitWebAuditSkillPages', () => {
     expect(md).not.toContain('Issue:');
   });
 
+  test('every page, a retired id included, carries its own content day in its twin and its JSON-LD', async () => {
+    const headMoved = Object.assign(
+      (page: { canonicalPath: string }, inputDay: string) =>
+        page.canonicalPath === '/fix/openapi' ? '2026-03-04' : inputDay,
+      { save: inputDayOnly.save },
+    );
+    const { distDir, fixPaths, pageDates } = await emitToTmp(headMoved);
+    expect(fixPaths).toContain('/fix/openapi');
+    expect(fixPaths).toContain('/fix/well-known-mcp-card');
+    for (const path of fixPaths) {
+      const id = path.slice('/fix/'.length);
+      const md = await readFile(join(distDir, 'fix', `${id}.md`), 'utf8');
+      expect(md.startsWith('---\n')).toBe(true);
+      const frontmatter = md.slice(0, md.indexOf('\n---\n'));
+      expect(frontmatter).toContain(`url: https://anc.dev/fix/${id}`);
+      const day = path === '/fix/openapi' ? '2026-03-04' : '2026-01-02';
+      expect(pageDates.get(path)).toBe(day);
+      expect(frontmatter).toContain(`dateModified: '${day}'`);
+      const html = await readFile(join(distDir, 'fix', `${id}.html`), 'utf8');
+      expect(html).toContain(`"dateModified":"${day}"`);
+    }
+  }, 30_000);
+
   test('every returned entry url maps to an emitted markdown artifact whose digest matches', async () => {
     const { distDir, pages } = await emitToTmp();
+    expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) {
       expect(page.url).toBe(`https://anc.dev/fix/${page.id}.md`);
       const artifact = await readFile(join(distDir, 'fix', `${page.id}.md`));
@@ -165,6 +198,8 @@ describe('emitWebAuditSkillPages', () => {
       registryPath: REGISTRY_PATH,
       remediationPath: REMEDIATION_PATH,
       themeInit: '',
+      fileDate: FILE_DATE,
+      pageDate: inputDayOnly,
       baseUrl: 'https://anc.dev',
     });
     expect(await readdir(stale).catch(() => null)).toBeNull();
@@ -182,10 +217,12 @@ describe('agent-skills directory of pointers (U11)', () => {
     },
   ];
 
-  test('index.json lists the MCP skill plus one pointer per fix skill', () => {
-    const parsed = JSON.parse(buildAgentSkillsIndex('https://anc.dev', 'deadbeef', webSkills));
-    expect(parsed.skills.length).toBe(2);
-    const entry = parsed.skills[1];
+  const packageEntry = skillPackageIndexEntry(FIXTURE_SKILL_RECORD, FIXTURE_SKILL_DESCRIPTION);
+
+  test('index.json lists the MCP skill, the skill package, and one pointer per fix skill', () => {
+    const parsed = JSON.parse(buildAgentSkillsIndex('https://anc.dev', 'deadbeef', packageEntry, webSkills));
+    expect(parsed.skills.length).toBe(3);
+    const entry = parsed.skills[2];
     expect(entry).toEqual({
       name: 'web-audit-fix-openapi',
       type: 'skill-md',
@@ -196,7 +233,7 @@ describe('agent-skills directory of pointers (U11)', () => {
   });
 
   test('index.md is a human-readable twin listing the same skills', () => {
-    const md = buildAgentSkillsIndexMd('https://anc.dev', webSkills);
+    const md = buildAgentSkillsIndexMd('https://anc.dev', FIXTURE_SKILL_RECORD, webSkills);
     expect(md).toContain('# Agent skills on anc.dev');
     expect(md).toContain('[web-audit-fix-openapi](https://anc.dev/fix/openapi.md)');
     expect(md).toContain('[MCP endpoint docs](https://anc.dev/mcp-docs.md)');
@@ -210,7 +247,7 @@ describe('agent-skills directory of pointers (U11)', () => {
     const parsed = JSON.parse(raw) as { skills: Array<{ name: string; url: string }> };
     const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
     const checks = registry.checks as Array<{ id: string }>;
-    expect(parsed.skills.length).toBe(checks.length + 1);
+    expect(parsed.skills.length).toBe(checks.length + 2);
     for (const skill of parsed.skills) {
       if (!skill.name.startsWith('web-audit-fix-')) continue;
       const id = skill.name.slice('web-audit-fix-'.length);

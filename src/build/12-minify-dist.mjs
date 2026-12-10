@@ -4,13 +4,13 @@
 // bytes.
 //
 // Exclusion: dist/skill.json is a documented byte-stable agent contract
-// (src/build/skill.mjs header) consumed verbatim by downstream repos
-// vendoring agentnative-skill, with a regression test enforcing keys
-// sorted + two-space indent + trailing newline.
+// (src/build/skill.mjs header) that downstream consumers read verbatim, with a
+// regression test enforcing keys sorted + two-space indent + trailing newline.
 
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
 import { minify as minifyHtml } from 'html-minifier-terser';
+import { escapeNonAscii } from './util.mjs';
 
 const PRESERVE_PRETTY = new Set(['skill.json']);
 
@@ -87,7 +87,10 @@ export async function minifyDist(distDir) {
       bytesAfter += minified.length;
     } else if (ext === '.json') {
       const original = await readFile(file, 'utf8');
-      const minified = JSON.stringify(JSON.parse(original));
+      const compact = JSON.stringify(JSON.parse(original));
+      // A file authored as pure ASCII stays pure ASCII: re-serializing would
+      // turn its \uXXXX escapes back into raw bytes.
+      const minified = /[\u0080-\uffff]/.test(original) ? compact : escapeNonAscii(compact);
       await writeFile(file, minified);
       counts.json++;
       bytesBefore += original.length;

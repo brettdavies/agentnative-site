@@ -60,8 +60,8 @@ export const SUB_PAGES = [
   // /.well-known/mcp pointer's `documentation` field and by the MCP
   // server's handshake `instructions` string. The source filename
   // matches the URL stem; outputs are `dist/mcp-skill.html` +
-  // `dist/mcp-skill.md`. The canonical URL is `/mcp-skill/`, not
-  // `/mcp/` (which is the Worker-served JSON-RPC endpoint). Operator-
+  // `dist/mcp-skill.md`. The canonical URL is `/mcp-skill`, not
+  // `/mcp` (which is the Worker-served JSON-RPC endpoint). Operator-
   // facing material lives in the in-repo runbook at
   // `docs/runbooks/mcp-operator.md` and is not published.
   { name: 'mcp-skill', breadcrumb: 'MCP skill' },
@@ -100,24 +100,28 @@ async function renderLanes(source, widget, contentDir) {
  * @param {string} args.distDir
  * @param {string} args.contentDir
  * @param {string} args.themeInit
- * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
- *          among files (content-dates.mjs loadFileDates).
+ * @param {((...paths: string[]) => string) & { published: (...paths: string[]) => string }} args.fileDate
+ *          newest last-commit day among files, and on `.published` the day the
+ *          page's source first appeared (content-dates.mjs loadFileDates).
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
  * @returns {Promise<Array<{name: string, source: string, title: string, dateModified: string}>>}
  *          Per-page metadata (twin markdown) consumed by llms-full.txt assembly
  *          and the sitemap.
  */
-export async function emitSubPages({ distDir, contentDir, themeInit, fileDate }) {
+export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate }) {
   const subPageData = [];
   for (const { name, breadcrumb, extraScripts, widget } of SUB_PAGES) {
     const sourcePath = join(contentDir, `${name}.md`);
     const source = await readFile(sourcePath, 'utf8');
-    const dateModified = fileDate(
+    const inputDay = fileDate(
       sourcePath,
       ...(widget?.lanes ? [join(contentDir, widget.lanes.web)] : []),
       ...(widget?.sources ?? []),
     );
+    const datePublished = fileDate.published(sourcePath);
     const title = extractTitle(source);
     const description = extractDescription(source);
+    const dateModified = pageDate({ title, description, canonicalPath: `/${name}` }, inputDay);
     const { html, twinSource } = widget?.lanes
       ? await renderLanes(source, widget, contentDir)
       : await renderPage(source, widget);
@@ -134,6 +138,7 @@ export async function emitSubPages({ distDir, contentDir, themeInit, fileDate })
         extraScripts: extraScripts ?? (name === 'mcp-docs' ? [WEBMCP_SCRIPT] : []),
         turnstileSitekey: name === 'web-audit' || name === 'audit',
         dateModified,
+        datePublished,
       }),
     );
     await writeFile(
