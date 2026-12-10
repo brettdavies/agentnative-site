@@ -61,7 +61,7 @@ another.
 ## The performance beacon
 
 Pages served to browsers load the Cloudflare Web Analytics beacon, which measures page views and Core Web Vitals. The
-beacon is cookieless. Through it Cloudflare collects the page URL, performance timings, and the browser type. It sets no
+beacon is cookie-free. Through it Cloudflare collects the page URL, performance timings, and the browser type. It sets no
 cookies and does no cross-site tracking.
 
 ## Who is responsible

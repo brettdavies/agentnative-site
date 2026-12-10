@@ -373,9 +373,9 @@ Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 On production the site also emails the operator once for each audit a visitor starts, through the audit form
 (`POST /api/score`), `score_cli`, or `audit_website`. An answer served from an existing scorecard before a run starts, a
-request that attaches to a run already in progress, and a rescore send nothing. Neither do staging, local runs, or a run
-whose MCP client names itself `anc-mcp-smoke`, which the live audit in `scripts/release/mcp-smoke.sh` declares.
-`src/worker/audit/notice.ts` holds these gates and writes the message.
+request that attaches to a run already in progress, and a rescore send nothing. Staging and local runs send nothing,
+and so does a run whose MCP client names itself `anc-mcp-smoke`, the name the live audit in
+`scripts/release/mcp-smoke.sh` declares. `src/worker/audit/notice.ts` holds these gates and writes the message.
 
 `SCORE_KV` counts the day's runs under `audit_notice:<UTC date>`, kept for 48 hours. The cap is 100 emails a day: the
 first run over it sends one cap-reached email, and later runs that day are counted and send nothing. The count is read
