@@ -333,7 +333,7 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
 3. Run the digest in its own `try` in the `LAKE_FRESHNESS_CRON` case, beside the lake check's (KTD7).
 4. Build the digest: read yesterday's rows and yesterday's `audit_notice` count, then write the message per KTD7 and KTD8. Send on production, record on every environment, and send the failure email when the read throws on production.
 5. Declare the binding and the migration in both `wrangler.jsonc` blocks; wrangler does not inherit `durable_objects` into `env.staging`.
-6. Switch `gate_sitemap`'s per-entry `curl` to `-I` (`HEAD`), keeping its status check. Edit the script through Bash, for the reason U1 step 6 gives.
+6. Switch `gate_sitemap`'s per-entry `curl` to `-I` (`HEAD`), keeping its status check.
 7. Add the privacy sentence and tier line, the runbook section and the CONCEPTS entry in this PR (R12).
 
 **Patterns to follow:** `AuditJob` (`src/worker/audit/job.ts`) and `tests/helpers/audit-job-state.ts` for a SQLite Durable Object and its bun:sqlite test state. `runLakeFreshnessCheck` for an environment-gated cron job with one status record. `v4-audit-job` for the migration entry.
