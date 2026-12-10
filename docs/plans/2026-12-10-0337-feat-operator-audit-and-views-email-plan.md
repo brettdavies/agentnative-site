@@ -4,6 +4,7 @@ execution: code
 product_contract_source: brief
 title: "Operator email for visitor-started audits and a daily scorecard-views digest - Plan"
 type: feat
+status: proposed
 date: 2026-12-10
 topic: operator-audit-and-views-email
 ---
