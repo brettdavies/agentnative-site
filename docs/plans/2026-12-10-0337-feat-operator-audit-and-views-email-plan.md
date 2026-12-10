@@ -377,3 +377,4 @@ Each answer gates its PR's merge, not its build.
 ## Review log
 
 - 2026-12-10: plan written; PR1 stacks on #630 per Brett's instruction of 2026-12-10.
+- 2026-12-10: /plan-eng-review round 1 started on f6a5201.
