@@ -335,24 +335,35 @@ cannot honestly reach.
 
 ## Failure notifications
 
-`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool), deduplicated to one
-email per alert key per hour through `SCORE_KV`. It is a no-op until provisioned; the code and wiring ship dormant.
+`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
+production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
+same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
+Alerts go from `alerts@anc.dev` to `97-boss-beetle@icloud.com`, the contact `/.well-known/security.txt` publishes. An
+environment without the binding or either address gets `unprovisioned` from `notifyFailure`, and its only failure signal
+is `web-audit.error` in Workers Logs.
 
-To provision (Cloudflare Email Service, Email Sending beta, Workers Paid):
+Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
 2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
    destination addresses is free on all plans.
-3. Add the binding and addresses to `wrangler.jsonc` (staging first, then top-level at promotion):
+3. Both `wrangler.jsonc` blocks declare the binding and the addresses, pinned by `tests/wrangler-config.test.ts`. A
+   `dev` merge deploys the staging block; the top-level block reaches production with the next release.
 
    ```jsonc
    "send_email": [{ "name": "EMAIL" }],
-   "vars": { "ALERT_EMAIL_FROM": "alerts@<zone>", "ALERT_EMAIL_TO": "<verified destination>" }
+   "vars": { "ALERT_EMAIL_FROM": "alerts@anc.dev", "ALERT_EMAIL_TO": "97-boss-beetle@icloud.com" }
    ```
 
-4. Deploy and confirm with a forced failure on staging; expect one email and a `deduped` outcome on an immediate second
-   failure.
+4. Confirm each environment after its first deploy with the binding, without forcing an audit failure:
+   - Read-only binding check: the deployed version lists the `EMAIL` `send_email` binding and both `ALERT_EMAIL_*` vars
+     (`bun x wrangler versions view <version-id> --env staging`; production takes no `--env`).
+   - One test send from `alerts@anc.dev` to the verified address through the Email Sending REST API. It exercises the
+     domain, the sender, and the recipient without running the Worker.
+   - On the first real alert: an `alert:<key>` entry in that environment's `SCORE_KV`
+     (`bun x wrangler kv key list --binding SCORE_KV --prefix alert: --remote`, plus `--env staging` there), expiring an
+     hour after the email went out, and the message in the Email Sending activity log. A repeat failure within that hour
+     logs another `web-audit.error` and sends no second email.
 
-Until step 3 lands, `notifyFailure` returns `unprovisioned` and the only failure signal is `web-audit.error` in Workers
-Logs.
+   The `notifyFailure` tests in `tests/web-audit-observability.test.ts` cover the Worker's send and dedupe logic.

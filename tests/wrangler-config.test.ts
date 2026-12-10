@@ -573,6 +573,28 @@ describe('wrangler.jsonc — TELEMETRY_ENVIRONMENT var (telemetry plan U3)', () 
   });
 });
 
+// notifyFailure returns 'unprovisioned' when the EMAIL binding or either
+// address is missing, and logs nothing for it, so a dropped entry silences
+// every operator alert without an error anywhere. send_email and vars are
+// both non-inheritable, so each block declares all three.
+describe('wrangler.jsonc — operator alert email binding and addresses', () => {
+  const config = loadWranglerConfig();
+  const staging = getStagingEnv(config);
+
+  for (const [label, block] of [
+    ['top-level', config],
+    ['env.staging', staging],
+  ] as const) {
+    test(`${label} binds send_email as EMAIL and names the alert sender and recipient`, () => {
+      const bindings = ((block.send_email ?? []) as Array<Record<string, unknown>>).map((b) => b.name);
+      expect(bindings, `${label} send_email`).toEqual(['EMAIL']);
+      const vars = (block.vars ?? {}) as Record<string, unknown>;
+      expect(vars.ALERT_EMAIL_FROM, `${label} ALERT_EMAIL_FROM`).toBe('alerts@anc.dev');
+      expect(vars.ALERT_EMAIL_TO, `${label} ALERT_EMAIL_TO`).toBe('97-boss-beetle@icloud.com');
+    });
+  }
+});
+
 const SECRET_BOUND_MCP_FLAGS = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED'] as const;
 
 describe('wrangler.jsonc — MCP kill-switch binding shapes (plan U6)', () => {

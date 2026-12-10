@@ -264,6 +264,11 @@
       "dataset": "anc_live_score_prod"
     }
   ],
+  // Operator failure alerts (src/worker/notify.ts). Email Sending accepts the
+  // sender only because anc.dev is onboarded, and the recipient is a verified
+  // destination address; setup steps in
+  // docs/runbooks/web-audit-operations.md § Failure notifications.
+  "send_email": [{ "name": "EMAIL" }],
   // Production Turnstile sitekey. The homepage form template reads
   // TURNSTILE_SITEKEY from this env var to render the invisible widget;
   // an empty value disables the form with a "not yet live" message. The
@@ -307,7 +312,9 @@
     // lake-freshness check: the stall alert emails the operator only when
     // it reads "production"; every other value is log-only. Plain var,
     // not a secret — the value is just the environment's name.
-    "TELEMETRY_ENVIRONMENT": "production"
+    "TELEMETRY_ENVIRONMENT": "production",
+    "ALERT_EMAIL_FROM": "alerts@anc.dev",
+    "ALERT_EMAIL_TO": "97-boss-beetle@icloud.com"
   },
   // Production (top-level): anc.dev + www.anc.dev custom domains, no
   // .workers.dev URL. www.anc.dev is bound only so the Worker can redirect it
@@ -489,6 +496,8 @@
           "dataset": "anc_live_score_staging"
         }
       ],
+      // send_email is non-inheritable; mirrors the top-level binding.
+      "send_email": [{ "name": "EMAIL" }],
       // Cloudflare's "always passes" test sitekey (public, documented at
       // https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
       // Pairs with the corresponding always-pass test SECRET on the
@@ -545,7 +554,9 @@
         // the daily lake-freshness check log-only — the staging lake is
         // legitimately quiet most days, and routine staging alerts would
         // train the operator to ignore the production key.
-        "TELEMETRY_ENVIRONMENT": "staging"
+        "TELEMETRY_ENVIRONMENT": "staging",
+        "ALERT_EMAIL_FROM": "alerts@anc.dev",
+        "ALERT_EMAIL_TO": "97-boss-beetle@icloud.com"
       }
     }
   }

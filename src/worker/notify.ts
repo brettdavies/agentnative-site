@@ -1,9 +1,8 @@
 // Operator failure notifications over Cloudflare Email Service (Email
-// Sending, public beta). Fully optional: until the `send_email` binding and
-// the ALERT_EMAIL_* vars are provisioned, every call is a no-op, so this
-// module is safe to wire ahead of the account-level onboarding (domain
-// onboarding + destination-address verification happen in the dashboard;
-// steps in docs/runbooks/web-audit-operations.md § Failure notifications).
+// Sending, public beta). An environment without the `send_email` binding or
+// either ALERT_EMAIL_* var makes every call a no-op that returns
+// 'unprovisioned'; provisioning steps in
+// docs/runbooks/web-audit-operations.md § Failure notifications.
 //
 // Sends are deduplicated per alert key through SCORE_KV (one email per key
 // per hour) so a hot failure loop cannot flood the inbox or burn through
@@ -11,9 +10,8 @@
 
 import { emitLog } from './telemetry/log';
 
-// Structural type for the Email Sending Workers binding (env.EMAIL.send with
-// a message object). Declared locally because the generated types only carry
-// it once the binding exists in wrangler.jsonc.
+// Structural type for the one Email Sending call made here, narrower than the
+// generated `SendEmail`, so callers and tests can pass a stub `send`.
 interface EmailSender {
   send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown>;
 }

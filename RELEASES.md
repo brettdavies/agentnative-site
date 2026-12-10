@@ -155,8 +155,8 @@ trash <each main-only file listed above>
 #    changed shape on dev. This runs BEFORE the strip below: each script is
 #    itself a guarded path, so stripping first would delete the tool that has
 #    not run yet. Delete a script when its feature ships. See § Withheld
-#    features for what is held back and why.
-scripts/release/withhold-telemetry-lake.py
+#    features for what is held back and why; with no feature listed there,
+#    this step runs nothing.
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
 #     among them. The set resolves from the workflow; never restate it inline,
@@ -287,9 +287,7 @@ error, never a clean tree. `--check` runs the same removals in memory and the sa
 reports without writing, exits 1 on a survivor or a grep that could not run, and exits 2 while anything is still
 pending, so a clean `--check` predicts a clean cut.
 
-| Feature        | Script                                       | Held back because                                                                                                                                                                      |
-| -------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telemetry lake | `scripts/release/withhold-telemetry-lake.py` | The stall alert calls `notify()`, which returns `unprovisioned` while no `EMAIL` binding exists, and the privacy posture page describes telemetry the release would not be collecting. |
+No feature is withheld.
 
 Delete the script in the same PR that clears the blocker; from the next cut the feature ships with everything else.
 Expect the withheld paths to show up in preflight's diff-B gate, which reports every divergence from `dev` outside the
