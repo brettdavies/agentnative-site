@@ -54,16 +54,16 @@ Sub-commands let you re-run one verification in isolation. Each is parameterized
 | `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                                                 | `curl`                                 |
 | `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                                                | `scripts/release/mcp-smoke.sh`         |
 | `purge`     | `<env-url>/skill.json` version matches `skill/agent-native-cli/VERSION`; archive hashes to `source.digest`; index entry and pointer equal the record | `curl`                                 |
-| `backport`  | Merged PR to `dev` with `--release-slug` in its title (prod only; SKIPs on staging)                                                                  | `gh pr list --base dev --state merged` |
+| `backport`  | `--release-slug`'s backport on `dev`, by its `chore(release):` subject (prod only; SKIPs on staging)                                                 | `git log`, `gh pr list`                |
 | `all`       | Every above (live-DO smoke is documented manually below)                                                                                             |                                        |
 
 Flags:
 
 - `--env staging|prod` — target environment (default: `prod`)
 - `--repo OWNER/REPO` — override the auto-detected nameWithOwner
-- `--release-slug <slug>`: the string the backport gate looks for in merged `dev` PR titles; pass the release tag
-  (`v<version>`) to find the PR `scripts/sync-dev-after-release.sh` opens (default: the tag the newest
-  `release/v<version>` branch merged into `main` names)
+- `--release-slug <slug>`: the release the backport gate looks for; pass the release tag (`v<version>`) to match the
+  backport `scripts/sync-dev-after-release.sh` writes (default: the tag the newest `release/v<version>` branch merged
+  into `main` names)
 - `--mcp-binary <binary>` — override the live-audit binary (default: `${MCP_BINARY:-figlet}`)
 - `--staging-url <url>` — override the staging Worker URL (default: `STAGING_URL_DEFAULT` in
   `scripts/release/release.env`)
@@ -354,9 +354,11 @@ directly from `dev` — there is no `main → dev` flow to verify.
   expected divergence noise. Never merge `main` into `dev` or push to `dev` directly (see
   [`RELEASES.md` § After merge](./RELEASES.md#after-merge-tag-then-sync-dev-with-the-release)).
 
-  The gate (`scripts/release/postflight.sh --env prod --release-slug v<version> backport`) is signal-agnostic about
-  which files moved: it looks for the merged PR alone, matching `--release-slug` against merged `dev` PR titles, since
-  "which files" varies release-to-release.
+  The gate (`scripts/release/postflight.sh --env prod --release-slug v<version> backport`) reads the backport's
+  subject, not the files it moved, since "which files" varies release-to-release. It passes on
+  `chore(release): sync dev after v<version>` or `chore(release): backport v<version> artifacts to dev`, found in
+  `origin/dev`'s first-parent history or among merged `dev` PR titles. A title that only mentions the version does not
+  count.
 
 ## Related docs
 
