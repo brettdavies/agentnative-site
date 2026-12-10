@@ -56,6 +56,14 @@ function setup(github: FakeGitHub, options: { runId?: string; ghExit?: number } 
 }
 
 describe('the state a run restores', () => {
+  test('is found past a first page of runs that saved none', async () => {
+    const elsewhere = Array.from({ length: 20 }, (_, i) => ({ id: 500 + i, head_repository: { id: OTHER_REPO_ID } }));
+    const run = setup(
+      world({ runs: [...elsewhere, ownRun(100)], artifacts: { '100': [artifact('2026-12-01T00:00:00Z')] } }),
+    );
+    expect(await run.restore()).toMatchObject({ run_id: 100 });
+  });
+
   test('comes from this workflow on main, though newer artifacts of the same name exist elsewhere', async () => {
     const run = setup(
       world({

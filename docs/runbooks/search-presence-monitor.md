@@ -73,8 +73,8 @@ gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site 
 
 Both artifacts are kept 90 days. The repository is public, so anyone can read the job summary and any signed-in GitHub
 user can download the artifacts. No secret's value is in either: each is uploaded only after the run rewrote every
-secret out of it. A run stopped by its time limit or cancelled uploads neither, and the next run restores the earlier
-state.
+secret out of it. A run that GitHub cancels, or stops at the step's time limit, uploads neither, and the next run
+restores the earlier state.
 
 In `summary.json`, `indexnow` is `sent`, `dry-run`, `nothing-to-send` or `not-sent`. On a dry run, `submitted.sent` and
 `removed.sent` count what would go out. `blocking` means the report holds a finding at or above the config's `fail_on`:
@@ -185,7 +185,8 @@ Nothing was sent and the baseline did not move. Check the site, then rerun.
 
 A skill script could not run; `value` is the step (`submit`, `fleet`, `worse` or `render`), `cause` is the script's own
 error, and `logs/<step>.log` holds its output. Follow `next_step.command`. The report holds whatever the other steps
-produced.
+produced. A message ending `still running at the time limit` means the run used up its 95 minutes; each later step is
+then stopped at once.
 
 ### skill-checkout-failed
 

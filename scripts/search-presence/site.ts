@@ -104,6 +104,6 @@ export async function readSitemap(deps: Deps): Promise<PageDate[]> {
 
 export async function skillCommit(deps: Deps, skillDir: string): Promise<string> {
   const command = ['git', '-C', skillDir, 'rev-parse', '--short=7', 'HEAD'];
-  const ran = await exec(command, pick(deps.env, ['PATH', 'HOME']), deps.root);
+  const ran = await exec(command, pick(deps.env, ['PATH', 'HOME']), deps.root, 60_000);
   return ran.exit === 0 ? ran.stdout.trim() : 'unknown';
 }

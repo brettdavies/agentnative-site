@@ -126,6 +126,7 @@ export function makeWorld() {
     stateDir,
     outDir,
     env,
+    deps,
     bin,
     scenario,
     github,

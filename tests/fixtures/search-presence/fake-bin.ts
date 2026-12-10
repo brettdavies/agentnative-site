@@ -11,6 +11,8 @@ export interface Reply {
   stderr?: string;
   /** Files the stand-in writes before replying, by absolute path. */
   files?: Record<string, string>;
+  /** Never reply in time: wait on a child of its own that holds the same pipes, as `uv run` does with Python. */
+  hangs?: boolean;
 }
 
 export interface Scenario {
@@ -50,6 +52,7 @@ const name = script === 'report.py' ? 'report.' + argv[3] : script.replace('.py'
 record('uv', name);
 const reply = scenario.uv?.[name] ?? { exit: 2, stderr: 'no reply scripted for ' + name };
 for (const [file, content] of Object.entries(reply.files ?? {})) write(file, content);
+if (reply.hangs) require('node:child_process').spawnSync('/bin/sleep', ['20'], { stdio: 'inherit' });
 process.stdout.write(reply.stdout ?? '');
 process.stderr.write(reply.stderr ?? '');
 process.exitCode = reply.exit ?? 0;
@@ -58,12 +61,15 @@ process.exitCode = reply.exit ?? 0;
 const GH = `
 record('gh', argv.slice(0, 2).join(' '));
 const files = scenario.gh?.artifacts?.[argv[2]];
-if (scenario.gh?.exit || !files) {
+const named = argv.includes('--name') ? argv[argv.indexOf('--name') + 1] : null;
+if (scenario.gh?.exit || !files || (named && named !== 'search-presence-state')) {
   process.stderr.write('no artifact found\\n');
   process.exitCode = scenario.gh?.exit ?? 1;
 } else {
   const dir = argv[argv.indexOf('--dir') + 1];
-  for (const [file, content] of Object.entries(files)) write(path.join(dir, file), content);
+  // Without --name, \`gh\` puts each artifact in a folder named after it.
+  const into = named ? dir : path.join(dir, 'search-presence-state');
+  for (const [file, content] of Object.entries(files)) write(path.join(into, file), content);
 }
 `;
 

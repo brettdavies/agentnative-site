@@ -42,15 +42,56 @@ export interface Ran {
   stderr: string;
 }
 
-export async function exec(cmd: string[], env: Record<string, string>, cwd: string): Promise<Ran> {
+/** Under the workflow step's 105 minutes, so a stuck script still leaves a report and rewritten directories. */
+const RUN_BUDGET_MS = 95 * 60_000;
+
+/** Counts a run's time down from now. */
+export function runClock(budgetMs: number = RUN_BUDGET_MS) {
+  const deadline = performance.now() + budgetMs;
+  return () => deadline - performance.now();
+}
+
+export type TimeLeft = ReturnType<typeof runClock>;
+
+/**
+ * Runs a command, and after `limitMs` kills it with everything it started: `uv run` runs Python as a child, and
+ * killing `uv` alone leaves that child holding both pipes open.
+ */
+export async function exec(cmd: string[], env: Record<string, string>, cwd: string, limitMs: number): Promise<Ran> {
   try {
-    const child = Bun.spawn(cmd, { env, cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
-    const [stdout, stderr, exit] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return { exit, stdout, stderr };
+    const child = Bun.spawn(cmd, { env, cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', detached: true });
+    let late = false;
+    const killGroup = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // Every process in the group has already exited.
+      }
+    };
+    // In a process group of its own, the child misses a terminal's Ctrl-C unless it is passed on.
+    const interrupted = () => {
+      killGroup();
+      process.exit(130);
+    };
+    process.once('SIGINT', interrupted).once('SIGTERM', interrupted);
+    const timer = setTimeout(
+      () => {
+        late = true;
+        killGroup();
+      },
+      Math.max(limitMs, 0),
+    );
+    try {
+      const [stdout, stderr, exit] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      return { exit, stdout, stderr: late ? `${stderr}\nstopped: still running at the time limit` : stderr };
+    } finally {
+      clearTimeout(timer);
+      process.off('SIGINT', interrupted).off('SIGTERM', interrupted);
+    }
   } catch (error) {
     return { exit: 127, stdout: '', stderr: errorText(error) };
   }
@@ -119,7 +160,7 @@ export interface SkillCall {
   indexNowKey?: string;
 }
 
-export function skillRunner(deps: Deps, outDir: string, redact: Redact) {
+export function skillRunner(deps: Deps, outDir: string, redact: Redact, timeLeft: TimeLeft) {
   const logs = join(outDir, 'logs');
   mkdirSync(logs, { recursive: true });
   return async (call: SkillCall): Promise<Ran> => {
@@ -128,7 +169,8 @@ export function skillRunner(deps: Deps, outDir: string, redact: Redact) {
       ...(call.indexNowKey ? { INDEXNOW_KEY: call.indexNowKey } : {}),
     };
     const script = join(deps.env.SKILL_DIR ?? '', 'scripts', call.script);
-    const ran = await exec(['uv', 'run', '--script', script, ...call.args], env, deps.root);
+    const command = ['uv', 'run', '--script', script, ...call.args];
+    const ran = await exec(command, env, deps.root, timeLeft());
     const clean = { exit: ran.exit, stdout: redact(ran.stdout), stderr: redact(ran.stderr) };
     appendFileSync(
       join(logs, `${call.step}.log`),

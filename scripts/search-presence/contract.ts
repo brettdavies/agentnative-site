@@ -34,6 +34,8 @@ export interface Deps {
   root: string;
   /** One line to stdout. */
   out: (line: string) => void;
+  /** How long a run may take before it stops the script it waits on; unset, a limit inside the workflow step's. */
+  budgetMs?: number;
 }
 
 export interface Fault {

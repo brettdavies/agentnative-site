@@ -14,7 +14,7 @@ import { readBaseline, select, toTsv, utcDay } from './select';
 import { advanceBaseline, send } from './send';
 import { findIndexNowKey, readSettings, readSitemap, type Settings, skillCommit } from './site';
 import { restoreState, SavedStateError } from './state';
-import { LANE_KEYS, type Redact, redactor, redactTree, skillRunner, stepFailed } from './steps';
+import { LANE_KEYS, type Redact, redactor, redactTree, runClock, skillRunner, stepFailed, type TimeLeft } from './steps';
 import { errorAnnotation, worseLines } from './worse';
 
 interface Context {
@@ -24,13 +24,14 @@ interface Context {
   key: string;
   redact: Redact;
   out: string;
+  timeLeft: TimeLeft;
   /** What a person runs to try this again. */
   rerun: string;
 }
 
 async function restore(context: Context) {
   try {
-    return await restoreState(context.deps, context.settings.stateDir);
+    return await restoreState(context.deps, context.settings.stateDir, context.timeLeft);
   } catch (error) {
     const value = error instanceof SavedStateError ? error.runId : error instanceof GitHubError ? error.path : null;
     const fix = error instanceof SavedStateError ? error.fix : undefined;
@@ -60,13 +61,15 @@ async function runOnce(context: Context): Promise<number> {
     return 0;
   }
 
+  // Read ahead of anything sent or spent, so a failed read never discards a measured report.
+  const newest = (await lookup.newest()) ?? release;
   const previous = readBaseline(settings.stateDir);
   const live = await readSitemap(deps);
   const previousDay = previous ? null : utcDay(((await lookup.before(release)) ?? release).deployed_at);
   const selection = select(live, previous, previousDay ?? '');
   writeFileSync(join(out, 'urls.tsv'), toTsv(selection));
 
-  const run = skillRunner(deps, out, context.redact);
+  const run = skillRunner(deps, out, context.redact, context.timeLeft);
   const { key } = context;
   const sent = await send(deps, run, { selection, key, apply, crawlerHints: settings.crawlerHints, out });
   const sentAt = deps.now().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -82,9 +85,8 @@ async function runOnce(context: Context): Promise<number> {
 
   const worse = worseLines(sent, measured);
   const facts = {
-    ...{ mode, deployRun, saved, release, baseline, selection, previousDay, sent, measured },
+    ...{ mode, deployRun, saved, release, newest, baseline, selection, previousDay, sent, measured },
     today: utcDay(deps.now().toISOString()),
-    newest: (await lookup.newest()) ?? release,
     skillCommit: await skillCommit(deps, settings.skillDir),
   };
   const summary = summaryOf(facts, worse.length);
@@ -104,6 +106,7 @@ async function runOnce(context: Context): Promise<number> {
 }
 
 async function monitor(options: Options, argv: string[], deps: Deps): Promise<number> {
+  const timeLeft = runClock(deps.budgetMs);
   const key = findIndexNowKey(deps.root);
   // Ahead of every other line, so the runner masks the key in all of them.
   if (deps.env.GITHUB_ACTIONS) deps.out(`::add-mask::${key}`);
@@ -112,7 +115,8 @@ async function monitor(options: Options, argv: string[], deps: Deps): Promise<nu
   const out = resolve(deps.root, options.out);
   mkdirSync(out, { recursive: true });
   try {
-    return await runOnce({ deps, options, settings, key, redact, out, rerun: rerunCommand(deps.env, argv) });
+    const rerun = rerunCommand(deps.env, argv);
+    return await runOnce({ deps, options, settings, key, redact, out, timeLeft, rerun });
   } finally {
     // Both directories are uploaded, and the runner masks secrets in its log only.
     redactTree(out, redact);

@@ -35,6 +35,8 @@ export interface FakeGitHub {
   artifacts: Record<string, FakeArtifact[]>;
   /** A path matching this answers 500. */
   failing?: RegExp;
+  /** A path matching this answers 200 with a body that is not JSON. */
+  garbled?: RegExp;
 }
 
 export function capturedGitHub(): FakeGitHub {
@@ -49,6 +51,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 export function githubResponse(world: FakeGitHub, url: URL): Response {
   const path = url.pathname.slice(1) + url.search;
   if (world.failing?.test(path)) return new Response('boom', { status: 500 });
+  if (world.garbled?.test(path)) return new Response('<html>');
   const route = url.pathname.replace(`/repos/${REPO}`, '');
   if (route === '') return json({ id: REPO_ID });
   if (route === '/deployments') {
@@ -61,8 +64,10 @@ export function githubResponse(world: FakeGitHub, url: URL): Response {
   const status = /^\/deployments\/(\d+)\/statuses$/.exec(route);
   if (status) return json(world.statuses[status[1] ?? ''] ?? []);
   if (route === '/actions/workflows/search-presence-monitor.yml/runs') {
+    const size = Number(url.searchParams.get('per_page') ?? '30');
+    const page = Number(url.searchParams.get('page') ?? '1');
     return url.searchParams.get('branch') === 'main' && url.searchParams.get('status') === 'completed'
-      ? json({ workflow_runs: world.runs })
+      ? json({ workflow_runs: world.runs.slice((page - 1) * size, page * size) })
       : new Response('unfiltered run list', { status: 400 });
   }
   const artifacts = /^\/actions\/runs\/(\d+)\/artifacts$/.exec(route);

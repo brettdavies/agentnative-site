@@ -3,12 +3,14 @@
 // which exit code the run ends with.
 
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import {
   baselineJson,
   DEPLOY_RUN,
   makeWorld,
   NEWEST_ID,
   NEWEST_SHA,
+  SECRETS,
   sitemap,
   submitReply,
 } from './fixtures/search-presence/world';
@@ -409,4 +411,42 @@ describe('restored state the run cannot read', () => {
     expect(world.stepOutput()).not.toContain('state=');
     expect(world.skillCalls()).toEqual([]);
   });
+});
+
+describe('GitHub reads', () => {
+  test('all happen before a script runs, so one that fails never discards a measured report', async () => {
+    const world = makeWorld();
+    const { fetch } = world.deps;
+    const late: string[] = [];
+    world.deps.fetch = (url, init) => {
+      if (url.startsWith('https://api.github.com/') && world.skillCalls().length > 0) late.push(url);
+      return fetch(url, init);
+    };
+    expect((await world.run(...DEPLOYED)).code).toBe(0);
+    expect(late).toEqual([]);
+  });
+
+  test('that answer with a body that is not JSON are github-read-failed, naming the path', async () => {
+    const world = makeWorld();
+    world.github.garbled = /deployments\?/;
+    const run = await world.run(...DEPLOYED);
+    expect(run.code).toBe(2);
+    expect(run.json).toMatchObject({ reason: 'github-read-failed', value: expect.stringContaining('/deployments?') });
+  });
+});
+
+describe('a script that never finishes', () => {
+  test('is stopped at the run’s time limit, and the run still reports and rewrites what it left', async () => {
+    const world = makeWorld();
+    const partial = join(world.stateDir, 'fleet', 'partial.json');
+    world.scenario.uv.fleet = { hangs: true, files: { [partial]: SECRETS.BRAVE_SEARCH_API_KEY } };
+    world.deps.budgetMs = 3000;
+    const run = await world.run(...DEPLOYED);
+    expect(run.code).toBe(2);
+    expect(run.json).toMatchObject({ reason: 'step-failed', value: 'fleet' });
+    expect(run.json.message).toContain('time limit');
+    expect(world.report()).toContain('# anc.dev search presence');
+    expect(world.stepOutput()).toContain('scrubbed=true');
+    expect(world.everyFile(world.stateDir)).not.toContain(SECRETS.BRAVE_SEARCH_API_KEY);
+  }, 10_000);
 });

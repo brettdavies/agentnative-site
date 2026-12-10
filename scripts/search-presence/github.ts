@@ -27,5 +27,9 @@ export async function github<T>(deps: Deps, path: string): Promise<T> {
     throw new GitHubError(path, errorText(error));
   }
   if (!response.ok) throw new GitHubError(path, `HTTP ${response.status}`);
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    throw new GitHubError(path, errorText(error));
+  }
 }

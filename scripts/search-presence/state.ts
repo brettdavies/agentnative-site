@@ -6,10 +6,14 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { type Deps, errorText, type Fault } from './contract';
 import { github } from './github';
 import { readBaseline } from './select';
-import { exec, pick } from './steps';
+import { exec, pick, type TimeLeft } from './steps';
 
 const STATE_ARTIFACT = 'search-presence-state';
 const WORKFLOW = 'search-presence-monitor.yml';
+const RUNS_PER_PAGE = 20;
+/** Bounds the reads when no run holds state. */
+const MAX_RUN_PAGES = 10;
+const DOWNLOAD_LIMIT_MS = 5 * 60_000;
 
 interface Run {
   id: number;
@@ -39,23 +43,12 @@ export class SavedStateError extends Error {
   }
 }
 
-/** The newest unexpired state artifact among this run's own and this workflow's completed runs on main. */
-async function newestState(deps: Deps): Promise<Saved | null> {
-  const repo = deps.env.GITHUB_REPOSITORY;
-  const { id: repoId } = await github<{ id: number }>(deps, `repos/${repo}`);
-  const { workflow_runs: runs } = await github<{ workflow_runs: Run[] }>(
-    deps,
-    `repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&status=completed&per_page=20`,
-  );
-  // The branch filter matches a name, which a branch in another repository can share.
-  const ours = runs.filter((run) => run.head_repository?.id === repoId).map((run) => run.id);
-  // A rerun's earlier attempt may have saved the newest state, and its run is not `completed` yet.
-  const current = deps.env.GITHUB_RUN_ID ? [Number(deps.env.GITHUB_RUN_ID)] : [];
+async function newestAmong(deps: Deps, runs: Set<number>): Promise<Saved | null> {
   let newest: Saved | null = null;
-  for (const run of new Set([...current, ...ours])) {
+  for (const run of runs) {
     const { artifacts } = await github<{ artifacts: Artifact[] }>(
       deps,
-      `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`,
+      `repos/${deps.env.GITHUB_REPOSITORY}/actions/runs/${run}/artifacts?per_page=100`,
     );
     for (const artifact of artifacts) {
       if (artifact.name !== STATE_ARTIFACT || artifact.expired) continue;
@@ -68,10 +61,35 @@ async function newestState(deps: Deps): Promise<Saved | null> {
 }
 
 /**
+ * The newest unexpired state artifact among this run's own and this workflow's completed runs on main, from the first
+ * page of runs that holds one.
+ */
+async function newestState(deps: Deps): Promise<Saved | null> {
+  const repo = deps.env.GITHUB_REPOSITORY;
+  const { id: repoId } = await github<{ id: number }>(deps, `repos/${repo}`);
+  const list = `repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&status=completed&per_page=${RUNS_PER_PAGE}`;
+  // A rerun's earlier attempt may have saved the newest state, and its run is not `completed` yet.
+  const current = deps.env.GITHUB_RUN_ID ? [Number(deps.env.GITHUB_RUN_ID)] : [];
+  for (let page = 1; page <= MAX_RUN_PAGES; page++) {
+    const path = page > 1 ? `${list}&page=${page}` : list;
+    const { workflow_runs: runs } = await github<{ workflow_runs: Run[] }>(deps, path);
+    // The branch filter matches a name, which a branch in another repository can share.
+    const ours = runs.filter((run) => run.head_repository?.id === repoId).map((run) => run.id);
+    const newest = await newestAmong(deps, new Set(page === 1 ? [...current, ...ours] : ours));
+    if (newest || runs.length < RUNS_PER_PAGE) return newest;
+  }
+  return null;
+}
+
+/**
  * Fills `stateDir` and tells the workflow it may save it again. A failed list or download writes no step output, so
  * an empty state never replaces a good one.
  */
-export async function restoreState(deps: Deps, stateDir: string): Promise<Saved | null> {
+export async function restoreState(
+  deps: Deps,
+  stateDir: string,
+  timeLeft: TimeLeft = () => Number.POSITIVE_INFINITY,
+): Promise<Saved | null> {
   mkdirSync(stateDir, { recursive: true });
   const saved = await newestState(deps);
   if (saved) {
@@ -80,6 +98,7 @@ export async function restoreState(deps: Deps, stateDir: string): Promise<Saved 
       ['gh', 'run', 'download', String(saved.run_id), ...args],
       pick(deps.env, ['PATH', 'HOME', 'GH_TOKEN']),
       deps.root,
+      Math.min(DOWNLOAD_LIMIT_MS, timeLeft()),
     );
     if (ran.exit !== 0) {
       const detail = ran.stderr.trim() || `exit ${ran.exit}`;

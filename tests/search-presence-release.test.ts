@@ -138,3 +138,20 @@ describe('the previous production deployment', () => {
     expect(await releases.before(served)).toBeNull();
   });
 });
+
+describe('a release further back than one page of deployments', () => {
+  test('is still found as the one before the newest', async () => {
+    const world = capturedGitHub();
+    const [newest, previous, ...older] = world.deployments;
+    if (!newest || !previous) throw new Error('the fixture holds fewer than two deployments');
+    const failed = Array.from({ length: 10 }, (_, i) => ({ ...previous, id: i + 1 }));
+    world.deployments = [newest, ...failed, previous, ...older];
+    for (const { id, created_at } of failed) {
+      world.statuses[id] = [{ state: 'failure', created_at, log_url: runLog(id) }];
+    }
+    const found = lookup(world);
+    const release = await found.forRun(NEWEST.run);
+    if (!release) throw new Error('the newest deployment was not found');
+    expect((await found.before(release))?.deployment_id).toBe(PREVIOUS.id);
+  });
+});
