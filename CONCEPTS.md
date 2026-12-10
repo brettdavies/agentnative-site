@@ -120,9 +120,9 @@ scorecard, which is the audit's own output and rides inside the envelope as a si
 
 ### anc100
 
-The curated registry of CLI tools used as the canonical scoring corpus. Lives in `registry.yaml` at the repo root and is
-the source of truth for the leaderboard, per-tool scorecard pages, and the live-scoring sandbox's install table. Each
-row is a registry entry. The name is fixed; the actual count drifts above and below 100 as tools join and leave.
+The curated registry of CLI tools used as the canonical scoring corpus. It is the source of truth for the leaderboard,
+per-tool scorecard pages, and the live-scoring sandbox's install table. Each row is a registry entry. The name is fixed;
+the actual count drifts above and below 100 as tools join and leave.
 
 ### Registry entry
 
@@ -152,19 +152,31 @@ install spec before dispatching to the container.
 ### Score (verb) / Scoring
 
 Producing a scorecard by running `anc audit` against a tool. Score happens at two scales: batch scoring (the build-time
-pipeline in `docker/score/` that scores the whole anc100 list once per release) and live scoring (per-request, on user
-input, in the live-scoring sandbox).
+pipeline that scores the whole anc100 list once per release) and live scoring (per-request, on user input, in the
+live-scoring sandbox).
 
 ### Scorecard
 
 The structured JSON `anc audit` produces for a single tool, asserting which of the 8 agent-native principles the tool's
 CLI meets and at what score. Each principle has weighted checks; the badge surfaces the percentage pass rate. Committed
-scorecards live under `scorecards/` in the repo; live-scoring scorecards stream back to the user and are cached in R2.
+scorecards ship with the site; live-scoring scorecards stream back to the user and are kept in the **Live cache**.
+
+### Live cache
+
+Where the **Live-scoring sandbox** keeps the scorecards it produces, so a repeat request for the same **Target** returns
+the stored **Scorecard** without running the sandbox again. A branch-scoped target's entry is a snapshot for its result
+page; a new request for it always runs the sandbox.
+
+An entry is keyed by the target and the spec version the site was built with, not by the anc version that wrote it, so
+an anc upgrade that leaves the spec version alone keeps serving results the earlier anc wrote until they expire. Entries
+expire a fixed time after they are written, and a hit does not extend one. A **Registry entry** that carries a committed
+scorecard wins over the live cache. The MCP audit tool reports a cache hit as its own source, distinct from a fresh
+audit and from a registry scorecard. Only staging lets an MCP audit skip the cache; on any environment, a re-audit from
+a result page skips it and runs the sandbox.
 
 ### Install spec
 
-The resolved, executable form of a user's input after the Worker's resolution layer (`src/worker/score/resolve-spec.ts`)
-runs. Names a package manager (`brew`, `cargo-binstall`, `bun`, `pip`, `uv`, `npm`, `go`, `direct`, `git-clone`), a
+The resolved, executable form of a user's input after the Worker's resolution layer runs. Names a package manager, a
 package or URL, and the binary the post-install check verifies on `PATH`. The Durable Object only ever sees an install
 spec, never the raw user input.
 
@@ -456,6 +468,17 @@ How the site ships: a release branch is cut from main, takes dev's whole tree at
 never ship and any feature held back from that release, and merges to main as one squash commit. Main and dev share no
 recent history, so the overlay asserts the end state instead of merging. A file that exists only on main is deleted by
 the next overlay unless it was synced back to dev after its release, which is why the changelog has to reach dev.
+
+### Image promotion
+
+The release step that moves production's live-scoring container to the image staging already runs. Staging's image pin
+advances first and soaks; the release that ships the change adds one commit to its **Release overlay** pointing
+production's pin at the same image, and checks on a release refuse two pins that name different images. A low-risk image
+change may move both pins together in one change instead. The promoted pin reaches dev after the release like any other
+change made only on main, or the next overlay carries the old pin back.
+
+A promotion that changes the anc version but not the spec version leaves the **Live cache** holding results the earlier
+anc wrote, so showing that the promoted image runs needs a target the cache does not hold, or a re-audit.
 
 ### Deploy stamp
 
