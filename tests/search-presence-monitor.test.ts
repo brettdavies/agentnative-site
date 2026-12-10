@@ -72,7 +72,7 @@ describe('a deploy-triggered release run', () => {
     expect(run.code).toBe(0);
     expect(world.report()).toContain('every URL dated on or after 2026-12-10, the previous production deployment');
     expect(world.baseline()).toMatchObject({ deployment_id: NEWEST_ID, sha: NEWEST_SHA });
-    expect(world.stepOutput()).toBe('state=cold\n');
+    expect(world.stepOutput()).toBe('state=cold\nscrubbed=true\n');
   });
 
   test('names the last accepted send and the newest production deployment in the report header', async () => {
@@ -357,6 +357,19 @@ describe('the exit code', () => {
     });
   });
 
+  test('pairs an action it does not know with the rerun, not the script’s command', async () => {
+    const world = makeWorld();
+    const next_step = { action: 'none', command: 'echo nothing', docs: '' };
+    world.scenario.uv.fleet = {
+      exit: 2,
+      stdout: JSON.stringify({ error: { reason: 'odd', exit_code: 2, message: 'odd', next_step } }),
+    };
+    const run = await world.run(...DEPLOYED);
+    expect(run.json).toMatchObject({
+      next_step: { action: 'rerun', command: expect.stringContaining('bun scripts/search-presence/monitor.ts') },
+    });
+  });
+
   test.each([
     ['report.worse', 'worse'],
     ['report.render', 'render'],
@@ -383,8 +396,17 @@ describe('restored state the run cannot read', () => {
     world.saved({ 'release-baseline.json': '{"version": 2}' });
     const run = await world.run(...DEPLOYED);
     expect(run.code).toBe(2);
-    expect(run.json).toMatchObject({ reason: 'state-restore-failed', value: 100 });
-    expect(world.stepOutput()).toBe('');
+    // A rerun would restore the same file, so the next step names the artifact to remove.
+    expect(run.json).toMatchObject({
+      reason: 'state-restore-failed',
+      value: 100,
+      next_step: {
+        action: 'fix-input',
+        command:
+          'gh api repos/brettdavies/agentnative-site/actions/runs/100/artifacts --jq \'.artifacts[] | select(.name == "search-presence-state") | .id\'',
+      },
+    });
+    expect(world.stepOutput()).not.toContain('state=');
     expect(world.skillCalls()).toEqual([]);
   });
 });

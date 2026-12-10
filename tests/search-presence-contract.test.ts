@@ -2,7 +2,7 @@
 // children may see, and what reaches a log, an artifact or an annotation.
 
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REASONS, RUNBOOK_URL } from '../scripts/search-presence/contract';
 import {
@@ -49,6 +49,15 @@ describe('arguments', () => {
       value: '506d0df',
       next_step: { command: 'git rev-parse 506d0df' },
     });
+  });
+
+  test.each([
+    [['weekly', '--apply'], '--apply'],
+    [['weekly', '--sha', 'a'.repeat(40), '--apply'], '--sha --apply'],
+    [['release', '--deploy-run', '1', '--sha', 'a'.repeat(40)], '--deploy-run --sha'],
+    [['release', '--force'], '--force'],
+  ])('%j is refused naming %s, not the whole command line', async (argv, value) => {
+    expect((await makeWorld().run(...argv)).json).toMatchObject({ reason: 'usage', value });
   });
 
   test('--out is required', async () => {
@@ -106,6 +115,16 @@ describe('what a run needs before it starts', () => {
       expect((await world.run('weekly')).json).toMatchObject({ reason: 'usage', value: name });
     },
   );
+
+  test('names every missing variable at once', async () => {
+    const world = makeWorld();
+    delete world.env.GH_TOKEN;
+    delete world.env.SEARCH_PRESENCE_STATE_DIR;
+    expect((await world.run('weekly')).json).toMatchObject({
+      reason: 'usage',
+      value: 'GH_TOKEN, SEARCH_PRESENCE_STATE_DIR',
+    });
+  });
 
   test.each([
     ['no key file', (root: string) => rmSync(join(root, 'public', `${KEY}.txt`)), 0],
@@ -189,6 +208,23 @@ describe('what the skill scripts see', () => {
   });
 });
 
+describe('what may be uploaded', () => {
+  test('a run says both directories are clean only after rewriting them, failed or not', async () => {
+    const world = makeWorld();
+    world.site.sitemapStatus = 502;
+    await world.run(...DEPLOYED);
+    expect(world.stepOutput()).toBe('state=cold\nscrubbed=true\n');
+  });
+
+  test('a run that cannot finish rewriting them says nothing, so neither is uploaded', async () => {
+    const world = makeWorld();
+    mkdirSync(world.stateDir, { recursive: true });
+    writeFileSync(join(world.stateDir, 'unreadable'), 'x', { mode: 0o000 });
+    expect((await world.run(...DEPLOYED)).code).toBe(2);
+    expect(world.stepOutput()).not.toContain('scrubbed');
+  });
+});
+
 describe('next steps', () => {
   test('on a runner, a rerun replays the failed run', async () => {
     const world = makeWorld();
@@ -199,7 +235,7 @@ describe('next steps', () => {
       reason: 'state-restore-failed',
       next_step: { action: 'rerun', command: 'gh run rerun 999 --repo brettdavies/agentnative-site --failed' },
     });
-    expect(world.stepOutput()).toBe('');
+    expect(world.stepOutput()).not.toContain('state=');
     expect(world.skillCalls()).toEqual([]);
   });
 

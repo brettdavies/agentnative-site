@@ -18,7 +18,7 @@ one. A cancelled release run sends nothing and moves no baseline, so the next re
 no notice for a cancellation: each report's `Last accepted send` line shows the gap.
 
 A release run selects URLs by comparing the live sitemap's dates with what the last accepted send recorded
-(`scripts/search-presence/select.ts#nextBaseline`):
+(`scripts/search-presence/select.ts#classify`):
 
 - **added:** in the sitemap, not in the baseline.
 - **changed:** its date is later than the baseline's.
@@ -33,9 +33,9 @@ did not go out is selected again at the next release.
 
 ## Dispatch
 
-Inputs: `mode` (`release` or `weekly`, default `weekly`), `sha` (release only: a full 40-hex commit; empty means the
-newest production deployment) and `dry_run` (release only, default `true`). A weekly run given a `sha` or
-`dry_run=false` fails with `usage`.
+Inputs: `mode` (`release` or `weekly`, default `weekly`), `sha` (release only: the full 40-hex commit of the
+production deployment the run records; empty means the newest) and `dry_run` (release only, default `true`). A weekly
+run given a `sha` or `dry_run=false` fails with `usage`.
 
 Run the weekly measurements now:
 
@@ -55,7 +55,8 @@ Send for the newest release, when its own run never ran or was cancelled:
 gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=release -f dry_run=false
 ```
 
-Send for one release by its commit:
+Send and record the run under an earlier release's commit. A `sha` does not narrow what goes out: every run reads the
+live sitemap and sends what changed since the last accepted send.
 
 ```bash
 gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=release -f sha=<40-hex sha> -f dry_run=false
@@ -71,11 +72,16 @@ gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site 
   on `main` (`scripts/search-presence/state.ts#restoreState`).
 
 Both artifacts are kept 90 days. The repository is public, so anyone can read the job summary and any signed-in GitHub
-user can download the artifacts. No secret's value is in either.
+user can download the artifacts. No secret's value is in either: each is uploaded only after the run rewrote every
+secret out of it. A run stopped by its time limit or cancelled uploads neither, and the next run restores the earlier
+state.
 
 In `summary.json`, `indexnow` is `sent`, `dry-run`, `nothing-to-send` or `not-sent`. On a dry run, `submitted.sent` and
 `removed.sent` count what would go out. `blocking` means the report holds a finding at or above the config's `fail_on`:
 a standing condition, which does not fail the run. A step reads `ran`, `failed` or `skipped`.
+
+A run started by a deploy run that made no production deployment exits 0, and its `summary.json` holds only
+`{"mode": "release", "skipped": "no-production-deployment"}`.
 
 ### Pull the reports
 
@@ -89,6 +95,7 @@ gh run list --repo brettdavies/agentnative-site --workflow search-presence-monit
 Download every report not yet in `$REPORTS_DIR`, one directory per run:
 
 ```bash
+: "${REPORTS_DIR:?set it to the folder that keeps the reports}"
 gh run list --repo brettdavies/agentnative-site --workflow search-presence-monitor.yml --branch main --limit 100 \
   --json databaseId,event,status,createdAt,displayTitle \
   --jq '.[] | select(.status == "completed" and (.event | IN("workflow_run", "schedule", "workflow_dispatch")))
@@ -170,7 +177,8 @@ A GitHub API read failed; `value` is the path. Rerun.
 
 ### sitemap-unreadable
 
-`https://anc.dev/sitemap.xml` did not answer 200 with a complete sitemap; `value` is the status or the transport error.
+`https://anc.dev/sitemap.xml` did not answer 200 with a complete list of anc.dev URLs; `value` is the status or what
+was wrong with it.
 Nothing was sent and the baseline did not move. Check the site, then rerun.
 
 ### step-failed
@@ -181,8 +189,9 @@ produced.
 
 ### skill-checkout-failed
 
-The workflow could not check out `brettdavies/agent-skills`: `SEARCH_PRESENCE_SKILL_TOKEN` is empty, expired, or lost
-its read access. Set it again with the command under [Secrets](#secrets), then rerun.
+The workflow could not check out `brettdavies/agent-skills`, most often because `SEARCH_PRESENCE_SKILL_TOKEN` is
+empty, expired, or lost its read access; the checkout step's log has the error. For the token, set it again with the
+command under [Secrets](#secrets), then rerun.
 
 ### production live, deploy run red
 
@@ -197,8 +206,15 @@ Without a rerun, the next release's selection covers the pages.
 
 ## Secrets
 
-All five live in the `search-presence` environment, whose deployment branch policy allows `main` only. Each comes from a
-1Password item and is set without the value appearing on a command line:
+All five live in the `search-presence` environment, whose deployment branch policy allows `main` only. Create the
+environment with that policy before the workflow first runs: a run that names a missing environment creates it with no
+policy, and the policy is what keeps a run of another branch from reading the secrets. Read it back:
+
+```bash
+gh api repos/brettdavies/agentnative-site/environments/search-presence --jq .deployment_branch_policy
+```
+
+Each secret comes from a 1Password item and is set without the value appearing on a command line:
 
 ```bash
 ~/.claude/skills/1password/scripts/read_field.sh "Bing Webmaster API Key - Personal Account" credential | gh secret set BING_WEBMASTER_API_KEY --env search-presence --repo brettdavies/agentnative-site
@@ -249,10 +265,12 @@ the reports above
 
 ## Run it locally
 
-Without `--apply` nothing is sent, and with no lane keys in the environment nothing is spent:
+Without `--apply` nothing is sent. The four empty assignments keep any lane key your shell exports away from the run,
+so nothing is spent:
 
 ```bash
-SKILL_DIR=<agent-skills checkout>/search-presence SEARCH_PRESENCE_STATE_DIR="$(mktemp -d)" \
+BING_WEBMASTER_API_KEY= BRAVE_SEARCH_API_KEY= ANTHROPIC_API_KEY= ANTHROPIC_WORKSPACE_ID= \
+  SKILL_DIR=<agent-skills checkout>/search-presence SEARCH_PRESENCE_STATE_DIR="$(mktemp -d)" \
   GH_TOKEN="$(gh auth token)" GITHUB_REPOSITORY=brettdavies/agentnative-site \
   bun scripts/search-presence/monitor.ts weekly --out "$(mktemp -d)" --json
 ```

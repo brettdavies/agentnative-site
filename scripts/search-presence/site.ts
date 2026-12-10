@@ -26,14 +26,9 @@ const invalid = (message: string, value: string) =>
 const within = (parent: string, child: string) => !relative(parent, child).startsWith('..');
 
 export function readSettings(deps: Deps, out: string): Settings {
-  const required = (name: string) => {
-    const value = deps.env[name];
-    if (!value) throw invalid(`${name} is not set`, name);
-    return value;
-  };
-  required('GITHUB_REPOSITORY');
-  required('GH_TOKEN');
-  const stateDir = resolve(deps.root, required('SEARCH_PRESENCE_STATE_DIR'));
+  const missing = ['GITHUB_REPOSITORY', 'GH_TOKEN', 'SEARCH_PRESENCE_STATE_DIR'].filter((name) => !deps.env[name]);
+  if (missing.length) throw invalid(`not set: ${missing.join(', ')}`, missing.join(', '));
+  const stateDir = resolve(deps.root, deps.env.SEARCH_PRESENCE_STATE_DIR ?? '');
   const published = join(deps.root, 'public');
   for (const dir of [resolve(deps.root, out), stateDir]) {
     // Secrets are rewritten out of every file in these two, which would destroy the committed key file.

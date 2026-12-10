@@ -33,12 +33,12 @@ async function restore(context: Context) {
     return await restoreState(context.deps, context.settings.stateDir);
   } catch (error) {
     const value = error instanceof SavedStateError ? error.runId : error instanceof GitHubError ? error.path : null;
+    const fix = error instanceof SavedStateError ? error.fix : undefined;
     throw new MonitorError({
       reason: 'state-restore-failed',
       message: errorText(error),
       value,
-      action: 'rerun',
-      command: context.rerun,
+      ...(fix ?? { action: 'rerun' as const, command: context.rerun }),
     });
   }
 }
@@ -117,6 +117,8 @@ async function monitor(options: Options, argv: string[], deps: Deps): Promise<nu
     // Both directories are uploaded, and the runner masks secrets in its log only.
     redactTree(out, redact);
     redactTree(settings.stateDir, redact);
+    // A run killed part way never gets here, and without this line the workflow uploads neither.
+    if (deps.env.GITHUB_OUTPUT) appendFileSync(deps.env.GITHUB_OUTPUT, 'scrubbed=true\n');
   }
 }
 

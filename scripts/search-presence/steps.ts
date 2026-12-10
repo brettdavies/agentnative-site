@@ -77,15 +77,16 @@ export function childMessage(ran: Ran): string {
   return childError(ran.stdout)?.message ?? (ran.stderr.trim().split('\n').at(-1) || 'no output');
 }
 
-/** The script's own next step when it names one this contract knows; otherwise run again. */
+/** The script's own next step when it names an action this contract knows; otherwise run again. */
 export function stepFailed(step: StepName, ran: Ran, rerun: string): MonitorError {
   const error = childError(ran.stdout);
+  const action = ACTIONS.find((known) => known === error?.next_step?.action);
   return new MonitorError({
     reason: 'step-failed',
     message: `the ${step} step exited ${ran.exit}: ${childMessage(ran)}`,
     value: step,
-    action: ACTIONS.find((action) => action === error?.next_step?.action) ?? 'rerun',
-    command: error?.next_step?.command || rerun,
+    action: action ?? 'rerun',
+    command: (action && error?.next_step?.command) || rerun,
     cause: error && { reason: error.reason, message: error.message, next_step: error.next_step },
   });
 }

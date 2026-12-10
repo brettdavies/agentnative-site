@@ -3,7 +3,7 @@
 // which run saved it.
 
 import { appendFileSync, mkdirSync } from 'node:fs';
-import { type Deps, errorText } from './contract';
+import { type Deps, errorText, type Fault } from './contract';
 import { github } from './github';
 import { readBaseline } from './select';
 import { exec, pick } from './steps';
@@ -32,6 +32,8 @@ export class SavedStateError extends Error {
     /** The run whose saved state could not be used; null when the directory held a file no run saved. */
     readonly runId: number | null,
     message: string,
+    /** What fixes it, when running again would restore the same thing. */
+    readonly fix?: Pick<Fault, 'action' | 'command'>,
   ) {
     super(message);
   }
@@ -89,7 +91,13 @@ export async function restoreState(deps: Deps, stateDir: string): Promise<Saved 
     readBaseline(stateDir);
   } catch (error) {
     const from = saved ? `run ${saved.run_id}` : stateDir;
-    throw new SavedStateError(saved?.run_id ?? null, `release-baseline.json from ${from} is unreadable: ${errorText(error)}`);
+    const message = `release-baseline.json from ${from} is unreadable: ${errorText(error)}`;
+    if (!saved) throw new SavedStateError(null, message);
+    const artifacts = `repos/${deps.env.GITHUB_REPOSITORY}/actions/runs/${saved.run_id}/artifacts`;
+    throw new SavedStateError(saved.run_id, message, {
+      action: 'fix-input',
+      command: `gh api ${artifacts} --jq '.artifacts[] | select(.name == "${STATE_ARTIFACT}") | .id'`,
+    });
   }
   if (deps.env.GITHUB_OUTPUT) appendFileSync(deps.env.GITHUB_OUTPUT, `state=${saved ? 'restored' : 'cold'}\n`);
   return saved;

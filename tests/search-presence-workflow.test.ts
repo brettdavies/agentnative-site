@@ -217,13 +217,15 @@ describe('what a run leaves behind', () => {
     expect(text()).not.toContain('continue-on-error');
   });
 
-  test('the state, only once the monitor has restored it', () => {
-    expect(upload('search-presence-state').if).toBe("always() && steps.monitor.outputs.state != ''");
+  test('the state, only once the monitor has restored it and rewritten the secrets out', () => {
+    expect(upload('search-presence-state').if).toBe(
+      "always() && steps.monitor.outputs.state != '' && steps.monitor.outputs.scrubbed == 'true'",
+    );
     expect(upload('search-presence-state').with?.path).toBe(monitorStep().env?.SEARCH_PRESENCE_STATE_DIR);
   });
 
-  test('the report, whatever happened', () => {
-    expect(upload('search-presence-report').if).toBe('always()');
+  test('the report after a failure too, once the secrets are rewritten out', () => {
+    expect(upload('search-presence-report').if).toBe("always() && steps.monitor.outputs.scrubbed == 'true'");
     expect(upload('search-presence-report').with?.path).toBe('${{ runner.temp }}/search-presence-out');
   });
 

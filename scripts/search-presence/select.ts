@@ -4,6 +4,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ORIGIN } from './contract';
 
 export interface PageDate {
   url: string;
@@ -42,7 +43,10 @@ export function parseSitemap(xml: string): PageDate[] {
     const loc = /<loc>\s*([^<]*?)\s*<\/loc>/.exec(match[1] ?? '')?.[1];
     const lastmod = /<lastmod>\s*(\d{4}-\d{2}-\d{2})/.exec(match[1] ?? '')?.[1];
     if (!loc || !lastmod) throw new Error('a <url> lacks a <loc> or a dated <lastmod>');
-    return { url: loc.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => ENTITIES[entity] ?? entity), lastmod };
+    const url = loc.replace(/&(?:amp|lt|gt|quot|apos);/g, (entity) => ENTITIES[entity] ?? entity);
+    // Every listed URL gets probed and may be sent to IndexNow, so none may point elsewhere.
+    if (!url.startsWith(`${ORIGIN}/`)) throw new Error(`a <loc> is not on ${ORIGIN}`);
+    return { url, lastmod };
   });
   if (pages.length === 0) throw new Error('the sitemap lists no URL');
   return pages;

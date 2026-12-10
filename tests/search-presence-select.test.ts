@@ -119,6 +119,10 @@ describe('the sitemap', () => {
     ['a truncated document', '<urlset><url><loc>https://anc.dev/</loc><lastmod>2026-12-10</lastmod></url>'],
     ['an empty list', '<urlset></urlset>'],
     ['a URL with no date', '<urlset><url><loc>https://anc.dev/</loc></url></urlset>'],
+    [
+      'a URL on another host',
+      '<urlset><url><loc>https://anc.dev.example/</loc><lastmod>2026-12-10</lastmod></url></urlset>',
+    ],
   ])('%s is refused rather than read as a short list', (_name, xml) => {
     expect(() => parseSitemap(xml)).toThrow();
   });

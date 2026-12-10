@@ -28,10 +28,11 @@ Modes:
 
 Options:
   --deploy-run <id>  serve the deployment this deploy run made
-  --sha <sha>        serve the deployment of this full 40-hex commit (default: the newest)
+  --sha <sha>        record the deployment of this full 40-hex commit (default: the newest);
+                     what is sent is always what is live now
   --apply            send to IndexNow; without it nothing is sent
   --out <dir>        where the report files go
-  --json             print one JSON object: the summary, or the error
+  --json             end with one JSON line: the summary, or the error
 
 Environment:
   SKILL_DIR                  the search-presence skill
@@ -67,7 +68,8 @@ function split(argv: string[]) {
   try {
     return parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
   } catch (error) {
-    throw usage(errorText(error), argv.join(' '));
+    const message = errorText(error);
+    throw usage(message, /Unknown option '([^']+)'/.exec(message)?.[1] ?? argv.join(' '));
   }
 }
 
@@ -81,10 +83,15 @@ export function parseArguments(argv: string[]): Options | null {
   }
   const { sha, apply = false, json = false, out } = values;
   const deployRun = values['deploy-run'];
-  if (mode === 'weekly' && (sha !== undefined || deployRun !== undefined || apply)) {
-    throw usage('weekly takes no --sha, --deploy-run or --apply: it sends nothing', argv.join(' '));
+  const releaseOnly = [deployRun !== undefined && '--deploy-run', sha !== undefined && '--sha', apply && '--apply'];
+  const given = releaseOnly.filter(Boolean).join(' ');
+  if (mode === 'weekly' && given) {
+    const dispatch = 'from a dispatch, leave sha empty and dry_run ticked';
+    throw usage(`weekly sends nothing, so it takes no --sha, --deploy-run or --apply (${dispatch})`, given);
   }
-  if (sha !== undefined && deployRun !== undefined) throw usage('pass --deploy-run or --sha, not both', argv.join(' '));
+  if (sha !== undefined && deployRun !== undefined) {
+    throw usage('pass --deploy-run or --sha, not both', '--deploy-run --sha');
+  }
   if (sha !== undefined && !/^[0-9a-f]{40}$/.test(sha)) {
     throw usage('--sha takes a full 40-hex commit', sha, `git rev-parse ${shellQuote(sha)}`);
   }

@@ -24,7 +24,7 @@ on:
         options: [release, weekly]
         default: weekly
       sha:
-        description: 'release only: the full commit of the production deployment (empty: the newest)'
+        description: 'release only: full commit of the deployment to record (empty: newest); what is sent is what is live'
         type: string
         default: ''
       dry_run:
@@ -77,7 +77,8 @@ jobs:
           read_field='~/.claude/skills/1password/scripts/read_field.sh'
           item='"GitHub Token - search-presence skill read (agent-skills)"'
           set_it="$read_field $item credential | gh secret set SEARCH_PRESENCE_SKILL_TOKEN --env search-presence --repo brettdavies/agentnative-site"
-          echo "::error title=skill-checkout-failed::SEARCH_PRESENCE_SKILL_TOKEN is empty, expired, or no longer reads agent-skills. Set it again: $set_it (docs/runbooks/search-presence-monitor.md#skill-checkout-failed)"
+          docs='https://github.com/brettdavies/agentnative-site/blob/main/docs/runbooks/search-presence-monitor.md#skill-checkout-failed'
+          echo "::error title=skill-checkout-failed::agent-skills did not check out, most often because SEARCH_PRESENCE_SKILL_TOKEN is empty, expired, or no longer reads it. The checkout step's log has the error. To set the token again: $set_it ($docs)"
 
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -129,10 +130,12 @@ jobs:
           esac
           bun scripts/search-presence/monitor.ts "${args[@]}" --out "$RUNNER_TEMP/search-presence-out" --json
 
+      # Both uploads wait for `scrubbed`: the monitor writes it after rewriting
+      # every secret out of both directories, which a killed step never does.
       - name: Save the state for the next run
         # Only once the monitor says the state is in place, so a failed restore
         # never replaces good state with an empty directory.
-        if: always() && steps.monitor.outputs.state != ''
+        if: always() && steps.monitor.outputs.state != '' && steps.monitor.outputs.scrubbed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: search-presence-state
@@ -141,7 +144,7 @@ jobs:
           overwrite: true
 
       - name: Upload the report
-        if: always()
+        if: always() && steps.monitor.outputs.scrubbed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: search-presence-report
