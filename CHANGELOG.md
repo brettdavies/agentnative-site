@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1796878535-g600d31f] - 2026-12-10
+
+### Changed
+
+- Change the `agent-native-cli` skill to describe `anc` 0.8.0 and scorecard schema 0.10, including the `waivers` field on `p5-must-force-yes` rows, and bump it to 0.7.1. by @brettdavies in [#625](https://github.com/brettdavies/agentnative-site/pull/625)
+- Change live CLI scoring on staging to anc 0.8.0, which writes scorecard schema 0.10. by @brettdavies in [#626](https://github.com/brettdavies/agentnative-site/pull/626)
+- Change every CLI scorecard to anc 0.8.0 and spec v0.8.0. `p3-must-version` judges `--version` alone, the JSON error rows run under a JSON mode a top-level subcommand declares, and `p7-should-timeout` applies only to serving and watching commands, so 23 tools score higher, 29 lower, and 60 hold the badge.
+- Change the coverage matrix to anc 0.8.0: `p1-should-tty-detection` gets its own source audit for prompts read without a stdin terminal check, the color terminal check moves to `p6-must-no-color`, and `p6-agents-md` is gone.
+
+### Removed
+
+- Remove xsv from the leaderboard: its Homebrew formula is disabled because the upstream repository is archived. by @brettdavies in [#626](https://github.com/brettdavies/agentnative-site/pull/626)
+
+**Full Changelog**: [v0.0.1796777648-gbebfcf4...v0.0.1796878535-g600d31f](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796777648-gbebfcf4...v0.0.1796878535-g600d31f)
+
 ## [0.0.1796777648-gbebfcf4] - 2026-12-09
 
 ### Breaking changes
