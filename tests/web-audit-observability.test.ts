@@ -4,11 +4,14 @@
 // provisioned, deduplicated once it is.
 
 import { describe, expect, test } from 'bun:test';
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { instrumentAuditEvents } from '../src/worker/audit-web/audit-log';
 import { sha256Hex } from '../src/worker/audit-web/cache';
+import { runWebAuditStream } from '../src/worker/audit-web/core';
 import { type AuditEvent, runWebAudit } from '../src/worker/audit-web/engine';
 import type { DomainBudget } from '../src/worker/audit-web/follow-requests';
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
+import { targetOfHost } from '../src/worker/audit-web/web-target';
 import { notifyFailure } from '../src/worker/notify';
 import {
   aiCatalog,
@@ -284,11 +287,9 @@ describe('instrumentAuditEvents', () => {
 describe('notifyFailure', () => {
   const alert = { key: 'test-alert', subject: 's', text: 't' };
 
-  test('is a no-op until the binding and addresses are provisioned', async () => {
+  test('is a no-op until the binding is provisioned', async () => {
     expect(await notifyFailure({}, alert)).toBe('unprovisioned');
-    expect(await notifyFailure({ ALERT_EMAIL_FROM: 'a@example.com', ALERT_EMAIL_TO: 'b@example.com' }, alert)).toBe(
-      'unprovisioned',
-    );
+    expect(await notifyFailure({ SCORE_KV: fakeKv() }, alert)).toBe('unprovisioned');
   });
 
   test('sends once, then dedupes within the TTL window', async () => {
@@ -300,15 +301,13 @@ describe('notifyFailure', () => {
           return {};
         },
       },
-      ALERT_EMAIL_FROM: 'alerts@example.com',
-      ALERT_EMAIL_TO: 'ops@example.com',
       SCORE_KV: fakeKv(),
     };
     expect(await notifyFailure(env, alert)).toBe('sent');
     expect(await notifyFailure(env, alert)).toBe('deduped');
     expect(sent.length).toBe(1);
-    expect(sent[0].from).toBe('alerts@example.com');
-    expect(sent[0].to).toBe('ops@example.com');
+    expect(sent[0].from).toBe(ALERT_SENDER_EMAIL);
+    expect(sent[0].to).toBe(OPERATOR_CONTACT_EMAIL);
   });
 
   test('a failed send is reported, never thrown', async () => {
@@ -320,8 +319,6 @@ describe('notifyFailure', () => {
             throw new Error('domain not onboarded');
           },
         },
-        ALERT_EMAIL_FROM: 'alerts@example.com',
-        ALERT_EMAIL_TO: 'ops@example.com',
       };
       expect(await notifyFailure(env, alert)).toBe('send_failed');
       const failed = logs.records.find((r) => r.record.scope === 'notify.send_failed');
@@ -334,8 +331,6 @@ describe('notifyFailure', () => {
   test('a dedupe write that throws after a send still answers sent', async () => {
     const env = {
       EMAIL: { send: async () => ({}) },
-      ALERT_EMAIL_FROM: 'alerts@example.com',
-      ALERT_EMAIL_TO: 'ops@example.com',
       SCORE_KV: {
         get: async () => null,
         put: () => {
@@ -362,8 +357,6 @@ describe('notifyFailure', () => {
             return {};
           },
         },
-        ALERT_EMAIL_FROM: 'alerts@example.com',
-        ALERT_EMAIL_TO: 'ops@example.com',
         SCORE_KV: fakeKv(),
       };
       expect(await notifyFailure(env, alert)).toBe('send_failed');
@@ -372,5 +365,44 @@ describe('notifyFailure', () => {
     } finally {
       logs.restore();
     }
+  });
+});
+
+// Staging and production send to one inbox, so the subject is what tells the
+// operator which environment's audit engine threw.
+describe('audit-engine failure alert', () => {
+  test('names the environment in the subject', async () => {
+    const sent: SentMessage[] = [];
+    const env = {
+      ASSETS: { fetch: async () => new Response('', { status: 500 }) } as unknown as Fetcher,
+      SCORE_CACHE: {} as unknown as R2Bucket,
+      SCORE_KV: fakeKv(),
+      EMAIL: {
+        send: async (m: SentMessage) => {
+          sent.push(m);
+          return {};
+        },
+      },
+      TELEMETRY_ENVIRONMENT: 'staging',
+    };
+    const logs = captureLogs();
+    const types: string[] = [];
+    try {
+      for await (const event of runWebAuditStream({
+        env,
+        target: targetOfHost('example.com'),
+        siteType: null,
+        listing: false,
+        followDeclarations: false,
+        origin: 'https://anc.dev',
+        surface: 'stream',
+      })) {
+        types.push(event.type);
+      }
+    } finally {
+      logs.restore();
+    }
+    expect(types.at(-1)).toBe('error');
+    expect(sent.map((m) => m.subject)).toEqual(['web-audit stream task failed (staging)']);
   });
 });

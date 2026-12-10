@@ -1,27 +1,25 @@
 // Operator failure notifications over Cloudflare Email Service (Email
-// Sending, public beta). Fully optional: until the `send_email` binding and
-// the ALERT_EMAIL_* vars are provisioned, every call is a no-op, so this
-// module is safe to wire ahead of the account-level onboarding (domain
-// onboarding + destination-address verification happen in the dashboard;
-// steps in docs/runbooks/web-audit-operations.md § Failure notifications).
+// Sending, public beta), from and to the addresses in
+// src/shared/operator-contact.ts. An environment without the `send_email`
+// binding makes every call a no-op that returns 'unprovisioned';
+// provisioning steps in docs/runbooks/web-audit-operations.md § Failure
+// notifications.
 //
 // Sends are deduplicated per alert key through SCORE_KV (one email per key
 // per hour) so a hot failure loop cannot flood the inbox or burn through
 // the Email Sending quota.
 
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { emitLog } from './telemetry/log';
 
-// Structural type for the Email Sending Workers binding (env.EMAIL.send with
-// a message object). Declared locally because the generated types only carry
-// it once the binding exists in wrangler.jsonc.
+// Structural type for the one Email Sending call made here, narrower than the
+// generated `SendEmail`, so callers and tests can pass a stub `send`.
 interface EmailSender {
   send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown>;
 }
 
 export interface NotifyEnv {
   EMAIL?: EmailSender;
-  ALERT_EMAIL_FROM?: string;
-  ALERT_EMAIL_TO?: string;
   SCORE_KV?: KVNamespace;
 }
 
@@ -37,7 +35,7 @@ export async function notifyFailure(
   env: NotifyEnv,
   alert: { key: string; subject: string; text: string },
 ): Promise<'sent' | 'deduped' | 'unprovisioned' | 'send_failed'> {
-  if (!env.EMAIL || !env.ALERT_EMAIL_FROM || !env.ALERT_EMAIL_TO) return 'unprovisioned';
+  if (!env.EMAIL) return 'unprovisioned';
   const dedupeKey = `alert:${alert.key}`;
   try {
     if (env.SCORE_KV && (await env.SCORE_KV.get(dedupeKey)) !== null) return 'deduped';
@@ -47,8 +45,8 @@ export async function notifyFailure(
   }
   try {
     await env.EMAIL.send({
-      from: env.ALERT_EMAIL_FROM,
-      to: env.ALERT_EMAIL_TO,
+      from: ALERT_SENDER_EMAIL,
+      to: OPERATOR_CONTACT_EMAIL,
       subject: alert.subject,
       text: alert.text,
     });

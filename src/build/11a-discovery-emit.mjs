@@ -44,11 +44,11 @@ import {
   SEP_1649_CARD_PATH,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
+import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
 
 const MCP_SPEC_VERSION = '2026-07-28';
 const MCP_CARD_VERSION = '1.0';
-const ANC_CONTACT = '97-boss-beetle@icloud.com';
 
 // A card's name and its catalog identifier name the server, not the
 // deployment serving them, so both stay on the canonical host the way
@@ -134,7 +134,7 @@ function buildMcpDescriptor(baseUrl) {
 function buildSecurityTxt(baseUrl) {
   const expires = expiresInOneYearIso();
   return [
-    `Contact: mailto:${ANC_CONTACT}`,
+    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
     `Expires: ${expires}`,
     'Preferred-Languages: en',
     `Canonical: ${baseUrl}/.well-known/security.txt`,
@@ -153,7 +153,7 @@ function buildAiTxt(baseUrl) {
     'Allow-AI-Training: yes',
     'Allow-Inference: yes',
     `Programmatic-API: ${baseUrl}/mcp`,
-    `Contact: mailto:${ANC_CONTACT}`,
+    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }
@@ -373,7 +373,7 @@ function buildAuthMd(baseUrl) {
     '',
     '## Contact',
     '',
-    `mailto:${ANC_CONTACT}`,
+    `mailto:${OPERATOR_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }

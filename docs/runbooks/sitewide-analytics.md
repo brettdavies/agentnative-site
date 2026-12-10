@@ -156,7 +156,9 @@ Records the Custom Dashboard over `httpRequests1dGroups`: its name and panels. N
 
 ## Email Sending onboarding
 
-Unprovisioned; the alert path returns `unprovisioned` until onboarding completes. Steps:
+`anc.dev` is onboarded to Email Sending, with its bounce, SPF, DKIM and DMARC records on `cf-bounce.anc.dev`, and the
+published contact in `src/shared/operator-contact.ts` is a verified destination address. Both `wrangler.jsonc` blocks
+bind `EMAIL`; the module names the sender and the recipient. Steps and checks:
 [`docs/runbooks/web-audit-operations.md` § Failure notifications](./web-audit-operations.md#failure-notifications).
 
 ## Verification discipline

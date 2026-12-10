@@ -12,6 +12,7 @@
 
 import { expect, test } from '@playwright/test';
 import { MCP_DISCOVERY_DOCUMENTS } from '../../src/shared/mcp-discovery';
+import { OPERATOR_CONTACT_EMAIL } from '../../src/shared/operator-contact';
 
 const STAGING_BASE = process.env.ANC_STAGING_BASE_URL;
 
@@ -110,11 +111,11 @@ test.describe('staging SEP-2127 server card and AI catalog', () => {
 });
 
 test.describe('staging /.well-known/security.txt', () => {
-  test('carries Contact 97-boss-beetle@icloud.com and a valid Expires field', async ({ request }) => {
+  test(`carries Contact ${OPERATOR_CONTACT_EMAIL} and a valid Expires field`, async ({ request }) => {
     const res = await request.get(`${STAGING_BASE}/.well-known/security.txt`);
     expect(res.status()).toBe(200);
     const text = await res.text();
-    expect(text).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(text).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     const match = text.match(/^Expires:\s+(\S+)/m);
     expect(match).not.toBeNull();
     expect(() => new Date(match?.[1] ?? '')).not.toThrow();
@@ -129,7 +130,7 @@ test.describe('staging /.well-known/ai.txt', () => {
     // Navigational: the endpoint declaration names the deployment serving
     // this document, so on staging it is the staging host.
     expect(text).toContain(`Programmatic-API: ${STAGING_BASE}/mcp`);
-    expect(text).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(text).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     expect(text).toContain('Allow-AI-Training: yes');
     expect(text).toContain('Allow-Inference: yes');
   });

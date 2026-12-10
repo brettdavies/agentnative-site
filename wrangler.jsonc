@@ -264,6 +264,10 @@
       "dataset": "anc_live_score_prod"
     }
   ],
+  // Operator failure alerts (src/worker/notify.ts), sent from and to the
+  // addresses in src/shared/operator-contact.ts; setup steps in
+  // docs/runbooks/web-audit-operations.md § Failure notifications.
+  "send_email": [{ "name": "EMAIL" }],
   // Production Turnstile sitekey. The homepage form template reads
   // TURNSTILE_SITEKEY from this env var to render the invisible widget;
   // an empty value disables the form with a "not yet live" message. The
@@ -489,6 +493,8 @@
           "dataset": "anc_live_score_staging"
         }
       ],
+      // send_email is non-inheritable; mirrors the top-level binding.
+      "send_email": [{ "name": "EMAIL" }],
       // Cloudflare's "always passes" test sitekey (public, documented at
       // https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
       // Pairs with the corresponding always-pass test SECRET on the

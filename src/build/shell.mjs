@@ -17,6 +17,7 @@ import {
 } from '../shared/breadcrumb.ts';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-discovery';
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
+import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
@@ -54,10 +55,6 @@ export const NAV_LINKS = [
   { label: 'Skill', href: '/skill', match: ['/skill'] },
   { label: 'About', href: '/about', match: ['/about'] },
 ];
-
-// Published in `.well-known/security.txt` and `ai.txt`; the same address the
-// Organization node hands a crawler.
-const CONTACT_EMAIL = '97-boss-beetle@icloud.com';
 
 const navCurrent = (path, patterns) =>
   patterns.some((p) => (p instanceof RegExp ? p.test(path) : path === p || path.startsWith(`${p}/`)));
@@ -337,7 +334,7 @@ export function emitShell({
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'technical support',
-          email: CONTACT_EMAIL,
+          email: OPERATOR_CONTACT_EMAIL,
           url: `${base}/.well-known/security.txt`,
         },
       },

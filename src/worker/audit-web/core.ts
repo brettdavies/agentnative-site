@@ -65,6 +65,8 @@ export interface WebCoreEnv extends AuditLogEnv, NotifyEnv, FollowSwitchEnv, Dom
   ASSETS: Fetcher;
   SCORE_CACHE: R2Bucket;
   SCORE_KV?: KVNamespace;
+  /** Names the environment in failure-alert subjects, since every environment alerts one inbox. */
+  TELEMETRY_ENVIRONMENT?: string;
 }
 
 export { prepareWebTarget, type WebTarget } from './web-target';
@@ -362,7 +364,7 @@ export async function* runWebAuditStream(input: RunWebAuditInput): AsyncGenerato
     yield { type: 'error', error: { code: 'unreachable', message, cta: CTA_RETRY } };
     await notifyFailure(env, {
       key: `web-audit-${input.surface}`,
-      subject: `web-audit ${input.surface} task failed`,
+      subject: `web-audit ${input.surface} task failed (${env.TELEMETRY_ENVIRONMENT ?? 'unset'})`,
       text: `The ${input.surface} audit task threw for ${requested.canonical}: ${message}`,
     });
   }
