@@ -20,6 +20,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { OG_RENDERED_MAX_ATTEMPTS, OG_RENDERED_PURGE_TAG_LIMIT } from '../src/worker/og/rendered-consumer';
 
 const WRANGLER_PATH = join(import.meta.dir, '..', 'wrangler.jsonc');
@@ -573,11 +574,11 @@ describe('wrangler.jsonc — TELEMETRY_ENVIRONMENT var (telemetry plan U3)', () 
   });
 });
 
-// notifyFailure returns 'unprovisioned' when the EMAIL binding or either
-// address is missing, and logs nothing for it, so a dropped entry silences
-// every operator alert without an error anywhere. send_email and vars are
-// both non-inheritable, so each block declares all three.
-describe('wrangler.jsonc — operator alert email binding and addresses', () => {
+// notifyFailure returns 'unprovisioned' when the EMAIL binding is missing,
+// and logs nothing for it, so a dropped entry silences every operator alert
+// without an error anywhere. send_email is non-inheritable, so each block
+// declares it. The addresses come from src/shared/operator-contact.ts alone.
+describe('wrangler.jsonc — operator alert email binding', () => {
   const config = loadWranglerConfig();
   const staging = getStagingEnv(config);
 
@@ -585,14 +586,17 @@ describe('wrangler.jsonc — operator alert email binding and addresses', () => 
     ['top-level', config],
     ['env.staging', staging],
   ] as const) {
-    test(`${label} binds send_email as EMAIL and names the alert sender and recipient`, () => {
+    test(`${label} binds send_email as EMAIL`, () => {
       const bindings = ((block.send_email ?? []) as Array<Record<string, unknown>>).map((b) => b.name);
       expect(bindings, `${label} send_email`).toEqual(['EMAIL']);
-      const vars = (block.vars ?? {}) as Record<string, unknown>;
-      expect(vars.ALERT_EMAIL_FROM, `${label} ALERT_EMAIL_FROM`).toBe('alerts@anc.dev');
-      expect(vars.ALERT_EMAIL_TO, `${label} ALERT_EMAIL_TO`).toBe('97-boss-beetle@icloud.com');
     });
   }
+
+  test('names neither alert address, which the shared module holds', () => {
+    const raw = readFileSync(WRANGLER_PATH, 'utf8');
+    expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
+    expect(raw.includes(ALERT_SENDER_EMAIL), 'wrangler.jsonc names the alert sender').toBe(false);
+  });
 });
 
 const SECRET_BOUND_MCP_FLAGS = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED'] as const;

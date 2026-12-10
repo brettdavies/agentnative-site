@@ -4,6 +4,7 @@
 // provisioned, deduplicated once it is.
 
 import { describe, expect, test } from 'bun:test';
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { instrumentAuditEvents } from '../src/worker/audit-web/audit-log';
 import { sha256Hex } from '../src/worker/audit-web/cache';
 import { runWebAuditStream } from '../src/worker/audit-web/core';
@@ -286,11 +287,9 @@ describe('instrumentAuditEvents', () => {
 describe('notifyFailure', () => {
   const alert = { key: 'test-alert', subject: 's', text: 't' };
 
-  test('is a no-op until the binding and addresses are provisioned', async () => {
+  test('is a no-op until the binding is provisioned', async () => {
     expect(await notifyFailure({}, alert)).toBe('unprovisioned');
-    expect(await notifyFailure({ ALERT_EMAIL_FROM: 'a@example.com', ALERT_EMAIL_TO: 'b@example.com' }, alert)).toBe(
-      'unprovisioned',
-    );
+    expect(await notifyFailure({ SCORE_KV: fakeKv() }, alert)).toBe('unprovisioned');
   });
 
   test('sends once, then dedupes within the TTL window', async () => {
@@ -302,15 +301,13 @@ describe('notifyFailure', () => {
           return {};
         },
       },
-      ALERT_EMAIL_FROM: 'alerts@example.com',
-      ALERT_EMAIL_TO: 'ops@example.com',
       SCORE_KV: fakeKv(),
     };
     expect(await notifyFailure(env, alert)).toBe('sent');
     expect(await notifyFailure(env, alert)).toBe('deduped');
     expect(sent.length).toBe(1);
-    expect(sent[0].from).toBe('alerts@example.com');
-    expect(sent[0].to).toBe('ops@example.com');
+    expect(sent[0].from).toBe(ALERT_SENDER_EMAIL);
+    expect(sent[0].to).toBe(OPERATOR_CONTACT_EMAIL);
   });
 
   test('a failed send is reported, never thrown', async () => {
@@ -322,8 +319,6 @@ describe('notifyFailure', () => {
             throw new Error('domain not onboarded');
           },
         },
-        ALERT_EMAIL_FROM: 'alerts@example.com',
-        ALERT_EMAIL_TO: 'ops@example.com',
       };
       expect(await notifyFailure(env, alert)).toBe('send_failed');
       const failed = logs.records.find((r) => r.record.scope === 'notify.send_failed');
@@ -336,8 +331,6 @@ describe('notifyFailure', () => {
   test('a dedupe write that throws after a send still answers sent', async () => {
     const env = {
       EMAIL: { send: async () => ({}) },
-      ALERT_EMAIL_FROM: 'alerts@example.com',
-      ALERT_EMAIL_TO: 'ops@example.com',
       SCORE_KV: {
         get: async () => null,
         put: () => {
@@ -364,8 +357,6 @@ describe('notifyFailure', () => {
             return {};
           },
         },
-        ALERT_EMAIL_FROM: 'alerts@example.com',
-        ALERT_EMAIL_TO: 'ops@example.com',
         SCORE_KV: fakeKv(),
       };
       expect(await notifyFailure(env, alert)).toBe('send_failed');
@@ -392,8 +383,6 @@ describe('audit-engine failure alert', () => {
           return {};
         },
       },
-      ALERT_EMAIL_FROM: 'alerts@anc.dev',
-      ALERT_EMAIL_TO: '97-boss-beetle@icloud.com',
       TELEMETRY_ENVIRONMENT: 'staging',
     };
     const logs = captureLogs();

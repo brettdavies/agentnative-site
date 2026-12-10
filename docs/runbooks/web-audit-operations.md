@@ -338,9 +338,10 @@ cannot honestly reach.
 `src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
 production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
 same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
-Alerts go from `alerts@anc.dev` to `97-boss-beetle@icloud.com`, the contact `/.well-known/security.txt` publishes. An
-environment without the binding or either address gets `unprovisioned` from `notifyFailure`, and its failures show only
-in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake check.
+Alerts go from `ALERT_SENDER_EMAIL` to `OPERATOR_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, the contact
+`/.well-known/security.txt` publishes. An environment without the binding gets `unprovisioned` from `notifyFailure`, and
+its failures show only in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake
+check.
 
 Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
@@ -348,18 +349,18 @@ Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
 2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
    destination addresses is free on all plans.
-3. Both `wrangler.jsonc` blocks declare the binding and the addresses, pinned by `tests/wrangler-config.test.ts`. A
-   `dev` merge deploys the staging block; the top-level block reaches production with the next release.
+3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
+   `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
+   the staging block; the top-level block reaches production with the next release.
 
    ```jsonc
-   "send_email": [{ "name": "EMAIL" }],
-   "vars": { "ALERT_EMAIL_FROM": "alerts@anc.dev", "ALERT_EMAIL_TO": "97-boss-beetle@icloud.com" }
+   "send_email": [{ "name": "EMAIL" }]
    ```
 
 4. Confirm each environment after its first deploy with the binding, without forcing an audit failure:
-   - Read-only binding check: the deployed version lists the `EMAIL` `send_email` binding and both `ALERT_EMAIL_*` vars
+   - Read-only binding check: the deployed version lists the `EMAIL` `send_email` binding
      (`bun x wrangler versions view <version-id> --env staging`; production takes no `--env`).
-   - One test send from `alerts@anc.dev` to the verified address through the Email Sending REST API. It exercises the
+   - One test send from the module's sender to its contact address through the Email Sending REST API. It exercises the
      domain, the sender, and the recipient without running the Worker.
    - On the first real alert: an `alert:<key>` entry in that environment's `SCORE_KV`
      (`bun x wrangler kv key list --binding SCORE_KV --prefix alert: --remote`, plus `--env staging` there), expiring an

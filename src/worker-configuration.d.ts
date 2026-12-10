@@ -22,8 +22,6 @@ interface __BaseEnv_Env {
 	MCP_LEGACY_ENABLED: "true";
 	WEB_AUDIT_DEBUG?: "true";
 	TELEMETRY_ENVIRONMENT: "staging" | "production";
-	ALERT_EMAIL_FROM: "alerts@anc.dev";
-	ALERT_EMAIL_TO: "97-boss-beetle@icloud.com";
 	TURNSTILE_SECRET: string;
 	SESSION_HMAC_SECRET: string;
 	MCP_ENABLED: string;
@@ -58,8 +56,6 @@ declare namespace Cloudflare {
 		MCP_LEGACY_ENABLED: "true";
 		WEB_AUDIT_DEBUG: "true";
 		TELEMETRY_ENVIRONMENT: "staging";
-		ALERT_EMAIL_FROM: "alerts@anc.dev";
-		ALERT_EMAIL_TO: "97-boss-beetle@icloud.com";
 		TURNSTILE_SECRET: string;
 		SESSION_HMAC_SECRET: string;
 		MCP_ENABLED: string;
@@ -75,7 +71,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITEKEY" | "MCP_CACHE_BYPASS_ALLOWED" | "WEB_AUDIT_ENABLED" | "WEB_AUDIT_FOLLOW_ENABLED" | "MCP_LEGACY_ENABLED" | "WEB_AUDIT_DEBUG" | "TELEMETRY_ENVIRONMENT" | "ALERT_EMAIL_FROM" | "ALERT_EMAIL_TO" | "TURNSTILE_SECRET" | "SESSION_HMAC_SECRET" | "MCP_ENABLED" | "MCP_LIVE_SCORING_ENABLED">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITEKEY" | "MCP_CACHE_BYPASS_ALLOWED" | "WEB_AUDIT_ENABLED" | "WEB_AUDIT_FOLLOW_ENABLED" | "MCP_LEGACY_ENABLED" | "WEB_AUDIT_DEBUG" | "TELEMETRY_ENVIRONMENT" | "TURNSTILE_SECRET" | "SESSION_HMAC_SECRET" | "MCP_ENABLED" | "MCP_LIVE_SCORING_ENABLED">> {}
 }
 
 // Begin runtime types

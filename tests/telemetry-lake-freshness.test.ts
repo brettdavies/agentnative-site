@@ -34,9 +34,7 @@ function lakeBucket(pages: LakeObject[][], listCalls: ListCall[] = []): R2Bucket
   } as unknown as R2Bucket;
 }
 
-function alertEnv(
-  sent: SentMessage[],
-): Pick<LakeFreshnessEnv, 'EMAIL' | 'ALERT_EMAIL_FROM' | 'ALERT_EMAIL_TO' | 'SCORE_KV'> {
+function alertEnv(sent: SentMessage[]): Pick<LakeFreshnessEnv, 'EMAIL' | 'SCORE_KV'> {
   return {
     EMAIL: {
       send: async (m: SentMessage) => {
@@ -44,8 +42,6 @@ function alertEnv(
         return {};
       },
     },
-    ALERT_EMAIL_FROM: 'alerts@example.com',
-    ALERT_EMAIL_TO: 'ops@example.com',
     SCORE_KV: fakeKv(),
   };
 }
