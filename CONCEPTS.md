@@ -164,14 +164,15 @@ scorecards ship with the site; live-scoring scorecards stream back to the user a
 ### Live cache
 
 Where the **Live-scoring sandbox** keeps the scorecards it produces, so a repeat request for the same **Target** returns
-the stored **Scorecard** without running the sandbox again.
+the stored **Scorecard** without running the sandbox again. A branch-scoped target's entry is a snapshot for its result
+page; a new request for it always runs the sandbox.
 
 An entry is keyed by the target and the spec version the site was built with, not by the anc version that wrote it, so
 an anc upgrade that leaves the spec version alone keeps serving results the earlier anc wrote until they expire. Entries
-expire a fixed time after they are written, and a hit does not extend one. A curated **Registry entry** wins over the
-live cache. The MCP read path reports a cache hit as its own source, distinct from a fresh audit and from a registry
-scorecard. Only staging can be told to skip the cache, so on production a request reaches the sandbox only for a target
-the cache does not hold.
+expire a fixed time after they are written, and a hit does not extend one. A **Registry entry** that carries a committed
+scorecard wins over the live cache. The MCP audit tool reports a cache hit as its own source, distinct from a fresh
+audit and from a registry scorecard. Only staging lets an MCP audit skip the cache; on any environment, a re-audit from
+a result page skips it and runs the sandbox.
 
 ### Install spec
 
@@ -477,7 +478,7 @@ change may move both pins together in one change instead. The promoted pin reach
 change made only on main, or the next overlay carries the old pin back.
 
 A promotion that changes the anc version but not the spec version leaves the **Live cache** holding results the earlier
-anc wrote, so showing that the promoted image runs needs a target the cache does not hold.
+anc wrote, so showing that the promoted image runs needs a target the cache does not hold, or a re-audit.
 
 ### Deploy stamp
 
