@@ -219,15 +219,6 @@ tools:
     install: brew install jq
     description: Command-line JSON processor
 
-  - name: xsv
-    repo: BurntSushi/xsv
-    binary: xsv
-    language: Rust
-    tier: workhorse
-    creator: Andrew Gallant
-    install: brew install xsv
-    description: A fast CSV command-line toolkit
-
   # View & inspect
   - name: bat
     repo: sharkdp/bat
