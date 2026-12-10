@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "results": [
     {
       "id": "p3-must-top-level-examples",
@@ -14,7 +14,7 @@
     },
     {
       "id": "p3-must-version",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -25,7 +25,7 @@
     },
     {
       "id": "p3-should-version-short",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "opt_out",
-      "evidence": "no option definition in --help, or in the --help of the 22 subcommands read, declares --output, --format, --output-format, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "no option definition in --help, or in the --help of the 22 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 22 subcommands read, declares --output, --format, --output-format, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 22 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -306,7 +306,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "list-style subcommand(s) with no limit flag in their --help: list (looked for --limit, --max-results, --max, --top, or a -n that bounds a count). SHOULD-tier: callers should be able to bound response size directly rather than scrape-then-truncate.",
+      "evidence": "list-style subcommand(s) with no limit flag in their --help: list (looked for --limit, --max-results, a --max or --top whose description names a count of returned items, or a -n that bounds a count, the options P7 accepts). SHOULD-tier: callers should be able to bound response size directly rather than scrape-then-truncate.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -317,7 +317,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "no list-style subcommand advertises a cursor/page flag in its --help: list (looked for --after, --before, --cursor, --page, --offset). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
+      "evidence": "no list-style subcommand advertises a cursor flag in its --help: list (looked for --after, --before, --cursor, the names P7 accepts). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p7-cursor-pagination"
@@ -383,7 +383,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/run/start/stream); vacuous skip for the conditional SHOULD.",
+      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/stream), and the top-level help describes no server or watcher, the two signals P7 names; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-timeout-behavioral"
@@ -412,22 +412,22 @@
     },
     {
       "id": "p2-must-json-errors",
-      "label": "Errors emit JSON envelope with discriminant + type id + message roles under `--output json`",
+      "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); MUST applies only to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; MUST applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
     },
     {
       "id": "p4-should-json-error-output",
-      "label": "`--output json` produces JSON-formatted errors",
+      "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); SHOULD applies only to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; SHOULD applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -438,7 +438,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; envelope-consistency only applies to CLIs that opt into the JSON contract.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -489,7 +489,7 @@
     },
     {
       "id": "p5-must-force-yes",
-      "label": "Destructive subcommands require `--force` or `--yes`",
+      "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
       "status": "skip",
@@ -547,19 +547,19 @@
   },
   "audience": "agent-optimized",
   "audit_profile": null,
-  "spec_version": "0.6.0",
+  "spec_version": "0.8.0",
   "tool": {
     "name": "pastel",
     "binary": "pastel",
     "version": "pastel 0.12.0"
   },
   "anc": {
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "run": {
     "invocation": "anc audit --command pastel --output json",
-    "started_at": "2026-10-28T15:55:14.406713617Z",
-    "duration_ms": 300,
+    "started_at": "2026-12-10T04:14:19.091499058Z",
+    "duration_ms": 317,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

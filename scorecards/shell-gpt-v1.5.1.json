@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "results": [
     {
       "id": "p3-must-top-level-examples",
@@ -14,7 +14,7 @@
     },
     {
       "id": "p3-must-version",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "fail",
@@ -25,11 +25,11 @@
     },
     {
       "id": "p3-should-version-short",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "fail",
-      "evidence": "`--version` exited with code 1",
+      "status": "warn",
+      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "opt_out",
-      "evidence": "no option definition in --help declares --output, --format, --output-format, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help declares --output, --format, --output-format, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -348,7 +348,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/run/start/stream); vacuous skip for the conditional SHOULD.",
+      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/stream), and the top-level help describes no server or watcher, the two signals P7 names; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-timeout-behavioral"
@@ -377,22 +377,22 @@
     },
     {
       "id": "p2-must-json-errors",
-      "label": "Errors emit JSON envelope with discriminant + type id + message roles under `--output json`",
+      "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); MUST applies only to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; MUST applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
     },
     {
       "id": "p4-should-json-error-output",
-      "label": "`--output json` produces JSON-formatted errors",
+      "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); SHOULD applies only to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; SHOULD applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -403,7 +403,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; envelope-consistency only applies to CLIs that opt into the JSON contract.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -454,7 +454,7 @@
     },
     {
       "id": "p5-must-force-yes",
-      "label": "Destructive subcommands require `--force` or `--yes`",
+      "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
       "status": "skip",
@@ -489,8 +489,8 @@
   "summary": {
     "total": 44,
     "pass": 6,
-    "warn": 11,
-    "fail": 4,
+    "warn": 12,
+    "fail": 3,
     "opt_out": 1,
     "n_a": 5,
     "skip": 17,
@@ -512,19 +512,19 @@
   },
   "audience": "agent-optimized",
   "audit_profile": null,
-  "spec_version": "0.6.0",
+  "spec_version": "0.8.0",
   "tool": {
     "name": "sgpt",
     "binary": "sgpt",
     "version": null
   },
   "anc": {
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "run": {
     "invocation": "anc audit --command sgpt --output json",
-    "started_at": "2026-10-28T15:54:21.774693964Z",
-    "duration_ms": 703,
+    "started_at": "2026-12-10T04:13:39.185825257Z",
+    "duration_ms": 648,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -537,7 +537,7 @@
   },
   "badge": {
     "eligible": false,
-    "score_pct": 52,
+    "score_pct": 55,
     "embed_markdown": null,
     "scorecard_url": "https://anc.dev/score/sgpt",
     "badge_url": "https://anc.dev/badge/sgpt.svg",
