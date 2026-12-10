@@ -8,7 +8,7 @@ The standard's own version history lives in the
 the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
 date is the UTC day the release shipped.
 
-## 2026-12-09
+## 2026-12-10
 
 ### Added
 
