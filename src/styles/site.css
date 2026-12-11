@@ -259,7 +259,7 @@ main .anchor-icon {
   color: var(--must, #af2b25);
 }
 .rfc-should {
-  color: var(--should, #a16100);
+  color: var(--should, #945f0e);
 }
 .rfc-may {
   color: var(--may, #007980);
@@ -2627,7 +2627,7 @@ main .remediation__body {
   color: var(--may, #007980);
 }
 .audit--warn .audit__status {
-  color: var(--should, #a16100);
+  color: var(--should, #945f0e);
 }
 .audit--fail .audit__status {
   color: var(--must, #af2b25);
@@ -2641,7 +2641,7 @@ main .remediation__body {
 /* opt_out: deliberate non-adoption — counts against the score, so it reads in
    the caution family (--should), distinguished from warn by its OPT-OUT label. */
 .check--opt_out .check__status {
-  color: var(--should, #a16100);
+  color: var(--should, #945f0e);
 }
 /* n_a: conditional antecedent unmet — excluded from the score entirely, so it
    reads in the muted not-applicable family with skip, set apart by the italic

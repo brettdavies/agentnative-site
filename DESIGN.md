@@ -662,10 +662,10 @@ courting developer adoption.
 | `--fg-heading`   | `#070c11`   | `#f3f2ed`  | Headings.                                                                                                                    |
 | `--accent`       | `#0058aa`   | `#6dbdff`  | Links, focus ring, copy-button hover.                                                                                        |
 | `--must`         | `#af2b25`   | `#ff9c8d`  | RFC keyword: MUST.                                                                                                           |
-| `--should`       | `#a16100`   | `#f6b669`  | RFC keyword: SHOULD.                                                                                                         |
+| `--should`       | `#945f0e`   | `#f6b669`  | RFC keyword: SHOULD.                                                                                                         |
 | `--may`          | `#007980`   | `#64d1d7`  | RFC keyword: MAY.                                                                                                            |
 | `--band-low`     | `#b63230`   | `#f9776e`  | Score-band text, <50. Grading axis (fail/warn/pass), distinct from the obligation tiers.                                     |
-| `--band-mid`     | `#a46400`   | `#f3ae58`  | Score-band text, 50–79.                                                                                                      |
+| `--band-mid`     | `#895706`   | `#f3ae58`  | Score-band text, 50–79.                                                                                                      |
 | `--band-high`    | `#00792f`   | `#5ac576`  | Score-band text, ≥80. The pass green has no obligation-tier counterpart, keeping the two axes readable as different systems. |
 | `--band-*-bar`   | (vivid)     | (vivid)    | Meter fills. Decoupled from the text shades and brighter; the adjacent numeral always restates the value (non-text UI).      |
 | `--meter-track`  | `#d9dfe5`   | `#1d252d`  | Empty-meter substrate; darkened (light) / raised (dark) so partial fills read.                                               |
@@ -675,7 +675,9 @@ minimum (|Lc| ≥ 60) in both modes. Headings exceed AAA. `--fg-muted` clears WC
 dark-mode APCA sits below the 60 body floor (a known WCAG/APCA divergence on light-on-dark), so the generator pins it
 with a per-token assertion rather than letting it regress. The band text shades clear AA on the page background; the
 `--band-*-bar` fills and `--meter-track` are exempt as non-text UI. The generator fails the whole run (no files written)
-when any text-bearing token drops below its WCAG or APCA floor.
+when any text-bearing token drops below its WCAG or APCA floor on the page background. The amber shades also render on
+darker surfaces (`--should` and `--band-mid` on `--bg-raised`, `--band-mid` on the warn pill's tint of itself), so
+`tests/color-contrast.test.ts` holds them to AA on each.
 
 ### 4.2 Dark mode is deliberately designed (not inverted)
 
@@ -877,6 +879,9 @@ Shiki config (passed to `codeToHtml` / `@shikijs/rehype` in the build pipeline):
   themes: { light: 'github-light', dark: 'github-dark-dimmed' },
   defaultColor: false,   // do not bake a single color into the `color:` property;
                          // emit both --shiki-light and --shiki-dark custom properties
+  colorReplacements: {
+    'github-dark-dimmed': { '#768390': '#909dab' },  // comments: the theme's grey is under AA
+  },
 }
 ```
 
@@ -1330,8 +1335,10 @@ slug, a live binary, a branch snapshot, and a website host from one spine.
   Definition heading visually hidden so its paragraph reads as the lede, MUST/SHOULD/MAY requirement groups as tinted
   full-border boxes (`.normative` — never side-stripes), dark code blocks in both themes, an `anc audit` callout, and a
   prev/next pager.
-- **Badge alignment**: the badge SVG's Solid/Qualified/Critical fills are the ramp's resolved sRGB, hand-maintained in
-  `src/build/badge.mjs` (the SVG can't read OKLCH variables — re-resolve on any ramp change).
+- **Badge alignment**: the badge SVG's Solid and Critical fills are the ramp's resolved sRGB, hand-maintained in
+  `src/build/badge.mjs` (the SVG can't read OKLCH variables — re-resolve on any ramp change). The Qualified fill is
+  `#a46400`, lighter than `--band-mid`: it sits under white badge text, where it clears AA, and never on the amber
+  surfaces that set the text token's lightness.
 
 ## 5. Open questions for Brett — status
 
