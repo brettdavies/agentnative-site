@@ -22,8 +22,9 @@ import {
   SCORECARDS_PATH,
 } from '../shared/audit-routes';
 import {
-  AI_CATALOG_PATH,
-  AI_CATALOG_TYPE,
+  ARD_LEGACY_PATH,
+  ARD_MANIFEST_PATH,
+  ARD_MANIFEST_TYPE,
   MCP_SERVER_CARD_PATH,
   MCP_SERVER_CARD_SEED_PATH,
   MCP_SERVER_CARD_TYPE,
@@ -374,7 +375,7 @@ function rewriteServerCard(data: Record<string, unknown>, origin: string): void 
   }
 }
 
-function rewriteAiCatalog(data: Record<string, unknown>, origin: string): void {
+function rewriteArdManifest(data: Record<string, unknown>, origin: string): void {
   if (!Array.isArray(data.entries)) return;
   for (const entry of data.entries) {
     if (entry && typeof entry === 'object' && (entry as Record<string, unknown>).type === MCP_SERVER_CARD_TYPE) {
@@ -408,16 +409,18 @@ function rewriteApiCatalog(data: Record<string, unknown>, origin: string): void 
 }
 
 /**
- * 301 a legacy descriptor alias to the canonical SEP-1649 card path.
- * Permanent + cacheable: the aliases are pointers, and the
- * canonical-plus-redirect-aliases audit rule credits only 301/308.
+ * 301 a pointer path to the discovery document it names: a legacy
+ * descriptor alias to the canonical SEP-1649 card path, or ARD's
+ * predecessor path to the manifest. Permanent + cacheable: the aliases are
+ * pointers, and the canonical-plus-redirect-aliases audit rule credits only
+ * 301/308.
  */
-function mcpDescriptorRedirect(request: Request): Response {
+function discoveryRedirect(request: Request, path: string): Response {
   const origin = new URL(request.url).origin;
   return new Response(null, {
     status: 301,
     headers: {
-      location: `${origin}${MCP_DESCRIPTOR_CANONICAL_PATH}`,
+      location: `${origin}${path}`,
       'cache-control': MCP_DESCRIPTOR_CACHE,
       vary: 'Accept, User-Agent',
       ...DISCOVERY_CORS_HEADERS,
@@ -498,7 +501,7 @@ function mcpProtocolMethodNotAllowed(request: Request): Response {
   });
 }
 
-const DISCOVERY_GET_ONLY_PATHS = new Set(['/.well-known/api-catalog', AI_CATALOG_PATH]);
+const DISCOVERY_GET_ONLY_PATHS = new Set(['/.well-known/api-catalog', ARD_MANIFEST_PATH]);
 
 async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
@@ -542,11 +545,15 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   }
   if (MCP_DESCRIPTOR_ALIAS_PATHS.has(pathname) && request.method !== 'OPTIONS') {
     if (request.method !== 'GET') return discoveryGetOnly405();
-    return mcpDescriptorRedirect(request);
+    return discoveryRedirect(request, MCP_DESCRIPTOR_CANONICAL_PATH);
+  }
+  if (pathname === ARD_LEGACY_PATH && request.method !== 'OPTIONS') {
+    if (request.method !== 'GET') return discoveryGetOnly405();
+    return discoveryRedirect(request, ARD_MANIFEST_PATH);
   }
 
-  // SEP-2127 server card at <endpoint>/server-card, the location the AI
-  // catalog lists. The /mcp branch below matches its path exactly, so the
+  // SEP-2127 server card at <endpoint>/server-card, the location the ARD
+  // manifest lists. The /mcp branch below matches its path exactly, so the
   // card needs a branch of its own ahead of the asset dispatch.
   if (pathname === MCP_SERVER_CARD_PATH && request.method !== 'OPTIONS') {
     if (request.method !== 'GET') return discoveryGetOnly405();
@@ -571,12 +578,12 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return discoveryCatalogResponse(body, 'application/linkset+json; charset=utf-8');
   }
 
-  // /.well-known/ai-catalog.json: the AI catalog, whose one entry lists the
+  // /.well-known/ard.json: the ARD manifest, whose one entry lists the
   // SEP-2127 card, origin-rewritten like every other discovery surface.
-  if (pathname === AI_CATALOG_PATH && request.method === 'GET') {
-    const body = await buildOriginAwareJsonBody(request, env, AI_CATALOG_PATH, rewriteAiCatalog);
+  if (pathname === ARD_MANIFEST_PATH && request.method === 'GET') {
+    const body = await buildOriginAwareJsonBody(request, env, ARD_MANIFEST_PATH, rewriteArdManifest);
     if (body === null) return discoveryMetadataUnavailable();
-    return discoveryCatalogResponse(body, `${AI_CATALOG_TYPE}; charset=utf-8`);
+    return discoveryCatalogResponse(body, `${ARD_MANIFEST_TYPE}; charset=utf-8`);
   }
 
   // /mcp — streamable HTTP MCP server. Protocol only: POST is JSON-RPC,

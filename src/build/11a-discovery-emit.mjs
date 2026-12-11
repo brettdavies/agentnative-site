@@ -4,15 +4,16 @@
 // Emits operational signals:
 //   dist/_internal/mcp-server-card-sep2127.json: build seed for the SEP-2127
 //     server card, served at /mcp/server-card
-//   dist/.well-known/ai-catalog.json: AI catalog listing that card
+//   dist/.well-known/ard.json: ARD manifest listing that card
 //   dist/_internal/mcp-server-card.json: build seed for the superseded
 //     SEP-1649 card, served at /.well-known/mcp/server-card.json
 //   dist/.well-known/security.txt: RFC 9116 vulnerability-reporting contact
 //   dist/.well-known/ai.txt: agent / AI-access declaration
 //
-// The Worker serves each seed and the catalog with their URLs rewritten to
+// The Worker serves each seed and the manifest with their URLs rewritten to
 // the request's origin; the SEP-1649 pointer aliases (/.well-known/mcp,
-// /mcp.json, /.well-known/mcp.json) 301 to that card. See src/worker/index.ts.
+// /mcp.json, /.well-known/mcp.json) 301 to that card, and ARD's predecessor
+// path 301s to the manifest. See src/worker/index.ts.
 //
 // The SEP-1649 card, security.txt, and ai.txt lift from streamsgrp's
 // 07-well-known.mjs (anc and streamsgrp converged on the same wire shape
@@ -30,7 +31,8 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AUDIT_PATH } from '../shared/audit-routes';
 import {
-  AI_CATALOG_PATH,
+  ARD_LEGACY_PATH,
+  ARD_MANIFEST_PATH,
   MCP_DISCOVERY_DOCUMENTS,
   MCP_SERVER_CAPABILITIES,
   MCP_SERVER_CARD_PATH,
@@ -39,6 +41,8 @@ import {
   MCP_SERVER_CARD_TYPE,
   MCP_SERVER_DESCRIPTION,
   MCP_SERVER_NAME,
+  MCP_SERVER_REPRESENTATIVE_QUERIES,
+  MCP_SERVER_TITLE,
   MCP_SERVER_VERSION,
   mcpServerMetadata,
   SEP_1649_CARD_PATH,
@@ -50,12 +54,12 @@ import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl }
 const MCP_SPEC_VERSION = '2026-07-28';
 const MCP_CARD_VERSION = '1.0';
 
-// A card's name and its catalog identifier name the server, not the
-// deployment serving them, so both stay on the canonical host the way
+// A card's name and its ARD identifier name the server, not the deployment
+// serving them, so both stay on the canonical host the way
 // <link rel="canonical"> does, and a staging build lists the same server.
 const CANONICAL_HOST = new URL(canonicalBaseUrl()).host;
 const MCP_CARD_NAME = `${CANONICAL_HOST.split('.').reverse().join('.')}/${MCP_SERVER_NAME}`;
-const MCP_CATALOG_IDENTIFIER = `urn:air:${CANONICAL_HOST}:mcp:${MCP_SERVER_NAME}`;
+const MCP_ARD_IDENTIFIER = `urn:air:${CANONICAL_HOST}:mcp:${MCP_SERVER_NAME}`;
 
 function buildServerCard(baseUrl) {
   const { title, description, websiteUrl, icons } = mcpServerMetadata(baseUrl);
@@ -75,15 +79,17 @@ function buildServerCard(baseUrl) {
   )}\n`;
 }
 
-function buildAiCatalog(baseUrl) {
+function buildArdManifest(baseUrl) {
   return `${JSON.stringify(
     {
-      specVersion: '1.0',
       entries: [
         {
-          identifier: MCP_CATALOG_IDENTIFIER,
+          identifier: MCP_ARD_IDENTIFIER,
+          displayName: MCP_SERVER_TITLE,
           type: MCP_SERVER_CARD_TYPE,
           url: `${baseUrl}${MCP_SERVER_CARD_PATH}`,
+          description: MCP_SERVER_DESCRIPTION,
+          representativeQueries: MCP_SERVER_REPRESENTATIVE_QUERIES,
         },
       ],
     },
@@ -159,14 +165,14 @@ function buildAiTxt(baseUrl) {
 }
 
 /**
- * Emit the server card seeds, the AI catalog, security.txt, and ai.txt.
+ * Emit the server card seeds, the ARD manifest, security.txt, and ai.txt.
  *
  * @param {object} args
  * @param {string} args.distDir
  * @param {string=} args.baseUrl — explicit override; defaults via resolveBaseUrl
  * @returns {Promise<{
  *   mcpServerCardSeedPath: string,
- *   aiCatalogPath: string,
+ *   ardManifestPath: string,
  *   mcpDescriptorSeedPath: string,
  *   securityPath: string,
  *   aiPath: string,
@@ -180,21 +186,23 @@ export async function emitDiscovery({ distDir, baseUrl }) {
   await mkdir(internalDir, { recursive: true });
 
   const mcpServerCardSeedPath = join(distDir, MCP_SERVER_CARD_SEED_PATH);
-  const aiCatalogPath = join(distDir, AI_CATALOG_PATH);
+  const ardManifestPath = join(distDir, ARD_MANIFEST_PATH);
   const mcpDescriptorSeedPath = join(distDir, SEP_1649_CARD_SEED_PATH);
   const securityPath = join(wellKnownDir, 'security.txt');
   const aiPath = join(wellKnownDir, 'ai.txt');
 
   await writeFile(mcpServerCardSeedPath, buildServerCard(base));
-  await writeFile(aiCatalogPath, buildAiCatalog(base));
+  await writeFile(ardManifestPath, buildArdManifest(base));
   await writeFile(mcpDescriptorSeedPath, buildMcpDescriptor(base));
   await writeFile(securityPath, buildSecurityTxt(base));
   await writeFile(aiPath, buildAiTxt(base));
 
-  // Retired static pointer file; aliases are Worker-served from the seed above.
+  // Retired static files: the Worker answers these paths with a 301, and
+  // builds do not wipe dist/.
   await unlink(join(wellKnownDir, 'mcp')).catch(() => {});
+  await unlink(join(distDir, ARD_LEGACY_PATH)).catch(() => {});
 
-  return { mcpServerCardSeedPath, aiCatalogPath, mcpDescriptorSeedPath, securityPath, aiPath };
+  return { mcpServerCardSeedPath, ardManifestPath, mcpDescriptorSeedPath, securityPath, aiPath };
 }
 
 // Agent-readiness discovery surfaces (api-catalog, agent-skills, auth.md).
@@ -212,7 +220,7 @@ function buildApiCatalog(baseUrl) {
   // RFC 9727 link set (application/linkset+json). One anchor: the MCP
   // endpoint, the site's agent-facing programmatic API. Each discovery
   // document sits under its link relation (the server cards under
-  // service-desc, the AI catalog under ai-catalog); service-doc is the
+  // service-desc, the ARD manifest under ard); service-doc is the
   // human/agent guide; status points at the SEP-1649 card.
   return `${JSON.stringify(
     {

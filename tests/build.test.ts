@@ -540,15 +540,15 @@ describe('emitShell — OG image alt text', () => {
       '/mcp-docs',
       '/.well-known/mcp/server-card.json',
       '/mcp/server-card',
-      '/.well-known/ai-catalog.json',
+      '/.well-known/ard.json',
       '/skill.json',
       '/.well-known/api-catalog',
     ]) {
       expect(html).toContain(`<a href="${href}">${href}</a>`);
     }
     const noscript = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
-    const order = ['/.well-known/mcp/server-card.json', '/mcp/server-card', '/.well-known/ai-catalog.json'].map(
-      (href) => noscript.indexOf(`<a href="${href}">`),
+    const order = ['/.well-known/mcp/server-card.json', '/mcp/server-card', '/.well-known/ard.json'].map((href) =>
+      noscript.indexOf(`<a href="${href}">`),
     );
     expect(order.every((index) => index >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));

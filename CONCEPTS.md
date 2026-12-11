@@ -23,9 +23,9 @@ text is the vendored spec; site copy is written from it deliberately, not import
 ### Flag-name reading rule
 
 The standard's rule for matching a flag named in a requirement against a tool's help: a single-dash spelling stands in
-for the double-dash name only in a help that declares no double-dash names, and a single letter meets a requirement
-only when its help definition states that requirement's meaning. Every **Agent-native principle** that names a flag is
-read through it, and the site states it once and links to it from each principle rather than restating it per page.
+for the double-dash name only in a help that declares no double-dash names, and a single letter meets a requirement only
+when its help definition states that requirement's meaning. Every **Agent-native principle** that names a flag is read
+through it, and the site states it once and links to it from each principle rather than restating it per page.
 
 ### Reconciled spec version
 
@@ -317,9 +317,9 @@ snapshots. Distinct from an on-demand audit of a single domain, which caches its
 
 A bare host and its `www.` host treated as one audited site because the first redirect from either root lands on the
 other. The audit resolves the pair before it probes, checks the host the redirect lands on, and stores one scorecard
-under the bare host with both hosts in `site_hosts`; `/score/www.<domain>` then answers a 301 to the bare host's page.
-A `www.` host with no such redirect is its own site. Distinct from a declared host, which is a different site the
-audited site names.
+under the bare host with both hosts in `site_hosts`; `/score/www.<domain>` then answers a 301 to the bare host's page. A
+`www.` host with no such redirect is its own site. Distinct from a declared host, which is a different site the audited
+site names.
 
 ### Declared host
 
@@ -405,16 +405,16 @@ rests on.
 The era path for clients that skip the handshake and address the server directly, carrying the protocol revision in an
 `MCP-Protocol-Version` header, the operation in `Mcp-Method`, and client capabilities in `_meta` inside JSON-RPC params.
 Two behaviors exist only here: a rate-limit key narrows to the named tool when `Mcp-Name` identifies a registered one,
-and list and read results carry the server's cache hints (`ttlMs`, `cacheScope`). Nothing publishes a list change, so list
-freshness rides the hints: five minutes for the three list methods, one hour for resource reads. This is the lane the
-site's declared spec revision describes.
+and list and read results carry the server's cache hints (`ttlMs`, `cacheScope`). Nothing publishes a list change, so
+list freshness rides the hints: five minutes for the three list methods, one hour for resource reads. This is the lane
+the site's declared spec revision describes.
 
 ### MCP server card
 
 The machine-readable descriptor of the MCP endpoint, following the SEP-2127 shape: a static document naming the server
 in reverse-DNS form, its title, description, and version, and its one `streamable-http` remote, the MCP endpoint. It is
 served at `<endpoint>/server-card` (`/mcp/server-card`, the location SEP-2127 reserves) as
-`application/mcp-server-card+json`, and the AI catalog at `/.well-known/ai-catalog.json` lists it, which is how a client
+`application/mcp-server-card+json`, and the ARD manifest at `/.well-known/ard.json` lists it, which is how a client
 finds it without guessing. It describes identity and connection only; the server's tools and resources stay subject to
 runtime listing. The card validates against the vendored extension schema. Its version matches the `serverInfo` the
 endpoint reports, and its name is that server name under the reverse-DNS namespace of the canonical host (`dev.anc/anc`
@@ -426,10 +426,10 @@ redirect to that path.
 ### Discovery surface
 
 Any machine-readable endpoint that lets an agent find and use the MCP endpoint without reading the HTML site: the MCP
-server card and the AI catalog that lists it, the RFC 9727 api-catalog, the agent-skills index, and the AI-signal lines
-in `robots.txt` / `ai.txt`. The family is served by the Worker and is the agent-facing twin of the human navigation;
-every entry points at the same MCP endpoint, so drift between them breaks discoverability.
-DNS-AID is the DNS-layer counterpart, discoverable before any HTTP fetch.
+server card and the ARD manifest that lists it, the RFC 9727 api-catalog, the agent-skills index, and the AI-signal
+lines in `robots.txt` / `ai.txt`. The family is served by the Worker and is the agent-facing twin of the human
+navigation; every entry points at the same MCP endpoint, so drift between them breaks discoverability. DNS-AID is the
+DNS-layer counterpart, discoverable before any HTTP fetch.
 
 ### DNS-AID
 

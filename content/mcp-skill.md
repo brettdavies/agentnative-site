@@ -547,7 +547,7 @@ The table applies to every other method.
 **Discovery siblings.**
 
 - `https://anc.dev/mcp/server-card`: the MCP server card (SEP-2127), described under [Server cards](#server-cards).
-- `https://anc.dev/.well-known/ai-catalog.json`: the AI catalog that lists the server card.
+- `https://anc.dev/.well-known/ard.json`: the ARD manifest that lists the server card.
 - `https://anc.dev/.well-known/mcp/server-card.json`: the SEP-1649 server card, superseded by the SEP-2127 card. Pointer
   aliases: `/.well-known/mcp`, `/mcp.json`.
 - `https://anc.dev/.well-known/ai.txt`: AI-training and agent-access posture plus `Programmatic-API:
@@ -562,9 +562,12 @@ pointing at this guide, two `icons`, and one `streamable-http` remote, `https://
 `description`, `websiteUrl`, and `icons` match the endpoint's `serverInfo`. It describes identity and connection only:
 list the tools and resources over the protocol.
 
-The AI catalog at `https://anc.dev/.well-known/ai-catalog.json` (`application/ai-catalog+json`) lists the card in one
-entry with `type` `application/mcp-server-card+json`, `identifier` `urn:air:anc.dev:mcp:anc`, and `url`
-`https://anc.dev/mcp/server-card`. A client discovering servers on the domain reads the catalog, then the card.
+The [ARD](https://agenticresourcediscovery.org/spec/) v0.91 manifest at `https://anc.dev/.well-known/ard.json`
+(`application/ai-catalog+json`, advertised with `rel="ard"`) lists the card in one entry with `type`
+`application/mcp-server-card+json`, `identifier` `urn:air:anc.dev:mcp:anc`, `url` `https://anc.dev/mcp/server-card`, a
+`displayName` and `description` matching the card's `title` and `description`, and five `representativeQueries`. A
+client discovering servers on the domain reads the manifest, then the card. The predecessor path
+`https://anc.dev/.well-known/ai-catalog.json` answers a 301 to the manifest.
 
 The SEP-1649 card at `https://anc.dev/.well-known/mcp/server-card.json` is superseded by the SEP-2127 card. It is still
 served for clients that read its `mcp_endpoint`, `protocolVersion`, `transport`, and `authentication` fields, and its

@@ -1,5 +1,5 @@
 // Era-agnostic MCP server-card surface: GET /mcp is protocol-only (405), the
-// SEP-2127 card and the AI catalog that lists it, and the SEP-1649 card with
+// SEP-2127 card and the ARD manifest that lists it, and the SEP-1649 card with
 // its pointer aliases. None of it depends on a JSON-RPC lane, so
 // it runs against the local `wrangler dev` webServer in the default
 // chromium project rather than opt-in staging, so a card regression is
@@ -25,11 +25,12 @@ const ALIAS_PATHS = ['/.well-known/mcp', '/mcp.json', '/.well-known/mcp.json'] a
 // The SEP-2127 wire contract, written out so a change to the constants in
 // src/shared/mcp-discovery.ts reads as a change to what clients receive.
 const SERVER_CARD_PATH = '/mcp/server-card';
-const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
+const ARD_MANIFEST_PATH = '/.well-known/ard.json';
+const ARD_LEGACY_PATH = '/.well-known/ai-catalog.json';
 const SERVER_CARD_TYPE = 'application/mcp-server-card+json';
 const SEP_2127_SCHEMA_URL = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
 
-test.describe('MCP server card: SEP-2127 card and AI catalog', () => {
+test.describe('MCP server card: SEP-2127 card and ARD manifest', () => {
   test('the card names its streamable-http remote on the serving origin', async ({ request, baseURL }) => {
     const res = await request.get(SERVER_CARD_PATH, { headers: { accept: SERVER_CARD_TYPE } });
     expect(res.status()).toBe(200);
@@ -40,14 +41,20 @@ test.describe('MCP server card: SEP-2127 card and AI catalog', () => {
     expect(card.remotes).toEqual([{ type: 'streamable-http', url: `${baseURL}/mcp` }]);
   });
 
-  test('the AI catalog lists the card at the location it is served from', async ({ request, baseURL }) => {
-    const res = await request.get(AI_CATALOG_PATH);
+  test('the ARD manifest lists the card at the location it is served from', async ({ request, baseURL }) => {
+    const res = await request.get(ARD_MANIFEST_PATH);
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('application/ai-catalog+json');
-    const catalog = (await res.json()) as { specVersion?: string; entries?: Array<{ type: string; url: string }> };
-    expect(catalog.specVersion).toBe('1.0');
-    const cards = (catalog.entries ?? []).filter((entry) => entry.type === SERVER_CARD_TYPE);
+    const manifest = (await res.json()) as { entries?: Array<{ type: string; url: string; displayName?: string }> };
+    const cards = (manifest.entries ?? []).filter((entry) => entry.type === SERVER_CARD_TYPE);
     expect(cards.map((entry) => entry.url)).toEqual([`${baseURL}${SERVER_CARD_PATH}`]);
+    expect(cards.every((entry) => typeof entry.displayName === 'string')).toBe(true);
+  });
+
+  test("ARD's predecessor path 301s to the manifest", async ({ request, baseURL }) => {
+    const res = await request.get(ARD_LEGACY_PATH, { maxRedirects: 0 });
+    expect(res.status()).toBe(301);
+    expect(res.headers().location).toBe(`${baseURL}${ARD_MANIFEST_PATH}`);
   });
 });
 
