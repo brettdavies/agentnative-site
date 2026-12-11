@@ -296,6 +296,9 @@ export function emitShell({
   datePublished = null,
   lane = 'cli',
 }) {
+  if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
+    throw new Error(`emitShell: ${canonicalPath} lane "${lane}" is not cli, web, or both`);
+  }
   if (dateModified !== null && !isDay(dateModified)) {
     throw new Error(`emitShell: ${canonicalPath} dateModified "${dateModified}" is not a YYYY-MM-DD day`);
   }

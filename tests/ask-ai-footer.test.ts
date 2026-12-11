@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { emitShell } from '../src/build/shell.mjs';
 import { askAiLinks, bothSets, CLI_ASK_AI_PROMPT, oneSet, WEB_ASK_AI_PROMPT } from './helpers/ask-ai';
 
 const DIST = join(import.meta.dir, '..', 'dist');
@@ -34,4 +35,18 @@ describe('the ask-an-AI footer on built pages', () => {
   test.each(['index.html', 'scorecards.html'])('%s carries both sets, each marked with its lane', async (page) => {
     expect(await linksOn(page)).toEqual(bothSets());
   });
+});
+
+test('emitShell refuses a lane it has no prompt for', () => {
+  const page = {
+    title: 'About',
+    description: 'About anc.dev',
+    canonicalPath: '/about',
+    breadcrumb: 'About',
+    bodyHtml: '<article>body</article>',
+    themeInitJs: '',
+  };
+  for (const lane of ['website', 'deferred']) {
+    expect(() => emitShell({ ...page, lane: lane as never }), lane).toThrow(`lane "${lane}"`);
+  }
 });
