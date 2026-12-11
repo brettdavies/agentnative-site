@@ -387,7 +387,7 @@ After committing, when the sync carried `CHANGELOG.md` and `git-cliff` is on `PA
 `scripts/generate-changelog.py --dry-run --tag v<version>` and warns with the generator's own reason if the regenerated
 changelog would differ (a PR body edited after the release, or a difference in line wrapping only). The warning does not
 block the backport. The script then opens a PR against `dev` titled `chore(release): sync dev after v<version>`; merge
-it once CI is green. The postflight backport gate finds that merged PR by title:
+it once CI is green. The postflight backport gate finds the backport by that subject:
 `scripts/release/postflight.sh --env prod --release-slug v<version> backport`. Never merge `main` into `dev` or push to
 `dev` directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides
 touched, and a direct push bypasses `dev`'s required checks.

@@ -10,7 +10,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO_ROOT } from './helpers/workflows';
 
+// Logs each variable a child holds that is named for the token or carries it.
+const RECORD_CHILD = `while IFS= read -r -d '' pair; do
+  case "$pair" in
+    CF_ACCESS_* | *fixture-id* | *fixture-secret*) echo "\${0##*/} sees \${pair%%=*}" >>"$FAKE_CURL_DIR/children.log" ;;
+  esac
+done < <(env -0)`;
+
 const FAKE_CURL = `#!/usr/bin/env bash
+${RECORD_CHILD}
 url="" html="" out=/dev/stdout format=""
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
@@ -58,6 +66,7 @@ exit "\${FAKE_CURL_EXIT:-0}"
 
 // The helpers a gate runs around its fetches, which have no business holding the secret.
 const recordsItsEnvironment = (tool: string): string => `#!/usr/bin/env bash
+${RECORD_CHILD}
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 PATH="$REAL_PATH" exec ${tool} "$@"
 `;
@@ -105,22 +114,31 @@ interface Run {
   args?: string[];
   env?: Record<string, string>;
   token?: boolean;
+  bashFlags?: string[];
 }
 
 function postflight(
   home: string,
   scorecards: string,
-  { script = 'postflight.sh', gate = 'pages', sitemap = SITEMAP, args = PROD, env = {}, token = false }: Run = {},
-): { status: number; output: string; urls: string[]; credentials: string } {
+  {
+    script = 'postflight.sh',
+    gate = 'pages',
+    sitemap = SITEMAP,
+    args = PROD,
+    env = {},
+    token = false,
+    bashFlags = [],
+  }: Run = {},
+): { status: number; output: string; urls: string[]; credentials: string; children: string[] } {
   const bin = mkdtempSync(join(tmpdir(), 'postflight-pages-'));
   try {
     writeFileSync(join(bin, 'curl'), FAKE_CURL);
     chmodSync(join(bin, 'curl'), 0o755);
-    for (const tool of ['mktemp', 'rm']) {
+    for (const tool of ['dirname', 'mktemp', 'rm']) {
       writeFileSync(join(bin, tool), recordsItsEnvironment(tool));
       chmodSync(join(bin, tool), 0o755);
     }
-    writeFileSync(join(bin, 'read_field.sh'), '#!/usr/bin/env bash\necho fixture-secret\n');
+    writeFileSync(join(bin, 'read_field.sh'), `#!/usr/bin/env bash\n${RECORD_CHILD}\necho fixture-secret\n`);
     chmodSync(join(bin, 'read_field.sh'), 0o755);
     writeFileSync(join(bin, 'home.html'), home);
     writeFileSync(join(bin, 'scorecards.html'), scorecards);
@@ -128,7 +146,8 @@ function postflight(
     writeFileSync(join(bin, 'sitemap.xml'), sitemap);
     writeFileSync(join(bin, 'urls.log'), '');
     writeFileSync(join(bin, 'credentials.log'), '');
-    const proc = Bun.spawnSync(['bash', join(REPO_ROOT, 'scripts/release', script), ...args, gate], {
+    writeFileSync(join(bin, 'children.log'), '');
+    const proc = Bun.spawnSync(['bash', ...bashFlags, join(REPO_ROOT, 'scripts/release', script), ...args, gate], {
       cwd: REPO_ROOT,
       env: {
         ...process.env,
@@ -148,6 +167,7 @@ function postflight(
       output: proc.stdout.toString() + proc.stderr.toString(),
       urls: readFileSync(join(bin, 'urls.log'), 'utf8').split('\n').filter(Boolean),
       credentials: readFileSync(join(bin, 'credentials.log'), 'utf8'),
+      children: [...new Set(readFileSync(join(bin, 'children.log'), 'utf8').split('\n').filter(Boolean))],
     };
   } finally {
     rmSync(bin, { recursive: true, force: true });
@@ -332,6 +352,47 @@ describe('postflight gates that read staging through CF Access', () => {
       expect(credentials).not.toContain('secret in environment');
     },
   );
+
+  // `bash -a` exports every variable a script assigns, so a copy of the token reaches
+  // each child under whatever name the script gave it.
+  test.each([
+    ['postflight.sh', 'pages', 'bash', 'exported'],
+    ['postflight.sh', 'pages', 'bash -a', 'exported'],
+    ['postflight.sh', 'pages', 'bash -a', 'in 1Password'],
+    ['preflight.sh', 'dist', 'bash', 'exported'],
+    ['preflight.sh', 'dist', 'bash -a', 'in 1Password'],
+  ])('%s %s under `%s`, token %s: no child holds it or sees a CF_ACCESS_ variable', (script, gate, shell, source) => {
+    const exported = { CF_ACCESS_CLIENT_ID: 'fixture-id', CF_ACCESS_CLIENT_SECRET: 'fixture-secret' };
+    const { urls, credentials, children } = postflight(HOME, SCORECARDS, {
+      script,
+      gate,
+      args: STAGING,
+      bashFlags: shell.split(' ').slice(1),
+      // preflight reads the token from 1Password whatever the operator exported.
+      token: source === 'in 1Password' || script === 'preflight.sh',
+      env: source === 'exported' ? exported : {},
+    });
+    expect(urls.length).toBeGreaterThan(0);
+    expect(credentials).toContain('config carries the secret');
+    expect(children).toEqual([]);
+  });
+
+  // bash keeps a name exported when a script assigns it, so these are the names the
+  // scripts store the token under, already exported by the caller.
+  test.each([
+    ['postflight.sh', 'pages'],
+    ['preflight.sh', 'dist'],
+  ])('%s %s: a name the caller already exports carries the token to no child', (script, gate) => {
+    const { credentials, children } = postflight(HOME, SCORECARDS, {
+      script,
+      gate,
+      args: STAGING,
+      token: true,
+      env: { ACCESS_HEADERS: '', cid: '', csec: '' },
+    });
+    expect(credentials).toContain('config carries the secret');
+    expect(children).toEqual([]);
+  });
 
   test.each([['pages'], ['mcp']])('%s against a local preview asks 1Password for no token to send it', (gate) => {
     const { urls, credentials } = postflight(HOME, SCORECARDS, {
