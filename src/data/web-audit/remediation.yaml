@@ -563,7 +563,8 @@ remediation:
       replace access control.
 
       Verify with `curl -s https://example.com/robots.txt` and look for the line. The audit needs `search`,
-      `ai-input`, or `ai-train` directly after the colon, so a path-scoped line alone does not count.
+      `ai-input`, or `ai-train` after the colon, or after a path that limits the line to part of the site, as in
+      `Content-Signal: /blog/ ai-train=no`.
     resources:
       - { label: contentsignals.org, url: "https://contentsignals.org/" }
   security-txt:
