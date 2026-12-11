@@ -468,3 +468,4 @@ Brett answered all eleven on 2026-12-10. Each entry keeps its question and recor
 - 2026-12-10: PR1 (#632): /cso round 1 ended (Opus, 84 s): 0 P0, 0 P1, no findings; a static diff-only run that marked itself partial, its gaps checked against the code afterwards.
 - 2026-12-10: PR1 (#632): /compound-engineering:ce-code-review round 1 ended (Opus, 379 s): 0 P0, 0 P1, 1 P2, ready with fixes. P2: runs that end together all read one day count, so a burst sends past the cap; Brett chose to count first (OQ11).
 - 2026-12-10: Brett's answers to OQ8 to OQ11 applied. The cached-answer key stays four labels; attaches are counted on that line; crawler-preset walks count as search-crawler views; PR1 writes the day count before sending, and PR2 moves it into `ViewTally`.
+- 2026-12-10: PR1 (#632): the ce-code-review P2 applied in 2caf27f (count written before the send; burst and write-failure tests); ready on that head.
