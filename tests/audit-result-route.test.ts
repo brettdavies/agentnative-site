@@ -762,12 +762,14 @@ describe('website records', () => {
     const OTHER_PREFIX = '3f2a9c1b7e40';
     const currentPrefix = async () =>
       registryFingerprintPrefix(JSON.parse(await webRegistryJson()) as WebAuditRegistry);
-    const envRecording = async (prefix: string | undefined, overrides: Overrides = {}) => {
+    // Fresh audits on unless a case turns them off: the re-run step is offered only when audit_website can audit.
+    const envRecording = async (prefix: string | undefined, overrides: Overrides = {}, auditsOn = true) => {
       const scorecard = { ...WEB_RECORD.scorecard, ...(prefix === undefined ? {} : { registry_fingerprint: prefix }) };
-      return seededEnv({
+      const env = await seededEnv({
         ...overrides,
         cache: { [await webKeyFor('https://anc.dev/', SPEC_VERSION)]: { ...WEB_RECORD, scorecard } },
       });
+      return auditsOn ? Object.assign(env, { MCP_ENABLED: 'true', WEB_AUDIT_ENABLED: 'true' }) : env;
     };
     const reads = async (env: TestEnv) => ({
       json: (await (await route('/score/anc.dev/json', env)).json()) as Record<string, unknown>,
@@ -819,6 +821,13 @@ describe('website records', () => {
       expect(twin).toContain(
         `**Scored under older check rules.** This audit recorded no check registry version; the current registry is \`${current}\`.`,
       );
+    });
+
+    test('with fresh audits switched off, the JSON still flags it but offers no re-run step', async () => {
+      const { json, page } = await reads(await envRecording(OTHER_PREFIX, {}, false));
+      expect(json.registry_outdated).toBe(true);
+      expect(json).not.toHaveProperty('next_step');
+      expect(page).toContain('data-web-audit-registry-outdated');
     });
 
     test('the current prefix: the JSON reads false with no step, and neither the page nor the twin carries a notice', async () => {

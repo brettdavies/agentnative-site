@@ -12,8 +12,7 @@ import {
   getAggregate,
   isBoardListable,
   keyFor,
-  listAllWebAudits,
-  recordedRegistryFingerprint,
+  listWebAuditIndex,
   type WebAggregateEntry,
   type WebCacheEnv,
 } from './cache';
@@ -25,8 +24,7 @@ export interface WebBoardEnv extends WebCacheEnv {
   ASSETS: Fetcher;
 }
 
-/** `row` with its `registry_outdated` flag, left off when the flag could not be evaluated. */
-export function withRegistryFlag<T extends object>(
+function withRegistryFlag<T extends object>(
   row: T,
   outdated: boolean | undefined,
 ): T & { registry_outdated?: boolean } {
@@ -35,21 +33,26 @@ export function withRegistryFlag<T extends object>(
 
 /**
  * Whether each curated row's stored audit was scored under `current`, by
- * domain. The aggregate records no prefix, so each row's own record is read
- * at the key the aggregate rebuild reads it from; a row whose record cannot
- * be read is absent.
+ * domain. The aggregate records no prefix, so each row's own record is looked
+ * up at the key the aggregate rebuild reads it from; a row whose record is not
+ * in `fingerprints` is absent.
  */
-export async function curatedRowsOutdated(
-  env: WebCacheEnv,
+async function curatedRowsOutdated(
   entries: readonly WebAggregateEntry[],
+  fingerprints: ReadonlyMap<string, string | null>,
   current: string | null,
 ): Promise<Map<string, boolean>> {
   const flags = new Map<string, boolean>();
   if (current === null) return flags;
   await Promise.all(
     entries.map(async (entry) => {
-      const key = await keyFor(canonicalTargetOf(new URL(entry.url)), SPEC_VERSION);
-      const outdated = rowRegistryOutdated(await recordedRegistryFingerprint(env, key), current);
+      let key: string;
+      try {
+        key = await keyFor(canonicalTargetOf(new URL(entry.url)), SPEC_VERSION);
+      } catch {
+        return;
+      }
+      const outdated = rowRegistryOutdated(fingerprints.get(key), current);
       if (outdated !== undefined) flags.set(entry.domain, outdated);
     }),
   );
@@ -60,12 +63,13 @@ export async function resolveBoardEntries(
   env: WebBoardEnv,
   view: WebBoardView,
 ): Promise<{ entries: WebBoardEntry[]; curatedCount: number; userCount: number }> {
-  const [aggregate, current] = await Promise.all([
+  const [aggregate, current, index] = await Promise.all([
     getAggregate(env, 'leaderboard', SPEC_VERSION),
     currentRegistryPrefix(env),
+    listWebAuditIndex(env, { specVersion: SPEC_VERSION }),
   ]);
   const curatedRows = aggregate?.entries ?? [];
-  const curatedOutdated = await curatedRowsOutdated(env, curatedRows, current);
+  const curatedOutdated = await curatedRowsOutdated(curatedRows, index.fingerprints, current);
   const curatedEntries: WebBoardEntry[] = curatedRows.map((e) =>
     withRegistryFlag({ ...e, curated: true }, curatedOutdated.get(e.domain)),
   );
@@ -77,9 +81,7 @@ export async function resolveBoardEntries(
     env,
     curatedEntries.map((e) => e.domain),
   );
-  const userSubmitted = (await listAllWebAudits(env, { specVersion: SPEC_VERSION, excludeDomains })).filter(
-    isBoardListable,
-  );
+  const userSubmitted = index.rows.filter((l) => !excludeDomains.has(l.domain) && isBoardListable(l));
   const userEntries: WebBoardEntry[] = userSubmitted.map((l) =>
     withRegistryFlag(
       {

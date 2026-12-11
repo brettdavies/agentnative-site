@@ -143,8 +143,6 @@ interface WebEnvOpts {
   jobs?: DurableObjectNamespace<AuditJob>;
   /** The WEB_AUDIT_FOLLOW_ENABLED value; absent leaves the binding unset. */
   followSwitch?: string;
-  /** Custom metadata head() answers with, by key; a key absent here heads as nothing stored. */
-  headMetadata?: Record<string, Record<string, string>>;
 }
 
 async function makeEnv(opts: WebEnvOpts = {}): Promise<McpEnv> {
@@ -185,10 +183,6 @@ async function makeEnv(opts: WebEnvOpts = {}): Promise<McpEnv> {
       },
       async put(key: string, value: string) {
         cacheStore.set(key, value);
-      },
-      async head(key: string) {
-        const customMetadata = opts.headMetadata?.[key];
-        return customMetadata === undefined ? null : { key, customMetadata };
       },
       async delete() {},
       async list(options?: { cursor?: string }) {
@@ -312,12 +306,15 @@ describe('get_website_audit', () => {
   });
 
   describe('a hit scored under another registry', () => {
-    const hitRecording = async (prefix: string | undefined) =>
+    const IP = '203.0.113.81';
+    const hitRecording = async (prefix: string | undefined, opts: { webEnabled?: boolean; scoredAt?: string } = {}) =>
       makeEnv({
+        webEnabled: opts.webEnabled,
         cachePrefill: {
           [await keyFor('https://example.com/', SPEC_VERSION)]: {
             spec_version: SPEC_VERSION,
             target_url: 'https://example.com/',
+            ...(opts.scoredAt === undefined ? {} : { scored_at: opts.scoredAt }),
             scorecard: { badge: { score_pct: 88 }, ...(prefix === undefined ? {} : { registry_fingerprint: prefix }) },
           },
         },
@@ -373,6 +370,43 @@ describe('get_website_audit', () => {
       const guide = await readFile(join(REPO_ROOT, 'dist', 'mcp-skill.html'), 'utf8');
       expect(new URL(step.docs).pathname).toBe('/mcp-skill');
       expect(guide).toContain(`id="${new URL(step.docs).hash.slice(1)}"`);
+    });
+
+    // A step whose call answers from the cache would come back on every call.
+    test('with fresh audits switched off, an outdated hit names no next step', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }), 'get_website_audit', {
+          url: 'example.com',
+        }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: true });
+      expect(body).not.toHaveProperty('next_tool');
+      expect(body).not.toHaveProperty('next_step');
+    });
+
+    test('audit_website answering from the cache flags the scorecard but names no re-run step', async () => {
+      const disabled = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }),
+          'audit_website',
+          {
+            url: 'example.com',
+          },
+          IP,
+        ),
+      );
+      const reused = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { scoredAt: new Date().toISOString() }),
+          'audit_website',
+          { url: 'example.com' },
+          IP,
+        ),
+      );
+      for (const body of [disabled, reused]) {
+        expect(body).toMatchObject({ audited: false, source: 'cache', registry_outdated: true });
+        expect(body).not.toHaveProperty('next_step');
+      }
     });
 
     test('the current prefix reads current and names no next step', async () => {
@@ -755,9 +789,9 @@ describe('list_website_audits', () => {
   });
 
   // Each row's flag compares the prefix its own record's metadata carries with
-  // the current registry: a curated row reads its record at the aggregate
-  // rebuild's key, a user row reads the listing. A row whose record cannot be
-  // read carries no flag.
+  // the current registry: a curated row finds its record in the listing at the
+  // aggregate rebuild's key, a user row is that listing. A row whose record is
+  // not listed carries no flag.
   test('each row flags an audit scored under another registry, or none, and leaves an unreadable row unflagged', async () => {
     const current = await currentRegistryPrefixOfProjection();
     const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
@@ -770,13 +804,11 @@ describe('list_website_audits', () => {
       cachePrefill: {
         [CURATED_AGGREGATE_KEY]: curatedAggregate(['older.dev', 'current.dev', 'unstamped.dev', 'unread.dev']),
       },
-      headMetadata: {
-        [await keyOf('older.dev')]: { registry_fingerprint: OTHER_REGISTRY_PREFIX },
-        [await keyOf('current.dev')]: { registry_fingerprint: current },
-        [await keyOf('unstamped.dev')]: { registry_fingerprint: 'unknown' },
-      },
       listPages: [
         [
+          { key: await keyOf('older.dev'), customMetadata: { registry_fingerprint: OTHER_REGISTRY_PREFIX } },
+          { key: await keyOf('current.dev'), customMetadata: { registry_fingerprint: current } },
+          { key: await keyOf('unstamped.dev'), customMetadata: { registry_fingerprint: 'unknown' } },
           userRow('user-older.dev', OTHER_REGISTRY_PREFIX),
           userRow('user-current.dev', current),
           userRow('user-legacy.dev'),
@@ -1382,6 +1414,9 @@ describe('web-audit MCP freshness envelope', () => {
     }
     expect(body.audited).toBe(true);
     expect(body.source).toBe('fresh-audit');
+    // A result this call produced is scored under the current registry.
+    expect(body.registry_outdated).toBe(false);
+    expect(body).not.toHaveProperty('next_step');
     const stored = JSON.parse(store.get(await keyFor(TARGET, SPEC_VERSION)) as string) as { scored_at: string };
     expect(freshnessOf(body)).toEqual({
       cached: false,

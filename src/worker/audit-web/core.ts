@@ -58,7 +58,7 @@ import {
   type WebSiteType,
   withRegistryFingerprint,
 } from './registry';
-import { registryCurrency, registryCurrencyFields } from './registry-currency';
+import { type RerunSwitchEnv, registryCurrency, registryCurrencyFields } from './registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from './remediation';
 import type { EngineResult, WebScorecard } from './scorecard';
 import type { PairReport } from './site-pair';
@@ -68,7 +68,13 @@ import { buildWebSummaryBody } from './summary-render';
 import type { TransientReason } from './summary-transient';
 import type { WebTarget } from './web-target';
 
-export interface WebCoreEnv extends AuditLogEnv, NotifyEnv, FollowSwitchEnv, DomainBudgetEnv, OgVideoEnv {
+export interface WebCoreEnv
+  extends AuditLogEnv,
+    NotifyEnv,
+    FollowSwitchEnv,
+    DomainBudgetEnv,
+    OgVideoEnv,
+    RerunSwitchEnv {
   ASSETS: Fetcher;
   SCORE_CACHE: R2Bucket;
   SCORE_KV?: KVNamespace;
@@ -179,7 +185,9 @@ export async function webEnvelope(
       record: { ...input.record, scorecard },
       origin: input.origin,
     }),
-    ...(current === null ? {} : registryCurrencyFields(registryCurrency(recorded, current), input.host, input.origin)),
+    ...(current === null
+      ? {}
+      : registryCurrencyFields(registryCurrency(recorded, current), input.host, input.origin, env)),
   };
   if (!input.transient) return envelope;
   const summaryHtml = buildWebSummaryBody({

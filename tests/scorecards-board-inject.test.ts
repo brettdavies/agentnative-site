@@ -66,9 +66,7 @@ function boardEntry(domain: string, globalScore: number, scoredAt?: string): Web
 type BoardEnvOpts = {
   /** The registry the assets binding serves; absent, the registry cannot be read. */
   registry?: object;
-  /** Custom metadata head() answers with, by key; a key absent here heads as nothing stored. */
-  headMetadata?: Record<string, Record<string, string>>;
-  /** The per-domain audits list() enumerates for the all view. */
+  /** The per-domain audits list() enumerates, curated rows' records included. */
   listed?: Array<{ key: string; customMetadata: Record<string, string> }>;
 };
 
@@ -114,13 +112,9 @@ function makeEnv(aggregate: WebAggregateEntry[] | null, opts: BoardEnvOpts = {})
       },
       async put() {},
       async delete() {},
-      async head(key: string) {
-        const customMetadata = opts.headMetadata?.[key];
-        return customMetadata === undefined ? null : { key, customMetadata };
-      },
-      // The all view enumerates user-submitted audits. An empty page keeps
-      // that path exercised, where a missing list() is swallowed by its own
-      // catch and logs on every request instead.
+      // Every view enumerates the stored audits. An empty page keeps that path
+      // exercised, where a missing list() is swallowed by its own catch and
+      // logs on every request instead.
       async list() {
         return { objects: opts.listed ?? [], truncated: false };
       },
@@ -289,16 +283,14 @@ describe('merged leaderboard: rows scored under another registry', () => {
   const REGISTRY = { version: 1, category_order: [], categories: {}, checks: [] };
   const OTHER_PREFIX = '3f2a9c1b7e40';
 
-  async function flaggedEnv(): Promise<Env> {
+  async function flaggedEnv(registryReadable = true): Promise<Env> {
     const current = await registryFingerprintPrefix(REGISTRY as unknown as WebAuditRegistry);
     const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
     return makeEnv([boardEntry('older.dev', 80), boardEntry('current.dev', 70), boardEntry('unread.dev', 60)], {
-      registry: REGISTRY,
-      headMetadata: {
-        [await keyOf('older.dev')]: { registry_fingerprint: OTHER_PREFIX },
-        [await keyOf('current.dev')]: { registry_fingerprint: current },
-      },
+      registry: registryReadable ? REGISTRY : undefined,
       listed: [
+        { key: await keyOf('older.dev'), customMetadata: { registry_fingerprint: OTHER_PREFIX } },
+        { key: await keyOf('current.dev'), customMetadata: { registry_fingerprint: current } },
         {
           key: `audits/web/${'a'.repeat(64)}/${SPEC_VERSION}.json`,
           customMetadata: {
@@ -327,6 +319,10 @@ describe('merged leaderboard: rows scored under another registry', () => {
     expect(webPane).toContain('<span class="name-sub">60% global</span>');
     expect(webPane).toContain('<span class="name-sub">40% global · older rules</span>');
     expect((webPane.match(/older rules/g) ?? []).length).toBe(2);
+  });
+
+  test('an unreadable current registry flags no row, stamped or not', async () => {
+    expect(await fetchBoard(await flaggedEnv(false))).not.toContain('older rules');
   });
 
   test('the twin marks the same rows', async () => {

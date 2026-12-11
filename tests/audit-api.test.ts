@@ -1193,6 +1193,38 @@ describe('POST /api/score: the registry a saved website audit ran under', () => 
     const registry = JSON.parse(await webRegistryJson()) as WebAuditRegistry;
     expect(stored.scorecard.registry_fingerprint).toBe(await registryFingerprintPrefix(registry));
   });
+
+  // The stored scorecard predates the current registry. The re-run step names
+  // audit_website, so it rides only while that call can audit; with the lane
+  // off the same answer comes back on every call.
+  test('a hit under another registry carries the flag and the re-run step, and the disabled lane carries no step', async () => {
+    const outdated = (scoredAt: string) => ({
+      ...WEB_RECORD('anc.dev'),
+      scored_at: scoredAt,
+      scorecard: { ...WEB_RECORD('anc.dev').scorecard, registry_fingerprint: '3f2a9c1b7e40' },
+    });
+    const key = await webKeyFor('https://anc.dev/', SPEC_VERSION);
+    const answer = async (env: ReturnType<typeof makeEnv>) =>
+      (await (
+        await call(post({ target: 'anc.dev', turnstile_token: 'x' }), Object.assign(env, { MCP_ENABLED: 'true' }))
+      ).res.json()) as Record<string, unknown>;
+
+    const hit = await answer(makeEnv({ cacheContent: { [key]: outdated(new Date().toISOString()) } }));
+    expect(hit).toMatchObject({
+      tier: 'cache',
+      registry_outdated: true,
+      next_step: {
+        action: 'call_tool',
+        command: 'audit_website {"url":"anc.dev"}',
+        docs: 'https://anc.dev/mcp-skill#audit-a-website',
+      },
+    });
+
+    const stale = outdated(new Date(Date.now() - 600_000).toISOString());
+    const disabled = await answer(makeEnv({ webKill: true, cacheContent: { [key]: stale } }));
+    expect(disabled).toMatchObject({ tier: 'cache', registry_outdated: true });
+    expect(disabled).not.toHaveProperty('next_step');
+  });
 });
 
 describe('POST /api/score: a run that does not follow declared hosts', () => {

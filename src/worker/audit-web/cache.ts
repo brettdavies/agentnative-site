@@ -453,20 +453,30 @@ export type ListAllWebAuditsOpts = {
   maxAgeMs?: number;
 };
 
+export type WebAuditIndex = {
+  /** Listed rows, with folded-in hosts and rows past the display window removed. */
+  rows: WebListedAudit[];
+  /** The registry fingerprint prefix each per-domain record at the spec version records, by key; null when it records none. */
+  fingerprints: Map<string, string | null>;
+};
+
 /**
  * Enumerate every cached per-domain audit at `specVersion` from R2 custom
- * metadata alone. Skips aggregate keys, other spec versions, excluded
- * (seeded/curated) domains, entries past the display window, and entries
- * whose metadata is missing or unparseable (pre-metadata writes self-heal
- * on their next audit). A host that a folded site's `site_hosts` names is
- * dropped, collected from every object before the excluded-domain and
- * display-age filters run, so a leftover record of the folded-in host stays off
- * the listing whatever happens to the site's own row. Best-effort like the
- * rest of this module: a list failure logs and returns what was collected,
- * never throws.
+ * metadata alone. Skips aggregate keys, other spec versions, entries past the
+ * display window, and entries whose metadata is missing or unparseable
+ * (pre-metadata writes self-heal on their next audit). A host that a folded
+ * site's `site_hosts` names is dropped, collected from every object before the
+ * display-age filter runs, so a leftover record of the folded-in host stays off
+ * the listing whatever happens to the site's own row. `fingerprints` covers
+ * every per-domain record, filtered or not. Best-effort like the rest of this
+ * module: a list failure logs and returns what was collected, never throws.
  */
-export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsOpts): Promise<WebListedAudit[]> {
+export async function listWebAuditIndex(
+  env: WebCacheEnv,
+  opts: Omit<ListAllWebAuditsOpts, 'excludeDomains'>,
+): Promise<WebAuditIndex> {
   const entries: WebListedAudit[] = [];
+  const fingerprints = new Map<string, string | null>();
   const foldedAway = new Set<string>();
   const maxAgeMs = opts.maxAgeMs ?? WEB_ALL_BOARD_DISPLAY_MAX_AGE_MS;
   const now = opts.now ?? Date.now();
@@ -476,6 +486,7 @@ export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsO
       const page = await env.SCORE_CACHE.list({ prefix: 'audits/web/', include: ['customMetadata'], cursor });
       for (const obj of page.objects) {
         if (!isPerDomainAuditKey(obj.key, opts.specVersion)) continue;
+        fingerprints.set(obj.key, recordedFingerprint(obj.customMetadata));
         for (const host of foldedHostsOf(obj.customMetadata)) foldedAway.add(host);
         const entry = parseListedMetadata(obj.customMetadata);
         if (entry) entries.push(entry);
@@ -485,12 +496,16 @@ export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsO
   } catch (err) {
     emitLog({ scope: 'web-cache.listAllWebAudits' }, { error: errMsg(err) });
   }
-  return entries.filter(
-    (entry) =>
-      !foldedAway.has(entry.domain) &&
-      !opts.excludeDomains.has(entry.domain) &&
-      !isStale(entry.scored_at, maxAgeMs, now),
-  );
+  const rows = entries.filter((entry) => !foldedAway.has(entry.domain) && !isStale(entry.scored_at, maxAgeMs, now));
+  return { rows, fingerprints };
+}
+
+/**
+ * The rows of `listWebAuditIndex` less the excluded (seeded/curated) domains.
+ */
+export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsOpts): Promise<WebListedAudit[]> {
+  const { rows } = await listWebAuditIndex(env, opts);
+  return rows.filter((entry) => !opts.excludeDomains.has(entry.domain));
 }
 
 /**
@@ -532,25 +547,13 @@ function parseListedMetadata(meta: Record<string, string> | undefined): WebListe
     // A missing key coerces to false: an unmigrated object reads as not-listed.
     public_listing: meta.public_listing === 'true',
     vantage: meta.vantage === 'local' ? 'local' : 'public',
-    registry_fingerprint: isRegistryFingerprintPrefix(meta.registry_fingerprint) ? meta.registry_fingerprint : null,
+    registry_fingerprint: recordedFingerprint(meta),
   };
 }
 
-/**
- * The registry fingerprint prefix the audit stored at `key` records in its
- * board metadata, read without its body: null when it records none, and
- * undefined when nothing is stored there or the read failed.
- */
-export async function recordedRegistryFingerprint(env: WebCacheEnv, key: string): Promise<string | null | undefined> {
-  try {
-    const head = await env.SCORE_CACHE.head(key);
-    if (head === null) return undefined;
-    const value = head.customMetadata?.registry_fingerprint;
-    return isRegistryFingerprintPrefix(value) ? value : null;
-  } catch (err) {
-    emitLog({ scope: 'web-cache.get' }, { key, error: errMsg(err) });
-    return undefined;
-  }
+function recordedFingerprint(meta: Record<string, string> | undefined): string | null {
+  const value = meta?.registry_fingerprint;
+  return isRegistryFingerprintPrefix(value) ? value : null;
 }
 
 function numberField(raw: string | undefined): number | null {

@@ -33,15 +33,12 @@ import type { TerminalEvent } from '../../../shared/audit-events';
 import { leaderboardPath, scorePath } from '../../../shared/audit-routes';
 import { awaitInFlightTerminal, type InFlightEnv, readInFlight } from '../../audit/inflight';
 import type { AuditLogEnv } from '../../audit-web/audit-log';
-import { curatedRowsOutdated, withRegistryFlag } from '../../audit-web/board';
+import { resolveBoardEntries } from '../../audit-web/board';
 import {
   type CachedWebAudit,
   get as cacheGet,
-  getAggregate,
-  isBoardListable,
   isStale,
   keyFor,
-  listAllWebAudits,
   WEB_AUDIT_STALE_AFTER_MS,
   WebCacheUnavailableError,
 } from '../../audit-web/cache';
@@ -49,10 +46,10 @@ import { webEnvelope } from '../../audit-web/core';
 import type { DomainBudgetEnv } from '../../audit-web/domain-budget';
 import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../../audit-web/follow-disclosure';
 import type { FollowSwitchEnv } from '../../audit-web/follow-switch';
+import type { WebBoardEntry } from '../../audit-web/leaderboard-render';
 import { consumeWebAuditHourlyBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
 import { standingPublicListing } from '../../audit-web/public-listing';
-import { currentRegistryPrefix, rowRegistryOutdated } from '../../audit-web/registry-currency';
-import { boardExcludeDomains } from '../../audit-web/seed';
+import { withoutRerunStep } from '../../audit-web/registry-currency';
 import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target';
 import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
@@ -164,10 +161,11 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         'returns { found:false, next_tool:"audit_website" }. freshness.cached is always true on a hit; ' +
         'freshness.scored_at is when the audit ran (null on a legacy entry) and freshness.refresh_after is the ' +
         'earliest time the entry leaves the 1-minute cache-reuse window, which is eligibility only, not a promise a ' +
-        'fresh audit will be available, since kill switches, rate limits, and service failures still apply. A hit ' +
-        'also carries registry_outdated, true when the scorecard was scored under a check registry other than ' +
-        'current_registry_fingerprint or records none; an outdated hit adds next_tool:"audit_website" and next_step, ' +
-        'the call that re-runs it. The companion tool audit_website runs a fresh audit on a miss.',
+        'fresh audit will be available, since kill switches, rate limits, and service failures still apply. When ' +
+        'the current registry can be read, a hit also carries current_registry_fingerprint and registry_outdated, ' +
+        'true when the scorecard was scored under another check registry or records none; while fresh audits are ' +
+        'on, an outdated hit adds next_tool:"audit_website" and next_step, the call that re-runs it. The companion ' +
+        'tool audit_website runs a fresh audit on a miss.',
       inputSchema: z.strictObject({
         url: z
           .string()
@@ -199,7 +197,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         return textContent({
           found: true,
           ...envelope,
-          ...(envelope.registry_outdated ? { next_tool: 'audit_website' } : {}),
+          ...(envelope.next_step ? { next_tool: 'audit_website' } : {}),
         });
       }
       const running = await readInFlight(env, 'web', domain);
@@ -294,10 +292,11 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       const cached = await readCachedAudit(env, resolution);
       if (!optedOut && cached && !isStale(cached.scored_at, WEB_AUDIT_STALE_AFTER_MS)) {
         countAnswer();
+        // Calling again inside the reuse window returns this same answer.
         return textContent({
           audited: false,
           source: 'cache',
-          ...(await webEnvelope(env, { tier: 'cache', host: domain, record: cached, origin: siteUrl })),
+          ...withoutRerunStep(await webEnvelope(env, { tier: 'cache', host: domain, record: cached, origin: siteUrl })),
         });
       }
 
@@ -374,7 +373,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       description:
         'Return the website half of the leaderboard (curated + opted-in). Each entry carries domain, url, name, ' +
         'score_pct, scorecard_url, and registry_outdated (true when its audit was scored under a check registry ' +
-        'other than the current one; absent when that cannot be read). view "curated" (the default) returns only the curated board; ' +
+        'other than the current one; absent when its record or the current registry cannot be read). ' +
+        'view "curated" (the default) returns only the curated board; ' +
         `view "all" adds the user-submitted domains that opted in to public listing, bounded to the first ${LIST_ALL_MAX_USER_ROWS}. ` +
         'A site whose bare or www. host redirects to the other is listed once, under the bare domain. ' +
         'An empty list means the board is mid-rescore; get_website_audit still serves per-domain results.',
@@ -391,50 +391,22 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
     },
     async ({ view }) => {
       const siteUrl = siteOrigin();
-      const [aggregate, current] = await Promise.all([
-        getAggregate(env, 'leaderboard', SPEC_VERSION),
-        currentRegistryPrefix(env),
-      ]);
-      const curatedRows = aggregate?.entries ?? [];
-      const curatedOutdated = await curatedRowsOutdated(env, curatedRows, current);
-      const curated = curatedRows.map((e) =>
-        withRegistryFlag(
-          {
-            domain: e.domain,
-            url: e.url,
-            name: e.name,
-            score_pct: e.score_pct,
-            scorecard_url: `${siteUrl}${scorePath(e.domain)}`,
-          },
-          curatedOutdated.get(e.domain),
-        ),
-      );
-      if ((view ?? 'curated') !== 'all') {
-        return textContent({ count: curated.length, entries: curated });
-      }
-
-      // Mirror handleWebLeaderboard's view=all: exclude curated + seed domains
-      // through the shared helper, then gate on the shared opt-in predicate, so
-      // the tool and /web?view=all can't diverge on which user rows list.
-      const excludeDomains = await boardExcludeDomains(
-        env,
-        curated.map((e) => e.domain),
-      );
-      const userRows = (await listAllWebAudits(env, { specVersion: SPEC_VERSION, excludeDomains }))
-        .filter(isBoardListable)
+      // The same rows /scorecards renders, so the tool and the board cannot
+      // disagree on which user rows list or which rows are outdated.
+      const board = await resolveBoardEntries(env, view ?? 'curated');
+      const toRow = (e: WebBoardEntry) => ({
+        domain: e.domain,
+        url: e.url,
+        name: e.name,
+        score_pct: e.score_pct,
+        scorecard_url: `${siteUrl}${scorePath(e.domain)}`,
+        ...(e.registry_outdated === undefined ? {} : { registry_outdated: e.registry_outdated }),
+      });
+      const curated = board.entries.filter((e) => e.curated).map(toRow);
+      const userRows = board.entries
+        .filter((e) => !e.curated)
         .slice(0, LIST_ALL_MAX_USER_ROWS)
-        .map((l) =>
-          withRegistryFlag(
-            {
-              domain: l.domain,
-              url: `https://${l.domain}/`,
-              name: l.name,
-              score_pct: l.score_pct,
-              scorecard_url: `${siteUrl}${scorePath(l.domain)}`,
-            },
-            rowRegistryOutdated(l.registry_fingerprint, current),
-          ),
-        );
+        .map(toRow);
       const entries = curated.concat(userRows);
       return textContent({ count: entries.length, entries });
     },
