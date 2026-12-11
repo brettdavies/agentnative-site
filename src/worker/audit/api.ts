@@ -109,6 +109,7 @@ import {
 import { AUDITOR_URL, SITE_SPEC_VERSION, SPEC_VERSION } from '../spec-version.gen';
 import { classifyClient } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
+import { countCachedAnswer, type TallyEnv } from '../telemetry/view-tally';
 import { type Admission, type AdmitDeps, type AdmitEnv, admitTransact, clientIpKey } from './admit';
 import {
   attachJob,
@@ -122,7 +123,7 @@ import {
 } from './inflight';
 import { queueAuditNotice } from './notice';
 
-export type AuditApiEnv = AdmitEnv & CliCoreEnv & WebCoreEnv & InFlightEnv & Partial<ScoreTelemetryEnv>;
+export type AuditApiEnv = AdmitEnv & CliCoreEnv & WebCoreEnv & InFlightEnv & TallyEnv & Partial<ScoreTelemetryEnv>;
 
 export type AuditApiDeps = AdmitDeps & {
   /** Injected probe fetch for the website engine in tests. */
@@ -279,6 +280,14 @@ function emitCliTerminal(env: AuditApiEnv, row: RequestRow, startedMs: number): 
   }
 }
 
+// A registry or cache answer starts no run and sends no notice; the daily
+// digest reports how many there were.
+function countStoredAnswer(env: AuditApiEnv, ctx: ExecutionContext, row: RequestRow): void {
+  const stored = row.tier === 'registry' || row.tier === 'cache';
+  const served = row.outcome === 'hit' || row.outcome === 'hit_disabled';
+  if (row.lane && stored && served) countCachedAnswer(env, ctx, row.lane, 'form');
+}
+
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
@@ -294,6 +303,7 @@ export async function handleAuditApi(
   try {
     const response = await handle(request, env, ctx, deps, row, started);
     row.status = response.status;
+    countStoredAnswer(env, ctx, row);
     return response;
   } finally {
     if (!row.deferred) {
@@ -411,6 +421,7 @@ async function attach(
     return inProgressResponse(flag, cookie);
   }
   row.outcome = 'attach';
+  countCachedAnswer(env, common.ctx, lane, 'form');
   return relay(common, { lane, target: input, events, flags: null, job: null }, cookie);
 }
 

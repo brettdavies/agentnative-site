@@ -72,6 +72,7 @@ import { loadHintsIndex, type OrchestrateEnv, type RunFreshResult, runFreshOnly 
 import { type DiscoveryHintsIndex, loadRegistryIndex, type RegistryIndex } from '../../score/registry-lookup';
 import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
+import { countCachedAnswer } from '../../telemetry/view-tally';
 import type { Catalog } from '../catalog';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
@@ -243,10 +244,17 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       // Without the env binding, bypass_cache is silently ignored, so prod
       // behavior is unchanged even if the arg is forged in the request.
       const bypassCache = args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
+      // An answer that starts no run sends no notice; the daily digest counts it.
+      const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'cli', 'mcp');
+      const joined = (terminal: TerminalEvent) => {
+        countAnswer();
+        return attachedResult(terminal);
+      };
       const indexes = { registryIndex, hintsIndex };
       const tier = await readCliTier(env, validated, indexes, { origin: siteUrl, skipCache: bypassCache });
 
       if (tier.kind === 'registry') {
+        countAnswer();
         return textContent({
           audited: false,
           source: 'registry',
@@ -257,6 +265,7 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       }
 
       if (tier.kind === 'cache') {
+        countAnswer();
         return textContent({
           audited: false,
           source: 'live-cache',
@@ -290,7 +299,7 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       if (!bypassCache) {
         const signal = getMcpRequest()?.signal;
         const attached = await awaitInFlightTerminal(env, 'cli', inFlightKey(choice.raw), signal);
-        if (attached) return attachedResult(attached);
+        if (attached) return joined(attached);
         // A null answer after the caller aborted means the wait ended, not
         // that nothing is running; dispatching now would audit for nobody.
         if (signal?.aborted) {
@@ -318,11 +327,11 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       if (job.kind === 'running' && !bypassCache) {
         const signal = getMcpRequest()?.signal;
         const attached = await awaitJobTerminal(env, job.name, signal);
-        if (attached) return attachedResult(attached);
+        if (attached) return joined(attached);
         if (signal?.aborted) {
           return jsonRpcError32099('the caller went away while attaching to the audit already in flight.');
         }
-        return attachedResult({
+        return joined({
           type: 'error',
           ...auditErrorFor('timeout', {
             cta: CTA_RETRY,

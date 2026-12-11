@@ -7,7 +7,10 @@
 // and not browsers.
 
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type AgentName, type ClientClass, classifyClient } from '../src/worker/telemetry/client-class';
+import { REPO_ROOT } from './helpers/workflows';
 
 function classify(userAgent: string | null) {
   const headers = new Headers();
@@ -119,6 +122,14 @@ const TABLE: ReadonlyArray<readonly [string, Expected]> = [
   ['PostmanRuntime/7.39.0', { clientClass: 'cli-client', agentName: 'PostmanRuntime' }],
   ['axios/1.7.2', { clientClass: 'cli-client', agentName: 'axios' }],
   ['anc-web-audit/1.0 (+https://anc.dev/web-audit)', { clientClass: 'cli-client', agentName: 'anc-web-audit' }],
+  [
+    'search-presence/1.0 (+https://github.com/brettdavies/agent-skills/tree/main/search-presence)',
+    { clientClass: 'cli-client', agentName: 'search-presence' },
+  ],
+  [
+    'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)',
+    { clientClass: 'cli-client', agentName: 'anc-sitemap-walk' },
+  ],
   [CHROME_UA, { clientClass: 'browser', agentName: null }],
   [FIREFOX_UA, { clientClass: 'browser', agentName: null }],
   [SAFARI_UA, { clientClass: 'browser', agentName: null }],
@@ -165,6 +176,21 @@ describe('classifyClient', () => {
       clientClass: 'cli-client',
       agentName: 'anc-web-audit',
     });
+  });
+
+  test.each(['search-presence', 'anc-sitemap-walk'] as const)(
+    'the %s walk classifies as cli-client under its own label',
+    (walk) => {
+      expect(classify(byName(walk))).toEqual({ clientClass: 'cli-client', agentName: walk });
+    },
+  );
+
+  test('the postflight sitemap walk sends the User-Agent the classifier names it by', () => {
+    const script = readFileSync(join(REPO_ROOT, 'scripts/release/postflight.sh'), 'utf8');
+    const gate = script.slice(script.indexOf('gate_sitemap() {'));
+    const sent = gate.slice(0, gate.indexOf('\n}')).match(/ -A '([^']+)'/)?.[1];
+    expect(sent).toStartWith('anc-sitemap-walk/');
+    expect(classify(sent ?? null)).toEqual({ clientClass: 'cli-client', agentName: 'anc-sitemap-walk' });
   });
 });
 

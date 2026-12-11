@@ -50,6 +50,7 @@ import { getJsonToolContent, type JsonRpcBody, mcpInitialize, mcpRpc, resetMcpTe
 import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 import { webRecordBucket } from './helpers/web-record-bucket';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
@@ -2368,15 +2369,18 @@ describe('audit_website: the operator audit email', () => {
   async function notifying(opts: WebEnvOpts = {}) {
     const sent: SentMessage[] = [];
     const env = await makeEnv({ minimalRegistry: true, followSwitch: 'true', ...opts });
+    const tally = fakeTallyNamespace();
     Object.assign(env, {
       TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: tally,
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);
         },
       },
     });
-    return { env, sent, subjects: () => sent.map((m) => m.subject) };
+    const answers = async () => (await tally.today()).answers;
+    return { env, sent, subjects: () => sent.map((m) => m.subject), answers };
   }
 
   function mcpCaller() {
@@ -2416,6 +2420,58 @@ describe('audit_website: the operator audit email', () => {
     ]);
     expect(sent[0]?.text).toContain('\nsurface: MCP audit_website\n');
     expect(sent[0]?.text).toContain('\nresult: fresh, saved\n');
+  });
+
+  async function storedExample(scored_at: string) {
+    return {
+      [await keyFor('https://example.com/', SPEC_VERSION)]: {
+        spec_version: SPEC_VERSION,
+        target_url: 'https://example.com/',
+        scorecard: { target_url: 'https://example.com/', score_pct: 64, results: [] },
+        scored_at,
+      },
+    };
+  }
+
+  test('an answer from a fresh cached scorecard counts one website MCP answer', async () => {
+    const { env, answers } = await notifying({ cachePrefill: await storedExample(new Date().toISOString()) });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+  });
+
+  test('a stale cached scorecard served while audits are off counts one answer', async () => {
+    const { env, answers } = await notifying({ cachePrefill: await storedExample('2026-01-01T00:00:00.000Z') });
+    Object.assign(env, { WEB_AUDIT_ENABLED: 'false' });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+  });
+
+  test('a call that attaches to a run in flight counts one answer, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'unreachable', message: 'no answer', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Record<string, string> = {
+      'inflight:web:example.com': JSON.stringify({ started_at: at, job: 'web:example.com' }),
+    };
+    for (const kvSeed of [flagged, {}]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('web:example.com'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const { env, answers } = await notifying({ jobs, kvSeed });
+      await callAs(env, { url: 'example.com' });
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+    }
+  });
+
+  test('a fresh run counts nothing, whether or not it follows declared hosts', async () => {
+    const { env, answers } = await notifying();
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'fresh-audit' });
+    await callAs(env, { url: 'example.org', follow_declarations: false });
+    expect(await answers()).toEqual([]);
   });
 
   test('a cached answer sends nothing', async () => {

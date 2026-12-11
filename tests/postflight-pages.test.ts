@@ -19,7 +19,7 @@ done < <(env -0)`;
 
 const FAKE_CURL = `#!/usr/bin/env bash
 ${RECORD_CHILD}
-url="" html="" out=/dev/stdout format=""
+url="" html="" out=/dev/stdout format="" agent="" method=GET
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 while [ $# -gt 0 ]; do
@@ -28,6 +28,9 @@ while [ $# -gt 0 ]; do
     'Accept: text/html') html=1 ;;
     -o) out="$2"; shift ;;
     -w) format="$2"; shift ;;
+    -A) agent="$2"; shift ;;
+    -I | -sSI) method=HEAD ;;
+    -X) method="$2"; shift ;;
     -K)
       if [ -p "$2" ]; then echo 'config through a pipe' >>"$FAKE_CURL_DIR/credentials.log"
       else echo 'config in a file' >>"$FAKE_CURL_DIR/credentials.log"; fi
@@ -51,7 +54,9 @@ case "$url" in
   */agent-native-cli/VERSION) printf '%s\\n' "\${FAKE_SKILL_VERSION:-0.0.0}" >"$out"; printf '200 '; exit 0 ;;
 esac
 case "$format" in
-  '%{http_code}') printf '%s' "\${FAKE_WALK_CODE:-200}"; exit "\${FAKE_WALK_EXIT:-0}" ;;
+  '%{http_code}')
+    printf '%s %s %s\\n' "$method" "$url" "$agent" >>"$FAKE_CURL_DIR/walk.log"
+    printf '%s' "\${FAKE_WALK_CODE:-200}"; exit "\${FAKE_WALK_EXIT:-0}" ;;
 esac
 if [ -z "$html" ]; then
   printf -- '---\\ntitle: the markdown twin\\n---\\n' >"$out"
@@ -129,7 +134,7 @@ function postflight(
     token = false,
     bashFlags = [],
   }: Run = {},
-): { status: number; output: string; urls: string[]; credentials: string; children: string[] } {
+): { status: number; output: string; urls: string[]; walk: string[]; credentials: string; children: string[] } {
   const bin = mkdtempSync(join(tmpdir(), 'postflight-pages-'));
   try {
     writeFileSync(join(bin, 'curl'), FAKE_CURL);
@@ -145,6 +150,7 @@ function postflight(
     writeFileSync(join(bin, 'score.json'), SCORE);
     writeFileSync(join(bin, 'sitemap.xml'), sitemap);
     writeFileSync(join(bin, 'urls.log'), '');
+    writeFileSync(join(bin, 'walk.log'), '');
     writeFileSync(join(bin, 'credentials.log'), '');
     writeFileSync(join(bin, 'children.log'), '');
     const proc = Bun.spawnSync(['bash', ...bashFlags, join(REPO_ROOT, 'scripts/release', script), ...args, gate], {
@@ -166,6 +172,7 @@ function postflight(
       status: proc.exitCode,
       output: proc.stdout.toString() + proc.stderr.toString(),
       urls: readFileSync(join(bin, 'urls.log'), 'utf8').split('\n').filter(Boolean),
+      walk: readFileSync(join(bin, 'walk.log'), 'utf8').split('\n').filter(Boolean),
       credentials: readFileSync(join(bin, 'credentials.log'), 'utf8'),
       children: [...new Set(readFileSync(join(bin, 'children.log'), 'utf8').split('\n').filter(Boolean))],
     };
@@ -280,6 +287,19 @@ describe('postflight gates that read staging through CF Access', () => {
     expect(output).toContain(`sitemap entry ${elsewhere}`);
     expect(output).toContain('names a host other than');
     expect(urls).not.toContain(elsewhere);
+    expect(status).toBe(1);
+  });
+
+  test('sitemap sends every entry as a GET whose User-Agent names the walk', () => {
+    const { status, walk } = postflight(HOME, SCORECARDS, { gate: 'sitemap' });
+    const agent = 'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)';
+    expect(walk).toEqual(['/', '/', '/about'].map((path) => `GET https://fixture.invalid${path} ${agent}`));
+    expect(status).toBe(0);
+  });
+
+  test('sitemap fails an entry that answers other than 200', () => {
+    const { status, output } = postflight(HOME, SCORECARDS, { gate: 'sitemap', env: { FAKE_WALK_CODE: '404' } });
+    expect(output).toContain('curl exited 0, code=404');
     expect(status).toBe(1);
   });
 

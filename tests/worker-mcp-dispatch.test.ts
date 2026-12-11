@@ -36,6 +36,7 @@ import {
 } from './helpers/mcp-modern';
 import { parseMcpHttpBody, resetMcpTestState } from './helpers/mcp-rpc';
 import type { SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -1302,6 +1303,7 @@ describe('POST /mcp: the audit email names the caller the dispatch saw', () => {
         delete: async (key: string) => void kv.delete(key),
       },
       TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: fakeTallyNamespace(),
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);

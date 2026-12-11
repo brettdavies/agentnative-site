@@ -79,9 +79,11 @@
     }
   ],
   // AUDIT_JOB is the audit job object keyed by lane and input: it fans one
-  // running audit out to every reader of that input. `v4-audit-job` names the
-  // same migration in both environments; staging's list also carries its
-  // rollback rehearsal tags, and neither list may ever drop an applied tag.
+  // running audit out to every reader of that input. VIEW_TALLY is the one
+  // object per environment holding two days of the counts the daily views
+  // digest mails. `v4-audit-job` and `v5-view-tally` name the same migrations
+  // in both environments; staging's list also carries its rollback rehearsal
+  // tags, and neither list may ever drop an applied tag.
   "durable_objects": {
     "bindings": [
       {
@@ -91,6 +93,10 @@
       {
         "class_name": "AuditJob",
         "name": "AUDIT_JOB"
+      },
+      {
+        "class_name": "ViewTally",
+        "name": "VIEW_TALLY"
       }
     ]
   },
@@ -102,6 +108,10 @@
     {
       "tag": "v4-audit-job",
       "new_sqlite_classes": ["AuditJob"]
+    },
+    {
+      "tag": "v5-view-tally",
+      "new_sqlite_classes": ["ViewTally"]
     }
   ],
   "r2_buckets": [
@@ -407,6 +417,10 @@
           {
             "class_name": "AuditJob",
             "name": "AUDIT_JOB"
+          },
+          {
+            "class_name": "ViewTally",
+            "name": "VIEW_TALLY"
           }
         ]
       },
@@ -432,6 +446,10 @@
         {
           "tag": "v4-audit-job",
           "new_sqlite_classes": ["AuditJob"]
+        },
+        {
+          "tag": "v5-view-tally",
+          "new_sqlite_classes": ["ViewTally"]
         }
       ],
       "r2_buckets": [

@@ -93,6 +93,8 @@ import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } fro
 import { emitLog } from './telemetry/log';
 import { recordPageRequest } from './telemetry/page-request';
 import { runWithRequestContext } from './telemetry/request-context';
+import { countScorecardView, type ViewTally } from './telemetry/view-tally';
+import { runViewsDigest, type ViewsDigestEnv } from './telemetry/views-digest';
 import { permanentSlashRedirect } from './trailing-slash-redirect';
 
 // The CF Sandbox/Containers SDK looks up `ctx.exports.ContainerProxy` at
@@ -115,6 +117,8 @@ export { WebRescoreWorkflow } from './audit-web/rescore-workflow';
 // find `class_name: "Sandbox"` from wrangler.jsonc's containers +
 // durable_objects sections.
 export { Sandbox } from './score/do';
+// View-tally DO class, exported for `class_name: "ViewTally"`.
+export { ViewTally } from './telemetry/view-tally';
 
 /**
  * Serve one request with the request-scoped log context entered here.
@@ -235,6 +239,9 @@ export interface Env {
   // the cron can stub a minimal env.
   TELEMETRY_LAKE?: R2Bucket;
   TELEMETRY_ENVIRONMENT?: string;
+  // The two-day counts the daily views digest mails and the audit emails' daily
+  // cap reads. Optional so tests that count nothing can stub a minimal env.
+  VIEW_TALLY?: DurableObjectNamespace<ViewTally>;
 }
 
 /**
@@ -1116,7 +1123,8 @@ export default {
       (isMcpProtocolPath(new URL(request.url).pathname)
         ? await serveSite(request, env, ctx)
         : await loopbackCachedFetch(ctx, env, classifyGatewayRequest(request)));
-    recordPageRequest(request, response, Date.now() - started);
+    const page = recordPageRequest(request, response, Date.now() - started);
+    if (page) countScorecardView(env, ctx, request, page);
     return response;
   },
 
@@ -1136,7 +1144,11 @@ export default {
         }
         return;
       case LAKE_FRESHNESS_CRON:
-        await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+        try {
+          await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+        } finally {
+          await runViewsDigest(env as ViewsDigestEnv);
+        }
         return;
       default:
         emitLog({ scope: 'scheduled' }, { error: 'unrecognized_cron', cron: controller.cron });

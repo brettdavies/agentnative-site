@@ -28,6 +28,7 @@ interface __BaseEnv_Env {
 	MCP_LIVE_SCORING_ENABLED: string;
 	SCORE: DurableObjectNamespace<import("./worker/index").Sandbox>;
 	AUDIT_JOB: DurableObjectNamespace<import("./worker/index").AuditJob>;
+	VIEW_TALLY: DurableObjectNamespace<import("./worker/index").ViewTally>;
 	WEB_RESCORE_WORKFLOW: Workflow<Parameters<import("./worker/index").WebRescoreWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
@@ -62,6 +63,7 @@ declare namespace Cloudflare {
 		MCP_LIVE_SCORING_ENABLED: string;
 		SCORE: DurableObjectNamespace<import("./worker/index").Sandbox>;
 		AUDIT_JOB: DurableObjectNamespace<import("./worker/index").AuditJob>;
+		VIEW_TALLY: DurableObjectNamespace<import("./worker/index").ViewTally>;
 		WEB_RESCORE_WORKFLOW: Workflow<Parameters<import("./worker/index").WebRescoreWorkflow['run']>[0]['payload']>;
 	}
 	interface Env extends __BaseEnv_Env {}
