@@ -75,6 +75,7 @@ import {
 import { webEnvelope } from '../audit-web/core';
 import { normalizeScorecardCategories } from '../audit-web/display';
 import { loadWebAuditRegistry } from '../audit-web/registry';
+import { registryCurrency } from '../audit-web/registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from '../audit-web/remediation';
 import { richMarkdown } from '../audit-web/rich-text';
 import { loadWebSeed, type WebSeedEntry } from '../audit-web/seed';
@@ -308,6 +309,9 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     linked: true,
     control,
   };
+  const currentRegistry = envelope.current_registry_fingerprint;
+  const recordedRegistry = (record.scorecard as { registry_fingerprint?: unknown } | null)?.registry_fingerprint;
+  const currency = currentRegistry === undefined ? undefined : registryCurrency(recordedRegistry, currentRegistry);
   // A seeded host's page is indexable; an on-demand host's page is once its
   // headline score reaches the floor. The same seed entry names the page.
   const seedEntry = await seedEntryFor(ctx.env, host);
@@ -338,6 +342,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       now,
       spine,
       links: { scorecard: envelope.scorecard_url, markdown: envelope.markdown_url, json: envelope.json_url },
+      registryCurrency: currency,
     };
   };
   return respond(ctx, {

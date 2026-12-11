@@ -33,6 +33,7 @@ import type { TerminalEvent } from '../../../shared/audit-events';
 import { leaderboardPath, scorePath } from '../../../shared/audit-routes';
 import { awaitInFlightTerminal, type InFlightEnv, readInFlight } from '../../audit/inflight';
 import type { AuditLogEnv } from '../../audit-web/audit-log';
+import { curatedRowsOutdated, withRegistryFlag } from '../../audit-web/board';
 import {
   type CachedWebAudit,
   get as cacheGet,
@@ -50,6 +51,7 @@ import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../../audit-web/foll
 import type { FollowSwitchEnv } from '../../audit-web/follow-switch';
 import { consumeWebAuditHourlyBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
 import { standingPublicListing } from '../../audit-web/public-listing';
+import { currentRegistryPrefix, rowRegistryOutdated } from '../../audit-web/registry-currency';
 import { boardExcludeDomains } from '../../audit-web/seed';
 import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target';
 import type { NotifyEnv } from '../../notify';
@@ -162,8 +164,10 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         'returns { found:false, next_tool:"audit_website" }. freshness.cached is always true on a hit; ' +
         'freshness.scored_at is when the audit ran (null on a legacy entry) and freshness.refresh_after is the ' +
         'earliest time the entry leaves the 1-minute cache-reuse window, which is eligibility only, not a promise a ' +
-        'fresh audit will be available, since kill switches, rate limits, and service failures still apply. The ' +
-        'companion tool audit_website runs a fresh audit on a miss.',
+        'fresh audit will be available, since kill switches, rate limits, and service failures still apply. A hit ' +
+        'also carries registry_outdated, true when the scorecard was scored under a check registry other than ' +
+        'current_registry_fingerprint or records none; an outdated hit adds next_tool:"audit_website" and next_step, ' +
+        'the call that re-runs it. The companion tool audit_website runs a fresh audit on a miss.',
       inputSchema: z.strictObject({
         url: z
           .string()
@@ -192,7 +196,11 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       const hit = await readCachedAudit(env, resolution);
       if (hit) {
         const envelope = await webEnvelope(env, { tier: 'cache', host: domain, record: hit, origin: siteUrl });
-        return textContent({ found: true, ...envelope });
+        return textContent({
+          found: true,
+          ...envelope,
+          ...(envelope.registry_outdated ? { next_tool: 'audit_website' } : {}),
+        });
       }
       const running = await readInFlight(env, 'web', domain);
       if (running) {
@@ -365,7 +373,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       title: 'List cached website audits',
       description:
         'Return the website half of the leaderboard (curated + opted-in). Each entry carries domain, url, name, ' +
-        'score_pct, and scorecard_url. view "curated" (the default) returns only the curated board; ' +
+        'score_pct, scorecard_url, and registry_outdated (true when its audit was scored under a check registry ' +
+        'other than the current one; absent when that cannot be read). view "curated" (the default) returns only the curated board; ' +
         `view "all" adds the user-submitted domains that opted in to public listing, bounded to the first ${LIST_ALL_MAX_USER_ROWS}. ` +
         'A site whose bare or www. host redirects to the other is listed once, under the bare domain. ' +
         'An empty list means the board is mid-rescore; get_website_audit still serves per-domain results.',
@@ -382,14 +391,24 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
     },
     async ({ view }) => {
       const siteUrl = siteOrigin();
-      const aggregate = await getAggregate(env, 'leaderboard', SPEC_VERSION);
-      const curated = (aggregate?.entries ?? []).map((e) => ({
-        domain: e.domain,
-        url: e.url,
-        name: e.name,
-        score_pct: e.score_pct,
-        scorecard_url: `${siteUrl}${scorePath(e.domain)}`,
-      }));
+      const [aggregate, current] = await Promise.all([
+        getAggregate(env, 'leaderboard', SPEC_VERSION),
+        currentRegistryPrefix(env),
+      ]);
+      const curatedRows = aggregate?.entries ?? [];
+      const curatedOutdated = await curatedRowsOutdated(env, curatedRows, current);
+      const curated = curatedRows.map((e) =>
+        withRegistryFlag(
+          {
+            domain: e.domain,
+            url: e.url,
+            name: e.name,
+            score_pct: e.score_pct,
+            scorecard_url: `${siteUrl}${scorePath(e.domain)}`,
+          },
+          curatedOutdated.get(e.domain),
+        ),
+      );
       if ((view ?? 'curated') !== 'all') {
         return textContent({ count: curated.length, entries: curated });
       }
@@ -404,13 +423,18 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       const userRows = (await listAllWebAudits(env, { specVersion: SPEC_VERSION, excludeDomains }))
         .filter(isBoardListable)
         .slice(0, LIST_ALL_MAX_USER_ROWS)
-        .map((l) => ({
-          domain: l.domain,
-          url: `https://${l.domain}/`,
-          name: l.name,
-          score_pct: l.score_pct,
-          scorecard_url: `${siteUrl}${scorePath(l.domain)}`,
-        }));
+        .map((l) =>
+          withRegistryFlag(
+            {
+              domain: l.domain,
+              url: `https://${l.domain}/`,
+              name: l.name,
+              score_pct: l.score_pct,
+              scorecard_url: `${siteUrl}${scorePath(l.domain)}`,
+            },
+            rowRegistryOutdated(l.registry_fingerprint, current),
+          ),
+        );
       const entries = curated.concat(userRows);
       return textContent({ count: entries.length, entries });
     },

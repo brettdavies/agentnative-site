@@ -11,8 +11,15 @@ import { AUDIT_PATH, auditPath, leaderboardPath, SCORECARDS_PATH, scorePath } fr
 import { bandOf, escHtml, renderMeter } from '../../shared/scorecard-format.mjs';
 import type { WebAggregateEntry } from './cache';
 
-/** Board row: an aggregate entry plus whether it came from the curated seed. */
-export type WebBoardEntry = WebAggregateEntry & { curated: boolean };
+/**
+ * Board row: an aggregate entry plus whether it came from the curated seed,
+ * and whether its audit was scored under a registry other than the current
+ * one (absent when that could not be read).
+ */
+export type WebBoardEntry = WebAggregateEntry & { curated: boolean; registry_outdated?: boolean };
+
+const OUTDATED_ROW_MARK = 'older rules';
+const OUTDATED_ROW_LABEL = 'scored under older check rules';
 
 export type WebBoardView = 'all' | 'curated';
 
@@ -123,8 +130,9 @@ export function buildBoardMarkdownRows(entries: WebBoardEntry[], origin: string)
       entry.name && entry.name !== entry.domain ? `${entry.domain} (${entry.name})` : entry.domain,
     );
     const source = entry.curated ? 'curated' : 'on-demand';
+    const mark = entry.registry_outdated === true ? ` · ${OUTDATED_ROW_MARK}` : '';
     lines.push(
-      `| ${entry.rank} | [${label}](${origin}${scorePath(entry.domain)}) | ${entry.score.global}% | ${entry.score.relative}% | ${source} |`,
+      `| ${entry.rank} | [${label}](${origin}${scorePath(entry.domain)})${mark} | ${entry.score.global}% | ${entry.score.relative}% | ${source} |`,
     );
   }
   lines.push('');
@@ -195,10 +203,12 @@ export function buildBoardRows(entries: WebBoardEntry[]): string {
       const friendly = named ? ` (${escHtml(entry.name)})` : '';
       // Without a name of its own the row announces as its own contents, which
       // read as a number salad: rank digits, domain, two bare percentages.
+      const outdated = entry.registry_outdated === true;
       const label = escHtml(
-        `${named ? `${entry.domain} (${entry.name})` : entry.domain}, relative score ${relative} percent, global score ${entry.score.global} percent, rank ${entry.rank}`,
+        `${named ? `${entry.domain} (${entry.name})` : entry.domain}, relative score ${relative} percent, global score ${entry.score.global} percent, rank ${entry.rank}${outdated ? `, ${OUTDATED_ROW_LABEL}` : ''}`,
       );
-      return `        <a class="lrow ${bandOf(relative)}" aria-label="${label}" href="${scorePath(domain)}"><span class="rank" aria-hidden="true">${String(entry.rank).padStart(2, '0')}</span><span class="name">${domain}${friendly} <span class="name-sub">${entry.score.global}% global</span></span>${renderMeter(relative)}</a>`;
+      const mark = outdated ? ` · ${OUTDATED_ROW_MARK}` : '';
+      return `        <a class="lrow ${bandOf(relative)}" aria-label="${label}" href="${scorePath(domain)}"><span class="rank" aria-hidden="true">${String(entry.rank).padStart(2, '0')}</span><span class="name">${domain}${friendly} <span class="name-sub">${entry.score.global}% global${mark}</span></span>${renderMeter(relative)}</a>`;
     })
     .join('\n');
 }

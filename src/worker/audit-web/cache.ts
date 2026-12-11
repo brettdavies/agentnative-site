@@ -536,6 +536,23 @@ function parseListedMetadata(meta: Record<string, string> | undefined): WebListe
   };
 }
 
+/**
+ * The registry fingerprint prefix the audit stored at `key` records in its
+ * board metadata, read without its body: null when it records none, and
+ * undefined when nothing is stored there or the read failed.
+ */
+export async function recordedRegistryFingerprint(env: WebCacheEnv, key: string): Promise<string | null | undefined> {
+  try {
+    const head = await env.SCORE_CACHE.head(key);
+    if (head === null) return undefined;
+    const value = head.customMetadata?.registry_fingerprint;
+    return isRegistryFingerprintPrefix(value) ? value : null;
+  } catch (err) {
+    emitLog({ scope: 'web-cache.get' }, { key, error: errMsg(err) });
+    return undefined;
+  }
+}
+
 function numberField(raw: string | undefined): number | null {
   if (raw === undefined || raw === '') return null;
   const n = Number(raw);

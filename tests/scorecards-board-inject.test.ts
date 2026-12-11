@@ -4,7 +4,8 @@
 // into the asset and must never be touched by the inject.
 
 import { describe, expect, test } from 'bun:test';
-import { aggregateKeyFor, type WebAggregateEntry } from '../src/worker/audit-web/cache';
+import { aggregateKeyFor, keyFor, type WebAggregateEntry } from '../src/worker/audit-web/cache';
+import { registryFingerprintPrefix, type WebAuditRegistry } from '../src/worker/audit-web/registry';
 import worker, { type Env } from '../src/worker/index';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 
@@ -62,9 +63,18 @@ function boardEntry(domain: string, globalScore: number, scoredAt?: string): Web
   };
 }
 
+type BoardEnvOpts = {
+  /** The registry the assets binding serves; absent, the registry cannot be read. */
+  registry?: object;
+  /** Custom metadata head() answers with, by key; a key absent here heads as nothing stored. */
+  headMetadata?: Record<string, Record<string, string>>;
+  /** The per-domain audits list() enumerates for the all view. */
+  listed?: Array<{ key: string; customMetadata: Record<string, string> }>;
+};
+
 // A fresh env per test: loadWebSeed caches by env identity, so a shared one
 // would carry seed state between cases.
-function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
+function makeEnv(aggregate: WebAggregateEntry[] | null, opts: BoardEnvOpts = {}): Env {
   const store = new Map<string, string>();
   if (aggregate) {
     store.set(
@@ -83,6 +93,9 @@ function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
           });
         }
         if (path === '/_internal/web-seed.json') return new Response('[]', { status: 200 });
+        if (path === '/_internal/web-audit-registry.json' && opts.registry) {
+          return new Response(JSON.stringify(opts.registry), { status: 200 });
+        }
         return new Response(SCORECARDS_SHELL, {
           status: 200,
           headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -101,11 +114,15 @@ function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
       },
       async put() {},
       async delete() {},
+      async head(key: string) {
+        const customMetadata = opts.headMetadata?.[key];
+        return customMetadata === undefined ? null : { key, customMetadata };
+      },
       // The all view enumerates user-submitted audits. An empty page keeps
       // that path exercised, where a missing list() is swallowed by its own
       // catch and logs on every request instead.
       async list() {
-        return { objects: [], truncated: false };
+        return { objects: opts.listed ?? [], truncated: false };
       },
     } as unknown as R2Bucket,
   } as unknown as Env;
@@ -265,6 +282,59 @@ describe('merged leaderboard: the markdown twin', () => {
     const md = await fetchBoard(makeEnv(null), 'https://anc.dev/scorecards.md');
     expect(md).not.toContain('{{WEB_BOARD_ROWS}}');
     expect(md).toContain('Scoring in progress');
+  });
+});
+
+describe('merged leaderboard: rows scored under another registry', () => {
+  const REGISTRY = { version: 1, category_order: [], categories: {}, checks: [] };
+  const OTHER_PREFIX = '3f2a9c1b7e40';
+
+  async function flaggedEnv(): Promise<Env> {
+    const current = await registryFingerprintPrefix(REGISTRY as unknown as WebAuditRegistry);
+    const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
+    return makeEnv([boardEntry('older.dev', 80), boardEntry('current.dev', 70), boardEntry('unread.dev', 60)], {
+      registry: REGISTRY,
+      headMetadata: {
+        [await keyOf('older.dev')]: { registry_fingerprint: OTHER_PREFIX },
+        [await keyOf('current.dev')]: { registry_fingerprint: current },
+      },
+      listed: [
+        {
+          key: `audits/web/${'a'.repeat(64)}/${SPEC_VERSION}.json`,
+          customMetadata: {
+            domain: 'user.dev',
+            name: 'user.dev',
+            scored_at: new Date().toISOString(),
+            score_pct: '50',
+            relative: '50',
+            global: '40',
+            public_listing: 'true',
+            registry_fingerprint: 'unknown',
+          },
+        },
+      ],
+    });
+  }
+
+  test('the HTML row of an outdated audit carries the mark and says so to assistive tech; a current or unread row does not', async () => {
+    const html = await fetchBoard(await flaggedEnv());
+    const webPane = html.slice(html.indexOf('data-s="web"'));
+    expect(webPane).toContain('<span class="name-sub">80% global · older rules</span>');
+    expect(webPane).toContain(
+      'aria-label="older.dev, relative score 85 percent, global score 80 percent, rank 1, scored under older check rules"',
+    );
+    expect(webPane).toContain('<span class="name-sub">70% global</span>');
+    expect(webPane).toContain('<span class="name-sub">60% global</span>');
+    expect(webPane).toContain('<span class="name-sub">40% global · older rules</span>');
+    expect((webPane.match(/older rules/g) ?? []).length).toBe(2);
+  });
+
+  test('the twin marks the same rows', async () => {
+    const md = await fetchBoard(await flaggedEnv(), 'https://anc.dev/scorecards.md');
+    expect(md).toContain('| 1 | [older.dev](https://anc.dev/score/older.dev) · older rules | 80% | 85% | curated |');
+    expect(md).toContain('| 2 | [current.dev](https://anc.dev/score/current.dev) | 70% | 75% | curated |');
+    expect(md).toContain('| 3 | [unread.dev](https://anc.dev/score/unread.dev) | 60% | 65% | curated |');
+    expect(md).toContain('| 4 | [user.dev](https://anc.dev/score/user.dev) · older rules | 40% | 50% | on-demand |');
   });
 });
 
