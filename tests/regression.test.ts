@@ -761,7 +761,7 @@ describe('regression #10 — one content date per page', () => {
           'src/build/skill-page.mjs',
         ],
       },
-      ...['openapi', 'well-known-mcp-card'].map((id) => ({
+      ...['openapi', 'mcp-server-card'].map((id) => ({
         path: `/fix/${id}`,
         files: [
           'src/data/web-audit/registry.yaml',

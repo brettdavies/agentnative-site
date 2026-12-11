@@ -274,16 +274,6 @@ remediation:
       - { label: SEP-2127, url: "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2127" }
       - { label: Server card discovery, url: "https://github.com/modelcontextprotocol/experimental-ext-server-card/blob/main/docs/discovery.md" }
       - { label: ARD v0.91, url: "https://github.com/ards-project/ard-spec/blob/main/spec/ard.md" }
-  well-known-mcp-card:
-    title: A .well-known MCP server card is published
-    goal: Publish a SEP-2127 server card for your MCP server and list it in your ARD manifest
-    fix: |
-      This check is retired in favor of `mcp-server-card`, which scores the server card. Serve a SEP-2127 card at
-      `<endpoint>/server-card` carrying `$schema`, `name`, `version`, `description`, and `remotes` (each
-      with `type` and `url`), and list it in `/.well-known/ard.json`. The SEP-1649 path,
-      `/.well-known/mcp/server-card.json`, is the legacy location.
-    resources:
-      - { label: SEP-2127, url: "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2127" }
   mcp-card-legacy-aliases:
     title: Legacy MCP card paths redirect to the canonical card
     goal: Point every legacy MCP card path at the canonical card instead of serving its own copy

@@ -74,7 +74,6 @@
   "/fix/sitemap": { "head": "ffb2a0b41745aed6", "day": "2026-12-08" },
   "/fix/web-bot-auth": { "head": "bb94397366c91c28", "day": "2026-12-08" },
   "/fix/webmcp": { "head": "e4ac7d32eea7c301", "day": "2026-12-08" },
-  "/fix/well-known-mcp-card": { "head": "6c1ad1ba6b421a17", "day": "2026-12-08" },
   "/install": { "head": "e644be79cdb66d22", "day": "2026-12-08" },
   "/mcp-docs": { "head": "5647f66f3bb6a4c3", "day": "2026-12-08" },
   "/mcp-skill": { "head": "28a460ea8c8dab94", "day": "2026-12-08" },

@@ -910,14 +910,20 @@ describe('get_web_remediation (reshaped, U13)', () => {
     expect((bare.remediation as { prompt: string }).prompt).not.toContain('begin evidence');
   });
 
-  test('a retired check id whose fix page redirects returns its successor remediation, named', async () => {
-    const env = await makeEnv();
-    const body = jsonContent(await callTool(env, 'get_web_remediation', { check_id: 'ai-catalog' }));
-    expect(body.found).toBe(true);
-    const remediation = body.remediation as Record<string, unknown>;
-    expect(remediation.check_id).toBe('ard');
-    expect(remediation.skill_url).toBe('https://anc.dev/fix/ard');
-  });
+  test.each([
+    ['ai-catalog', 'ard'],
+    ['well-known-mcp-card', 'mcp-server-card'],
+  ])(
+    'a retired check id whose fix page redirects (%s) returns its successor remediation, named',
+    async (id, successor) => {
+      const env = await makeEnv();
+      const body = jsonContent(await callTool(env, 'get_web_remediation', { check_id: id }));
+      expect(body.found).toBe(true);
+      const remediation = body.remediation as Record<string, unknown>;
+      expect(remediation.check_id).toBe(successor);
+      expect(remediation.skill_url).toBe(`https://anc.dev/fix/${successor}`);
+    },
+  );
 
   test('an unknown check id returns found:false', async () => {
     const env = await makeEnv();

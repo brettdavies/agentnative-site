@@ -67,7 +67,7 @@ describe('web remediation catalog coverage', () => {
 
   // A retired id's fix page stays live for the stored rows that link it, so
   // its entry is kept, while an id the registry never knew is still an orphan.
-  test('a retired check id keeps its entry, and an id neither live nor retired is an orphan', async () => {
+  test('a retired check id keeps its entry, and an id neither live nor retired is an orphan', () => {
     const entry = { title: 't', goal: 'g', fix: 'f' };
     const doc = { remediation: { 'llms-txt': entry, 'old-llms': entry } };
     expect(Object.keys(normalizeWebRemediation(doc, ['llms-txt'], ['old-llms']))).toEqual(['llms-txt', 'old-llms']);
@@ -78,8 +78,6 @@ describe('web remediation catalog coverage', () => {
     expect(() => normalizeWebRemediation({ remediation: { 'llms-txt': entry } }, ['llms-txt'], ['old-llms'])).toThrow(
       'retired check "old-llms" has no remediation entry',
     );
-    const { remediation } = await load();
-    expect(remediation['well-known-mcp-card']?.goal).toContain('SEP-2127');
   });
 
   test('a missing remediation entry aborts normalization', async () => {
