@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry, normalizeWebRemediation } from '../src/build/13-web-audit-registry.mjs';
+import { assertHttp, type ExpectBlock } from '../src/worker/audit-web/assert';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const DATA = join(REPO_ROOT, 'src', 'data', 'web-audit');
@@ -40,6 +41,21 @@ describe('web remediation catalog coverage', () => {
       expect(remediation[id].goal.length).toBeGreaterThan(0);
       expect(remediation[id].fix.length).toBeGreaterThan(0);
       expect(Array.isArray(remediation[id].resources)).toBe(true);
+    }
+  });
+
+  test('the content-signals fix shows a robots.txt line that passes the content-signals check', async () => {
+    const { remediation } = await load();
+    const registry = normalizeWebAuditRegistry(
+      yaml.load(await readFile(join(DATA, 'registry.yaml'), 'utf8')) as object,
+    );
+    const checks = registry.checks as Array<{ id: string; with?: { expect?: ExpectBlock } }>;
+    const expected = checks.find((c) => c.id === 'content-signals')?.with?.expect;
+    const examples = [...remediation['content-signals'].fix.matchAll(/`(Content-Signal: [^`]+)`/g)].map((m) => m[1]);
+    expect(examples.length).toBeGreaterThan(0);
+    for (const body of examples) {
+      const verdict = assertHttp(expected ?? {}, { status: 200, headers: {}, body, error: null });
+      expect({ body, ok: verdict.ok }).toEqual({ body, ok: true });
     }
   });
 
