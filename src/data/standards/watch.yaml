@@ -70,6 +70,18 @@ sources:
     canonicalization: json
     pinned: "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
 
+  # src/data/web-audit/ard-entry.schema.json vendors this file at commit
+  # 03063a3c15a16ddf26e9772211b73fec1883590a (scripts/sync-ard-schema.sh),
+  # and `pinned` is that snapshot's hash, so any upstream change to the ARD
+  # entry or manifest shape reads as drift. tests/standards-drift.test.ts
+  # holds the two equal.
+  - id: ard-entry-schema
+    tier: proposal
+    type: github-file
+    url: https://github.com/ards-project/ard-spec/blob/main/spec/schemas/ard-entry.schema.json
+    canonicalization: json
+    pinned: "sha256:589e9d06e2b742afa967c109d844ff139baf170c31d5e8176cfee4b0a75f3033"
+
   # AI Catalog (Agentic Resource Discovery).
   - id: ai-catalog-spec
     tier: proposal

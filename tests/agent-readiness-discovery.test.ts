@@ -41,11 +41,12 @@ const FIXTURE_SERVER_CARD_SEED = JSON.stringify({
   remotes: [{ type: 'streamable-http', url: 'https://anc.dev/mcp' }],
 });
 
-const FIXTURE_AI_CATALOG = JSON.stringify({
+const FIXTURE_ARD_MANIFEST = JSON.stringify({
   specVersion: '1.0',
   entries: [
     {
       identifier: 'urn:air:anc.dev:mcp:anc',
+      displayName: 'fixture',
       type: 'application/mcp-server-card+json',
       url: 'https://anc.dev/mcp/server-card',
     },
@@ -60,7 +61,7 @@ const FIXTURE_API_CATALOG = JSON.stringify({
         { href: 'https://anc.dev/.well-known/mcp/server-card.json', type: 'application/json' },
         { href: 'https://anc.dev/mcp/server-card', type: 'application/mcp-server-card+json' },
       ],
-      'ai-catalog': [{ href: 'https://anc.dev/.well-known/ai-catalog.json', type: 'application/ai-catalog+json' }],
+      ard: [{ href: 'https://anc.dev/.well-known/ard.json', type: 'application/ai-catalog+json' }],
       'service-doc': [{ href: 'https://anc.dev/mcp-skill' }],
     },
   ],
@@ -84,7 +85,7 @@ function makeEnv(bodyByPath: Record<string, string> = {}) {
   const defaults: Record<string, string> = {
     '/_internal/mcp-server-card.json': FIXTURE_MCP_SEED,
     '/_internal/mcp-server-card-sep2127.json': FIXTURE_SERVER_CARD_SEED,
-    '/.well-known/ai-catalog.json': FIXTURE_AI_CATALOG,
+    '/.well-known/ard.json': FIXTURE_ARD_MANIFEST,
     '/.well-known/api-catalog': FIXTURE_API_CATALOG,
     '/.well-known/agent-skills/index.json': FIXTURE_AGENT_SKILLS,
     '/auth.md': FIXTURE_AUTH_MD,
@@ -147,9 +148,10 @@ describe('agent-readiness cross-surface drift (built dist/)', () => {
         })),
       );
     }
-    expect(context['ai-catalog']).toEqual([
-      { href: 'https://anc.dev/.well-known/ai-catalog.json', type: 'application/ai-catalog+json' },
+    expect(context.ard).toEqual([
+      { href: 'https://anc.dev/.well-known/ard.json', type: 'application/ai-catalog+json' },
     ]);
+    expect(context).not.toHaveProperty('ai-catalog');
   });
 
   test('llms.txt Programmatic access lists every discovery document, in list order', async () => {
@@ -160,7 +162,7 @@ describe('agent-readiness cross-surface drift (built dist/)', () => {
     expect(positions.every((index) => index >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(section).toContain('- [MCP server card (SEP-2127)](https://anc.dev/mcp/server-card)');
-    expect(section).toContain('- [AI catalog](https://anc.dev/.well-known/ai-catalog.json)');
+    expect(section).toContain('- [ARD manifest](https://anc.dev/.well-known/ard.json)');
     expect(section).toContain('- [MCP server (streamable HTTP)](https://anc.dev/mcp)');
     expect(section).toContain('- [MCP endpoint docs](https://anc.dev/mcp-docs.md)');
   });
@@ -346,10 +348,10 @@ describe('MCP descriptor aliases — 301 to the canonical (R9)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Worker: SEP-2127 server card and AI catalog
+// Worker: SEP-2127 server card and ARD manifest
 // ---------------------------------------------------------------------------
 
-describe('SEP-2127 server card and AI catalog: worker red-team', () => {
+describe('SEP-2127 server card and ARD manifest: worker red-team', () => {
   test('GET /mcp/server-card serves the card media type, CORS-open and cacheable', async () => {
     const res = await worker.fetch(req('https://anc.dev/mcp/server-card'), makeEnv(), {} as ExecutionContext);
     expect(res.status).toBe(200);
@@ -398,19 +400,39 @@ describe('SEP-2127 server card and AI catalog: worker red-team', () => {
     expect(await res.text()).toContain('unavailable');
   });
 
-  test('GET /.well-known/ai-catalog.json serves the catalog media type, CORS-open and noindex', async () => {
-    const res = await worker.fetch(
-      req('https://anc.dev/.well-known/ai-catalog.json'),
-      makeEnv(),
-      {} as ExecutionContext,
-    );
+  test('GET /.well-known/ard.json serves the manifest media type ARD names, CORS-open and noindex', async () => {
+    const res = await worker.fetch(req('https://anc.dev/.well-known/ard.json'), makeEnv(), {} as ExecutionContext);
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/ai-catalog+json; charset=utf-8');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    const manifest = JSON.parse(await res.text()) as { entries: Array<{ url: string }> };
+    expect(manifest.entries[0].url).toBe('https://anc.dev/mcp/server-card');
   });
 
-  test('a non-GET on the AI catalog returns 405 Allow: GET', async () => {
+  test('a non-GET on the ARD manifest returns 405 Allow: GET', async () => {
+    const res = await worker.fetch(
+      req('https://anc.dev/.well-known/ard.json', { method: 'POST' }),
+      makeEnv(),
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(405);
+    expect(res.headers.get('Allow')).toBe('GET');
+  });
+
+  test("ARD's predecessor path 301s to the manifest on the request's origin and serves no body", async () => {
+    const res = await worker.fetch(
+      req('https://staging.example/.well-known/ai-catalog.json'),
+      makeEnv(),
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe('https://staging.example/.well-known/ard.json');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(await res.text()).toBe('');
+  });
+
+  test("a non-GET on ARD's predecessor path returns 405 Allow: GET", async () => {
     const res = await worker.fetch(
       req('https://anc.dev/.well-known/ai-catalog.json', { method: 'POST' }),
       makeEnv(),
@@ -420,7 +442,7 @@ describe('SEP-2127 server card and AI catalog: worker red-team', () => {
     expect(res.headers.get('Allow')).toBe('GET');
   });
 
-  test('a missing AI catalog seed returns 503 instead of an unhandled exception', async () => {
+  test('a missing ARD manifest seed returns 503 instead of an unhandled exception', async () => {
     const noSeedEnv = {
       ASSETS: {
         async fetch(): Promise<Response> {
@@ -428,19 +450,15 @@ describe('SEP-2127 server card and AI catalog: worker red-team', () => {
         },
       } as unknown as Fetcher,
     };
-    const res = await worker.fetch(
-      req('https://anc.dev/.well-known/ai-catalog.json'),
-      noSeedEnv,
-      {} as ExecutionContext,
-    );
+    const res = await worker.fetch(req('https://anc.dev/.well-known/ard.json'), noSeedEnv, {} as ExecutionContext);
     expect(res.status).toBe(503);
     expect(await res.text()).toContain('unavailable');
   });
 
-  test('a malformed AI catalog seed returns 503 instead of an unhandled exception', async () => {
+  test('a malformed ARD manifest seed returns 503 instead of an unhandled exception', async () => {
     const res = await worker.fetch(
-      req('https://anc.dev/.well-known/ai-catalog.json'),
-      makeEnv({ '/.well-known/ai-catalog.json': 'not json' }),
+      req('https://anc.dev/.well-known/ard.json'),
+      makeEnv({ '/.well-known/ard.json': 'not json' }),
       {} as ExecutionContext,
     );
     expect(res.status).toBe(503);
@@ -478,8 +496,8 @@ describe('/.well-known/api-catalog — worker red-team', () => {
       { href: 'https://staging.example/.well-known/mcp/server-card.json', type: 'application/json' },
       { href: 'https://staging.example/mcp/server-card', type: 'application/mcp-server-card+json' },
     ]);
-    expect(body.linkset[0]['ai-catalog']).toEqual([
-      { href: 'https://staging.example/.well-known/ai-catalog.json', type: 'application/ai-catalog+json' },
+    expect(body.linkset[0].ard).toEqual([
+      { href: 'https://staging.example/.well-known/ard.json', type: 'application/ai-catalog+json' },
     ]);
     expect(body.linkset[0]['service-doc']).toEqual([{ href: 'https://staging.example/mcp-skill' }]);
   });
@@ -619,7 +637,7 @@ describe('site shell MCP discoverability (emitShell)', () => {
     const tags = [
       '<link rel="service-desc" type="application/json" href="/.well-known/mcp/server-card.json" title="MCP server card (SEP-1649)" />',
       '<link rel="service-desc" type="application/mcp-server-card+json" href="/mcp/server-card" title="MCP server card (SEP-2127)" />',
-      '<link rel="ai-catalog" type="application/ai-catalog+json" href="/.well-known/ai-catalog.json" title="AI catalog" />',
+      '<link rel="ard" type="application/ai-catalog+json" href="/.well-known/ard.json" title="ARD manifest" />',
     ];
     const positions = tags.map((tag) => html.indexOf(tag));
     expect(positions.every((index) => index >= 0)).toBe(true);
