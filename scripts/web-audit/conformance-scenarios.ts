@@ -947,12 +947,12 @@ export const SCENARIOS: Record<string, Scenario> = {
     [...baseline(), get(ARD_LEGACY_PATH, ardManifest(AGENT_CARD_ENTRY))],
   ),
   'ard-representative-queries': scenario(
-    'an ARD manifest entry carries one representativeQueries string, short of the 2 to 5 ARD v0.91 recommends: the manifest passes with the representative-queries advisory',
+    'an ARD manifest entry carries one `representativeQueries` string, short of the 2 to 5 ARD v0.91 recommends: the manifest passes with the representative-queries advisory',
     ['ard'],
     [...baseline(), get(ARD_PATH, ardManifest({ ...AGENT_CARD_ENTRY, representativeQueries: ['search the example catalog'] }))],
   ),
   'ard-entry-invalid': scenario(
-    'an ARD manifest entry with no displayName, an identifier that is not an ARD URN, and both url and data reads broken, naming each problem',
+    'an ARD manifest entry with no `displayName`, an `identifier` that is not an ARD URN, and both `url` and `data` reads broken, naming each problem',
     ['ard'],
     [
       ...baseline(),

@@ -1,5 +1,5 @@
 {
-  "description": "an ARD manifest entry carries one representativeQueries string, short of the 2 to 5 ARD v0.91 recommends: the manifest passes with the representative-queries advisory",
+  "description": "an ARD manifest entry carries one `representativeQueries` string, short of the 2 to 5 ARD v0.91 recommends: the manifest passes with the representative-queries advisory",
   "covers": [
     "ard"
   ],

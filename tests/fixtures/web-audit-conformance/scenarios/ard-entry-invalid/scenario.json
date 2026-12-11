@@ -1,5 +1,5 @@
 {
-  "description": "an ARD manifest entry with no displayName, an identifier that is not an ARD URN, and both url and data reads broken, naming each problem",
+  "description": "an ARD manifest entry with no `displayName`, an `identifier` that is not an ARD URN, and both `url` and `data` reads broken, naming each problem",
   "covers": [
     "ard"
   ],
