@@ -933,7 +933,7 @@
       "tier": "optional",
       "principle": "P7",
       "status": "broken",
-      "evidence": "https://example.com/sitemap.xml -> 200 (body no match /<([a-z_][a-z0-9_.-]*:)?(urlset|sitemapindex|rss|feed)[\\s/>]|^[ \\t]*https?://\\S+[ \\t]*$/)",
+      "evidence": "https://example.com/sitemap.xml -> 200 (body matches forbidden /^[ \\t]*<(!doctype\\s+html|html[\\s>])/)",
       "hosts": [
         {
           "host": "example.com"

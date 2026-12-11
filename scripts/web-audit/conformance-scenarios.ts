@@ -925,9 +925,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     [...baseline(), get('/robots.txt', text(ROBOTS_NO_AI))],
   ),
   'http-robots-sitemap-html-shell': scenario(
-    'a 200 HTML app shell on /robots.txt and /sitemap.xml: both are broken, and the checks gated on robots.txt read not applicable',
+    'a 200 HTML app shell on /robots.txt and /sitemap.xml: both are broken, the sitemap one despite a line that is a URL, and the checks gated on robots.txt read not applicable',
     ['robots', 'sitemap', 'robots-ai-rules', 'content-signals'],
-    [...baseline(), get('/robots.txt', html(rootHtml())), get('/sitemap.xml', html(rootHtml()))],
+    [
+      ...baseline(),
+      get('/robots.txt', html(rootHtml())),
+      get('/sitemap.xml', html(rootHtml().replace('<body>\n', '<body>\n<pre>\nhttps://example.com/docs\n</pre>\n'))),
+    ],
   ),
   'http-path-signal-text-sitemap': scenario(
     'a Content-Signal line limited to a path passes content signals, and a text file with one URL per line passes as a sitemap',
