@@ -246,6 +246,7 @@ describe('web-audit conformance corpus', () => {
         (expectBlock.header_regex as { pattern?: string } | undefined)?.pattern,
         expectBlock.body_regex,
         expectBlock.body_not_regex,
+        (check.with as { identifier_pattern?: string }).identifier_pattern,
       ].filter((p): p is string => typeof p === 'string');
       for (const pattern of patterns) {
         expect({ id: check.id, pattern }).not.toMatchObject({ pattern: expect.stringMatching(/\(\?[=!<]|\\[1-9]/) });
