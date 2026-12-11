@@ -280,10 +280,10 @@ state until the next rescore rebuilds it.
 
 ### Board view
 
-The two ways `/web` (and its markdown twin) render the ranked list: the curated view shows only the leaderboard
-aggregate's registry-seeded rows; the all view, the default, adds every other non-expired cached audit — sites a user
-submitted on demand rather than the registry — read live rather than from the aggregate. The homepage pane and the MCP
-board listing always render curated only; there is no all-view equivalent for either.
+The two ways the website board at `/scorecards` (and its markdown twin) renders the ranked list: the curated view shows
+only the leaderboard aggregate's registry-seeded rows; the all view, the default, adds the non-expired audits of
+user-submitted sites that opted in to public listing, read live rather than from the aggregate. The MCP board listing
+offers both views, defaults to curated, and caps the user-submitted rows at 100. The homepage pane is curated only.
 
 ### Public listing
 
@@ -308,10 +308,12 @@ it, that re-audit replaces the result as any audit would.
 
 ### Web rescore
 
-The batch process that re-audits every curated board domain and rebuilds the leaderboard aggregate. It runs on a weekly
-schedule and after each deploy; only one batch runs at a time, so overlapping triggers coalesce rather than
-double-spending the audit budget. It is what keeps the board's live scores fresh without committing any scorecard
-snapshots. Distinct from an on-demand audit of a single domain, which caches its own result without starting a batch.
+The batch process that re-audits the curated board domains that are due (never audited, not audited within its rotation
+window, or scored under another registry) and rebuilds the leaderboard aggregate. It takes them oldest first, at most 20
+a round, rebuilding after each round until every due domain has had one attempt. It runs on a weekly schedule and after
+each deploy; only one batch runs at a time, so overlapping triggers coalesce rather than double-spending the audit
+budget. It is what keeps the board's live scores fresh without committing any scorecard snapshots. Distinct from an
+on-demand audit of a single domain, which caches its own result without starting a batch.
 
 ### Site fold
 
@@ -351,9 +353,10 @@ followed remote. Other remotes are recorded in the declared-hosts trail as not f
 
 ### Declared-hosts trail
 
-The scorecard's top-level list of every declared host and its outcome: followed, reciprocity refused, not followed,
-blocked, unreachable, or budget exceeded. It is the reader's explanation for why an entry site carries rows evaluated at
-another host.
+The scorecard's top-level list of declared URLs and each one's outcome: followed, reciprocity refused, not followed,
+blocked, unreachable, or budget exceeded. Every entry the audit followed or requested, or that a result row can name, is
+kept, plus at most five others; `declared_hosts_omitted` counts the rest. It is the reader's explanation for why an
+entry site carries rows evaluated at another host.
 
 ### Registry fingerprint
 
@@ -361,7 +364,9 @@ The hash of the normalized web-audit registry, minus its site-only fields, toget
 rescore Workflow compares it, and the follow kill-switch state it records beside it, against the values it stored on its
 last run to decide whether the curated seeds must reflow. The switch stays out of the hash, so staging and production
 agree on the fingerprint. Its first 12 characters are stamped on each saved scorecard as the registry it was scored
-under.
+under. When that stamp differs from the current one or is missing, web result responses (`/score/<target>/json`,
+`POST /api/score`, `get_website_audit`, `audit_website`) and `list_website_audits` rows carry `registry_outdated: true`,
+a flag computed on each read and never stored, and the result page and website board say the same in words.
 
 ### Watched source
 
