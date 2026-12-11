@@ -45,10 +45,10 @@ export function legacyManifestNote(locations: CardLocations | null): Rich {
   return [`${lead} ARD v0.91 publishes the manifest at `, { code: locations.ard }, ', where every ARD consumer looks.'];
 }
 
-/** The note on an ARD manifest with an entry short of the representativeQueries ARD v0.91 recommends. */
+/** The note on an ARD manifest entry whose representativeQueries are missing, not strings, or outside 2 to 5. */
 export function representativeQueriesNote(): Rich {
   return [
-    'An entry lacks the ',
+    'An entry does not carry the 2 to 5 ',
     { code: 'representativeQueries' },
     ' ARD v0.91 recommends, the requests a registry indexes it under.',
   ];

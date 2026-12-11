@@ -696,10 +696,10 @@ describe('rows noted for their check: the superseded card and the retired id', (
     const { html, md } = surfaces([ard, failingRow]);
     const note = /<p class="web-check__note">([\s\S]*?)<\/p>/.exec(rowHtml(html, 'ard'))?.[1] ?? '';
     expect(textOf(note)).toBe(
-      'An entry lacks the representativeQueries ARD v0.91 recommends, the requests a registry indexes it under. Fix skill',
+      'An entry does not carry the 2 to 5 representativeQueries ARD v0.91 recommends, the requests a registry indexes it under. Fix skill',
     );
     expect(md).toContain(
-      '- Note: An entry lacks the `representativeQueries` ARD v0.91 recommends, the requests a registry indexes it under.',
+      '- Note: An entry does not carry the 2 to 5 `representativeQueries` ARD v0.91 recommends, the requests a registry indexes it under.',
     );
   });
 
