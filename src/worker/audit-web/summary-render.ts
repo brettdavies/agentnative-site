@@ -64,11 +64,21 @@ function categoryPill(category: SummaryCategory): CategoryPill {
   return { cls: 'warn', text: 'partial' };
 }
 
+// Lowest headline score at which an on-demand website scorecard is offered to
+// search engines, and at which any website scorecard's link to its site is followed.
+const WEB_INDEXABLE_MIN_SCORE_PCT = 70;
+
+/** A headline that is not a number does not clear the floor. */
+export function clearsWebIndexableFloor(headline: unknown): boolean {
+  return typeof headline === 'number' && headline >= WEB_INDEXABLE_MIN_SCORE_PCT;
+}
+
 function scoreNoteHtml(model: WebSummaryModel): string {
   const clause = model.hostsClause === null ? '' : richHtml(model.hostsClause);
   const notRun = model.notRunNote === null ? '' : ` ${richHtml(model.notRunNote)}`;
   const auditedAt = model.auditedAt === null ? '' : ` (audited at ${escHtml(model.auditedAt)})`;
-  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}" referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
+  const rel = clearsWebIndexableFloor(model.relative) ? '' : ' rel="nofollow"';
+  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}"${rel} referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
 }
 
 function categoryHtml(category: SummaryCategory, index: number): string {

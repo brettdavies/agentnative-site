@@ -2432,6 +2432,18 @@ describe('renderBadgeSvg — SVG output', () => {
 // pointing at /badge and the top-issues section.
 // -------------------------------------------------------------------
 
+describe('buildScorecardBody: the curated page link to the audited tool', () => {
+  test('is nofollow, whatever the score', () => {
+    const html = buildScorecardBody(
+      { name: 'rg', binary: 'rg', repo: 'BurntSushi/ripgrep' },
+      { badge: { score_pct: 100, eligible: false }, results: [] },
+      [],
+      { met: 8, total: 8, details: [] },
+    );
+    expect(html).toContain('<a href="https://github.com/BurntSushi/ripgrep" rel="nofollow">');
+  });
+});
+
 describe('buildScorecardBody — embed-snippet gating', () => {
   function tool(name = 'rg') {
     return {
