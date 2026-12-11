@@ -221,7 +221,7 @@ jobs:
       # Four surfaces, all minted at request time from the origin the
       # request arrived on: the MCP handshake instructions, a get_scorecard
       # result (the exact field that shipped a production link from
-      # staging), the SEP-2127 server card's remote, and the AI catalog's
+      # staging), the SEP-2127 server card's remote, and the ARD manifest's
       # card entry. Each is asserted twice: the production host must be
       # absent AND the staging host present, so a 503 or an empty body
       # cannot pass by saying nothing at all.

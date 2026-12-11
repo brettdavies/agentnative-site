@@ -60,6 +60,10 @@ const MCP_CARD_VERSION = '1.0';
 const CANONICAL_HOST = new URL(canonicalBaseUrl()).host;
 const MCP_CARD_NAME = `${CANONICAL_HOST.split('.').reverse().join('.')}/${MCP_SERVER_NAME}`;
 const MCP_ARD_IDENTIFIER = `urn:air:${CANONICAL_HOST}:mcp:${MCP_SERVER_NAME}`;
+// The manifest is served as application/ai-catalog+json, whose schema
+// requires this member, and the predecessor path redirects here. ARD
+// ignores the member, so the one document is valid under both.
+const AI_CATALOG_SPEC_VERSION = '1.0';
 
 function buildServerCard(baseUrl) {
   const { title, description, websiteUrl, icons } = mcpServerMetadata(baseUrl);
@@ -82,6 +86,7 @@ function buildServerCard(baseUrl) {
 function buildArdManifest(baseUrl) {
   return `${JSON.stringify(
     {
+      specVersion: AI_CATALOG_SPEC_VERSION,
       entries: [
         {
           identifier: MCP_ARD_IDENTIFIER,

@@ -58,6 +58,7 @@ type ServerCard = {
 };
 
 type ArdManifest = {
+  specVersion: string;
   entries: Array<{
     identifier: string;
     displayName: string;
@@ -210,6 +211,8 @@ describe('.well-known/ard.json (built dist/)', () => {
   test('lists the server card under the card media type at the card location', async () => {
     const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
     const card = await readJson<ServerCard>(SERVER_CARD_SEED);
+    // The AI Catalog schema requires specVersion of a document served as application/ai-catalog+json.
+    expect(manifest.specVersion).toBe('1.0');
     expect(manifest.entries).toHaveLength(1);
     const [entry] = manifest.entries;
     expect(entry.type).toBe(SERVER_CARD_TYPE);

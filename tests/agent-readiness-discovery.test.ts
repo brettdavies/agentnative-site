@@ -42,6 +42,7 @@ const FIXTURE_SERVER_CARD_SEED = JSON.stringify({
 });
 
 const FIXTURE_ARD_MANIFEST = JSON.stringify({
+  specVersion: '1.0',
   entries: [
     {
       identifier: 'urn:air:anc.dev:mcp:anc',

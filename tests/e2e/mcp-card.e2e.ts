@@ -45,7 +45,11 @@ test.describe('MCP server card: SEP-2127 card and ARD manifest', () => {
     const res = await request.get(ARD_MANIFEST_PATH);
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('application/ai-catalog+json');
-    const manifest = (await res.json()) as { entries?: Array<{ type: string; url: string; displayName?: string }> };
+    const manifest = (await res.json()) as {
+      specVersion?: string;
+      entries?: Array<{ type: string; url: string; displayName?: string }>;
+    };
+    expect(manifest.specVersion).toBe('1.0');
     const cards = (manifest.entries ?? []).filter((entry) => entry.type === SERVER_CARD_TYPE);
     expect(cards.map((entry) => entry.url)).toEqual([`${baseURL}${SERVER_CARD_PATH}`]);
     expect(cards.every((entry) => typeof entry.displayName === 'string')).toBe(true);
