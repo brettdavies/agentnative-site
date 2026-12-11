@@ -380,8 +380,8 @@ and so does a run whose MCP client names itself `anc-mcp-smoke`, the name the li
 The [view tally](./sitewide-analytics.md#views-digest) counts the day's runs, keeping the current and previous UTC day.
 The cap is 100 emails a day: the first run over it sends one cap-reached email, and later runs that day are counted and
 send nothing. A run claims its number before it sends: one call adds it to the day's count and returns the new total, so
-runs that end together each get their own number and the cap holds. The next views digest reports how many audits went
-unemailed.
+runs that end together each get their own number and the cap holds. The next views digest reports how many audits sent
+no email.
 
 Each started run writes one `notify.audit-run` record to Workers Logs with `lane`, `surface`, `target`, `result`
 (`fresh`, `cached`, or how the run ended), `day_count` (null when the run was not counted), and `outcome`:
