@@ -17,6 +17,7 @@
 import { isJsonObject, type JsonObject, parseJsonObject, type RetainedDocument } from '../discovery-documents';
 import type { WebCheck } from '../registry';
 import { DOCUMENT_MAX_BODY_BYTES } from '../ssrf';
+import { firstFew } from './evidence-cap';
 import { classifyMiss } from './http';
 import { type FieldRule, fieldProblems, fitsRule } from './json-fields';
 import type { EvidenceItem, HandlerContext, ProbeOutcome } from './types';
@@ -38,17 +39,6 @@ export interface ArdManifestWith {
 const ENTRIES = 'entries';
 const IDENTIFIER = 'identifier';
 const QUERIES = 'representativeQueries';
-
-// A manifest within the read cap can hold tens of thousands of entries, and
-// the row's evidence is stored and served on every surface, so it names the
-// first few problems and counts the rest.
-const EVIDENCE_PROBLEM_LIMIT = 5;
-
-function firstProblems(problems: readonly string[]): string[] {
-  if (problems.length <= EVIDENCE_PROBLEM_LIMIT) return [...problems];
-  const rest = problems.length - EVIDENCE_PROBLEM_LIMIT;
-  return [...problems.slice(0, EVIDENCE_PROBLEM_LIMIT), `and ${rest} more`];
-}
 
 /** RFC 3986 absolute URI: a scheme and whatever follows it, which the URL parser accepts. */
 function isAbsoluteUri(value: string): boolean {
@@ -151,11 +141,11 @@ export async function runArdManifest(check: WebCheck, ctx: HandlerContext): Prom
   }
   const problems = ardManifestProblems(manifest, w);
   if (problems.length > 0) {
-    const why = [firstProblems(problems).join('; '), ...validLegacyNote(doc, w)];
+    const why = [firstFew(problems).join('; '), ...validLegacyNote(doc, w)];
     return { status: 'broken', evidence: [{ ...item, ok: false, why }] };
   }
   const notes = representativeQueryNotes(manifest, w.representative_queries);
-  const evidence = [{ ...item, ok: true, why: firstProblems(notes) }];
+  const evidence = [{ ...item, ok: true, why: firstFew(notes) }];
   if (doc.legacy) return { status: 'pass', advisory: 'superseded', evidence };
   if (notes.length > 0) return { status: 'pass', advisory: 'representative-queries', evidence };
   return { status: 'pass', evidence };
