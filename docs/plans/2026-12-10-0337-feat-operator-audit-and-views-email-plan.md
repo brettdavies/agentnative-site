@@ -113,9 +113,11 @@ Considered and not built:
 - KTD3. **The environment gate is `TELEMETRY_ENVIRONMENT === 'production'`,** the var the lake check already reads. Staging runs the preflight DO smoke, the og-cards smoke (three fresh hosts a run), the live Playwright projects and `mcp-smoke.sh --full-cache-coverage`, and the lake check's own comment gives the reason a routine staging email is harmful: it "would train the operator to ignore the production key".
 - KTD4. **The daily cap is a counter in `SCORE_KV` under `audit_notice:<UTC date>`, separate from `notifyFailure`'s per-key hourly dedupe.**
   - The count is read, then written as count plus one with a 48-hour TTL, so the next morning's digest can still read it.
+  - The count is written before the send, and a run sends only when its write lands. KV refuses a second write to one key inside a second (`KV_SAME_KEY_WRITE_REFUSAL` in `src/worker/audit-web/limiter.ts`), so of the runs that end in the same second only the first write lands, and a burst sends about one notice a second while the cap holds.
   - Runs 1 to the cap send their notice. The run that finds the count equal to the cap sends one cap-reached email instead. Later runs send nothing and still increment.
-  - The count is written after the send attempt whatever its result, so it counts runs that reached a send, not deliveries; each failed send has its own `send_failed` record.
-  - A failed counter read sends nothing and records `counter_unavailable`. A refused or failed write after a send is tolerated, not retried: KV refuses a second write to one key inside a second (`KV_SAME_KEY_WRITE_REFUSAL` in `src/worker/audit-web/limiter.ts`), so concurrent runs can push the total a few past the cap.
+  - The count counts runs whose write landed, not deliveries; each failed send has its own `send_failed` record.
+  - A failed counter read, or a refused or failed counter write, sends nothing and records `counter_unavailable`, not retried. A run that ends within about a second of another therefore gets no notice, and its record says so. Brett chose this on 2026-12-10 (OQ11) over sending first, under which 30 runs ending together sent 30 notices against a day count of 1 (measured on PR1's first head in its code review).
+  - PR2 moves the day count into `ViewTally` (KTD6), whose claim call increments and returns the count in one storage transaction, so every run under the cap sends and the `audit_notice` KV key goes away.
   - The cap value is 100, Brett's answer to OQ1 on 2026-12-10.
 - KTD5. **One send primitive.** `src/worker/notify.ts` gains `sendOperatorEmail`. It owns the binding check, the sender and recipient from `src/shared/operator-contact.ts`, the never-throw contract and the `notify.send_failed` record. `notifyFailure` keeps its dedupe and calls it, and so do the audit notice and the digest.
 - KTD6. **Views are tallied at the gateway into a `ViewTally` Durable Object, one instance per environment, with SQLite storage.** The gateway is the one place that runs on every request, cache hits included (`src/worker/telemetry/page-request.ts` header). After `recordPageRequest`, the gateway hands the same fields to `ctx.waitUntil`, which adds one to `(UTC day, target, client_class)`, or to the walk's own row for a request from a site walk (KTD12). The same object holds the cached-answer counts (KTD13). The target comes from the result route's own path splitter (`splitRepresentation` in `src/shared/audit-routes.ts`). Every add and every read also deletes the rows older than the previous UTC day, one `DELETE ... WHERE day < ?` in the same storage transaction with no in-memory marker to lose on eviction, so a row outlives its two days only until the next view or the next 06:00 UTC cron read. Chosen over the other candidates in § Digest data source because it needs no credential, adds no egress, counts exactly with no lag, and keeps only two days of aggregates. Cost: one Durable Object call per scorecard view after the response is sent, and a one-way migration (§ Risks). Brett chose it on 2026-12-10 (OQ4).
@@ -139,13 +141,14 @@ Considered and not built:
   - The search-presence skill sends `search-presence/1.0 (+https://github.com/brettdavies/agent-skills/tree/main/search-presence)` on every request under its default `--as search-presence` (the skill's `references/on-page-and-headers.md` § Who the requests say they are), so it needs no agent-skills change. The postflight sitemap walk sends curl's default `curl/<version>`, which the tally cannot tell from a visitor's curl; U2 adds `-A 'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)'` to `gate_sitemap`'s per-entry request.
   - `CLI_CLIENT_TOKENS` in `src/worker/telemetry/client-class.ts` gains `search-presence/` and `anc-sitemap-walk/`, beside the site's own auditor `anc-web-audit/`. `page.request` records then name each walk under `cli-client` (without the entry, the postflight walk would fall from `curl` to `unknown`), and the tally reads the same `agent_name` from the fields: a name in the two-entry site-walk set adds one to `(UTC day, walk)` instead of a view row. The tally stores the walk name, a label from the table, never User-Agent text.
   - The walk request is otherwise unchanged: an explicit `Accept` wins over User-Agent routing (`src/worker/accept.ts`), so the postflight walk still receives HTML, and a User-Agent that names its tool passes Browser Integrity Check (`scripts/release/ua-ban-probe.sh` header).
-  - The token is self-declared, as `anc-mcp-smoke` is: a client that sends it moves only its own requests from the visitor counts to the site-walks section, where they stay visible. A search-presence run under `--as googlebot`, `--as bingbot` or `--crawler-parity` sends a crawler's string on those requests, which count as search-crawler views.
+  - The token is self-declared, as `anc-mcp-smoke` is: a client that sends it moves only its own requests from the visitor counts to the site-walks section, where they stay visible. A search-presence run under `--as googlebot`, `--as bingbot` or `--crawler-parity` sends a crawler's string on those requests, which count as search-crawler views; Brett accepted this on 2026-12-10 (OQ10).
   - Rejected: a new request header on both walks, which adds an agent-skills change for the self-declared signal the User-Agent already carries; and moving the postflight walk to `HEAD`, which hides the walk from the digest that is meant to show it ran.
-- KTD13. **Registry and cache answers to an audit request are counted in `ViewTally`, keyed by UTC day, audit lane (web or CLI) and surface (form or MCP).**
+- KTD13. **Registry and cache answers to an audit request, and attaches to a run in flight, are counted in `ViewTally`, keyed by UTC day, audit lane (web or CLI) and surface (form or MCP).**
   - The sites: in the relay, beside the `audit.request` row in `handleAuditApi`, when the row's tier is `registry` or `cache` and its outcome `hit` or `hit_disabled` (`patched` is a listing change, not an audit); in `score_cli`, the `registry` and `live-cache` returns after `readCliTier`; in `audit_website`, the two `source: 'cache'` returns. Each adds through `ctx.waitUntil`, the MCP ones through the request context U1 carries, and a failed add writes `views.tally` and never reaches the answer.
   - The tally holds the count, not `SCORE_KV`: these tiers answer before Turnstile and the limiters, so a KV write per answer would let a scripted client drive unbounded KV writes and would lose most increments to KV's one-write-per-second-per-key refusal. A Durable Object add costs what a view already costs.
-  - The key is a closed set of four labels, never the target: the answer asks for a count of how often the audit surfaces answered without a run, and a closed key keeps request input out of the store.
-  - Not counted: an in-flight attach, whose run sends its own notice, and the CLI lane's post-discovery cache hit after admission (AE4), which is a run and sends a notice marked `cached`.
+  - The key is a closed set of four labels, never the target: the answer asks for a count of how often the audit surfaces answered without a run, and a closed key keeps request input out of the store. Brett chose the four labels on 2026-12-10 (OQ8) over a count per target and a single daily total.
+  - An in-flight attach adds one under its lane and surface: the relay's `attach()` answer, `score_cli`'s attach return and `audit_website`'s `attached` result. It sends no notice, because the run it joined sends one; Brett chose on 2026-12-10 (OQ9) to count it so every visitor request shows in the digest.
+  - Not counted: the CLI lane's post-discovery cache hit after admission (AE4), which is a run and sends a notice marked `cached`.
 
 ### Digest data source
 
@@ -177,9 +180,11 @@ flowchart TB
   E -->|no| R3[record unprovisioned]
   E -->|yes| F{Read audit_notice day count}
   F -->|read failed| R4[record counter_unavailable]
-  F -->|count below cap| G[Send notice, write count + 1, record sent or send_failed]
-  F -->|count equals cap| H[Send cap-reached email, write count + 1, record cap_notice or send_failed]
-  F -->|count above cap| I[Write count + 1, record capped]
+  F -->|read| WR{Write count + 1}
+  WR -->|write refused or failed| R4
+  WR -->|count was below cap| G[Send notice, record sent or send_failed]
+  WR -->|count equals cap| H[Send cap-reached email, record cap_notice or send_failed]
+  WR -->|count above cap| I[record capped]
 ```
 
 View tally and digest:
@@ -190,10 +195,10 @@ flowchart TB
   GW -->|200, html or markdown, scorecard path| W{agent_name is a site walk?}
   W -->|no| T[ctx.waitUntil: ViewTally add view: day, target, client_class]
   W -->|yes| TW[ctx.waitUntil: ViewTally add walk: day, walk]
-  A[Audit request answered from the registry or cache] --> TC[ctx.waitUntil: ViewTally add cached answer: day, lane, surface]
+  A[Audit request answered from the registry or cache, or attached to a run in flight] --> TC[ctx.waitUntil: ViewTally add cached answer: day, lane, surface]
   T & TW & TC -->|every add, and the digest's read| P[Delete rows older than the previous day]
   CRON[Daily 06:00 UTC tick] --> L[Lake freshness check]
-  CRON --> DG[Digest: read previous day's views, walks and cached answers from ViewTally, and the audit_notice count]
+  CRON --> DG[Digest: read previous day's views, walks and cached answers from ViewTally, and the audit-notice day count]
   DG -->|production| M[sendOperatorEmail and notify.views-digest record]
   DG -->|staging| LOG[notify.views-digest record only]
 ```
@@ -235,10 +240,10 @@ U2 also raises the tier count in the sentence U1 rewrote to five, and adds:
 ### Risks
 
 - **The `ViewTally` migration is one-way.** A release that applies it cannot roll back past it (`RELEASES-RATIONALE.md` § DO migrations are one-way walls). Staging's migration list must stay a superset of what is applied, or the next `dev` deploy fails with API error 10074 even though the CI dry-run passes. Watch the first `dev` deploy after the stack lands on `dev`.
-- **The day counter is approximate.** It is read then written on eventually consistent KV, so the cap can be passed by a few, and a lost increment undercounts the held-back line.
+- **Until PR2, the day counter drops notices in a burst.** A run whose write is refused because another run wrote the key in the same second sends no notice (KTD4). KV reads are eventually consistent across locations, so runs in different locations can still read a stale count and pass the cap by a few. PR2's `ViewTally` claim removes both.
 - **The relay reports its own view of the run.** The CLI relay deadline turns a long run into a `timeout` terminal while the Durable Object finishes and saves behind it, so that notice says `ended error: timeout` with no URL for a scorecard that exists.
 - **A reader that leaves early can cost the notice.** After the client disconnects, `ctx.waitUntil` work runs for a limited time (about 30 seconds under the Workers limits), so a multi-minute CLI run whose reader left may end with no notice. The relay's header comment in `src/worker/audit/api.ts` records the same limit for the request row. The stream-path test proves the code path, not the platform's timing.
-- **A failing tally loses counts.** A `ViewTally` that is unavailable loses those views, walk requests and cached answers; each loss writes a `views.tally` record, which the success criterion compares against.
+- **A failing tally loses counts.** A `ViewTally` that is unavailable loses those views, walk requests and cached answers, and after PR2 the audit notices whose claim fails (each records `counter_unavailable`); each loss writes a `views.tally` record, which the success criterion compares against.
 - **A walk's name is self-declared.** A client that sends `search-presence/` or `anc-sitemap-walk/` lands in the site-walks section instead of the visitor counts, and a search-presence run under a crawler preset lands in the search-crawler counts (KTD12).
 - **The client name is free text.** It is capped at 64 characters and already recorded by `mcp.request`. A client that puts an identifier in its own name puts it in both places.
 
@@ -297,7 +302,8 @@ Waits on: nothing; #630, which creates the `notify.ts` and `operator-contact.ts`
   - A complete terminal with no `score_pct`: the body reads `no score`.
   - No `EMAIL` binding: record `unprovisioned`, no KV write.
   - Counter at 99: send and count 100. At 100: one cap-reached email, count 101, record `cap_notice`. At 101: no send, count 102, record `capped`.
-  - Counter read throws: no send, record `counter_unavailable`. Counter write throws after a send: still `sent`, no throw.
+  - Counter read throws: no send, record `counter_unavailable`. Counter write refused or throws: no send, record `counter_unavailable`, no throw.
+  - 30 runs that end together, against a KV stub that refuses a second write to one key inside a second: one send and 29 `counter_unavailable` records.
   - `EMAIL.send` throws: record `send_failed`, the count still increments, the call resolves.
   - Error terminal `unreachable`: the subject says `ended error: unreachable` and carries no score. A complete web terminal with null URLs: the body says `not saved`.
   - Privacy: a run whose originating request carried `cf-connecting-ip: 203.0.113.9`, a distinctive User-Agent and a session cookie produces a message and a log record that contain none of the three values.
@@ -325,7 +331,7 @@ Waits on: nothing; #630, which creates the `notify.ts` and `operator-contact.ts`
 
 ### PR2: Scorecard views digest
 
-Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEmail` and reads U1's `audit_notice` key. PR2 is cut from PR1's branch (KTD11). It is a separate PR because the brief requires each unit to ship as its own PR.
+Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEmail` and moves U1's day count into `ViewTally`. PR2 is cut from PR1's branch (KTD11). It is a separate PR because the brief requires each unit to ship as its own PR.
 
 ### U2. Scorecard view tally and daily digest
 
@@ -343,24 +349,26 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
 - `src/worker/index.ts` (the gateway's `ctx.waitUntil`, the `ViewTally` export, the digest's `try` in the daily case, the `Env` binding)
 - `src/worker/telemetry/client-class.ts` (the `search-presence/` and `anc-sitemap-walk/` tokens, KTD12)
 - `scripts/release/postflight.sh` (`gate_sitemap`'s per-entry request sends the `anc-sitemap-walk` User-Agent)
-- `src/worker/audit/api.ts`, `src/worker/mcp/tools/scorecard-audit.ts`, `src/worker/mcp/tools/web-audit.ts` (the cached-answer counts, KTD13)
+- `src/worker/audit/api.ts`, `src/worker/mcp/tools/scorecard-audit.ts`, `src/worker/mcp/tools/web-audit.ts` (the cached-answer and attach counts, KTD13)
+- `src/worker/audit/notice.ts` (the day count moves from `SCORE_KV` to `ViewTally`'s claim call, KTD4)
 - `src/worker/telemetry/log.ts` (scopes `notify.views-digest`, `views.tally`)
 - `wrangler.jsonc` (`VIEW_TALLY` binding and migration tag `v5-view-tally` in both blocks), `src/worker-configuration.d.ts` (the binding line only, as #630 did for `EMAIL`)
 - `content/privacy.md` (§ Privacy page text, U2 part)
 - `docs/runbooks/sitewide-analytics.md` (a § Views digest section beside § Lake freshness check)
 - `CONCEPTS.md` (a "View tally" entry)
-- Tests: `tests/view-tally.test.ts` (new), `tests/views-digest.test.ts` (new), `tests/telemetry-page-request.test.ts`, `tests/telemetry-client-class.test.ts`, `tests/telemetry-lake-freshness.test.ts`, `tests/wrangler-config.test.ts`, `tests/worker-entry-exports.test.ts`, `tests/postflight-pages.test.ts`, `tests/audit-api.test.ts`, `tests/worker-mcp-audit.test.ts`, `tests/web-audit-mcp-tools.test.ts`
+- Tests: `tests/view-tally.test.ts` (new), `tests/views-digest.test.ts` (new), `tests/telemetry-page-request.test.ts`, `tests/telemetry-client-class.test.ts`, `tests/telemetry-lake-freshness.test.ts`, `tests/wrangler-config.test.ts`, `tests/worker-entry-exports.test.ts`, `tests/postflight-pages.test.ts`, `tests/audit-api.test.ts`, `tests/worker-mcp-audit.test.ts`, `tests/web-audit-mcp-tools.test.ts`, `tests/audit-notice.test.ts`
 
 **Approach:**
 
-1. Build `ViewTally` on SQLite storage with four calls, add a view, add a walk request, add a cached answer, and read a day, each of which prunes rows older than the previous UTC day (KTD6). Mirror `AuditJob`'s table setup.
+1. Build `ViewTally` on SQLite storage with five calls, add a view, add a walk request, add a cached answer, claim an audit notice, and read a day, each of which prunes rows older than the previous UTC day (KTD6). Mirror `AuditJob`'s table setup.
 2. At the gateway, after `recordPageRequest`, call the helper inside `ctx.waitUntil` only for a `GET` that returned 200 in html or markdown for a path `splitRepresentation` accepts. Reuse the `client_class` and `agent_name` already computed in the fields: an `agent_name` in the site-walk set adds a walk request instead of a view (KTD12). A failure writes `views.tally` and never reaches the response.
 3. Run the digest in its own `try` in the `LAKE_FRESHNESS_CRON` case, beside the lake check's (KTD7).
-4. Build the digest: read yesterday's view, walk and cached-answer rows and yesterday's `audit_notice` count, then write the message per KTD7 and KTD8. Send on production, record on every environment, and send the failure email when the read throws on production.
+4. Build the digest: read yesterday's view, walk, cached-answer and audit-notice rows, then write the message per KTD7 and KTD8. Send on production, record on every environment, and send the failure email when the read throws on production.
 5. Declare the binding and the migration in both `wrangler.jsonc` blocks; wrangler does not inherit `durable_objects` into `env.staging`.
 6. Add the two walk tokens to `CLI_CLIENT_TOKENS`, and the `anc-sitemap-walk` User-Agent to `gate_sitemap`'s per-entry `curl` with `-A`, keeping `GET`, `Accept: text/html` and the status check (KTD12).
-7. Count registry and cache answers at the sites KTD13 names.
-8. Add the privacy sentence and tier line, the runbook section and the CONCEPTS entry in this PR (R12).
+7. Count registry and cache answers and attaches at the sites KTD13 names.
+8. Move the audit notice's day count into `ViewTally`'s claim call, which increments and returns the day's count in one storage transaction; drop the `audit_notice` KV read and write (KTD4).
+9. Add the privacy sentence and tier line, the runbook section and the CONCEPTS entry in this PR (R12).
 
 **Patterns to follow:** `AuditJob` (`src/worker/audit/job.ts`) and `tests/helpers/audit-job-state.ts` for a SQLite Durable Object and its bun:sqlite test state. `runLakeFreshnessCheck` for an environment-gated cron job with one status record. `v4-audit-job` for the migration entry.
 
@@ -371,6 +379,7 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
   - Rows older than yesterday are gone after any add and after any read; yesterday's rows remain.
   - Reading a day with no rows returns an empty set.
   - A walk add and a cached-answer add read back in their own rows, never among the view rows.
+  - 30 concurrent audit-notice claims on one day return 1 to 30, each once.
 - Gateway (`tests/telemetry-page-request.test.ts`):
   - `GET /score/ripgrep` 200 HTML with a Googlebot User-Agent: one add of `ripgrep`, `search-crawler`. `GET /score/ripgrep/md` 200 with `curl/8.5`: one add as `cli-client`.
   - `HEAD`, a 404, a 301, `/score/ripgrep/json`, and `/scorecards`: no add.
@@ -382,13 +391,15 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
   - The `anc-sitemap-walk/` token equals the product token `gate_sitemap` sends (the test reads `scripts/release/postflight.sh`).
 - Cached answers (`tests/audit-api.test.ts`, `tests/worker-mcp-audit.test.ts`, `tests/web-audit-mcp-tools.test.ts`):
   - Covers AE9. A web cache serve from the form adds one `web form` cached answer and sends no email. A CLI registry hit and a CLI pre-admission cache hit each add one `cli form`. `score_cli`'s `registry` and `live-cache` returns add `cli mcp`; `audit_website`'s cache returns add `web mcp`.
-  - A fresh run, an attach, a tokenless request, a `patched` listing change and the post-discovery cache hit of AE4 add none.
+  - An attach from the form adds one under its lane and `form`; `score_cli`'s and `audit_website`'s attached answers add one under their lane and `mcp`. A fresh run, a tokenless request, a `patched` listing change and the post-discovery cache hit of AE4 add none.
+- Audit notice (`tests/audit-notice.test.ts`):
+  - 30 runs that end together send 30 notices, and the day count reads 30. A claim that throws: no send, record `counter_unavailable`.
 - Digest (`tests/views-digest.test.ts`):
   - 30 scorecards on production: one send listing all 30 by total, each line naming the six class counts.
   - Covers AE10. Walk rows for `anc-sitemap-walk` only: the site-walks section lists it with its count and `search-presence` with 0, and neither walk reaches the total or the scorecard lines.
   - Cached-answer rows: the line names the total and each lane and surface. None: the line says 0.
   - Covers AE8. Zero rows: one send saying 0 views.
-  - Covers AE5. `audit_notice` count 102 for yesterday with cap 100: the line says 100 emails sent and 2 audits not emailed. No counter key: the line says no audit emails.
+  - Covers AE5. An audit-notice count of 102 for yesterday with cap 100: the line says 100 emails sent and 2 audits not emailed. No audit-notice row: the line says no audit emails.
   - The tally read throws on production: one failure email, record outcome `tally_unavailable`. On staging: no send.
   - Staging with rows: no send, and one `notify.views-digest` record with the totals.
 - Cron and config:
@@ -423,7 +434,7 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
 
 ## Open Questions
 
-Brett answered all seven on 2026-12-10. Each entry keeps its question and records his answer, which the units build.
+Brett answered all eleven on 2026-12-10. Each entry keeps its question and records his answer, which the units build.
 
 - OQ1. **Daily cap on audit emails: 25, 50 or 100?** Recommend 50, provided the MCP count § Assumptions describes is in the tens: about ten times the sampled form volume, and still small enough that a flood is one cap email. **Answer (Brett, 2026-12-10): 100.** KTD4, AE5 and U1's and U2's counter scenarios use 100.
 - OQ2. **Should cache answers email too** (a form lookup that hits the registry or cache, a `score_cli` cache hit)? Recommend no: those tiers run before Turnstile and the limiters, so a scripted client could spend the cap for free. If yes, they share the cap and the subject says `cached`. **Answer (Brett, 2026-12-10): no email of their own; each is counted, and the daily digest shows the count.** R15, AE9 and KTD13; U2 builds the count and the digest line.
@@ -432,6 +443,10 @@ Brett answered all seven on 2026-12-10. Each entry keeps its question and record
 - OQ5. **Approve the § Privacy page text** as public copy, including how it names the mailbox. Recommend naming it by category ("the operator's email provider, outside Cloudflare"): that discloses where the emails are kept without tying public copy to a vendor. The alternative names the provider. **Answer (Brett, 2026-12-10): name the mailbox by category, as recommended.** § Privacy page text.
 - OQ6. **Should the site's own full-sitemap walks count as scorecard views?** Two walks GET every scorecard as HTML: the postflight `sitemap` gate on every production release, and the search-presence skill's page walk. Recommend: U2 moves the postflight walk to `HEAD`, a one-line change after which the gate still checks for 200, and the search-presence walk keeps counting, as the Key Decision on views states, because it lives outside this repo. Alternatives: exclude both through a self-declared request header the tally skips, as `anc-mcp-smoke` does for the audit notice; or count both, drop the postflight change, and flag release days in the digest. **Answer (Brett, 2026-12-10): the second option, in his words "2; separate from visitor counts these show in a digest so we can verify they are happening".** Both walks mark themselves, the tally keeps them out of the visitor counts, the digest shows them in a section of their own, and the postflight walk keeps `GET`. R16, AE10, KTD12 and U2.
 - OQ7. **`/privacy` does not list the `SCORE_TELEMETRY` Analytics Engine dataset** (`anc_live_score_prod`, written from `src/worker/audit/api.ts` and `src/worker/score/telemetry.ts`, kept three months), so the sentence U1 rewrites already claims a completeness the page lacks. Recommend a small disclosure PR before PR1, so U1's rewrite builds on a true sentence and PR1 keeps to its task. Alternatives: fold the tier into U1; or leave it and drop the tier count from U1's sentence. **Answer (Brett, 2026-12-10): fold the disclosure into PR1 (U1), not a separate PR.** R12 and § Privacy page text.
+- OQ8. **Cached-answer key: four labels (lane by surface), a count per target, or one daily total?** Recommend the four labels: they store no request input and keep the digest a fixed size. **Answer (Brett, 2026-12-10): the four labels, as recommended.** KTD13.
+- OQ9. **Count in-flight attaches on the cached-answers line?** Recommend leaving them uncounted, since the run they joined sends its own notice. **Answer (Brett, 2026-12-10): count them,** so every visitor request shows in the digest. KTD13 and U2.
+- OQ10. **A search-presence run under a crawler preset counts as search-crawler views: accept?** Recommend accepting: the skill's default User-Agent is its own, and crawler-preset runs are rare manual checks. **Answer (Brett, 2026-12-10): accept, as recommended.** KTD12.
+- OQ11. **PR1's cap leaks in a burst: send first or count first?** PR1's code review measured 30 runs ending together sending 30 notices against a day count of 1. Recommend counting first in PR1, which keeps the cap and drops the notice of a run that ends in the same second as another, then moving the count into `ViewTally` in PR2 so none is dropped. **Answer (Brett, 2026-12-10): count first, and PR2 makes it exact, as recommended.** KTD4, U1 and U2.
 
 ## Operator steps
 
@@ -448,3 +463,8 @@ Brett answered all seven on 2026-12-10. Each entry keeps its question and record
 - 2026-12-10: /compound-engineering:ce-doc-review round 1 started on add2f66.
 - 2026-12-10: /compound-engineering:ce-doc-review round 1 ended (Opus; coherence, feasibility, scope-guardian, adversarial and security lenses): 0 P0, 0 P1, 8 P2, 11 P3, all applied. P2: the digest lists every scorecard viewed, as R7 asks, not the top 25; three more named mutants, and no-send scenarios that never reach a hook site are exempt regression guards; AE3 and AE4 split by `score_cli`'s pre-admission and post-discovery cache answers; the smoke's `score_cli` call adds `params.clientInfo` and stays on the MCP legacy lane; U2's dev check uses `--test-scheduled`; the stripped set widens to `\p{C}`, `\p{Zl}` and `\p{Zp}`; OQ6 covers both full-sitemap walks, the search-presence one included; OQ7 records that `/privacy` does not list the `SCORE_TELEMETRY` dataset. P3: the Files list places each hook once, the runbook section and the cron constant keep their names, the shell-edit reason is corrected, the Authority line covers Product Contract Key Decisions, audit lane and MCP legacy lane are named apart, a no-score subject, the digest diagram's record, the migration check moves after the stack lands, the cap rationale names the unmeasured MCP count, and the view count is defined once. Owner questions: A became OQ6, B became OQ7, C is answered by R7, D by the brief's own ask for how a capped day shows up, so the digest line stays.
 - 2026-12-10: Brett's answers to OQ1 to OQ7 applied. The cap is 100. Registry and cache answers send no email and are counted in `ViewTally` for the digest (R15, AE9, KTD13). The smoke marker and the `ViewTally` source stand as recommended. The mailbox is named by category. Both full-sitemap walks name themselves in their User-Agent, the postflight one through a new `anc-sitemap-walk` string, and the digest lists them apart from visitor views (R16, AE10, KTD12); the move to `HEAD` is gone. U1 adds the `SCORE_TELEMETRY` tier to `/privacy`.
+- 2026-12-10: PR1 (#632): /compound-engineering:ce-code-review round 1 started on 3cb1cf9.
+- 2026-12-10: PR1 (#632): /cso round 1 started on 3cb1cf9.
+- 2026-12-10: PR1 (#632): /cso round 1 ended (Opus, 84 s): 0 P0, 0 P1, no findings; a static diff-only run that marked itself partial, its gaps checked against the code afterwards.
+- 2026-12-10: PR1 (#632): /compound-engineering:ce-code-review round 1 ended (Opus, 379 s): 0 P0, 0 P1, 1 P2, ready with fixes. P2: runs that end together all read one day count, so a burst sends past the cap; Brett chose to count first (OQ11).
+- 2026-12-10: Brett's answers to OQ8 to OQ11 applied. The cached-answer key stays four labels; attaches are counted on that line; crawler-preset walks count as search-crawler views; PR1 writes the day count before sending, and PR2 moves it into `ViewTally`.
