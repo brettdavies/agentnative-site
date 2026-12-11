@@ -82,21 +82,15 @@ sources:
     canonicalization: json
     pinned: "sha256:589e9d06e2b742afa967c109d844ff139baf170c31d5e8176cfee4b0a75f3033"
 
-  # AI Catalog (Agentic Resource Discovery).
-  - id: ai-catalog-spec
+  # The ARD v0.91 specification the `ard` check and the site's manifest
+  # follow: the manifest location, the predecessor path, and the entry rules.
+  # Its version line lives in the file, so a version bump reads as drift.
+  - id: ard-spec
     tier: proposal
     type: github-file
-    url: https://github.com/Agent-Card/ai-catalog/blob/main/specification/ai-catalog.md
+    url: https://github.com/ards-project/ard-spec/blob/main/spec/ard.md
     canonicalization: none
-    pinned: "sha256:f4198214dc0050bdf8af9f180527886867fa4b1c80c81a3f5b6a1f5c3543ce57"
-
-  - id: ai-catalog-spec-version
-    tier: proposal
-    type: json-field
-    url: https://raw.githubusercontent.com/Agent-Card/ai-catalog/main/specification/examples/ai-catalog.json
-    pointer: /specVersion
-    canonicalization: json
-    pinned: "1.0"
+    pinned: "sha256:a2e54a04ac6a2093ed4fdefea7c0be1b05cdfa0fbac01d41dd9dabb29c21674a"
 
   # IETF Internet-Drafts behind the draft-tier web-audit checks.
   - id: ietf-dns-aid

@@ -58,7 +58,7 @@ flowchart LR
 
 `src/data/standards/watch.yaml` pins the upstream specifications the web audit and the site's discovery documents track
 without vendoring them: the MCP Server Cards SEP (SEP-2127) and its extension repository, both Server Card `$schema`
-URLs, the MCP Registry's `server.json` schema version, the ARD entry schema, the AI Catalog spec, and the IETF drafts
+URLs, the MCP Registry's `server.json` schema version, the ARD entry schema, the ARD specification, and the IETF drafts
 behind the draft-tier checks (DNS-AID, Web Bot Auth, Content Signals). Each entry carries an id, a stability tier
 (`rfc`, `spec`, `draft`, `proposal`, `convention`), a source type (`github-pr`, `github-file`, `url-status`,
 `ietf-draft`, `json-field`), a canonicalization rule, and the value observed on the pin date. The file sits outside

@@ -30,8 +30,9 @@ belongs to one of six categories:
   conformance, a prompt GET answer (no held-open hang), CORS preflight and actual, a SEP-2127 server card (a SEP-1649
   card at the `.well-known` path passes as the legacy shape), a usage doc, and WebMCP. Each protocol era scores
   independently: a dual-stack server earns both lanes, and a single-era server fails exactly the lane it lacks.
-- **Agent discovery and auth**: the A2A agent card, optional `/.well-known/ai-catalog.json` (ARD), agent-skills index,
-  OAuth discovery metadata, and `auth.md`.
+- **Agent discovery and auth**: the A2A agent card, an optional ARD v0.91 manifest at `/.well-known/ard.json` (one found
+  only at the legacy `/.well-known/ai-catalog.json` passes with an advisory), agent-skills index, OAuth discovery
+  metadata, and `auth.md`.
 
 A check counts toward the headline score only when it applies: MCP checks need a discovered endpoint, API checks need an
 API surface, and a declared site type (`content` or `api`) scopes the rest. Anything that does not apply is `n_a`. Two

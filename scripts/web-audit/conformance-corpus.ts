@@ -544,9 +544,9 @@ host each \`hosts\` entry also carries \`status\`: the worst outcome among that 
 was evaluated. The row's own status is the same rule over all its targets.
 
 \`declared_hosts\` holds one entry per URL the target's discovery documents declare off its origin, in declaration
-order (the AI catalog's card entries, the card under the discovered endpoint, then the well-known cards; the endpoints a
-followed card document names come right after that document's entry), then the api-catalog's anchors in \`linkset\` order
-(\`api-anchor\`; one with no \`service-desc\` other than an MCP surface reads \`not-followed\` with reason
+order (the ARD manifest's card entries, the card under the discovered endpoint, then the well-known cards; the
+endpoints a followed card document names come right after that document's entry), then the api-catalog's anchors in
+\`linkset\` order (\`api-anchor\`; one with no \`service-desc\` other than an MCP surface reads \`not-followed\` with reason
 \`no-service-desc\`), then the description each API anchor declares (\`api-description\`) in the same order, then the
 targets the common-path POSTs were redirected to off the origin, in probe order and with the redirecting path as
 their \`surface\`, never in the order requests complete. A URL declared twice keeps its first entry. Endpoints are tried

@@ -1,11 +1,12 @@
 // MCP endpoint discovery on the audited origin, SEP-2127 first.
 //
 // Two phases. The document reads come first: one concurrent round of the
-// SEP-1649 well-known cards, the AI catalog, and the API catalog, then the
-// catalog's first MCP server-card entries: an inline card is read in place,
-// a card URL on the audited origin is fetched, and a card URL anywhere else
-// is returned as a declaration and never requested here. A card's endpoint
-// on the audited origin, catalog cards first, is the endpoint. Without one,
+// SEP-1649 well-known cards, the ARD manifest at its current and legacy
+// locations, and the API catalog, then the first MCP server-card entries of
+// the manifest of record: an inline card is read in place, a card URL on the
+// audited origin is fetched, and a card URL anywhere else is returned as a
+// declaration and never requested here. A card's endpoint on the audited
+// origin, manifest cards first, is the endpoint. Without one,
 // the endpoint probing that follows sends legacy `initialize` and modern
 // `tools/list` POSTs to the common paths together under one timeout, and a
 // legacy answer wins (discovery-posts.ts). With no answer, a common path
@@ -18,17 +19,18 @@
 // or one written as a URL template, is recorded as a declaration and never
 // probed from discovery, the same way scoped-llms restricts llms.txt hrefs.
 //
-// The card of record is the first card in SEP-2127 order: a catalog card,
+// The card of record is the first card in SEP-2127 order: a manifest card,
 // then the card at <endpoint> + card_suffix when it is a card of either
 // generation, then a SEP-1649 well-known card. Within one source a card
 // naming an endpoint on the audited origin comes first, else the strongest
 // that parses (discovery-documents.ts). With no card that parses, a card
-// the site published at a catalog URL or a well-known path that answered
+// the site published at a manifest URL or a well-known path that answered
 // with a JSON content type and does not parse is kept, so the card check
 // reads it broken; the guessed suffix URL never counts as published. For a
 // followed endpoint, the card the follow slice read for it can take the
-// place of this one (endpoint-of-record.ts). The card of record, the AI
-// catalog, and the API catalog are kept for later checks, each read under
+// place of this one (endpoint-of-record.ts). The card of record, the ARD
+// manifest the ard check scores (discovery-documents.ts), and the API
+// catalog are kept for later checks, each read under
 // DOCUMENT_MAX_BODY_BYTES. Every pass is bounded by both the per-audit
 // deadline and the discovery budget, so the passes together cannot outrun
 // the audit budget even against a target that never answers.
@@ -37,8 +39,11 @@ import type { RetainedDocumentKey } from '../../shared/web-audit-documents';
 import { API_CATALOG_PATH, type CatalogAnchor, catalogAnchors } from './api-catalog';
 import type { ProbeResponse } from './assert';
 import {
-  aiCatalogShape,
+  type ArdRead,
   apiCatalogShape,
+  ardManifestOfRecord,
+  ardManifestOfRow,
+  ardShape,
   type CardRead,
   cardDeclaresAuthentication,
   cardItem,
@@ -52,6 +57,7 @@ import {
   preferredCard,
   type RetainedDocument,
   readCard,
+  retainedArd,
   retainedCard,
   unparseablePublishedCard,
 } from './discovery-documents';
@@ -80,7 +86,7 @@ export interface DiscoveryResult {
   /** The 401 that common path answered; null when the endpoint was found another way. */
   endpointChallenge: SignInChallenge | null;
   evidence: EvidenceItem[];
-  /** In SEP-2127 order: the catalog's entries, the suffix card, then the well-known cards. */
+  /** In SEP-2127 order: the manifest's entries, the suffix card, then the well-known cards. */
   declarations: McpDeclaration[];
   /** Where common paths redirected their POSTs off the audited origin, in probe order. */
   redirected: McpDeclaration[];
@@ -163,6 +169,8 @@ export async function readDiscoveryDocuments(
   let deadlineHit = false;
   let apiAnchors: CatalogAnchor[] = [];
   const documents = new Map<RetainedDocumentKey, RetainedDocument>();
+  // The location the manifest of record was read at, which its entries' pointers name.
+  let manifestPath = cfg.ard;
 
   const catalogReads = (): CardRead[] => catalogSlots.flatMap((slot) => ('read' in slot ? [slot.read] : []));
   const cardWinner = (): CardRead | null =>
@@ -197,7 +205,7 @@ export async function readDiscoveryDocuments(
           blocked: 'off-origin card declaration',
         };
       }
-      return { source: `${cfg.ai_catalog}#/entries/${slot.index}`, note: 'catalog entry names no card url or data' };
+      return { source: `${manifestPath}#/entries/${slot.index}`, note: 'manifest entry names no card url or data' };
     };
     const evidence: EvidenceItem[] = [
       ...wellKnown.map(item),
@@ -254,32 +262,44 @@ export async function readDiscoveryDocuments(
   });
   const spent = () => documentsRead(async () => exhausted());
 
-  // Document reads: the SEP-1649 cards, the AI catalog, the API catalog.
+  // Document reads: the SEP-1649 cards, the ARD manifest's two locations, the API catalog.
   const wellKnownTargets = cfg.well_known
     .map((path) => ({ path, url: resolveUrl(base, path) }))
     .filter((t) => t.url.length > 0);
-  const catalogUrl = resolveUrl(base, cfg.ai_catalog);
+  const ardUrl = resolveUrl(base, cfg.ard);
+  const ardLegacyUrl = resolveUrl(base, cfg.ard_legacy);
   const apiCatalogUrl = resolveUrl(base, API_CATALOG_PATH);
   const documentPass = passBudget();
   if (documentPass === null) return spent();
-  const [cardResponses, catalogResp, apiCatalogResp] = await Promise.all([
+  const [cardResponses, ardResp, ardLegacyResp, apiCatalogResp] = await Promise.all([
     Promise.all(wellKnownTargets.map((t) => readDocument(t.url, documentPass))),
-    readDocument(catalogUrl, documentPass),
+    readDocument(ardUrl, documentPass),
+    readDocument(ardLegacyUrl, documentPass),
     readDocument(apiCatalogUrl, documentPass),
   ]);
   wellKnown = wellKnownTargets.map((t, i) => readCard(t.path, t.url, cardResponses[i], false, base, siteOrigins));
-  const catalog = catalogResp.status === 200 ? parseJsonObject(catalogResp) : null;
-  documentResponses.push(catalogResp, apiCatalogResp);
+  const ardReads: ArdRead[] = [
+    { path: cfg.ard, url: ardUrl, response: ardResp, legacy: false },
+    { path: cfg.ard_legacy, url: ardLegacyUrl, response: ardLegacyResp, legacy: true },
+  ];
+  const ard = ardManifestOfRecord(ardReads[0], ardReads[1]);
+  const scoredArd = ardManifestOfRow(ardReads[0], ardReads[1]);
+  const manifest = ard.response.status === 200 ? parseJsonObject(ard.response) : null;
+  const manifestUrl = ard.url;
+  manifestPath = ard.path;
+  documentResponses.push(ardResp, ardLegacyResp, apiCatalogResp);
   const apiCatalog = { url: apiCatalogUrl, response: apiCatalogResp };
-  documents.set('ai-catalog', { url: catalogUrl, response: catalogResp });
+  documents.set('ard', retainedArd(scoredArd, ardReads[1]));
   documents.set('api-catalog', apiCatalog);
   apiAnchors = catalogAnchors(apiCatalog);
   documentItems.push(
-    documentItem(
-      cfg.ai_catalog,
-      'ai-catalog',
-      catalogResp,
-      catalogResp.status === 200 ? aiCatalogShape(catalog) : null,
+    ...ardReads.map((read) =>
+      documentItem(
+        read.path,
+        read === scoredArd ? 'ard' : null,
+        read.response,
+        read.response.status === 200 ? ardShape(parseJsonObject(read.response)) : null,
+      ),
     ),
     documentItem(
       API_CATALOG_PATH,
@@ -289,9 +309,9 @@ export async function readDiscoveryDocuments(
     ),
   );
 
-  // The catalog's card entries: inline in place, same-origin URLs fetched.
-  const entries = (catalog === null ? [] : catalogCardEntries(catalog)).map((entry) => {
-    const url = 'url' in entry ? resolveUrl(catalogUrl, entry.url) : '';
+  // The manifest's card entries: inline in place, same-origin URLs fetched.
+  const entries = (manifest === null ? [] : catalogCardEntries(manifest)).map((entry) => {
+    const url = 'url' in entry ? resolveUrl(manifestUrl, entry.url) : '';
     return { entry, url: url === '' ? null : url };
   });
   const fetchesCard = entries.some(({ url }) => url !== null && onSite(url, base, siteOrigins));
@@ -300,10 +320,10 @@ export async function readDiscoveryDocuments(
   const catalogSlot = async ({ entry, url }: (typeof entries)[number]): Promise<CatalogSlot> => {
     const pointer = `#/entries/${entry.index}`;
     if ('data' in entry) {
-      const response = { ...catalogResp, body: JSON.stringify(entry.data) };
+      const response = { ...ard.response, body: JSON.stringify(entry.data) };
       const read = readCard(
-        `${cfg.ai_catalog}${pointer}/data`,
-        `${catalogUrl}${pointer}/data`,
+        `${manifestPath}${pointer}/data`,
+        `${manifestUrl}${pointer}/data`,
         response,
         true,
         base,
@@ -313,7 +333,7 @@ export async function readDiscoveryDocuments(
     }
     if (url === null) return { index: entry.index };
     if (!onSite(url, base, siteOrigins)) {
-      return { index: entry.index, declaration: { kind: 'card-document', url, source: `${cfg.ai_catalog}${pointer}` } };
+      return { index: entry.index, declaration: { kind: 'card-document', url, source: `${manifestPath}${pointer}` } };
     }
     const response = await readDocument(url, cardPass, CARD_REQUEST_HEADERS);
     return { index: entry.index, read: readCard(pathOf(url), url, response, false, base, siteOrigins) };
@@ -346,7 +366,7 @@ export async function readDiscoveryDocuments(
       }
     }
 
-    // With no catalog card, the endpoint's own card outranks a SEP-1649 card.
+    // With no manifest card, the endpoint's own card outranks a SEP-1649 card.
     const endpoint = cardWinner()?.endpoint ?? postEndpoint;
     if (endpoint !== null && preferredCard(catalogReads()) === null) {
       const suffixPass = passBudget();

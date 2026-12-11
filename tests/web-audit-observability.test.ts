@@ -14,7 +14,7 @@ import type { WebScorecard } from '../src/worker/audit-web/scorecard';
 import { targetOfHost } from '../src/worker/audit-web/web-target';
 import { notifyFailure } from '../src/worker/notify';
 import {
-  aiCatalog,
+  ardManifest,
   cardEntry,
   followRegistry,
   html,
@@ -216,8 +216,8 @@ describe('instrumentAuditEvents', () => {
     const site = router(
       {
         [`GET ${TARGET}`]: () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(refused) }), cardEntry({ data: sep2127Card(capped) })),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(cardEntry({ data: sep2127Card(refused) }), cardEntry({ data: sep2127Card(capped) })),
       },
       seen,
     );

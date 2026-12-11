@@ -10,6 +10,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { REDIRECTED_FIX_IDS } from '../../../shared/audit-routes';
 import {
   assembleRemediation,
   loadWebRemediationCatalog,
@@ -72,14 +73,17 @@ export function registerWebRemediationTool(server: McpServer, env: WebRemediatio
           isError: true,
         };
       }
-      const entry = Object.hasOwn(catalog, check_id) ? catalog[check_id] : undefined;
+      // A retired id whose fix page redirects answers with its successor's
+      // remediation, as its /fix/ URL does, and names the successor.
+      const id = Object.hasOwn(REDIRECTED_FIX_IDS, check_id) ? REDIRECTED_FIX_IDS[check_id] : check_id;
+      const entry = Object.hasOwn(catalog, id) ? catalog[id] : undefined;
       if (!entry) {
         return textContent({ found: false, message: `no remediation for check id: ${check_id}` });
       }
-      const assembled = assembleRemediation(entry, { checkId: check_id, origin: siteOrigin(), evidence, host });
+      const assembled = assembleRemediation(entry, { checkId: id, origin: siteOrigin(), evidence, host });
       return textContent({
         found: true,
-        remediation: { check_id, title: entry.title, ...assembled },
+        remediation: { check_id: id, title: entry.title, ...assembled },
       });
     },
   );

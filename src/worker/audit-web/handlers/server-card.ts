@@ -11,52 +11,16 @@
 import { type CardShape, cardShape, isJsonObject, type JsonObject, parseJsonObject } from '../discovery-documents';
 import type { WebCheck } from '../registry';
 import { DOCUMENT_MAX_BODY_BYTES } from '../ssrf';
+import { type FieldRule, fieldProblems } from './json-fields';
 import type { EvidenceItem, HandlerContext, ProbeOutcome } from './types';
-
-type JsonType = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
-
-/** One required field and the JSON types the schema allows it. */
-export interface CardFieldRule {
-  field: string;
-  type: JsonType[];
-}
 
 export interface ServerCardWith {
   retained: 'server-card';
-  required: CardFieldRule[];
-  remote_required: CardFieldRule[];
+  required: FieldRule[];
+  remote_required: FieldRule[];
 }
 
 const REMOTES = 'remotes';
-
-function hasType(value: unknown, type: JsonType): boolean {
-  switch (type) {
-    case 'string':
-      return typeof value === 'string';
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value);
-    case 'integer':
-      return Number.isInteger(value);
-    case 'boolean':
-      return typeof value === 'boolean';
-    case 'object':
-      return isJsonObject(value);
-    case 'array':
-      return Array.isArray(value);
-    case 'null':
-      return value === null;
-  }
-}
-
-/** What `value` lacks against `rules`, each problem prefixed with where it sits. */
-function fieldProblems(value: JsonObject, rules: readonly CardFieldRule[], at: string): string[] {
-  const missing = rules.filter((rule) => !(rule.field in value)).map((rule) => rule.field);
-  const mistyped = rules
-    .filter((rule) => rule.field in value && !rule.type.some((type) => hasType(value[rule.field], type)))
-    .map((rule) => `${at}${rule.field} is not ${rule.type.join(' or ')}`);
-  const lead = `${at}missing required field${missing.length === 1 ? '' : 's'} `;
-  return [...(missing.length > 0 ? [`${lead}${missing.join(', ')}`] : []), ...mistyped];
-}
 
 /** Every way `card` falls short of the SEP-2127 required fields. */
 export function sep2127Problems(card: JsonObject, w: Pick<ServerCardWith, 'required' | 'remote_required'>): string[] {

@@ -37,6 +37,7 @@ import type { FollowStats } from './follow';
 import type { DomainBudget } from './follow-requests';
 import { apiDescriptionBodies, runApiDescription } from './handlers/api-description';
 import { runApiHygiene } from './handlers/api-hygiene';
+import { ardManifestEvidence, runArdManifest } from './handlers/ard-manifest';
 import { runAuthMd } from './handlers/auth-md';
 import { runContentWithoutJs } from './handlers/content-without-js';
 import { runCorsPreflight } from './handlers/cors-preflight';
@@ -138,6 +139,7 @@ const HANDLERS: Partial<Record<WebCheck['handler'], Handler>> = {
   'api-hygiene': runApiHygiene,
   'protected-resource': runProtectedResource,
   'server-card': runServerCard,
+  'ard-manifest': runArdManifest,
 };
 
 const EVAL_RULE_HANDLERS: Partial<Record<NonNullable<WebCheck['eval']>, Handler>> = {
@@ -188,6 +190,8 @@ function summarizeEvidence(check: WebCheck, outcome: ProbeOutcome): string {
   if (check.handler === 'protected-resource') return ((first.why as string[] | undefined) ?? []).join('; ');
 
   if (check.handler === 'server-card') return serverCardEvidence(outcome);
+
+  if (check.handler === 'ard-manifest') return ardManifestEvidence(outcome);
 
   if (check.handler === 'mcp') {
     if (first.error) return `${first.url}: ${first.error}`;

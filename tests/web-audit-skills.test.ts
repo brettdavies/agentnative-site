@@ -15,6 +15,7 @@ import {
 } from '../src/build/11a-discovery-emit.mjs';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
+import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
 import { inputDayOnly } from './helpers/head-record';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -82,12 +83,12 @@ describe('buildSkillMarkdown', () => {
 });
 
 describe('emitWebAuditSkillPages', () => {
-  test('emits an HTML page and a markdown twin for every registry check and every retired id', async () => {
+  test('emits an HTML page and a markdown twin for every registry check and every retired id whose page is not a redirect', async () => {
     const { distDir, pages } = await emitToTmp();
     const raw = await readFile(REGISTRY_PATH, 'utf8');
     const registry = normalizeWebAuditRegistry(yaml.load(raw) as object);
     const checks = registry.checks as Array<{ id: string }>;
-    const retired = Object.keys(registry.retired ?? {});
+    const retired = Object.keys(registry.retired ?? {}).filter((id) => !Object.hasOwn(REDIRECTED_FIX_IDS, id));
     expect(retired.length).toBeGreaterThan(0);
     expect(pages.length).toBe(checks.length);
     const emitted = await readdir(join(distDir, 'fix'));
@@ -116,6 +117,32 @@ describe('emitWebAuditSkillPages', () => {
     expect(html).toContain('href="https://anc.dev/fix/mcp-server-card"');
     expect(html).not.toContain('data-copy-text=');
     expect(pages.map((page) => page.id)).not.toContain('well-known-mcp-card');
+  });
+
+  // The Worker answers a redirected id's path with a 301 to its successor's
+  // page, so the build emits no page there, removes one an earlier build left
+  // in dist/, and lists neither in the sitemap nor the agent-skills index.
+  test('a retired id whose fix page redirects gets no page, and one left in dist/ is removed', async () => {
+    const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
+    tmpDirs.push(distDir);
+    await mkdir(join(distDir, 'fix'), { recursive: true });
+    await writeFile(join(distDir, 'fix', 'ai-catalog.md'), 'left over');
+    await writeFile(join(distDir, 'fix', 'ai-catalog.html'), 'left over');
+    const { pages, fixPaths } = await emitWebAuditSkillPages({
+      distDir,
+      registryPath: REGISTRY_PATH,
+      remediationPath: REMEDIATION_PATH,
+      themeInit: '',
+      fileDate: FILE_DATE,
+      pageDate: inputDayOnly,
+      baseUrl: 'https://anc.dev',
+    });
+    const emitted = await readdir(join(distDir, 'fix'));
+    expect(Object.keys(REDIRECTED_FIX_IDS)).toEqual(['ai-catalog']);
+    expect(emitted.filter((name) => name.startsWith('ai-catalog.'))).toEqual([]);
+    expect(emitted).toContain('ard.md');
+    expect(fixPaths).not.toContain('/fix/ai-catalog');
+    expect(pages.map((page) => page.id)).not.toContain('ai-catalog');
   });
 
   test('a representative page serves HTML with the skill body and the twin serves markdown', async () => {

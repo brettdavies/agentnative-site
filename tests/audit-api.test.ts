@@ -28,7 +28,7 @@ import {
 } from './helpers/audit-api-env';
 import { budgetKeyPrefix, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
-  aiCatalog,
+  ardManifest,
   cardDocument,
   cardEntry,
   html,
@@ -983,14 +983,14 @@ describe("POST /api/score: a run a declared domain's spent hourly budget limited
     const SPENT = 'https://mcp.spent.example/mcp';
     const ROOM = 'https://mcp.room.example/mcp';
 
-    // A site whose ai-catalog declares `endpoints` in that order, run with spent.example's hour spent.
+    // A site whose ARD manifest declares `endpoints` in that order, run with spent.example's hour spent.
     async function held(endpoints: string[], routes: Record<string, Route> = {}) {
       const saved = prior();
       const probe = router(
         {
           'GET https://example.com/': () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
           ...routes,
         },
         [],

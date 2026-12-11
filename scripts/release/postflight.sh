@@ -456,6 +456,8 @@ RETIRED_REDIRECTS=(
   "/web-audit.md|/audit.md"
   "/mcp.md|/mcp-docs.md"
   "/mcp.html|/mcp-docs"
+  "/fix/ai-catalog|/fix/ard"
+  "/fix/ai-catalog.md|/fix/ard.md"
   "/web/anc.dev|/score/anc.dev"
   "/web-audit/skill/openapi|/fix/openapi"
 )

@@ -1,7 +1,7 @@
 // Pure logic for the documents MCP discovery reads: parsing and shape
-// classification for server cards of both generations, the AI catalog
-// entries that name cards, and the API catalog; what a card declares; and
-// the evidence row each read leaves. No I/O in this module.
+// classification for server cards of both generations, the ARD manifest of
+// record and its entries that name cards, and the API catalog; what a card
+// declares; and the evidence row each read leaves. No I/O in this module.
 
 import { MCP_SERVER_CARD_TYPE } from '../../shared/mcp-discovery';
 import type { RetainedDocumentKey } from '../../shared/web-audit-documents';
@@ -12,7 +12,7 @@ import { onSite } from './site-origins';
 
 export { MCP_SERVER_CARD_TYPE };
 
-// Bounds the card reads one catalog can cause, whatever it lists.
+// Bounds the card reads one manifest can cause, whatever it lists.
 const MAX_CATALOG_CARDS = 4;
 
 // The extension schema's remote URL template variable: `{name}`.
@@ -23,7 +23,7 @@ export type JsonObject = Record<string, unknown>;
 /** A card with `remotes[]` is SEP-2127; one with `transport`, `mcp_endpoint`, or `url` is SEP-1649. */
 export type CardShape = 'sep-2127' | 'sep-1649' | 'unrecognized' | 'unparseable';
 
-export type DocumentShape = CardShape | 'ai-catalog' | 'linkset';
+export type DocumentShape = CardShape | 'ard' | 'linkset';
 
 export function isJsonObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -94,9 +94,9 @@ export function retainedCard(url: string, response: ProbeResponse): RetainedDocu
   return { url, response, shape: cardShape(parseJsonObject(response)) };
 }
 
-export function aiCatalogShape(catalog: JsonObject | null): DocumentShape {
-  if (catalog === null) return 'unparseable';
-  return Array.isArray(catalog.entries) ? 'ai-catalog' : 'unrecognized';
+export function ardShape(manifest: JsonObject | null): DocumentShape {
+  if (manifest === null) return 'unparseable';
+  return Array.isArray(manifest.entries) ? 'ard' : 'unrecognized';
 }
 
 export function apiCatalogShape(catalog: JsonObject | null): DocumentShape {
@@ -158,7 +158,7 @@ export function cardSuffixUrl(endpoint: string, suffix: string): string {
 
 export type CatalogCardEntry = { index: number; data: JsonObject } | { index: number; url: string } | { index: number };
 
-/** The first MCP server-card entries of an AI catalog, inline `data` preferred over `url`. */
+/** The first MCP server-card entries of an ARD manifest, inline `data` preferred over `url`. */
 export function catalogCardEntries(catalog: JsonObject): CatalogCardEntry[] {
   const entries = Array.isArray(catalog.entries) ? catalog.entries : [];
   const out: CatalogCardEntry[] = [];
@@ -176,7 +176,7 @@ export function catalogCardEntries(catalog: JsonObject): CatalogCardEntry[] {
 export interface Declaration {
   kind: 'mcp-endpoint' | 'card-document' | 'api-anchor' | 'api-description';
   url: string;
-  /** Where it was declared: a path on the audited origin, or a catalog entry as a JSON Pointer. */
+  /** Where it was declared: a path on the audited origin, or a manifest entry as a JSON Pointer. */
   source: string;
   not_followed?: 'templated-url' | 'beyond-endpoint-of-record' | 'no-service-desc';
 }
@@ -189,11 +189,64 @@ export interface McpDeclaration extends Declaration {
 
 /** A document discovery read and keeps for later checks. */
 export interface RetainedDocument {
-  /** Where it was read; an inline catalog card is the catalog URL with a JSON Pointer fragment. */
+  /** Where it was read; an inline catalog card is the manifest URL with a JSON Pointer fragment. */
   url: string;
   response: ProbeResponse;
   /** Server cards only. */
   shape?: CardShape;
+  /** ARD manifests only: read at the legacy location because the current one holds none. */
+  legacy?: true;
+  /** ARD manifests only: the legacy location's read, beside a manifest read at the current location. */
+  alternate?: { url: string; response: ProbeResponse };
+}
+
+/** One read of a location an ARD manifest can sit at. */
+export interface ArdRead {
+  /** The registry path read, which evidence and entry pointers name. */
+  path: string;
+  url: string;
+  response: ProbeResponse;
+  legacy: boolean;
+}
+
+function answersManifest(read: ArdRead): boolean {
+  return read.response.status === 200 && parseJsonObject(read.response) !== null;
+}
+
+/**
+ * The manifest endpoint discovery reads entries from. ARD v0.91 §5.1 lets a
+ * consumer read the legacy location as an equivalent source, so the first
+ * that answers 200 with a JSON object wins, the current location first.
+ * Without one, a 200 at the current location is a manifest that does not
+ * parse, a 200 at the legacy location is one only when it claims a JSON
+ * content type, since an HTML page there is a soft 404, and otherwise the
+ * current location's answer stands.
+ */
+export function ardManifestOfRecord(current: ArdRead, legacy: ArdRead): ArdRead {
+  if (answersManifest(current)) return current;
+  if (answersManifest(legacy)) return legacy;
+  if (current.response.status === 200) return current;
+  if (legacy.response.status === 200 && claimsJson(legacy.response)) return legacy;
+  return current;
+}
+
+/**
+ * The manifest the ard check scores. ARD v0.91 §5.1 has a consumer fetch the
+ * current location and only lets it read the legacy one, so a 200 at the
+ * current location that claims JSON is scored even when it does not parse,
+ * and a valid legacy manifest does not stand in for it. The legacy location
+ * is scored only where the current one answers no JSON at all, as for
+ * endpoint discovery.
+ */
+export function ardManifestOfRow(current: ArdRead, legacy: ArdRead): ArdRead {
+  if (current.response.status === 200 && claimsJson(current.response)) return current;
+  return ardManifestOfRecord(current, legacy);
+}
+
+/** The scored manifest as a retained document, with the legacy read beside one scored at the current location. */
+export function retainedArd(scored: ArdRead, legacy: ArdRead): RetainedDocument {
+  if (scored.legacy) return { url: scored.url, response: scored.response, legacy: true };
+  return { url: scored.url, response: scored.response, alternate: { url: legacy.url, response: legacy.response } };
 }
 
 /** A card discovery read, with the endpoint it declares. */
@@ -201,7 +254,7 @@ export interface CardRead {
   source: string;
   url: string;
   response: ProbeResponse;
-  /** An AI catalog's inline card: read in place, with no request of its own. */
+  /** An ARD manifest's inline card: read in place, with no request of its own. */
   inline: boolean;
   card: JsonObject | null;
   shape: CardShape | null;
@@ -290,13 +343,19 @@ function responseFields(resp: ProbeResponse): EvidenceItem {
   };
 }
 
+/** A document read's evidence row; `key` names the retained document it is, null for a read not kept. */
 export function documentItem(
   source: string,
-  key: RetainedDocumentKey,
+  key: RetainedDocumentKey | null,
   resp: ProbeResponse,
   shape: DocumentShape | null,
 ): EvidenceItem {
-  return { source, document: key, ...responseFields(resp), ...(shape !== null ? { shape } : {}) };
+  return {
+    source,
+    ...(key !== null ? { document: key } : {}),
+    ...responseFields(resp),
+    ...(shape !== null ? { shape } : {}),
+  };
 }
 
 export function cardItem(read: CardRead, isRecord: boolean, authentication: boolean): EvidenceItem {

@@ -6,6 +6,12 @@ import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { discoverMcpEndpoint } from '../src/worker/audit-web/discovery';
+import {
+  type ArdRead,
+  ardManifestOfRecord,
+  ardManifestOfRow,
+  retainedArd,
+} from '../src/worker/audit-web/discovery-documents';
 import { runWebAudit } from '../src/worker/audit-web/engine';
 import { ALWAYS_ADMIT_BUDGET } from '../src/worker/audit-web/follow-requests';
 import type { WebAuditRegistry } from '../src/worker/audit-web/registry';
@@ -27,7 +33,8 @@ function legacyRejectResponse(code = -32022): Response {
 }
 
 const DISCOVERY = {
-  ai_catalog: '/.well-known/ai-catalog.json',
+  ard: '/.well-known/ard.json',
+  ard_legacy: '/.well-known/ai-catalog.json',
   card_suffix: '/server-card',
   well_known: ['/.well-known/mcp.json', '/.well-known/mcp/server-card.json'],
   common_paths: ['/mcp', '/sse'],
@@ -250,9 +257,10 @@ describe('discoverMcpEndpoint', () => {
     });
     expect(endpoint).toBeNull();
     // The 12s discovery budget affords the concurrent document reads (two
-    // well-known cards, the AI catalog, the API catalog), whose stubbed
-    // clock advances past the budget; the POST probing never launches.
-    expect(hops).toBe(DISCOVERY.well_known.length + 2);
+    // well-known cards, the ARD manifest's two locations, the API catalog),
+    // whose stubbed clock advances past the budget; the POST probing never
+    // launches.
+    expect(hops).toBe(DISCOVERY.well_known.length + 3);
     expect(evidence.some((e) => e.note === 'per-audit deadline exceeded during discovery')).toBe(true);
   });
 
@@ -276,7 +284,7 @@ describe('discoverMcpEndpoint', () => {
     // lanes together): ~2 pass timeouts, not one per request. Generous
     // ceiling to keep CI unflaky.
     expect(elapsed).toBeLessThan(2_000);
-    expect(launched).toBe(DISCOVERY.well_known.length + 2 + 2 * DISCOVERY.common_paths.length);
+    expect(launched).toBe(DISCOVERY.well_known.length + 3 + 2 * DISCOVERY.common_paths.length);
     expect(evidence.every((e) => typeof e.status !== 'number')).toBe(true);
   });
 
@@ -340,7 +348,8 @@ describe('discoverMcpEndpoint', () => {
 });
 
 const MCP_CARD_TYPE = 'application/mcp-server-card+json';
-const CATALOG_URL = 'https://example.com/.well-known/ai-catalog.json';
+const MANIFEST_URL = 'https://example.com/.well-known/ard.json';
+const LEGACY_MANIFEST_URL = 'https://example.com/.well-known/ai-catalog.json';
 const DOCUMENT_CAP = 256 * 1024;
 
 function jsonResponse(value: unknown, status = 200): Response {
@@ -376,7 +385,7 @@ function discover(fetchImpl: typeof fetch) {
 describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
   const OFF_ORIGIN_REMOTE = { type: 'streamable-http', url: 'https://mcp.example.net/mcp' };
 
-  test("an AI catalog entry by URL declares its card's first streamable-http remote, and its other remotes as not followed", async () => {
+  test("an ARD manifest entry by URL declares its card's first streamable-http remote, and its other remotes as not followed", async () => {
     const seen: SeenRequest[] = [];
     const card = sep2127Card({ type: 'sse', url: 'https://example.com/sse' }, OFF_ORIGIN_REMOTE, {
       type: 'streamable-http',
@@ -385,7 +394,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             jsonResponse({
               specVersion: '1.0',
               entries: [{ identifier: 'urn:air:example.com:mcp:weather', type: MCP_CARD_TYPE, url: '/cards/weather' }],
@@ -423,7 +432,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             jsonResponse({
               specVersion: '1.0',
               entries: [
@@ -438,27 +447,28 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
         seen,
       ),
     );
-    const source = '/.well-known/ai-catalog.json#/entries/0/data';
+    const source = '/.well-known/ard.json#/entries/0/data';
     expect(result.declarations).toEqual([{ kind: 'mcp-endpoint', url: 'https://mcp.example.net/mcp', source }]);
     expect(result.documents.get('server-card')).toMatchObject({
-      url: `${CATALOG_URL}#/entries/0/data`,
+      url: `${MANIFEST_URL}#/entries/0/data`,
       shape: 'sep-2127',
     });
-    const catalog = result.documents.get('ai-catalog');
+    const catalog = result.documents.get('ard');
     expect(catalog?.response.status).toBe(200);
     expect(catalog?.response.truncated).toBeUndefined();
-    expect(result.evidence.find((e) => e.document === 'ai-catalog')).toEqual({
-      source: '/.well-known/ai-catalog.json',
-      document: 'ai-catalog',
+    expect(result.evidence.find((e) => e.document === 'ard')).toEqual({
+      source: '/.well-known/ard.json',
+      document: 'ard',
       status: 200,
-      shape: 'ai-catalog',
+      shape: 'ard',
     });
     const gets = seen.filter((r) => r.method === 'GET').map((r) => r.url);
     expect(gets.sort()).toEqual(
       [
         'https://example.com/.well-known/mcp.json',
         'https://example.com/.well-known/mcp/server-card.json',
-        CATALOG_URL,
+        MANIFEST_URL,
+        LEGACY_MANIFEST_URL,
         'https://example.com/.well-known/api-catalog',
       ].sort(),
     );
@@ -469,7 +479,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             jsonResponse({
               specVersion: '1.0',
               entries: [
@@ -554,7 +564,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             jsonResponse({
               specVersion: '1.0',
               entries: [
@@ -573,7 +583,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
       {
         kind: 'mcp-endpoint',
         url: templated,
-        source: '/.well-known/ai-catalog.json#/entries/0/data',
+        source: '/.well-known/ard.json#/entries/0/data',
         not_followed: 'templated-url',
       },
     ]);
@@ -587,7 +597,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             jsonResponse({
               specVersion: '1.0',
               entries: [
@@ -605,7 +615,7 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
       ),
     );
     expect(result.declarations).toEqual([
-      { kind: 'card-document', url: 'https://cards.example.net/b', source: '/.well-known/ai-catalog.json#/entries/1' },
+      { kind: 'card-document', url: 'https://cards.example.net/b', source: '/.well-known/ard.json#/entries/1' },
     ]);
     const cardReads = seen.filter((r) => r.url.includes('/cards/') || r.url.includes('agent.json')).map((r) => r.url);
     expect(cardReads.sort()).toEqual([
@@ -644,21 +654,21 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     expect(seen.filter((r) => r.url === 'https://example.com/.well-known/api-catalog')).toHaveLength(1);
   });
 
-  test('an AI catalog over its cap is read to 256 KiB, recorded truncated, and treated as unparseable', async () => {
+  test('an ARD manifest over its cap is read to 256 KiB, recorded truncated, and treated as unparseable', async () => {
     const inline = { identifier: 'w', type: MCP_CARD_TYPE, data: sep2127Card(OFF_ORIGIN_REMOTE) };
     const body = JSON.stringify({ specVersion: '1.0', entries: [inline], padding: 'x'.repeat(2 * 1024 * 1024) });
     const result = await discover(
       routedFetch(
-        { [`GET ${CATALOG_URL}`]: () => new Response(body, { headers: { 'content-type': 'application/json' } }) },
+        { [`GET ${MANIFEST_URL}`]: () => new Response(body, { headers: { 'content-type': 'application/json' } }) },
         [],
       ),
     );
-    const catalog = result.documents.get('ai-catalog');
+    const catalog = result.documents.get('ard');
     expect(catalog?.response.body.length).toBe(DOCUMENT_CAP);
     expect(catalog?.response.truncated).toBe(true);
-    expect(result.evidence.find((e) => e.document === 'ai-catalog')).toEqual({
-      source: '/.well-known/ai-catalog.json',
-      document: 'ai-catalog',
+    expect(result.evidence.find((e) => e.document === 'ard')).toEqual({
+      source: '/.well-known/ard.json',
+      document: 'ard',
       status: 200,
       truncated: true,
       shape: 'unparseable',
@@ -666,6 +676,75 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     expect(result.declarations).toEqual([]);
   });
 
+  test('a manifest only at the legacy location is the manifest of record, marked legacy, and its entries point at that path', async () => {
+    const inline = { identifier: 'urn:air:example.com:w', type: MCP_CARD_TYPE, data: sep2127Card(OFF_ORIGIN_REMOTE) };
+    const result = await discover(
+      routedFetch({ [`GET ${LEGACY_MANIFEST_URL}`]: () => jsonResponse({ entries: [inline] }) }, []),
+    );
+    expect(result.documents.get('ard')).toMatchObject({ url: LEGACY_MANIFEST_URL, legacy: true });
+    expect(result.declarations).toEqual([
+      {
+        kind: 'mcp-endpoint',
+        url: 'https://mcp.example.net/mcp',
+        source: '/.well-known/ai-catalog.json#/entries/0/data',
+      },
+    ]);
+    expect(
+      result.evidence.filter(
+        (e) => e.source === '/.well-known/ard.json' || e.source === '/.well-known/ai-catalog.json',
+      ),
+    ).toEqual([
+      { source: '/.well-known/ard.json', status: 404 },
+      { source: '/.well-known/ai-catalog.json', document: 'ard', status: 200, shape: 'ard' },
+    ]);
+  });
+
+  test('a manifest at the current location wins over one at the legacy location, and its read alone is the document', async () => {
+    const entry = (name: string) => ({
+      identifier: `urn:air:example.com:${name}`,
+      type: MCP_CARD_TYPE,
+      data: sep2127Card(OFF_ORIGIN_REMOTE),
+    });
+    const result = await discover(
+      routedFetch(
+        {
+          [`GET ${MANIFEST_URL}`]: () => jsonResponse({ entries: [entry('current')] }),
+          [`GET ${LEGACY_MANIFEST_URL}`]: () => jsonResponse({ entries: [entry('legacy')] }),
+        },
+        [],
+      ),
+    );
+    const record = result.documents.get('ard');
+    expect({ url: record?.url, legacy: record?.legacy }).toEqual({ url: MANIFEST_URL, legacy: undefined });
+    expect(result.evidence.filter((e) => e.document === 'ard').map((e) => e.source)).toEqual(['/.well-known/ard.json']);
+  });
+
+  test('a broken manifest at the current location is the scored document, while its card is found through a valid legacy manifest', async () => {
+    const inline = { identifier: 'urn:air:example.com:w', type: MCP_CARD_TYPE, data: sep2127Card(OFF_ORIGIN_REMOTE) };
+    const result = await discover(
+      routedFetch(
+        {
+          [`GET ${MANIFEST_URL}`]: () => new Response('{', { headers: { 'content-type': 'application/json' } }),
+          [`GET ${LEGACY_MANIFEST_URL}`]: () => jsonResponse({ entries: [inline] }),
+        },
+        [],
+      ),
+    );
+    const scored = result.documents.get('ard');
+    expect({ url: scored?.url, legacy: scored?.legacy, alternate: scored?.alternate?.url }).toEqual({
+      url: MANIFEST_URL,
+      legacy: undefined,
+      alternate: LEGACY_MANIFEST_URL,
+    });
+    expect(result.declarations).toEqual([
+      {
+        kind: 'mcp-endpoint',
+        url: 'https://mcp.example.net/mcp',
+        source: '/.well-known/ai-catalog.json#/entries/0/data',
+      },
+    ]);
+    expect(result.evidence.filter((e) => e.document === 'ard').map((e) => e.source)).toEqual(['/.well-known/ard.json']);
+  });
   test('with every common path hanging, both POST lanes are in flight together and share one timeout', async () => {
     let launched = 0;
     let launchedAtFirstAbort = null as number | null;
@@ -706,7 +785,7 @@ describe('discoverMcpEndpoint: several card sources for one endpoint', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: inlineCatalog,
+          [`GET ${MANIFEST_URL}`]: inlineCatalog,
           [`GET ${WELL_KNOWN_CARD_URL}`]: () => legacyCard({ authentication: { required: true, schemes: ['oauth2'] } }),
           [`POST ${MCP_URL}`]: () => initializeResponse(),
         },
@@ -727,7 +806,7 @@ describe('discoverMcpEndpoint: several card sources for one endpoint', () => {
       const result = await discover(
         routedFetch(
           {
-            [`GET ${CATALOG_URL}`]: inlineCatalog,
+            [`GET ${MANIFEST_URL}`]: inlineCatalog,
             [`GET ${WELL_KNOWN_CARD_URL}`]: () => legacyCard(fields),
             [`POST ${MCP_URL}`]: () => initializeResponse(),
           },
@@ -761,7 +840,7 @@ describe('discoverMcpEndpoint: several card sources for one endpoint', () => {
     const result = await discover(
       routedFetch(
         {
-          [`GET ${CATALOG_URL}`]: inlineCatalog,
+          [`GET ${MANIFEST_URL}`]: inlineCatalog,
           [`GET ${SUFFIX_URL}`]: () => jsonResponse(sep2127Card({ type: 'streamable-http', url: MCP_URL })),
           [`GET ${WELL_KNOWN_CARD_URL}`]: () => legacyCard(),
         },
@@ -769,7 +848,7 @@ describe('discoverMcpEndpoint: several card sources for one endpoint', () => {
       ),
     );
     expect(result.documents.get('server-card')).toMatchObject({
-      url: `${CATALOG_URL}#/entries/0/data`,
+      url: `${MANIFEST_URL}#/entries/0/data`,
       shape: 'sep-2127',
     });
   });
@@ -1319,7 +1398,7 @@ describe('mcp-server-card scores the card discovery kept', () => {
     const { row } = await cardAudit(
       site(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             json({ specVersion: '1.0', entries: [{ type: MCP_CARD_TYPE, url: DECLARED_CARD_URL }] }),
           [`GET ${DECLARED_CARD_URL}`]: () => cardTyped(declaredCard),
         },
@@ -1356,7 +1435,7 @@ describe('mcp-server-card scores the card discovery kept', () => {
     const row = await cardRow(
       site(
         {
-          [`GET ${CATALOG_URL}`]: () =>
+          [`GET ${MANIFEST_URL}`]: () =>
             json({ specVersion: '1.0', entries: [{ type: MCP_CARD_TYPE, url: DECLARED_CARD_URL }] }),
           [`GET ${WELL_KNOWN_CARD_URL}`]: () => bodyTyped('{"name": "example",', 'application/json'),
           [`GET ${DECLARED_CARD_URL}`]: () => cardTyped(declaredCard),
@@ -1370,8 +1449,8 @@ describe('mcp-server-card scores the card discovery kept', () => {
     });
   });
 
-  test("an inline card in the endpoint host's own AI catalog that admitted the endpoint outranks the SEP-1649 card that declared it", async () => {
-    const hostCatalog = 'https://mcp.example.net/.well-known/ai-catalog.json';
+  test("an inline card in the endpoint host's own ARD manifest that admitted the endpoint outranks the SEP-1649 card that declared it", async () => {
+    const hostCatalog = 'https://mcp.example.net/.well-known/ard.json';
     const row = await cardRow(
       site(
         {
@@ -1390,14 +1469,14 @@ describe('mcp-server-card scores the card discovery kept', () => {
     });
   });
 
-  test("a card the endpoint host's own AI catalog lists by URL, which admitted the endpoint, is the card of record", async () => {
+  test("a card the endpoint host's own ARD manifest lists by URL, which admitted the endpoint, is the card of record", async () => {
     const hostCard = 'https://mcp.example.net/cards/mcp.json';
     const row = await cardRow(
       site(
         {
           'POST https://example.com/mcp': () =>
             new Response(null, { status: 307, headers: { location: DECLARED_ENDPOINT } }),
-          'GET https://mcp.example.net/.well-known/ai-catalog.json': () =>
+          'GET https://mcp.example.net/.well-known/ard.json': () =>
             json({ specVersion: '1.0', entries: [{ type: MCP_CARD_TYPE, url: '/cards/mcp.json' }] }),
           [`GET ${hostCard}`]: () => cardTyped(declaredCard),
         },
@@ -1490,17 +1569,17 @@ describe('mcp-server-card scores the card discovery kept', () => {
 
   test('a retained SEP-2127 card with every required field passes, with no advisory', async () => {
     const row = await cardRow(
-      stubFetch((url) => (url === CATALOG_URL ? inlineCatalog(SEP_2127_CARD) : new Response('', { status: 404 }))),
+      stubFetch((url) => (url === MANIFEST_URL ? inlineCatalog(SEP_2127_CARD) : new Response('', { status: 404 }))),
     );
     expect(row.status).toBe('pass');
     expect(row.advisory).toBeUndefined();
-    expect(row.evidence).toBe(`${CATALOG_URL}#/entries/0/data -> 200`);
+    expect(row.evidence).toBe(`${MANIFEST_URL}#/entries/0/data -> 200`);
   });
 
   test('a SEP-2127 card missing name reads broken, naming the missing field', async () => {
     const { name: _name, ...nameless } = SEP_2127_CARD;
     const row = await cardRow(
-      stubFetch((url) => (url === CATALOG_URL ? inlineCatalog(nameless) : new Response('', { status: 404 }))),
+      stubFetch((url) => (url === MANIFEST_URL ? inlineCatalog(nameless) : new Response('', { status: 404 }))),
     );
     expect(row.status).toBe('broken');
     expect(row.evidence).toContain('missing required field name');
@@ -1556,5 +1635,85 @@ describe('mcp-server-card scores the card discovery kept', () => {
       tier: 'recommended',
       advisory: undefined,
     });
+  });
+});
+
+describe('ardManifestOfRecord', () => {
+  const read = (legacy: boolean, status: number, body: string, contentType = 'application/json'): ArdRead => ({
+    path: legacy ? '/.well-known/ai-catalog.json' : '/.well-known/ard.json',
+    url: legacy ? LEGACY_MANIFEST_URL : MANIFEST_URL,
+    response: { status, headers: { 'content-type': contentType }, body, error: null },
+    legacy,
+  });
+  const manifest = JSON.stringify({ entries: [] });
+  const html = '<!doctype html><title>Not found</title>';
+
+  test.each([
+    ['both parse', read(false, 200, manifest), read(true, 200, manifest), false],
+    ['only the legacy location parses', read(false, 404, ''), read(true, 200, manifest), true],
+    [
+      'the current location answers HTML and the legacy one parses',
+      read(false, 200, html, 'text/html'),
+      read(true, 200, manifest),
+      true,
+    ],
+    [
+      'the current location answers 200 that does not parse',
+      read(false, 200, '{', 'application/json'),
+      read(true, 404, ''),
+      false,
+    ],
+    ['the legacy location answers HTML, a soft 404', read(false, 404, ''), read(true, 200, html, 'text/html'), false],
+    [
+      'the legacy location claims JSON and does not parse',
+      read(false, 404, ''),
+      read(true, 200, '{', 'application/json'),
+      true,
+    ],
+    ['neither answers 200', read(false, 500, ''), read(true, 404, ''), false],
+  ])('%s', (_label, current, legacy, expectLegacy) => {
+    expect(ardManifestOfRecord(current, legacy).legacy).toBe(expectLegacy);
+  });
+});
+
+describe('ardManifestOfRow', () => {
+  const read = (legacy: boolean, status: number, body: string, contentType = 'application/json'): ArdRead => ({
+    path: legacy ? '/.well-known/ai-catalog.json' : '/.well-known/ard.json',
+    url: legacy ? LEGACY_MANIFEST_URL : MANIFEST_URL,
+    response: { status, headers: { 'content-type': contentType }, body, error: null },
+    legacy,
+  });
+  const manifest = JSON.stringify({ entries: [] });
+  const html = '<!doctype html><title>Not found</title>';
+
+  test.each([
+    ['both parse', read(false, 200, manifest), read(true, 200, manifest), false],
+    [
+      'the current location claims JSON and does not parse, and the legacy one parses',
+      read(false, 200, '{', 'application/ai-catalog+json'),
+      read(true, 200, manifest),
+      false,
+    ],
+    ['only the legacy location parses', read(false, 404, ''), read(true, 200, manifest), true],
+    [
+      'the current location answers HTML and the legacy one parses',
+      read(false, 200, html, 'text/html'),
+      read(true, 200, manifest),
+      true,
+    ],
+    ['neither answers 200', read(false, 500, ''), read(true, 404, ''), false],
+  ])('%s', (_label, current, legacy, expectLegacy) => {
+    expect(ardManifestOfRow(current, legacy).legacy).toBe(expectLegacy);
+  });
+
+  test('a manifest scored at the current location carries the legacy read beside it; one read at the legacy location does not', () => {
+    const current = read(false, 200, '{');
+    const legacy = read(true, 200, manifest);
+    expect(retainedArd(current, legacy)).toEqual({
+      url: MANIFEST_URL,
+      response: current.response,
+      alternate: { url: LEGACY_MANIFEST_URL, response: legacy.response },
+    });
+    expect(retainedArd(legacy, legacy)).toEqual({ url: LEGACY_MANIFEST_URL, response: legacy.response, legacy: true });
   });
 });
