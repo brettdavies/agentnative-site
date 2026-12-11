@@ -537,7 +537,7 @@ ${bodyHtml}
           <div class="ai-summary__icons">
 ${AI_PROVIDERS.map(
   (p) =>
-    `            <a href="${p.url(encodeURIComponent(AI_SUMMARY_PROMPT))}" target="_blank" rel="noopener" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
+    `            <a href="${p.url(encodeURIComponent(AI_SUMMARY_PROMPT))}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
 ).join('\n')}
           </div>
         </div>
