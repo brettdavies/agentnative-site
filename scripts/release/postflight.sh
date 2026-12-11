@@ -459,6 +459,8 @@ RETIRED_REDIRECTS=(
   "/.well-known/ai-catalog.json|/.well-known/ard.json"
   "/fix/ai-catalog|/fix/ard"
   "/fix/ai-catalog.md|/fix/ard.md"
+  "/fix/well-known-mcp-card|/fix/mcp-server-card"
+  "/fix/well-known-mcp-card.md|/fix/mcp-server-card.md"
   "/web/anc.dev|/score/anc.dev"
   "/web-audit/skill/openapi|/fix/openapi"
 )

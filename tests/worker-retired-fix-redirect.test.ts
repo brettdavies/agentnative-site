@@ -46,8 +46,7 @@ describe('retired /web-audit/skill/<id> paths', () => {
     _resetIndexCache();
   });
 
-  test('the catalog holds the retired id as well as the live checks', () => {
-    expect(IDS).toContain('well-known-mcp-card');
+  test('the catalog holds every live check', () => {
     expect(IDS.length).toBeGreaterThan(60);
   });
 
@@ -77,6 +76,20 @@ describe('retired /web-audit/skill/<id> paths', () => {
         expect({ status: res.status, location: res.headers.get('location') }).toEqual({
           status: 301,
           location: `/fix/${successor}${suffix}`,
+        });
+      }
+    }
+  });
+
+  test('the retired MCP card page 301s to the server card page from either path', async () => {
+    for (const base of ['/fix/', '/web-audit/skill/']) {
+      for (const suffix of ['', '.md']) {
+        const from = `${base}well-known-mcp-card${suffix}`;
+        const res = await get(from);
+        expect({ from, status: res.status, location: res.headers.get('location') }).toEqual({
+          from,
+          status: 301,
+          location: `/fix/mcp-server-card${suffix}`,
         });
       }
     }
