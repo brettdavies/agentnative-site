@@ -35,7 +35,7 @@ import { isSeededDomain, loadWebSeed, resetWebSeedCacheForTests } from '../src/w
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { budgetKeyPrefix, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
-  aiCatalog,
+  ardManifest,
   cardDocument,
   cardEntry,
   followRegistry,
@@ -212,7 +212,8 @@ async function primeCache(
 const MINIMAL_REGISTRY = {
   version: 1,
   mcp_discovery: {
-    ai_catalog: '/.well-known/ai-catalog.json',
+    ard: '/.well-known/ard.json',
+    ard_legacy: '/.well-known/ai-catalog.json',
     card_suffix: '/server-card',
     well_known: [],
     common_paths: [],
@@ -849,8 +850,7 @@ describe('the declared-domain budget on rescore audits', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       seen,
     );
@@ -888,7 +888,7 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
   const ROOM = 'https://mcp.room.example/mcp';
 
   type Reflow = {
-    /** The MCP endpoints the seed's ai-catalog declares, in order. */
+    /** The MCP endpoints the seed's ARD manifest declares, in order. */
     endpoints?: string[];
     routes?: Record<string, Route>;
     /** The age of the seed's saved scorecard; none is saved when absent. */
@@ -925,8 +925,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(...(opts.endpoints ?? [SPENT, ROOM]).map((url) => cardEntry({ data: sep2127Card(url) }))),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(...(opts.endpoints ?? [SPENT, ROOM]).map((url) => cardEntry({ data: sep2127Card(url) }))),
         ...opts.routes,
       },
       seen,
@@ -1010,8 +1010,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
       },
       [],
     );
@@ -1061,8 +1061,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
       },
       [],
     );

@@ -697,7 +697,7 @@ describe('regression #10 — one content date per page', () => {
   });
 
   test('a page rendered from stored records or shared data states no publication day', async () => {
-    for (const stem of ['index', 'scorecards', 'coverage', 'fix/ai-catalog']) {
+    for (const stem of ['index', 'scorecards', 'coverage', 'fix/ard']) {
       const html = await readFile(join(DIST, `${stem}.html`), 'utf8');
       expect({ stem, published: techArticleField(html, 'datePublished') }).toEqual({ stem, published: undefined });
     }

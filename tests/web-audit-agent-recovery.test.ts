@@ -75,7 +75,8 @@ function registryOf(checks: WebCheck[]): WebAuditRegistry {
   return {
     version: 1,
     mcp_discovery: {
-      ai_catalog: '/.well-known/ai-catalog.json',
+      ard: '/.well-known/ard.json',
+      ard_legacy: '/.well-known/ai-catalog.json',
       card_suffix: '/server-card',
       well_known: ['/.well-known/mcp.json'],
       common_paths: ['/mcp'],

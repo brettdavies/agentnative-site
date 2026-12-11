@@ -174,6 +174,8 @@ describe('trail entries', () => {
       host: 'refused.example.net',
       outcome: 'reciprocity-refused',
     }),
+    // A stored record can carry the legacy manifest path and the
+    // admitted_by value `ai-catalog`, which reads as the ARD manifest.
     entry({
       surface: '/.well-known/ai-catalog.json#/entries/0/data',
       url: 'https://cat.example.net/',
@@ -189,13 +191,13 @@ describe('trail entries', () => {
     }),
     {
       kind: 'card-document',
-      surface: '/.well-known/ai-catalog.json#/entries/1',
+      surface: '/.well-known/ard.json#/entries/1',
       url: 'https://cards.example.net/card',
       host: 'cards.example.net',
       outcome: 'blocked',
     },
     entry({
-      surface: '/.well-known/ai-catalog.json#/entries/2/data',
+      surface: '/.well-known/ard.json#/entries/2/data',
       url: 'https://{tenant}.example.org/mcp',
       host: '{tenant}.example.org',
       outcome: 'not-followed',
@@ -281,22 +283,22 @@ describe('trail entries', () => {
         attention: 'yes',
       },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: 'cat.example.net',
         outcome: 'evaluated',
-        why: "confirmed by cat.example.net's ai-catalog",
+        why: "confirmed by cat.example.net's ARD manifest",
         attention: null,
       },
       { surface: 'redirect from /mcp', host: 'mcp.redirected.net', outcome: 'no answer', why: null, attention: 'yes' },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: 'cards.example.net',
         outcome: 'not probed: private or IP address',
         why: null,
         attention: null,
       },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: '{tenant}.example.org',
         outcome: 'not followed: templated URL',
         why: null,
@@ -389,11 +391,11 @@ describe('trail entries', () => {
     const html = page(scorecard());
     const guidance = [...html.matchAll(/<p class="declared-hosts__guidance">(.*?)<\/p>/g)].map((m) => textOf(m[1]));
     expect(guidance).toEqual([
-      'To be evaluated, refused.example.net publishes one of these naming https://refused.example.net/mcp: a SEP-2127 server card at https://refused.example.net/mcp/server-card, an entry in https://refused.example.net/.well-known/ai-catalog.json, or RFC 9728 metadata at https://refused.example.net/.well-known/oauth-protected-resource/mcp.',
+      'To be evaluated, refused.example.net publishes one of these naming https://refused.example.net/mcp: a SEP-2127 server card at https://refused.example.net/mcp/server-card, an entry in https://refused.example.net/.well-known/ard.json, or RFC 9728 metadata at https://refused.example.net/.well-known/oauth-protected-resource/mcp.',
     ]);
     for (const carrier of html.matchAll(/data-copy-text="([^"]*)"/g)) expect(carrier[1]).not.toContain('refused');
     expect(twin(scorecard())).toContain(
-      '  To be evaluated, refused.example.net publishes one of these naming `https://refused.example.net/mcp`: a SEP-2127 server card at `https://refused.example.net/mcp/server-card`, an entry in `https://refused.example.net/.well-known/ai-catalog.json`, or RFC 9728 metadata at `https://refused.example.net/.well-known/oauth-protected-resource/mcp`.',
+      '  To be evaluated, refused.example.net publishes one of these naming `https://refused.example.net/mcp`: a SEP-2127 server card at `https://refused.example.net/mcp/server-card`, an entry in `https://refused.example.net/.well-known/ard.json`, or RFC 9728 metadata at `https://refused.example.net/.well-known/oauth-protected-resource/mcp`.',
     );
   });
 

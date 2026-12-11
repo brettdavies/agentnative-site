@@ -339,9 +339,10 @@ distinct hosts and requests. Exhaustion resolves dependent rows to not-applicabl
 
 The proof required before the audit sends an MCP wire probe to a declared host off the entry origin: an artifact the
 endpoint's own host publishes naming that exact endpoint, either a SEP-2127 card at `<endpoint>/server-card`, an entry
-in that host's own AI catalog, or RFC 9728 protected-resource metadata whose `resource` is the endpoint. A 405, an
-`Allow` header, or a JSON-RPC envelope admits nothing, since any POST-only route answers that way. Every failure mode
-collapses into one outcome, reciprocity refused, so a caller cannot distinguish them.
+in that host's own ARD manifest (at `/.well-known/ard.json`, or at the legacy `/.well-known/ai-catalog.json` when the
+first holds none), or RFC 9728 protected-resource metadata whose `resource` is the endpoint. A 405, an `Allow` header,
+or a JSON-RPC envelope admits nothing, since any POST-only route answers that way. Every failure mode collapses into one
+outcome, reciprocity refused, so a caller cannot distinguish them.
 
 ### Endpoint of record
 

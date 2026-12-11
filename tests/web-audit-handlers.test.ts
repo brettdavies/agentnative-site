@@ -1976,7 +1976,8 @@ describe('mcp-resources antecedent resolves era-neutrally (engine)', () => {
   const registry: WebAuditRegistry = {
     version: 1,
     mcp_discovery: {
-      ai_catalog: '/.well-known/ai-catalog.json',
+      ard: '/.well-known/ard.json',
+      ard_legacy: '/.well-known/ai-catalog.json',
       card_suffix: '/server-card',
       well_known: ['/.well-known/mcp.json'],
       common_paths: ['/mcp'],
@@ -2111,7 +2112,8 @@ describe('era lanes resolved across a whole audit (engine)', () => {
   const registry: WebAuditRegistry = {
     version: 1,
     mcp_discovery: {
-      ai_catalog: '/.well-known/ai-catalog.json',
+      ard: '/.well-known/ard.json',
+      ard_legacy: '/.well-known/ai-catalog.json',
       card_suffix: '/server-card',
       well_known: ['/.well-known/mcp.json'],
       common_paths: ['/mcp'],
@@ -3081,7 +3083,8 @@ describe('evidence lines name the fact that decided the verdict', () => {
     return {
       version: 1,
       mcp_discovery: {
-        ai_catalog: '/.well-known/ai-catalog.json',
+        ard: '/.well-known/ard.json',
+        ard_legacy: '/.well-known/ai-catalog.json',
         card_suffix: '/server-card',
         well_known: [],
         common_paths: [],
@@ -3195,7 +3198,8 @@ describe('mcp-card-legacy-aliases (MAY, one correct redirect is enough)', () => 
       registry: {
         version: 1,
         mcp_discovery: {
-          ai_catalog: '/.well-known/ai-catalog.json',
+          ard: '/.well-known/ard.json',
+          ard_legacy: '/.well-known/ai-catalog.json',
           card_suffix: '/server-card',
           well_known: [],
           common_paths: [],

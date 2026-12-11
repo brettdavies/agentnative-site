@@ -43,7 +43,7 @@ import {
   twoAnchorShaped,
 } from './helpers/declared-host-scorecards';
 import { budgetKeyPrefix, memoryKv, memoryRateLimit } from './helpers/domain-budget-fakes';
-import { aiCatalog, cardEntry, html, requestsTo, router, type Seen, sep2127Card } from './helpers/follow-fixtures';
+import { ardManifest, cardEntry, html, requestsTo, router, type Seen, sep2127Card } from './helpers/follow-fixtures';
 import { parseHtml } from './helpers/html-elements';
 import { withLogCapture } from './helpers/log-capture';
 import { getJsonToolContent, type JsonRpcBody, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
@@ -112,7 +112,8 @@ function makeBucket(store: Map<string, string>): R2Bucket {
 const MINIMAL_REGISTRY = {
   version: 1,
   mcp_discovery: {
-    ai_catalog: '/.well-known/ai-catalog.json',
+    ard: '/.well-known/ard.json',
+    ard_legacy: '/.well-known/ai-catalog.json',
     card_suffix: '/server-card',
     well_known: [],
     common_paths: [],
@@ -1412,8 +1413,7 @@ describe('audit_website: the declared-domain budget', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       seen,
     );
@@ -1459,8 +1459,7 @@ describe('audit_website: the declared-domain budget', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       [],
     );

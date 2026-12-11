@@ -49,6 +49,16 @@ export const FIX_PREFIX = '/fix/';
 export const API_SCORE_PATH = '/api/score';
 
 /**
+ * Retired check ids whose fix page answers a 301 to the successor's fix page
+ * rather than standing as a page of its own, keyed by retired id. The
+ * registry's `retired` map names the same successor, and the fix-page build
+ * refuses a disagreement.
+ */
+export const REDIRECTED_FIX_IDS: Readonly<Record<string, string>> = {
+  'ai-catalog': 'ard',
+};
+
+/**
  * Retired paths that answer a redirect instead of a 404, and where each one
  * goes. A path earns a row here when it was linked from outside the site and
  * has an exact destination on the new funnel; everything else the funnel
@@ -63,6 +73,12 @@ export const RETIRED_REDIRECTS: Readonly<Record<string, string>> = {
   // now answers 405; these twins move to the docs page.
   '/mcp.md': '/mcp-docs.md',
   '/mcp.html': '/mcp-docs',
+  ...Object.fromEntries(
+    Object.entries(REDIRECTED_FIX_IDS).flatMap(([id, successor]) => [
+      [fixPath(id), fixPath(successor)],
+      [`${fixPath(id)}.md`, `${fixPath(successor)}.md`],
+    ]),
+  ),
 };
 
 /** The retired website result path; its host is the target the result route serves. */
@@ -78,12 +94,14 @@ export function isRetiredFixPath(pathname: string): boolean {
 
 /**
  * The `/fix/` page a retired fix path redirects to, or null when the path is
- * off the retired shape or names an id outside `catalogIds`. The destination
- * is spelled from the catalog's own id, never from the request text.
+ * off the retired shape or names an id outside `catalogIds` and
+ * `REDIRECTED_FIX_IDS`. The destination is spelled from the catalog's own id
+ * or the successor the table names, never from the request text.
  */
 export function retiredFixRedirectFor(pathname: string, catalogIds: Iterable<string>): string | null {
   const match = RETIRED_FIX_RE.exec(pathname);
   if (!match) return null;
+  if (Object.hasOwn(REDIRECTED_FIX_IDS, match[1])) return `${fixPath(REDIRECTED_FIX_IDS[match[1]])}${match[2] ?? ''}`;
   for (const id of catalogIds) {
     if (id === match[1]) return `${fixPath(id)}${match[2] ?? ''}`;
   }

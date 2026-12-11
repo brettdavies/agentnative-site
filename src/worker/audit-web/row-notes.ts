@@ -1,13 +1,14 @@
 // The caption lines a check row carries about its check rather than its
-// host: a pass in a superseded shape, and a stored row whose check id is
-// retired. Written once as rich text, so the result page and its markdown
-// twin say the same sentence.
+// host: a pass in a superseded shape or at a superseded location, a pass
+// short of a recommended field, and a stored row whose check id is retired.
+// Written once as rich text, so the result page and its markdown twin say
+// the same sentence.
 
 import { cardSuffixUrl } from './discovery-documents';
 import type { Rich } from './rich-text';
 
-/** Where SEP-2127 puts a card, from the registry's discovery config. */
-export type CardLocations = { card_suffix: string; ai_catalog: string };
+/** Where SEP-2127 puts a card and ARD v0.91 its manifest, from the registry's discovery config. */
+export type CardLocations = { card_suffix: string; ard: string };
 
 // Stands in for an endpoint the scorecard did not record.
 const ENDPOINT_PLACEHOLDER = '<endpoint>';
@@ -29,8 +30,27 @@ export function supersededNote(endpoint: string | null, locations: CardLocations
     `${shape} SEP-2127 moves the card to `,
     { code: cardUrl(endpoint, locations.card_suffix) },
     ', listed in ',
-    { code: locations.ai_catalog },
+    { code: locations.ard },
     '.',
+  ];
+}
+
+/**
+ * The note on an ARD manifest that passed at the legacy location. Without
+ * the registry's locations it states the finding alone.
+ */
+export function legacyManifestNote(locations: CardLocations | null): Rich {
+  const lead = 'Found only at the legacy location.';
+  if (locations === null) return [lead];
+  return [`${lead} ARD v0.91 publishes the manifest at `, { code: locations.ard }, ', where every ARD consumer looks.'];
+}
+
+/** The note on an ARD manifest with an entry short of the representativeQueries ARD v0.91 recommends. */
+export function representativeQueriesNote(): Rich {
+  return [
+    'An entry lacks the ',
+    { code: 'representativeQueries' },
+    ' ARD v0.91 recommends, the requests a registry indexes it under.',
   ];
 }
 
