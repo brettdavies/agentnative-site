@@ -1338,6 +1338,18 @@ body:has(#s-web:checked) .hero__proof > [data-s="cli"] {
 body:has(#s-web:checked) .hero__proof > [data-s="web"] {
   display: block;
 }
+/* The footer's ask-an-AI rows sit outside .scope too. Only a page that ships
+ * both carries data-ask-lane: html[data-surface] is set on pages with one row,
+ * and /audit has the same radios, so neither may reach an unmarked row. */
+.ai-summary__icons[data-ask-lane="web"],
+html[data-surface="web"] .ai-summary__icons[data-ask-lane="cli"],
+body:has(#s-web:checked) .ai-summary__icons[data-ask-lane="cli"] {
+  display: none;
+}
+html[data-surface="web"] .ai-summary__icons[data-ask-lane="web"],
+body:has(#s-web:checked) .ai-summary__icons[data-ask-lane="web"] {
+  display: flex;
+}
 
 @keyframes principle-enter {
   from {

@@ -612,13 +612,59 @@ test.describe('footer AI-provider icons', () => {
   // stretches the unsized <svg> to the anchor's content box.
   test('every footer ai-provider icon has a non-zero rendered bounding box', async ({ page }) => {
     await page.goto('/');
-    const svgs = page.locator('.ai-summary__link svg');
+    // The homepage carries one row per lane and shows one of them.
+    const svgs = page.locator('.ai-summary__link:visible svg');
     await expect(svgs).toHaveCount(AI_PROVIDER_COUNT);
     const count = await svgs.count();
     for (let i = 0; i < count; i++) {
       await expectPaintedBox(svgs.nth(i), `provider svg #${i}`);
     }
   });
+});
+
+test.describe('footer ask-an-AI links follow the CLI | Website segment', () => {
+  const row = (page: Page, lane: 'cli' | 'web') => page.locator(`.ai-summary__icons[data-ask-lane="${lane}"]`);
+
+  async function expectShows(page: Page, lane: 'cli' | 'web') {
+    await expect(row(page, lane)).toBeVisible();
+    await expect(row(page, lane === 'cli' ? 'web' : 'cli')).toBeHidden();
+  }
+
+  const storeWebsiteLane = (page: Page) => page.addInitScript(() => localStorage.setItem('anc-surface', 'web'));
+
+  for (const path of ['/', '/scorecards']) {
+    test(`${path} swaps the row when the segment changes`, async ({ page }) => {
+      await page.goto(path);
+      await expectShows(page, 'cli');
+      await page.locator('label[for="s-web"]').click();
+      await expectShows(page, 'web');
+      await page.locator('label[for="s-cli"]').click();
+      await expectShows(page, 'cli');
+    });
+
+    test(`${path} shows the web row to a returning Website visitor`, async ({ page }) => {
+      await storeWebsiteLane(page);
+      await page.goto(path);
+      await expect(page.locator('#s-web')).toBeChecked();
+      await expectShows(page, 'web');
+    });
+
+    test(`${path}?lane=web shows the web row`, async ({ page }) => {
+      await page.goto(`${path}?lane=web`);
+      await expect(page.locator('#s-web')).toBeChecked();
+      await expectShows(page, 'web');
+    });
+  }
+
+  // `/p1` gets html[data-surface] from the stored lane, and `/audit` has the
+  // same radios as the homepage. Neither has a second row to swap to.
+  for (const path of ['/p1', '/audit?lane=web']) {
+    test(`${path} keeps its one row for a Website visitor`, async ({ page }) => {
+      await storeWebsiteLane(page);
+      await page.goto(path);
+      await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
+    });
+  }
 });
 
 test.describe('GitHub mark and copy icons', () => {

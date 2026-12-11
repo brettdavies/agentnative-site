@@ -56,7 +56,7 @@ export const SUB_PAGES = [
   { name: 'methodology', breadcrumb: 'Methodology' },
   { name: 'privacy', breadcrumb: 'Privacy' },
   { name: 'scorecard-schema', breadcrumb: 'Scorecard schema' },
-  { name: 'web-scorecard-schema', breadcrumb: 'Web scorecard schema' },
+  { name: 'web-scorecard-schema', breadcrumb: 'Web scorecard schema', lane: 'web' },
   // /mcp-skill/ is the client-facing skill page advertised by the
   // /.well-known/mcp pointer's `documentation` field and by the MCP
   // server's handshake `instructions` string. The source filename
@@ -111,7 +111,7 @@ async function renderLanes(source, widget, contentDir) {
  */
 export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate }) {
   const subPageData = [];
-  for (const { name, breadcrumb, extraScripts, widget } of SUB_PAGES) {
+  for (const { name, breadcrumb, extraScripts, widget, lane } of SUB_PAGES) {
     const sourcePath = join(contentDir, `${name}.md`);
     const source = await readFile(sourcePath, 'utf8');
     const inputDay = fileDate(
@@ -133,6 +133,7 @@ export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, p
         description,
         canonicalPath: `/${name}`,
         breadcrumb,
+        lane,
         // Every subpage renders inside the shared reading treatment.
         bodyHtml: `<article class="container doc">${html}</article>`,
         themeInitJs: themeInit,
