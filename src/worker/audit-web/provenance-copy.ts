@@ -16,8 +16,11 @@ export const DECLARED_HOSTS_HEADING = 'Declared hosts';
 
 const DECLARED_HOSTS_LINK = { text: DECLARED_HOSTS_HEADING, href: `#${DECLARED_HOSTS_ID}` };
 
-export function declaredHostsLede(domain: string): string {
-  return `${domain} points agents to these hosts; results from the hosts anc could confirm are credited to ${domain}.`;
+export function declaredHostsLede(domain: string, omitted: number): string {
+  const lede = `${domain} points agents to these hosts; results from the hosts anc could confirm are credited to ${domain}.`;
+  if (omitted === 0) return lede;
+  const rest = omitted === 1 ? '1 more declared URL is' : `${omitted} more declared URLs are`;
+  return `${lede} ${rest} not listed.`;
 }
 
 /** Why the slot carries one line instead of a list. */

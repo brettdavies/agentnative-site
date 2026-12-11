@@ -74,6 +74,7 @@ export type WebScorecardShape = {
   mcp_discovery?: unknown;
   follow_declarations?: unknown;
   declared_hosts?: unknown;
+  declared_hosts_omitted?: unknown;
   registry_fingerprint?: unknown;
   score_pct?: number;
   score?: { relative?: number; global?: number };
@@ -259,6 +260,7 @@ export function webSummaryModel(input: WebSummaryModelInput): WebSummaryModel {
     declaredHosts: trail,
     declaredHostsView: declaredHostsView({
       ...trailInput,
+      omitted: typeof sc.declared_hosts_omitted === 'number' ? sc.declared_hosts_omitted : 0,
       follow,
       transient: input.transient === true,
       openapiHosts: openapiHosts(rows, entryHost),
