@@ -186,16 +186,17 @@ local or credentialed score is never ranked beside a public one. A scorecard sto
 
 ## `declared_hosts`
 
-One entry per URL the site's discovery documents declare off its own origin, in declaration order: the ARD manifest's MCP
-server-card entries, the card under the discovered endpoint, then the well-known cards, with the endpoints a followed
-card document names right after that document. Then come the API catalog's anchors in `linkset` order, then the
-description each API anchor declares. After them come the URLs the site's own MCP paths redirected the discovery POSTs
-to on another origin, in probe order. A URL declared twice keeps its first entry.
+One entry per URL the site's discovery documents declare off its own origin, apart from any left out as described
+below. Entries are in declaration order: the ARD manifest's MCP server-card entries, the card under the discovered
+endpoint, then the well-known cards, with the endpoints a followed card document names right after that document. Then
+come the API catalog's anchors in `linkset` order, then the description each API anchor declares. After them come the
+URLs the site's own MCP paths redirected the discovery POSTs to on another origin, in probe order. A URL declared
+twice keeps its first entry.
 
-A server card can list thousands of URLs in `remotes`, so the trail does not always hold every one. It keeps every
-`followed` entry, every entry anc sent a request for, and every entry with a host that reads `reciprocity-refused`,
-`blocked`, `unreachable`, or `budget-exceeded`, or `not-followed` with reason `follow-disabled`, because a result row
-can name that host. Of all other entries it keeps the first five, and `declared_hosts_omitted` counts the ones left out.
+A server card can list thousands of URLs in `remotes`, so the trail can leave entries out. Only one kind of entry is
+ever left out: anc sent no request for its URL, and it reads `not-followed` for a reason other than `follow-disabled` or
+has no `host`. The trail keeps the first five of these, and `declared_hosts_omitted` counts the rest. All other entries
+are kept. Entries stay in declaration order, with no marker where one was left out.
 
 ```json
 {
