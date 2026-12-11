@@ -19,6 +19,7 @@ import { ardRequirements, readArdSchema, VENDORED_ARD_SCHEMA_PATH } from '../src
 import type { ProbeResponse } from '../src/worker/audit-web/assert';
 import {
   type ArdManifestWith,
+  ardManifestEvidence,
   ardManifestProblems,
   runArdManifest,
 } from '../src/worker/audit-web/handlers/ard-manifest';
@@ -236,6 +237,47 @@ describe('the ard row for each kind of manifest of record', () => {
   test('no manifest of record reads absent', async () => {
     const outcome = await runArdManifest(CHECK, { retainedDocuments: new Map() } as unknown as HandlerContext);
     expect(outcome.status).toBe('absent');
+  });
+});
+
+describe('a broken manifest at ard.json beside the legacy location', () => {
+  const LEGACY_URL = 'https://example.com/.well-known/ai-catalog.json';
+  const NOTE = `a valid manifest is published at the legacy location ${LEGACY_URL}`;
+  const beside = (current: ProbeResponse, legacy: unknown): HandlerContext => {
+    const doc = {
+      url: 'https://example.com/.well-known/ard.json',
+      response: current,
+      alternate: { url: LEGACY_URL, response: response({ body: JSON.stringify(legacy) }) },
+    };
+    return { retainedDocuments: new Map([['ard', doc]]) } as unknown as HandlerContext;
+  };
+
+  test.each([
+    [
+      'a body that does not parse, with a valid legacy manifest',
+      beside(response({ body: '{' }), VALID),
+      ['the manifest is not a JSON object', NOTE],
+    ],
+    [
+      'a manifest short of the schema, with a valid legacy manifest',
+      beside(response({ body: '{}' }), VALID),
+      ['missing required field entries', NOTE],
+    ],
+    [
+      'a manifest short of the schema, with a legacy manifest short of it too',
+      beside(response({ body: '{}' }), {}),
+      ['missing required field entries'],
+    ],
+  ])('%s reads broken', async (_label, ctx, why) => {
+    const outcome = await runArdManifest(CHECK, ctx);
+    expect({ status: outcome.status, why: outcome.evidence[0]?.why }).toEqual({ status: 'broken', why });
+  });
+
+  test('the row evidence names the legacy manifest', async () => {
+    const outcome = await runArdManifest(CHECK, beside(response({ body: '{' }), VALID));
+    expect(ardManifestEvidence(outcome)).toBe(
+      `https://example.com/.well-known/ard.json -> 200 (the manifest is not a JSON object; ${NOTE})`,
+    );
   });
 });
 

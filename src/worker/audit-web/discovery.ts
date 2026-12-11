@@ -29,11 +29,11 @@
 // reads it broken; the guessed suffix URL never counts as published. For a
 // followed endpoint, the card the follow slice read for it can take the
 // place of this one (endpoint-of-record.ts). The card of record, the ARD
-// manifest of record (discovery-documents.ts), and the API catalog are
-// kept for later checks, each read under DOCUMENT_MAX_BODY_BYTES. Every
-// pass is bounded by both the per-audit deadline and the discovery budget,
-// so the passes together cannot outrun the audit budget even against a
-// target that never answers.
+// manifest the ard check scores (discovery-documents.ts), and the API
+// catalog are kept for later checks, each read under
+// DOCUMENT_MAX_BODY_BYTES. Every pass is bounded by both the per-audit
+// deadline and the discovery budget, so the passes together cannot outrun
+// the audit budget even against a target that never answers.
 
 import type { RetainedDocumentKey } from '../../shared/web-audit-documents';
 import { API_CATALOG_PATH, type CatalogAnchor, catalogAnchors } from './api-catalog';
@@ -42,6 +42,7 @@ import {
   type ArdRead,
   apiCatalogShape,
   ardManifestOfRecord,
+  ardManifestOfRow,
   ardShape,
   type CardRead,
   cardDeclaresAuthentication,
@@ -282,19 +283,20 @@ export async function readDiscoveryDocuments(
     { path: cfg.ard_legacy, url: ardLegacyUrl, response: ardLegacyResp, legacy: true },
   ];
   const ard = ardManifestOfRecord(ardReads[0], ardReads[1]);
+  const scoredArd = ardManifestOfRow(ardReads[0], ardReads[1]);
   const manifest = ard.response.status === 200 ? parseJsonObject(ard.response) : null;
   const manifestUrl = ard.url;
   manifestPath = ard.path;
   documentResponses.push(ardResp, ardLegacyResp, apiCatalogResp);
   const apiCatalog = { url: apiCatalogUrl, response: apiCatalogResp };
-  documents.set('ard', retainedArd(ard));
+  documents.set('ard', retainedArd(scoredArd, ardReads[1]));
   documents.set('api-catalog', apiCatalog);
   apiAnchors = catalogAnchors(apiCatalog);
   documentItems.push(
     ...ardReads.map((read) =>
       documentItem(
         read.path,
-        read === ard ? 'ard' : null,
+        read === scoredArd ? 'ard' : null,
         read.response,
         read.response.status === 200 ? ardShape(parseJsonObject(read.response)) : null,
       ),

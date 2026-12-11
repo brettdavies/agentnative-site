@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { discoverMcpEndpoint } from '../src/worker/audit-web/discovery';
-import { type ArdRead, ardManifestOfRecord } from '../src/worker/audit-web/discovery-documents';
+import {
+  type ArdRead,
+  ardManifestOfRecord,
+  ardManifestOfRow,
+  retainedArd,
+} from '../src/worker/audit-web/discovery-documents';
 import { runWebAudit } from '../src/worker/audit-web/engine';
 import { ALWAYS_ADMIT_BUDGET } from '../src/worker/audit-web/follow-requests';
 import type { WebAuditRegistry } from '../src/worker/audit-web/registry';
@@ -711,6 +716,33 @@ describe('discoverMcpEndpoint: SEP-2127 order and retained documents', () => {
     );
     const record = result.documents.get('ard');
     expect({ url: record?.url, legacy: record?.legacy }).toEqual({ url: MANIFEST_URL, legacy: undefined });
+    expect(result.evidence.filter((e) => e.document === 'ard').map((e) => e.source)).toEqual(['/.well-known/ard.json']);
+  });
+
+  test('a broken manifest at the current location is the scored document, while its card is found through a valid legacy manifest', async () => {
+    const inline = { identifier: 'urn:air:example.com:w', type: MCP_CARD_TYPE, data: sep2127Card(OFF_ORIGIN_REMOTE) };
+    const result = await discover(
+      routedFetch(
+        {
+          [`GET ${MANIFEST_URL}`]: () => new Response('{', { headers: { 'content-type': 'application/json' } }),
+          [`GET ${LEGACY_MANIFEST_URL}`]: () => jsonResponse({ entries: [inline] }),
+        },
+        [],
+      ),
+    );
+    const scored = result.documents.get('ard');
+    expect({ url: scored?.url, legacy: scored?.legacy, alternate: scored?.alternate?.url }).toEqual({
+      url: MANIFEST_URL,
+      legacy: undefined,
+      alternate: LEGACY_MANIFEST_URL,
+    });
+    expect(result.declarations).toEqual([
+      {
+        kind: 'mcp-endpoint',
+        url: 'https://mcp.example.net/mcp',
+        source: '/.well-known/ai-catalog.json#/entries/0/data',
+      },
+    ]);
     expect(result.evidence.filter((e) => e.document === 'ard').map((e) => e.source)).toEqual(['/.well-known/ard.json']);
   });
   test('with every common path hanging, both POST lanes are in flight together and share one timeout', async () => {
@@ -1641,5 +1673,47 @@ describe('ardManifestOfRecord', () => {
     ['neither answers 200', read(false, 500, ''), read(true, 404, ''), false],
   ])('%s', (_label, current, legacy, expectLegacy) => {
     expect(ardManifestOfRecord(current, legacy).legacy).toBe(expectLegacy);
+  });
+});
+
+describe('ardManifestOfRow', () => {
+  const read = (legacy: boolean, status: number, body: string, contentType = 'application/json'): ArdRead => ({
+    path: legacy ? '/.well-known/ai-catalog.json' : '/.well-known/ard.json',
+    url: legacy ? LEGACY_MANIFEST_URL : MANIFEST_URL,
+    response: { status, headers: { 'content-type': contentType }, body, error: null },
+    legacy,
+  });
+  const manifest = JSON.stringify({ entries: [] });
+  const html = '<!doctype html><title>Not found</title>';
+
+  test.each([
+    ['both parse', read(false, 200, manifest), read(true, 200, manifest), false],
+    [
+      'the current location claims JSON and does not parse, and the legacy one parses',
+      read(false, 200, '{', 'application/ai-catalog+json'),
+      read(true, 200, manifest),
+      false,
+    ],
+    ['only the legacy location parses', read(false, 404, ''), read(true, 200, manifest), true],
+    [
+      'the current location answers HTML and the legacy one parses',
+      read(false, 200, html, 'text/html'),
+      read(true, 200, manifest),
+      true,
+    ],
+    ['neither answers 200', read(false, 500, ''), read(true, 404, ''), false],
+  ])('%s', (_label, current, legacy, expectLegacy) => {
+    expect(ardManifestOfRow(current, legacy).legacy).toBe(expectLegacy);
+  });
+
+  test('a manifest scored at the current location carries the legacy read beside it; one read at the legacy location does not', () => {
+    const current = read(false, 200, '{');
+    const legacy = read(true, 200, manifest);
+    expect(retainedArd(current, legacy)).toEqual({
+      url: MANIFEST_URL,
+      response: current.response,
+      alternate: { url: LEGACY_MANIFEST_URL, response: legacy.response },
+    });
+    expect(retainedArd(legacy, legacy)).toEqual({ url: LEGACY_MANIFEST_URL, response: legacy.response, legacy: true });
   });
 });

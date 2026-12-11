@@ -196,6 +196,8 @@ export interface RetainedDocument {
   shape?: CardShape;
   /** ARD manifests only: read at the legacy location because the current one holds none. */
   legacy?: true;
+  /** ARD manifests only: the legacy location's read, beside a manifest read at the current location. */
+  alternate?: { url: string; response: ProbeResponse };
 }
 
 /** One read of a location an ARD manifest can sit at. */
@@ -212,11 +214,11 @@ function answersManifest(read: ArdRead): boolean {
 }
 
 /**
- * The manifest of record. ARD v0.91 §5.1 has a consumer fetch the current
- * location and lets it read the legacy one as an equivalent source, so the
- * first that answers 200 with a JSON object wins, the current location
- * first. Without one, a 200 at the current location is a manifest that does
- * not parse, a 200 at the legacy location is one only when it claims a JSON
+ * The manifest endpoint discovery reads entries from. ARD v0.91 §5.1 lets a
+ * consumer read the legacy location as an equivalent source, so the first
+ * that answers 200 with a JSON object wins, the current location first.
+ * Without one, a 200 at the current location is a manifest that does not
+ * parse, a 200 at the legacy location is one only when it claims a JSON
  * content type, since an HTML page there is a soft 404, and otherwise the
  * current location's answer stands.
  */
@@ -228,9 +230,23 @@ export function ardManifestOfRecord(current: ArdRead, legacy: ArdRead): ArdRead 
   return current;
 }
 
-/** The manifest of record as the document the ard check scores. */
-export function retainedArd(read: ArdRead): RetainedDocument {
-  return { url: read.url, response: read.response, ...(read.legacy ? { legacy: true } : {}) };
+/**
+ * The manifest the ard check scores. ARD v0.91 §5.1 has a consumer fetch the
+ * current location and only lets it read the legacy one, so a 200 at the
+ * current location that claims JSON is scored even when it does not parse,
+ * and a valid legacy manifest does not stand in for it. The legacy location
+ * is scored only where the current one answers no JSON at all, as for
+ * endpoint discovery.
+ */
+export function ardManifestOfRow(current: ArdRead, legacy: ArdRead): ArdRead {
+  if (current.response.status === 200 && claimsJson(current.response)) return current;
+  return ardManifestOfRecord(current, legacy);
+}
+
+/** The scored manifest as a retained document, with the legacy read beside one scored at the current location. */
+export function retainedArd(scored: ArdRead, legacy: ArdRead): RetainedDocument {
+  if (scored.legacy) return { url: scored.url, response: scored.response, legacy: true };
+  return { url: scored.url, response: scored.response, alternate: { url: legacy.url, response: legacy.response } };
 }
 
 /** A card discovery read, with the endpoint it declares. */

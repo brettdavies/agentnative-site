@@ -1,18 +1,20 @@
-// `ard-manifest` handler: scores the ARD manifest of record discovery kept,
+// `ard-manifest` handler: scores the ARD manifest discovery kept for it,
 // with no request of its own. An answer other than 200 is classified the way
 // an `http` check expecting 200 would classify it, so a 404 at both
 // locations is absent. A 200 that is not a JSON object reads broken, and so
 // does a manifest that falls short of the ARD entry schema: its required
 // fields, at the top level and in each entry, with the JSON types the schema
 // gives; an identifier that is not an ARD URN; or an entry that carries
-// other than exactly one of the locator fields. A valid manifest passes,
-// with the superseded advisory when it was read at the legacy location, else
-// with the representative-queries advisory when an entry carries a number
-// of representativeQueries outside the bounds the check names. The field
-// lists and the identifier pattern arrive in `with`, read from the vendored
-// schema at build.
+// other than exactly one of the locator fields. A broken manifest at the
+// current location stays broken when the legacy location holds a valid one,
+// and the evidence names that one. A valid manifest passes, with the
+// superseded advisory when it was read at the legacy location, else with the
+// representative-queries advisory when an entry carries a number of
+// representativeQueries outside the bounds the check names. The field lists
+// and the identifier pattern arrive in `with`, read from the vendored schema
+// at build.
 
-import { isJsonObject, type JsonObject, parseJsonObject } from '../discovery-documents';
+import { isJsonObject, type JsonObject, parseJsonObject, type RetainedDocument } from '../discovery-documents';
 import type { WebCheck } from '../registry';
 import { DOCUMENT_MAX_BODY_BYTES } from '../ssrf';
 import { classifyMiss } from './http';
@@ -113,6 +115,15 @@ export function representativeQueryNotes(manifest: JsonObject, bounds: { min: nu
   });
 }
 
+/** A note naming the legacy location when it holds a valid manifest beside a broken one at the current location. */
+function validLegacyNote(doc: RetainedDocument, w: ArdManifestWith): string[] {
+  const legacy = doc.alternate;
+  if (legacy === undefined || legacy.response.status !== 200) return [];
+  const manifest = parseJsonObject(legacy.response);
+  if (manifest === null || ardManifestProblems(manifest, w).length > 0) return [];
+  return [`a valid manifest is published at the legacy location ${legacy.url}`];
+}
+
 export async function runArdManifest(check: WebCheck, ctx: HandlerContext): Promise<ProbeOutcome> {
   const w = check.with as unknown as ArdManifestWith;
   const doc = ctx.retainedDocuments?.get(w.retained);
@@ -136,11 +147,12 @@ export async function runArdManifest(check: WebCheck, ctx: HandlerContext): Prom
       ? `the manifest was cut at the ${DOCUMENT_MAX_BODY_BYTES / 1024} KiB read cap`
       : 'the manifest is not a JSON object';
     const cut = doc.response.truncated ? { truncated: true } : {};
-    return { status: 'broken', evidence: [{ ...item, ...cut, ok: false, why: [why] }] };
+    return { status: 'broken', evidence: [{ ...item, ...cut, ok: false, why: [why, ...validLegacyNote(doc, w)] }] };
   }
   const problems = ardManifestProblems(manifest, w);
   if (problems.length > 0) {
-    return { status: 'broken', evidence: [{ ...item, ok: false, why: [firstProblems(problems).join('; ')] }] };
+    const why = [firstProblems(problems).join('; '), ...validLegacyNote(doc, w)];
+    return { status: 'broken', evidence: [{ ...item, ok: false, why }] };
   }
   const notes = representativeQueryNotes(manifest, w.representative_queries);
   const evidence = [{ ...item, ok: true, why: firstProblems(notes) }];

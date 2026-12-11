@@ -276,6 +276,9 @@ another origin, or written as a URL template, is recorded and never probed. With
 and a modern header-routed `tools/list` go to the common paths together, and a legacy answer wins, so a modern-only
 server is still discovered. MCP-shape checks apply only when an endpoint is found; on a site without one they are marked
 `n_a` and excluded from the relative score.
+The `ard` row is stricter than discovery: ARD v0.91 has a consumer fetch `ard.json` and only lets it read the legacy
+location, so the row scores `ard.json` whenever it answers 200 with a JSON content type. A broken manifest there reads
+broken even beside a valid one at the legacy location, which the row's evidence names.
 
 Each check maps onto one of P1 through P8, so a web scorecard is isomorphic with a CLI scorecard and renders through the
 same presentation. Web results carry no badge; they live at a shareable `/score/<domain>` page, and the
