@@ -22,6 +22,8 @@ export interface WebSummaryInput {
   targetUrl: string;
   /** Friendly display label from the seed; falls back to the domain. */
   name?: string;
+  /** The site is on the curated seed list; omitted reads as not on it. */
+  seeded?: boolean;
   /** Static remediation catalog; absent entries degrade to generic prompts. */
   remediation?: WebRemediationCatalog;
   /** The live registry; its lanes group the MCP category's rows. Omitted renders rows ungrouped. */

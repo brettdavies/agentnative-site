@@ -565,6 +565,7 @@ describe('on-demand CLI package page link', () => {
     const link = meta?.querySelector(`a[href="${NPM_PAGE}"]`);
     expect(link?.textContent).toBe(NPM_PAGE);
     expect(link?.getAttribute('referrerpolicy')).toBeNull();
+    expect(link?.getAttribute('rel')).toBe('nofollow');
     expect(page).not.toContain('[object Object]');
     expect(page).not.toContain('<dt>Install</dt>');
     for (const twin of [
@@ -586,7 +587,7 @@ describe('on-demand CLI package page link', () => {
     ];
     for (const [install, url] of cases) {
       const page = await (await route('/score/ouch', await seed(withInstall(install)), HTML)).text();
-      expect(page).toContain(`<a href="${url}">${url}</a>`);
+      expect(page).toContain(`<a href="${url}" rel="nofollow">${url}</a>`);
     }
   });
 
@@ -697,6 +698,22 @@ describe('on-demand website indexing', () => {
     const res = await route(`/score/${HOST}/json`, env);
     expect(res.status).toBe(202);
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
+  });
+
+  test('the link to the audited site is followed only for a curated site with a headline of 70 or more', async () => {
+    const siteLinkRel = async (host: string, relative: number | string) => {
+      const res = await route(`/score/${host}`, await onDemandEnv({ score: { relative, global: 30 } }, host));
+      const note = (await parseHtml(await res.text())).querySelector('.result-score__note');
+      const link = note?.querySelector(`a[href="https://${host}/"]`);
+      expect(link?.getAttribute('referrerpolicy')).toBe('no-referrer-when-downgrade');
+      return link?.getAttribute('rel');
+    };
+    expect(await siteLinkRel('seeded.dev', 70)).toBeNull();
+    expect(await siteLinkRel('seeded.dev', 69)).toBe('nofollow');
+    expect(await siteLinkRel('seeded.dev', '95')).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 100)).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 70)).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 69)).toBe('nofollow');
   });
 
   test('a seeded host stays indexable below the floor', async () => {

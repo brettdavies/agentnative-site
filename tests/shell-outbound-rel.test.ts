@@ -29,9 +29,9 @@ describe('emitShell: outbound links tell the destination the visit came from anc
     expect(anchorTags(html).filter((tag) => tag.includes('noreferrer'))).toEqual([]);
   });
 
-  test('every "Ask <assistant>" link is rel="noopener"', () => {
+  test('every "Ask <assistant>" link is rel="noopener nofollow"', () => {
     expect(askAi).toHaveLength(AI_PROVIDERS.length);
-    for (const tag of askAi) expect(tag).toContain(' rel="noopener" ');
+    for (const tag of askAi) expect(tag).toContain(' rel="noopener nofollow" ');
   });
 
   test('every footer source-repo link is rel="noopener"', () => {

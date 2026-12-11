@@ -577,6 +577,23 @@ describe('the Website link in the score note', () => {
     expect(link).not.toBeNull();
     expect(link?.getAttribute('referrerpolicy')).toBe('no-referrer-when-downgrade');
   });
+
+  test('is followed only for a curated site with a headline of 70 or more', async () => {
+    const siteLinkRels = async (relative: number, seeded?: boolean) => {
+      const scorecard = { ...stripeShaped(), score: { relative, global: 26 } };
+      const links = (await parseHtml(buildWebSummaryBody({ ...input(scorecard), seeded }))).querySelectorAll('a');
+      return Array.from(links)
+        .filter((a) => a.getAttribute('href')?.startsWith('https://stripe.dev'))
+        .map((a) => a.getAttribute('rel'));
+    };
+    expect(await siteLinkRels(100, true)).toEqual([null]);
+    expect(await siteLinkRels(70, true)).toEqual([null]);
+    expect(await siteLinkRels(69, true)).toEqual(['nofollow']);
+    for (const relative of [100, 70, 69]) {
+      expect(await siteLinkRels(relative, false)).toEqual(['nofollow']);
+      expect(await siteLinkRels(relative)).toEqual(['nofollow']);
+    }
+  });
 });
 
 describe('rows the audit could not run', () => {
