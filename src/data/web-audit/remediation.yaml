@@ -510,10 +510,11 @@ remediation:
       route stops crawling of the whole site. An HTML app shell served with `200` looks present and states no
       rules.
 
-      A site SHOULD serve the file at `/robots.txt` as UTF-8 `text/plain`. Four lines make a working policy:
-      `User-agent: *` opens a group for every crawler, `Disallow: /admin/` closes one path prefix, `Allow: /`
-      permits the rest, and `Sitemap: https://example.com/sitemap.xml` names your sitemap. The file is a
-      request, not access control: put private content behind authentication.
+      A site SHOULD publish the file, and RFC 9309 says it MUST be served at `/robots.txt` as UTF-8
+      `text/plain`. Four lines make a working policy: `User-agent: *` opens a group for every crawler,
+      `Disallow: /admin/` closes one path prefix, `Allow: /` permits the rest, and
+      `Sitemap: https://example.com/sitemap.xml` names your sitemap. The file is a request, not access
+      control: put private content behind authentication.
 
       Verify with `curl -i https://example.com/robots.txt` and expect `200`, `text/plain`, and your rules.
       The AI-crawler and content-signal checks read `n_a` until this one passes.
