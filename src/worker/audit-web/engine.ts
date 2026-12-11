@@ -663,6 +663,7 @@ async function* auditWith(input: RunWebAuditInput, memo: RequestMemo): AsyncGene
     publicListing: input.publicListing,
     followDeclarations: following,
     declaredHosts: declared.trail,
+    declaredHostsOmitted: declared.omitted,
     siteHosts: site.siteHosts ?? undefined,
     registry: input.registry,
   });

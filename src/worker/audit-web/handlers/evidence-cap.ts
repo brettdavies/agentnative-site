@@ -2,7 +2,7 @@
 // within the read cap can hold tens of thousands of list items, and the
 // row's evidence is stored and served on every surface.
 
-const EVIDENCE_LIST_LIMIT = 5;
+export const EVIDENCE_LIST_LIMIT = 5;
 const EVIDENCE_VALUE_LENGTH = 200;
 
 /** The first few of `items`, then a count of the rest. */
