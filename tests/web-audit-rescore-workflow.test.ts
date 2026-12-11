@@ -50,6 +50,7 @@ import {
 } from './helpers/follow-fixtures';
 import { captureLogs } from './helpers/log-capture';
 import { fakeRender } from './helpers/og-site-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 function seedEntry(domain: string) {
   return { domain, url: `https://${domain}/`, name: domain, description: `about ${domain}` };
@@ -706,6 +707,7 @@ describe('a rescore and the operator audit email', () => {
     Object.assign(env, {
       TELEMETRY_ENVIRONMENT: 'production',
       SCORE_KV: makeKv().kv,
+      VIEW_TALLY: fakeTallyNamespace(),
       EMAIL: {
         async send(message: unknown) {
           sent.push(message);

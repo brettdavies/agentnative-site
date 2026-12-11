@@ -54,6 +54,7 @@ import { boardExcludeDomains } from '../../audit-web/seed';
 import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target';
 import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
+import { countCachedAnswer, type TallyEnv } from '../../telemetry/view-tally';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
@@ -69,7 +70,13 @@ import {
   textContent,
 } from './web-tool-results';
 
-export interface WebAuditToolsEnv extends AuditLogEnv, NotifyEnv, InFlightEnv, FollowSwitchEnv, DomainBudgetEnv {
+export interface WebAuditToolsEnv
+  extends AuditLogEnv,
+    NotifyEnv,
+    InFlightEnv,
+    FollowSwitchEnv,
+    DomainBudgetEnv,
+    TallyEnv {
   ASSETS: Fetcher;
   SCORE_CACHE: R2Bucket;
   SCORE_KV?: KVNamespace;
@@ -268,6 +275,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       // A run that does not follow declared hosts is never saved, so no
       // stored scorecard answers it and it joins no run.
       const optedOut = follow_declarations === false;
+      // An answer that starts no run sends no notice; the daily digest counts it.
+      const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'web', 'mcp');
 
       // Cache hit short-circuits ahead of the kill switch: cache state is
       // data, so a cached scorecard is served even when the audit is off.
@@ -276,6 +285,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       // the board.
       const cached = await readCachedAudit(env, resolution);
       if (!optedOut && cached && !isStale(cached.scored_at, WEB_AUDIT_STALE_AFTER_MS)) {
+        countAnswer();
         return textContent({
           audited: false,
           source: 'cache',
@@ -287,6 +297,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       // off, so only a true miss surfaces the disabled message.
       if (env.MCP_ENABLED !== 'true' || env.WEB_AUDIT_ENABLED !== 'true') {
         if (cached && !optedOut) {
+          countAnswer();
           return textContent({
             audited: false,
             source: 'cache',
@@ -316,6 +327,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
       if (!optedOut) {
         const attached = await awaitInFlightTerminal(env, 'web', domain, signal);
         // A null answer means nothing answered in flight; the audit runs below.
+        if (attached) countAnswer();
         if (attached || signal?.aborted) return attachedResult(attached, signal);
       }
 
@@ -342,6 +354,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         caller: getMcpCaller(),
       });
       if (optedOut) return freshResult(run.terminal);
+      if (run.attached) countAnswer();
       return run.attached ? attachedResult(run.terminal, signal) : freshResult(run.terminal);
     },
   );

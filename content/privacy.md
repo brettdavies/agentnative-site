@@ -26,10 +26,14 @@ Both are read in the moment to derive the fields above, then discarded.
 
 ## How long records are kept
 
-Every telemetry record the site keeps lives in one of four retention tiers, all on the site's hosting platform
+Every telemetry record the site keeps lives in one of five retention tiers, all on the site's hosting platform
 (Cloudflare), except the operator emails described under [Email to the operator](#email-to-the-operator), which stay in
 the operator's mailbox until the operator deletes them. No third-party analytics infrastructure is involved.
 
+- **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary:
+  scorecard page views per scorecard and client class; audit requests answered from an existing scorecard, per kind of
+  audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the
+  next daily summary, whichever comes first.
 - **Live tier, 7 days.** Raw operational events for day-to-day monitoring. The platform caps this window at seven days.
 - **Zone tier, 90 days.** Daily rollups: coarse aggregates, no per-request rows.
 - **Audit analytics tier, 3 months.** One row per command-line tool audit requested through the site's audit form or its
@@ -55,8 +59,10 @@ up to a daily limit. It names the audited site or tool, its score, when the audi
 cached, whether it came from the site's audit form or from the MCP server, the client class and tool name the site
 derives for every request, and the MCP client's self-reported tool name when the request carries one. The site also
 emails the operator when an audit fails or a monitoring check finds a problem; those messages name what failed and, for
-an audit, its target. No email contains an IP address, a User-Agent string, or any identifier that links one visit to
-another.
+an audit, its target. A daily summary counts the previous day's scorecard page views per scorecard and client class; the
+audit requests answered from an existing scorecard without a new audit, which send no email; and the scorecard requests
+made by the site's own sitemap checks, which name themselves in their User-Agent and are counted apart from views. No
+email contains an IP address, a User-Agent string, or any identifier that links one visit to another.
 
 ## The performance beacon
 

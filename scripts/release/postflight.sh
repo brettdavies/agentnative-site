@@ -524,7 +524,9 @@ gate_sitemap() {
     path=${loc#*://}
     if [[ "$path" == */* ]]; then path=/${path#*/}; else path=/; fi
     walk_status=0
+    # The view tally reads this name and counts the walk apart from visitor views.
     code=$(ecurl -sS -m 15 --retry 2 --retry-all-errors --retry-max-time 29 -o /dev/null -w '%{http_code}' \
+      -A 'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)' \
       -H 'Accept: text/html' "${ENV_URL}${path}" 2>/dev/null) || walk_status=$?
     code=${code:-000}
     if [[ "$walk_status" -ne 0 || "$code" != "200" ]]; then

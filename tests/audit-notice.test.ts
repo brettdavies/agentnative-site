@@ -13,9 +13,10 @@ import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { call, makeEnv, post, REPO_ROOT } from './helpers/audit-api-env';
 import { withLogCapture } from './helpers/log-capture';
 import type { SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace, unreachableTallyNamespace } from './helpers/view-tally-state';
 
 const NOW = new Date('2026-12-10T19:00:00.000Z');
-const DAY_KEY = 'audit_notice:2026-12-10';
+const DAY = '2026-12-10';
 
 type CompleteTerminal = Extract<TerminalEvent, { type: 'complete' }>;
 
@@ -36,35 +37,23 @@ function complete(overrides: Partial<CompleteTerminal> = {}): CompleteTerminal {
   };
 }
 
-function setup(
+async function setup(
   opts: {
-    count?: string;
+    /** Audit notices already claimed today. */
+    claimed?: number;
     environment?: string;
     email?: boolean;
     sendThrows?: boolean;
-    readThrows?: boolean;
-    writeThrows?: boolean;
-    /** KV refuses a second write to one key inside a second. */
-    oneWrite?: boolean;
+    /** `unreachable` fails every call; `absent` leaves the binding unset. */
+    tally?: 'unreachable' | 'absent';
   } = {},
 ) {
   const sent: SentMessage[] = [];
-  const store = new Map<string, string>(opts.count === undefined ? [] : [[DAY_KEY, opts.count]]);
-  const puts: Array<{ key: string; value: string; ttl: number | undefined }> = [];
+  const counts = fakeTallyNamespace();
+  for (let i = 0; i < (opts.claimed ?? 0); i++) await counts.tally.claimAuditNotice(NOW.getTime());
   const env: AuditNoticeEnv = {
     TELEMETRY_ENVIRONMENT: opts.environment ?? 'production',
-    SCORE_KV: {
-      async get(key: string) {
-        if (opts.readThrows) throw new Error('kv read refused');
-        return store.get(key) ?? null;
-      },
-      async put(key: string, value: string, options?: { expirationTtl?: number }) {
-        if (opts.writeThrows) throw new Error('kv write refused');
-        if (opts.oneWrite && puts.length > 0) throw new Error('KV PUT failed: 429 Too Many Requests');
-        puts.push({ key, value, ttl: options?.expirationTtl });
-        store.set(key, value);
-      },
-    } as unknown as KVNamespace,
+    VIEW_TALLY: opts.tally === 'unreachable' ? unreachableTallyNamespace() : opts.tally ? undefined : counts,
     ...(opts.email === false
       ? {}
       : {
@@ -76,7 +65,8 @@ function setup(
           },
         }),
   };
-  return { env, sent, store, puts };
+  const dayCount = async () => (await counts.tally.read(DAY, NOW.getTime())).auditNotices;
+  return { env, sent, dayCount };
 }
 
 function notice(overrides: Partial<AuditNotice> = {}): AuditNotice {
@@ -101,7 +91,7 @@ async function run(env: AuditNoticeEnv, overrides: Partial<AuditNotice> = {}) {
 
 describe('audit notice: what one email says', () => {
   test('a complete fresh website run on production sends one email naming it', async () => {
-    const { env, sent, puts } = setup();
+    const { env, sent, dayCount } = await setup();
     const records = await run(env);
     expect(sent).toEqual([
       {
@@ -135,23 +125,23 @@ describe('audit notice: what one email says', () => {
         day_count: 1,
       },
     ]);
-    expect(puts).toEqual([{ key: DAY_KEY, value: '1', ttl: 172800 }]);
+    expect(await dayCount()).toBe(1);
   });
 
   test('a declared client name is quoted beside the derived client', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { client: declaredAs('claude-code') });
     expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\ndeclared client: "claude-code"\n');
   });
 
   test('a request with no declared name says so and still names the derived client', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { client: declaredAs(null) });
     expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\ndeclared client: not declared\n');
   });
 
   test('a CLI result from the MCP tool that came from the cache is labeled cached', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { lane: 'cli', surface: 'score_cli', terminal: complete({ kind: 'cli', tier: 'cache' }) });
     expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (CLI, MCP, cached)');
     expect(sent[0]?.text).toContain('\nresult: cached, saved\n');
@@ -159,27 +149,27 @@ describe('audit notice: what one email says', () => {
   });
 
   test('a run that returns a curated page is labeled fresh', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { lane: 'cli', terminal: complete({ kind: 'cli', tier: 'registry' }) });
     expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (CLI, form, fresh)');
   });
 
   test('a complete run without score_pct reads no score', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { terminal: complete({ score_pct: undefined }) });
     expect(sent[0]?.subject).toBe('anc.dev audit: example.com no score (website, form, fresh)');
     expect(sent[0]?.text).toContain('\nscore: no score\n');
   });
 
   test('a complete run with null URLs reads not saved and names no scorecard', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { terminal: complete({ scorecard_url: null, markdown_url: null, json_url: null }) });
     expect(sent[0]?.text).toContain('\nresult: fresh, not saved\n');
     expect(sent[0]?.text).not.toContain('\nscorecard:');
   });
 
   test('a run that ended in an error names the error code and carries no score', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     const records = await run(env, {
       terminal: { type: 'error', error: { code: 'unreachable', message: 'engine text', cta: 'retry' } },
     });
@@ -194,9 +184,9 @@ describe('audit notice: free text stays on one line', () => {
   const lineCount = (text: string | undefined) => text?.split('\n').length;
 
   test('a client name with CR or LF and a target with a line feed are each written as one line', async () => {
-    const plain = setup();
+    const plain = await setup();
     await run(plain.env, { client: declaredAs('plain') });
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { target: 'exa\nmple.com', client: declaredAs('evil\r\nBcc: x') });
     expect(sent[0]?.subject).not.toMatch(/[\r\n]/);
     expect(sent[0]?.text).not.toContain('\r');
@@ -206,7 +196,7 @@ describe('audit notice: free text stays on one line', () => {
   });
 
   test('a line separator and a direction override are dropped from the client name', async () => {
-    const { env, sent } = setup();
+    const { env, sent } = await setup();
     await run(env, { client: declaredAs('one\u2028two\u202Ethree') });
     expect(sent[0]?.text).toContain('\ndeclared client: "onetwothree"\n');
     expect(`${sent[0]?.subject}${sent[0]?.text}`).not.toMatch(/[\u2028\u202E]/);
@@ -215,86 +205,84 @@ describe('audit notice: free text stays on one line', () => {
 
 describe('audit notice: which runs send', () => {
   test('staging sends nothing and counts nothing', async () => {
-    const { env, sent, puts } = setup({ environment: 'staging' });
+    const { env, sent, dayCount } = await setup({ environment: 'staging' });
     const records = await run(env);
     expect(sent).toEqual([]);
-    expect(puts).toEqual([]);
+    expect(await dayCount()).toBe(0);
     expect(records[0]).toMatchObject({ outcome: 'skipped_environment', day_count: null });
   });
 
   test('the release smoke client sends nothing', async () => {
-    const { env, sent, puts } = setup();
+    const { env, sent, dayCount } = await setup();
     const records = await run(env, { surface: 'score_cli', client: declaredAs(SMOKE_CLIENT_NAME) });
     expect(sent).toEqual([]);
-    expect(puts).toEqual([]);
+    expect(await dayCount()).toBe(0);
     expect(records[0]).toMatchObject({ outcome: 'skipped_site_run' });
   });
 
-  test('without the EMAIL binding it records unprovisioned and writes no count', async () => {
-    const { env, puts } = setup({ email: false });
+  test('without the EMAIL binding it records unprovisioned and claims no count', async () => {
+    const { env, dayCount } = await setup({ email: false });
     const records = await run(env);
-    expect(puts).toEqual([]);
+    expect(await dayCount()).toBe(0);
     expect(records[0]).toMatchObject({ outcome: 'unprovisioned', day_count: null });
   });
 });
 
 describe('audit notice: the daily cap', () => {
   test('the hundredth run of the day still sends its own email', async () => {
-    const { env, sent, store } = setup({ count: '99' });
+    const { env, sent, dayCount } = await setup({ claimed: 99 });
     const records = await run(env);
     expect(sent[0]?.text).toContain('\n100 of 100 audit emails today (UTC)\n');
-    expect(store.get(DAY_KEY)).toBe('100');
+    expect(await dayCount()).toBe(100);
     expect(records[0]).toMatchObject({ outcome: 'sent', day_count: 100 });
   });
 
   test('the run after the cap sends one cap-reached email instead', async () => {
-    const { env, sent, store } = setup({ count: '100' });
+    const { env, sent, dayCount } = await setup({ claimed: 100 });
     const records = await run(env);
     expect(sent.map((m) => m.subject)).toEqual(['anc.dev audit emails: daily cap of 100 reached']);
     expect(sent[0]?.text).not.toContain('example.com');
-    expect(store.get(DAY_KEY)).toBe('101');
+    expect(await dayCount()).toBe(101);
     expect(records[0]).toMatchObject({ outcome: 'cap_notice', day_count: 101 });
   });
 
   test('later runs send nothing and are still counted', async () => {
-    const { env, sent, store } = setup({ count: '101' });
+    const { env, sent, dayCount } = await setup({ claimed: 101 });
     const records = await run(env);
     expect(sent).toEqual([]);
-    expect(store.get(DAY_KEY)).toBe('102');
+    expect(await dayCount()).toBe(102);
     expect(records[0]).toMatchObject({ outcome: 'capped', day_count: 102 });
   });
 
-  test('a counter that cannot be read sends nothing', async () => {
-    const { env, sent } = setup({ readThrows: true });
+  test('a claim that fails sends nothing and records the lost count', async () => {
+    const { env, sent } = await setup({ tally: 'unreachable' });
+    const { records } = await withLogCapture(() => sendAuditNotice(env, notice(), NOW));
+    expect(sent).toEqual([]);
+    expect(records.map((r) => r.record)).toEqual([
+      { scope: 'views.tally', count: 'notice', error: 'tally unreachable' },
+      expect.objectContaining({ scope: 'notify.audit-run', outcome: 'counter_unavailable', day_count: null }),
+    ]);
+  });
+
+  test('without the tally binding it sends nothing', async () => {
+    const { env, sent } = await setup({ tally: 'absent' });
     const records = await run(env);
     expect(sent).toEqual([]);
     expect(records[0]).toMatchObject({ outcome: 'counter_unavailable', day_count: null });
   });
 
-  test('a counter write that fails sends nothing', async () => {
-    const { env, sent } = setup({ writeThrows: true });
-    const records = await run(env);
-    expect(sent).toEqual([]);
-    expect(records[0]).toMatchObject({ outcome: 'counter_unavailable', day_count: null });
-  });
-
-  test('runs that end together send only the email whose count was written', async () => {
-    const { env, sent, store } = setup({ oneWrite: true });
-    const { records } = await withLogCapture(() =>
-      Promise.all(Array.from({ length: 30 }, () => sendAuditNotice(env, notice(), NOW))),
-    );
-    expect(sent).toHaveLength(1);
-    expect(store.get(DAY_KEY)).toBe('1');
-    const outcomes = records.map((r) => r.record).filter((r) => r.scope === 'notify.audit-run');
-    expect(outcomes.filter((r) => r.outcome === 'sent')).toHaveLength(1);
-    expect(outcomes.filter((r) => r.outcome === 'counter_unavailable')).toHaveLength(29);
+  test('30 runs that end together send 30 emails and count 30', async () => {
+    const { env, sent, dayCount } = await setup();
+    await withLogCapture(() => Promise.all(Array.from({ length: 30 }, () => sendAuditNotice(env, notice(), NOW))));
+    expect(sent).toHaveLength(30);
+    expect(await dayCount()).toBe(30);
   });
 
   test('a send that throws is recorded, counted, and does not reject', async () => {
-    const { env, store } = setup({ sendThrows: true });
+    const { env, dayCount } = await setup({ sendThrows: true });
     const records = await run(env);
     expect(records[0]).toMatchObject({ outcome: 'send_failed', day_count: 1 });
-    expect(store.get(DAY_KEY)).toBe('1');
+    expect(await dayCount()).toBe(1);
   });
 });
 
@@ -313,6 +301,7 @@ describe('audit notice: nothing that identifies the visitor', () => {
     const sent: SentMessage[] = [];
     const env = Object.assign(makeEnv(), {
       TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: fakeTallyNamespace(),
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);

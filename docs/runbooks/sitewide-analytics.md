@@ -96,6 +96,36 @@ unrecorded), the check fails closed: it emits `ingest_prefix_unrecorded` and ren
 one-line prefix change after the layout is recorded. A listing failure in production alerts through the same email path
 with key `telemetry-lake-check-failed`; off production it is log-only.
 
+## Views digest
+
+`src/worker/telemetry/views-digest.ts`, run from the same daily `0 6 * * *` tick as the lake freshness check; a freshness
+check that fails does not skip it. It reads the previous UTC day from the view tally and mails one plain-text email: every
+scorecard viewed that day with its count per client class, ordered by total; the audit emails sent and the audits past
+their daily cap; the audit requests answered without a new run, by kind of audit and surface; and the requests of the
+site's two sitemap walks, which are not counted as views. `TELEMETRY_ENVIRONMENT` gates sending: only `production`
+emails. Every run writes one `notify.views-digest` record with `environment`, `day`, `scorecards`, `views`,
+`cached_answers`, `walk_requests`, and `outcome`:
+
+| `outcome`             | What happened                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `sent`                | the email went out                                                                  |
+| `send_failed`         | the binding refused the message; `notify.send_failed` has the error                 |
+| `unprovisioned`       | no `EMAIL` binding                                                                  |
+| `skipped_environment` | not production                                                                      |
+| `tally_unavailable`   | the tally could not be read (`error` says why); production emails that it could not |
+
+The view tally is the `ViewTally` Durable Object (`src/worker/telemetry/view-tally.ts`), one per environment, bound as
+`VIEW_TALLY`. It holds the current and previous UTC day, and every count and read deletes anything older. The gateway
+counts a view for each `GET` of a scorecard page answered 200 in HTML or markdown, cache hits included. Two walks fetch
+every scorecard and are counted apart, told by their User-Agent: the release postflight's `sitemap` gate
+(`anc-sitemap-walk/`) and the search-presence skill's page walk (`search-presence/`). A search-presence run under a
+crawler preset sends that crawler's User-Agent, so it counts as the crawler's views.
+
+A count that fails changes nothing about the response and writes one `views.tally` record at `warn`, whose `count` names
+what was lost: `view`, `walk`, `answer`, or `notice`. The digest's views plus its walk requests therefore equal the day's
+`page.request` records for scorecard paths with method `GET`, status 200 and format `html` or `markdown`, less the lost
+`view` and `walk` counts.
+
 ## Live-layer field index
 
 The live layer indexes every key of an object the Worker logs. Every emit site goes through

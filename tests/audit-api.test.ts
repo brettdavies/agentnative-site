@@ -44,6 +44,7 @@ import { captureLogs } from './helpers/log-capture';
 import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 beforeEach(() => {
   _resetIndexCache();
@@ -1337,15 +1338,18 @@ describe('POST /api/score: a run that does not follow declared hosts', () => {
 describe('POST /api/score: the operator audit email', () => {
   function notifying(overrides: Parameters<typeof makeEnv>[0] = {}, environment = 'production') {
     const sent: SentMessage[] = [];
+    const tally = fakeTallyNamespace();
     const env = Object.assign(makeEnv(overrides), {
       TELEMETRY_ENVIRONMENT: environment,
+      VIEW_TALLY: tally,
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);
         },
       },
     });
-    return { env, sent, subjects: () => sent.map((m) => m.subject) };
+    const answers = async () => (await tally.today()).answers;
+    return { env, sent, subjects: () => sent.map((m) => m.subject), answers };
   }
 
   // The relay's task queues the notice while it runs, so the list grows as it drains.
@@ -1514,5 +1518,74 @@ describe('POST /api/score: the operator audit email', () => {
     expect(res.status).toBe(200);
     await settle(ctx);
     expect(sent).toEqual([]);
+  });
+
+  describe('answers counted for the digest', () => {
+    async function status(env: ReturnType<typeof notifying>['env'], request: Request) {
+      const { res, ctx } = await call(request, env);
+      await settle(ctx);
+      return res.status;
+    }
+
+    const webKey = () => webKeyFor('https://anc.dev/', SPEC_VERSION);
+
+    test('a website scorecard served from the cache counts one website form answer and sends no email', async () => {
+      const { env, sent, answers } = notifying({ cacheContent: { [await webKey()]: WEB_RECORD('anc.dev') } });
+      expect(await status(env, post(WEB_POST))).toBe(200);
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'form', count: 1 }]);
+      expect(sent).toEqual([]);
+    });
+
+    test('a registry hit and a CLI cache hit each count one CLI form answer', async () => {
+      const { env, answers } = notifying({ cacheContent: { [cliKeyFor('ouch', SPEC_VERSION)]: CLI_RECORD } });
+      expect(await status(env, post({ target: 'ripgrep', turnstile_token: 'x' }))).toBe(200);
+      expect(await status(env, post(CLI_POST))).toBe(200);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'form', count: 2 }]);
+    });
+
+    test('a stale scorecard served while website audits are off counts one answer', async () => {
+      const scored_at = new Date(Date.now() - WEB_AUDIT_STALE_AFTER_MS - 60_000).toISOString();
+      const { env, answers } = notifying({
+        webKill: true,
+        cacheContent: { [await webKey()]: { ...WEB_RECORD('anc.dev'), scored_at } },
+      });
+      expect(await status(env, post(WEB_POST))).toBe(200);
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'form', count: 1 }]);
+    });
+
+    test('a request that attaches to a run in flight counts one answer', async () => {
+      const sandbox = heldSandbox();
+      const { env, answers } = notifying({ doFetch: sandbox.doFetch });
+      const first = await call(post(CLI_POST, STREAM), env);
+      const second = await call(post(CLI_POST, STREAM), env);
+      sandbox.release();
+      await Promise.all([ndjson(first.res), ndjson(second.res)]);
+      await settle(first.ctx);
+      await settle(second.ctx);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'form', count: 1 }]);
+    });
+
+    test('a fresh run, a tokenless request and a listing change count nothing', async () => {
+      const listed = {
+        ...WEB_RECORD('anc.dev'),
+        scorecard: { ...WEB_RECORD('anc.dev').scorecard, public_listing: true },
+      };
+      const { env, answers } = notifying({ cacheContent: { [await webKey()]: listed } });
+      expect(await status(env, post(CLI_POST))).toBe(200);
+      expect(await status(env, post({ target: 'cargo binstall uncached' }))).toBe(403);
+      expect(await status(env, post({ ...WEB_POST, public_listing: false }))).toBe(200);
+      expect(await answers()).toEqual([]);
+    });
+
+    test('a run whose discovery finds a cached scorecard counts nothing', async () => {
+      const { env, answers } = notifying({ cacheContent: { [cliKeyFor('ouch', SPEC_VERSION)]: CLI_RECORD } });
+      // The read ahead of admission misses and the read after discovery hits.
+      const bucket = env.SCORE_CACHE;
+      const get = bucket.get.bind(bucket);
+      let reads = 0;
+      bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+      expect(await status(env, post(CLI_POST))).toBe(200);
+      expect(await answers()).toEqual([]);
+    });
   });
 });

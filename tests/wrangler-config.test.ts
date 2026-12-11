@@ -261,6 +261,15 @@ describe('wrangler.jsonc — Durable Object migrations', () => {
       expect(bindings).toContainEqual({ name: 'AUDIT_JOB', class_name: 'AuditJob' });
     }
   });
+
+  test('both environments create ViewTally as a SQLite class and bind it as VIEW_TALLY', () => {
+    for (const block of [config, staging]) {
+      const migrations = block.migrations as Array<Record<string, unknown>>;
+      expect(migrations.at(-1)).toEqual({ tag: 'v5-view-tally', new_sqlite_classes: ['ViewTally'] });
+      const bindings = (block.durable_objects as { bindings: Array<Record<string, unknown>> }).bindings;
+      expect(bindings).toContainEqual({ name: 'VIEW_TALLY', class_name: 'ViewTally' });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

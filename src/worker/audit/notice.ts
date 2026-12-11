@@ -1,29 +1,27 @@
 // The operator email for one audit a visitor started. The three places a run
 // ends send it: the POST /api/score relay, score_cli's own run, and
 // audit_website's. Only production sends, the release smoke's run sends
-// nothing, and a per-UTC-day count in SCORE_KV caps the volume. The message
-// names the target, the result, and the client the site derives for every
-// request; it carries no address, User-Agent, session, or request header.
+// nothing, and a per-UTC-day count in the view tally caps the volume. The
+// message names the target, the result, and the client the site derives for
+// every request; it carries no address, User-Agent, session, or request header.
 
 import type { TerminalEvent } from '../../shared/audit-events';
 import { API_SCORE_PATH, type Lane } from '../../shared/audit-routes';
 import { type NotifyEnv, sendOperatorEmail } from '../notify';
 import type { ClientClassification } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
+import { reportLostCount, type TallyEnv, viewTally } from '../telemetry/view-tally';
 
 /** The MCP client name the release smoke declares on its live audit, so that run sends no email. */
 export const SMOKE_CLIENT_NAME = 'anc-mcp-smoke';
 
-const DAILY_CAP = 100;
-
-// Two days, so a day's count is still readable the morning after.
-const COUNT_TTL_SECONDS = 48 * 60 * 60;
+export const DAILY_CAP = 100;
 
 // Control, format, line separator, and paragraph separator characters. Without
 // them a request's free text stays on its own line of the message.
 const UNPRINTABLE = /[\p{C}\p{Zl}\p{Zp}]/gu;
 
-export type AuditNoticeEnv = NotifyEnv & { TELEMETRY_ENVIRONMENT?: string };
+export type AuditNoticeEnv = NotifyEnv & TallyEnv & { TELEMETRY_ENVIRONMENT?: string };
 
 export type AuditNotice = {
   lane: Lane;
@@ -53,7 +51,7 @@ type NoticeOutcome =
 
 type Delivery = { outcome: NoticeOutcome; dayCount: number | null };
 
-const oneLine = (text: string): string => text.replace(UNPRINTABLE, '');
+export const oneLine = (text: string): string => text.replace(UNPRINTABLE, '');
 
 function runOutcome(terminal: TerminalEvent): string {
   if (terminal.type === 'complete' || terminal.type === 'incomplete') return terminal.type;
@@ -111,28 +109,19 @@ async function deliver(env: AuditNoticeEnv, notice: AuditNotice, finishedAt: Dat
   if (env.TELEMETRY_ENVIRONMENT !== 'production') return uncounted('skipped_environment');
   if (notice.client.declared === SMOKE_CLIENT_NAME) return uncounted('skipped_site_run');
   if (!env.EMAIL) return uncounted('unprovisioned');
-  const kv = env.SCORE_KV;
-  if (!kv) return uncounted('counter_unavailable');
-  const key = `audit_notice:${finishedAt.toISOString().slice(0, 10)}`;
-  let before: number;
+  const tally = viewTally(env);
+  if (!tally) return uncounted('counter_unavailable');
+  let dayCount: number;
   try {
-    before = Number(await kv.get(key)) || 0;
-  } catch {
-    return uncounted('counter_unavailable');
-  }
-  const dayCount = before + 1;
-  try {
-    await kv.put(key, String(dayCount), { expirationTtl: COUNT_TTL_SECONDS });
-  } catch {
-    // KV refuses a second write to one key inside a second. Sending only after
-    // the write lands keeps runs that end together from all sending on one
-    // reading of the count.
+    dayCount = await tally.claimAuditNotice(finishedAt.getTime());
+  } catch (err) {
+    reportLostCount('notice', err);
     return uncounted('counter_unavailable');
   }
   let outcome: NoticeOutcome = 'capped';
-  if (before < DAILY_CAP) {
+  if (dayCount <= DAILY_CAP) {
     outcome = await sendOperatorEmail(env, { key: 'audit-notice', ...auditEmail(notice, finishedAt, dayCount) });
-  } else if (before === DAILY_CAP) {
+  } else if (dayCount === DAILY_CAP + 1) {
     const sent = await sendOperatorEmail(env, { key: 'audit-notice-cap', ...CAP_EMAIL });
     outcome = sent === 'sent' ? 'cap_notice' : sent;
   }

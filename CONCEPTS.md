@@ -124,6 +124,13 @@ already in progress, nor a rescore, which is the site's own run. A visitor-start
 scorecard, when discovery resolves the target to one the site holds. On production each one emails the operator, up to a
 daily cap.
 
+### View tally
+
+The site's two-day count of what the operator's daily summary reports: scorecard page views per scorecard and client
+class, requests answered from an existing scorecard without a new run, the sitemap walks' requests, and the day's
+visitor-started audits. A view is a `GET` that was answered with a scorecard page or its markdown twin; a request from
+one of the site's own sitemap walks is not a view.
+
 ## Live scoring
 
 ### anc100

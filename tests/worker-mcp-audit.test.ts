@@ -24,6 +24,7 @@ import { fakeJobNamespace } from './helpers/audit-job-state';
 import { memoryKv } from './helpers/domain-budget-fakes';
 import { getJsonToolContent, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
 import type { SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -924,15 +925,18 @@ describe('score_cli: the operator audit email', () => {
   function notifying(opts: MakeEnvOpts = {}) {
     const sent: SentMessage[] = [];
     const made = makeEnv(opts);
+    const tally = fakeTallyNamespace();
     Object.assign(made.env, {
       TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: tally,
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);
         },
       },
     });
-    return { ...made, sent, subjects: () => sent.map((m) => m.subject) };
+    const answers = async () => (await tally.today()).answers;
+    return { ...made, sent, subjects: () => sent.map((m) => m.subject), answers };
   }
 
   function mcpCaller(declared: string | null = null) {
@@ -969,6 +973,49 @@ describe('score_cli: the operator audit email', () => {
     expect(getJsonContent(result)).toMatchObject({ source: 'fresh-audit' });
     expect(subjects()).toEqual(['anc.dev audit: npm install -g newcli no score (CLI, MCP, fresh)']);
     expect(sent[0]?.text).toContain('\nsurface: MCP score_cli\n');
+  });
+
+  test('an answer from the registry and one from the cache each count one CLI MCP answer', async () => {
+    const { env, answers } = notifying({ cacheContent: cachedRecord });
+    await callAs(env, { slug: 'curl' });
+    await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(await answers()).toEqual([{ lane: 'cli', surface: 'mcp', count: 2 }]);
+  });
+
+  test('a call that attaches to a run in flight counts one answer, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'timeout', message: 'too slow', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Array<[string, string]> = [
+      ['inflight:cli:npm install -g somelib', JSON.stringify({ started_at: at, job: 'cli:npm install -g somelib' })],
+    ];
+    for (const seed of [flagged, []]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('cli:npm install -g somelib'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      const { env, answers, doSpy } = notifying({ jobs, kv: { store: new Map(seed), getCalls: 0, putCalls: 0 } });
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const result = await callAs(env, { install: 'npm install -g somelib' });
+      expect(getJsonContent(result)).toMatchObject({ stage: 'attached' });
+      expect(doSpy.calls.length).toBe(0);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'mcp', count: 1 }]);
+    }
+  });
+
+  test('a fresh run and a run whose discovery finds a cached scorecard count nothing', async () => {
+    const { env, answers } = notifying({ cacheContent: cachedRecord });
+    await callAs(env, { install: 'npm install -g newcli' });
+    // The read ahead of the gates misses and the read after discovery hits.
+    const bucket = env.SCORE_CACHE as R2Bucket;
+    const get = bucket.get.bind(bucket);
+    let reads = 0;
+    bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+    const result = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(result)).toMatchObject({ source: 'live-cache' });
+    expect(await answers()).toEqual([]);
   });
 
   test('an answer from the registry or the cache sends nothing', async () => {
