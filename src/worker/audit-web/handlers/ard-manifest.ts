@@ -37,6 +37,17 @@ const ENTRIES = 'entries';
 const IDENTIFIER = 'identifier';
 const QUERIES = 'representativeQueries';
 
+// A manifest within the read cap can hold tens of thousands of entries, and
+// the row's evidence is stored and served on every surface, so it names the
+// first few problems and counts the rest.
+const EVIDENCE_PROBLEM_LIMIT = 5;
+
+function firstProblems(problems: readonly string[]): string[] {
+  if (problems.length <= EVIDENCE_PROBLEM_LIMIT) return [...problems];
+  const rest = problems.length - EVIDENCE_PROBLEM_LIMIT;
+  return [...problems.slice(0, EVIDENCE_PROBLEM_LIMIT), `and ${rest} more`];
+}
+
 /** RFC 3986 absolute URI: a scheme and whatever follows it, which the URL parser accepts. */
 function isAbsoluteUri(value: string): boolean {
   return /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value) && URL.canParse(value);
@@ -128,9 +139,11 @@ export async function runArdManifest(check: WebCheck, ctx: HandlerContext): Prom
     return { status: 'broken', evidence: [{ ...item, ...cut, ok: false, why: [why] }] };
   }
   const problems = ardManifestProblems(manifest, w);
-  if (problems.length > 0) return { status: 'broken', evidence: [{ ...item, ok: false, why: [problems.join('; ')] }] };
+  if (problems.length > 0) {
+    return { status: 'broken', evidence: [{ ...item, ok: false, why: [firstProblems(problems).join('; ')] }] };
+  }
   const notes = representativeQueryNotes(manifest, w.representative_queries);
-  const evidence = [{ ...item, ok: true, why: notes }];
+  const evidence = [{ ...item, ok: true, why: firstProblems(notes) }];
   if (doc.legacy) return { status: 'pass', advisory: 'superseded', evidence };
   if (notes.length > 0) return { status: 'pass', advisory: 'representative-queries', evidence };
   return { status: 'pass', evidence };
