@@ -8,6 +8,7 @@ import type { ResultLinks, SpineInput } from '../../shared/result-spine';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
 import type { TwinMeta } from '../../shared/twin-frontmatter';
 import type { WebAuditFreshness } from './cache';
+import type { RegistryCurrency } from './registry-currency';
 import type { WebRemediationCatalog } from './remediation';
 import type { FreshnessState } from './summary-freshness';
 import { freshnessState, resolveFreshness } from './summary-freshness';
@@ -49,6 +50,8 @@ export interface WebSummaryInput {
   links?: ResultLinks;
   /** The page metadata the twin's front matter opens with; omitted, the block names only the representations. */
   page?: TwinMeta;
+  /** The scorecard's registry against the current one; outdated, both renderers carry the re-run notice. */
+  registryCurrency?: RegistryCurrency;
 }
 
 /** Everything a renderer needs, resolved once from the caller's input. */

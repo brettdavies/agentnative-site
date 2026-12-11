@@ -109,6 +109,48 @@ The `/web/<domain>` page publishes the same three values twice: as visible prose
 `data-web-audit-context` element that also carries both scores and a count per status, which is what the page's WebMCP
 tools read. The markdown twin carries the prose form.
 
+## Scored under another registry
+
+A stored scorecard records the check registry it was scored under in `registry_fingerprint`. Every web result response
+compares that prefix with the registry anc.dev scores under now and reports the comparison beside the scorecard, never
+inside it. Source `served` means the value is computed on every response and never stored: a deploy that changes the
+registry marks every scorecard scored before it, and a fresh audit clears the mark by recording the current prefix. The
+curated board's sites are re-audited after such a deploy, and each reads as scored under another registry until the
+rescore reaches it.
+
+| Field                          | Type              | Source | Meaning                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registry_outdated`            | boolean, optional | served | `true` when the scorecard's `registry_fingerprint` differs from `current_registry_fingerprint` or is missing.                                                                                                                                                                                                                                         |
+| `current_registry_fingerprint` | string, optional  | served | The first 12 characters of the fingerprint of the registry anc.dev scores under now.                                                                                                                                                                                                                                                                  |
+| `next_step`                    | object, optional  | served | Present only when `registry_outdated` is `true` and a fresh audit can start. `action` is `call_tool`; `command` is the `audit_website` MCP call that re-runs the audit, verbatim and safe to send unattended, written as the tool name, a space, and the arguments as one JSON object; `docs` is the absolute URL of the guide section for that tool. |
+
+```json
+{
+  "registry_outdated": true,
+  "current_registry_fingerprint": "9a8b7c6d5e4f",
+  "next_step": {
+    "action": "call_tool",
+    "command": "audit_website {\"url\":\"example.com\"}",
+    "docs": "https://anc.dev/mcp-skill#audit-a-website"
+  },
+  "scorecard": { "registry_fingerprint": "3f2a9c1b7e40", "...": "..." }
+}
+```
+
+All three fields are absent when anc.dev cannot read its current registry, which means not evaluated. They ride on every
+response that carries the result envelope: `/score/<target>/json`, the JSON answer and `complete` event of
+`POST /api/score`, and the `get_website_audit` and `audit_website` MCP results. A result the current call produced is
+never outdated. `next_step` is left off while the operator has fresh website audits switched off, and on an
+`audit_website` answer that returned the stored scorecard without auditing (`audited: false`), because the same call
+would return the same answer. A `get_website_audit` hit that carries `next_step` also carries
+`next_tool: "audit_website"`.
+
+The result page opens with a notice that names both registries and points at its Re-audit control and the audit form,
+and the markdown twin carries the same as one line under its freshness line. Each row of `list_website_audits` carries
+`registry_outdated`, and each row of the website board at `/scorecards` and its markdown twin carries an "older rules"
+mark when the flag is `true`. A row whose stored record cannot be read carries neither. The badge and the social card
+show no mark.
+
 ## `tool`
 
 Web identity. The CLI-only header fields (`tier`, `language`, `repo`, `install`) are absent on a web `tool` object.

@@ -38,6 +38,9 @@ export type AuditTier = 'registry' | 'cache' | 'live';
 
 export type AuditFreshness = { cached: boolean; scored_at: string | null; refresh_after: string | null };
 
+/** What to do next: `command` is a verbatim call that runs headless as written, `docs` an absolute URL. */
+export type NextStep = { action: 'call_tool'; command: string; docs: string };
+
 export type AuditEnvelope = {
   kind: Lane;
   tier: AuditTier;
@@ -54,6 +57,12 @@ export type AuditEnvelope = {
   source_sha?: string;
   target_url?: string;
   summary_html?: string;
+  /** Website only, computed when served: the scorecard records a registry other than the current one, or none. */
+  registry_outdated?: boolean;
+  /** Website only, computed when served: the prefix of the registry anc.dev scores under now. */
+  current_registry_fingerprint?: string;
+  /** Website only, present when `registry_outdated` is true: the call that re-runs the audit. */
+  next_step?: NextStep;
 };
 
 /** A web record younger than this serves from cache; it is also the refresh window `refresh_after` advertises. */

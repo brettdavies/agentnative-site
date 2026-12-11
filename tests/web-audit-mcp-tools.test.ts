@@ -42,6 +42,7 @@ import {
   stripeShaped,
   twoAnchorShaped,
 } from './helpers/declared-host-scorecards';
+import { requireDistBuild } from './helpers/dist';
 import { budgetKeyPrefix, memoryKv, memoryRateLimit } from './helpers/domain-budget-fakes';
 import { ardManifest, cardEntry, html, requestsTo, router, type Seen, sep2127Card } from './helpers/follow-fixtures';
 import { parseHtml } from './helpers/html-elements';
@@ -303,6 +304,121 @@ describe('get_website_audit', () => {
     const res = await callTool(env, 'get_website_audit', { url: 'http://169.254.169.254/' });
     expect(res.result?.isError).toBe(true);
   });
+
+  describe('a hit scored under another registry', () => {
+    const IP = '203.0.113.81';
+    const hitRecording = async (prefix: string | undefined, opts: { webEnabled?: boolean; scoredAt?: string } = {}) =>
+      makeEnv({
+        webEnabled: opts.webEnabled,
+        cachePrefill: {
+          [await keyFor('https://example.com/', SPEC_VERSION)]: {
+            spec_version: SPEC_VERSION,
+            target_url: 'https://example.com/',
+            ...(opts.scoredAt === undefined ? {} : { scored_at: opts.scoredAt }),
+            scorecard: { badge: { score_pct: 88 }, ...(prefix === undefined ? {} : { registry_fingerprint: prefix }) },
+          },
+        },
+      });
+    const RERUN = {
+      next_tool: 'audit_website',
+      next_step: {
+        action: 'call_tool',
+        command: 'audit_website {"url":"example.com"}',
+        docs: 'https://anc.dev/mcp-skill#audit-a-website',
+      },
+    };
+
+    test('another prefix reads outdated and points at audit_website', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(OTHER_REGISTRY_PREFIX), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({
+        found: true,
+        registry_outdated: true,
+        current_registry_fingerprint: await currentRegistryPrefixOfProjection(),
+        ...RERUN,
+      });
+    });
+
+    test('no recorded prefix reads outdated', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(undefined), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: true, ...RERUN });
+    });
+
+    // An agent sends the command as written, so it must name a served tool with
+    // arguments its input schema takes, and the docs anchor must exist in the
+    // guide the build ships.
+    test('the re-run step names a call audit_website accepts and a guide section that exists', async () => {
+      const env = await hitRecording(OTHER_REGISTRY_PREFIX);
+      const body = jsonContent(await callTool(env, 'get_website_audit', { url: 'example.com' }));
+      const step = body.next_step as { command: string; docs: string };
+      const space = step.command.indexOf(' ');
+      const [name, args] = [step.command.slice(0, space), JSON.parse(step.command.slice(space + 1))];
+      const { body: listed } = await mcpRpc(env, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+      const tool = (
+        (listed.result?.tools ?? []) as Array<{
+          name: string;
+          inputSchema: { properties: Record<string, unknown>; required?: string[] };
+        }>
+      ).find((t) => t.name === name);
+      expect(tool?.name).toBe('audit_website');
+      expect(Object.keys(args).filter((key) => !(key in (tool?.inputSchema.properties ?? {})))).toEqual([]);
+      expect((tool?.inputSchema.required ?? []).filter((key) => !(key in args))).toEqual([]);
+      requireDistBuild(join(REPO_ROOT, 'dist'));
+      const guide = await readFile(join(REPO_ROOT, 'dist', 'mcp-skill.html'), 'utf8');
+      expect(new URL(step.docs).pathname).toBe('/mcp-skill');
+      expect(guide).toContain(`id="${new URL(step.docs).hash.slice(1)}"`);
+    });
+
+    // A step whose call answers from the cache would come back on every call.
+    test('with fresh audits switched off, an outdated hit names no next step', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }), 'get_website_audit', {
+          url: 'example.com',
+        }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: true });
+      expect(body).not.toHaveProperty('next_tool');
+      expect(body).not.toHaveProperty('next_step');
+    });
+
+    test('audit_website answering from the cache flags the scorecard but names no re-run step', async () => {
+      const disabled = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }),
+          'audit_website',
+          {
+            url: 'example.com',
+          },
+          IP,
+        ),
+      );
+      const reused = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { scoredAt: new Date().toISOString() }),
+          'audit_website',
+          { url: 'example.com' },
+          IP,
+        ),
+      );
+      for (const body of [disabled, reused]) {
+        expect(body).toMatchObject({ audited: false, source: 'cache', registry_outdated: true });
+        expect(body).not.toHaveProperty('next_step');
+      }
+    });
+
+    test('the current prefix reads current and names no next step', async () => {
+      const current = await currentRegistryPrefixOfProjection();
+      const body = jsonContent(
+        await callTool(await hitRecording(current), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: false, current_registry_fingerprint: current });
+      expect(body).not.toHaveProperty('next_tool');
+      expect(body).not.toHaveProperty('next_step');
+    });
+  });
 });
 
 describe('get_website_audit read-time enrichment', () => {
@@ -544,6 +660,12 @@ function listedRow(domain: string, publicListing?: boolean): ListedObject {
   return { key, customMetadata };
 }
 
+const OTHER_REGISTRY_PREFIX = '3f2a9c1b7e40';
+
+async function currentRegistryPrefixOfProjection(): Promise<string> {
+  return registryFingerprintPrefix(JSON.parse((await projections()).registry) as WebAuditRegistry);
+}
+
 // The domains rendered as user (on-demand) rows on the /web markdown board,
 // pulled from the /web/<domain> link in each on-demand table row.
 describe('list_website_audits', () => {
@@ -664,6 +786,50 @@ describe('list_website_audits', () => {
 
     expect(mcpUserRows).toEqual(boardUserRows);
     expect(mcpUserRows).toEqual(['another-in.dev', 'opted-in.dev']);
+  });
+
+  // Each row's flag compares the prefix its own record's metadata carries with
+  // the current registry: a curated row finds its record in the listing at the
+  // aggregate rebuild's key, a user row is that listing. A row whose record is
+  // not listed carries no flag.
+  test('each row flags an audit scored under another registry, or none, and leaves an unreadable row unflagged', async () => {
+    const current = await currentRegistryPrefixOfProjection();
+    const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
+    const userRow = (domain: string, prefix?: string) => {
+      const listed = listedRow(domain, true);
+      if (prefix !== undefined) listed.customMetadata = { ...listed.customMetadata, registry_fingerprint: prefix };
+      return listed;
+    };
+    const env = await makeEnv({
+      cachePrefill: {
+        [CURATED_AGGREGATE_KEY]: curatedAggregate(['older.dev', 'current.dev', 'unstamped.dev', 'unread.dev']),
+      },
+      listPages: [
+        [
+          { key: await keyOf('older.dev'), customMetadata: { registry_fingerprint: OTHER_REGISTRY_PREFIX } },
+          { key: await keyOf('current.dev'), customMetadata: { registry_fingerprint: current } },
+          { key: await keyOf('unstamped.dev'), customMetadata: { registry_fingerprint: 'unknown' } },
+          userRow('user-older.dev', OTHER_REGISTRY_PREFIX),
+          userRow('user-current.dev', current),
+          userRow('user-legacy.dev'),
+        ],
+      ],
+    });
+    const flags = (body: Record<string, unknown>) =>
+      Object.fromEntries(
+        (body.entries as Array<{ domain: string; registry_outdated?: boolean }>).map((e) => [
+          e.domain,
+          'registry_outdated' in e ? e.registry_outdated : 'absent',
+        ]),
+      );
+    const curated = { 'older.dev': true, 'current.dev': false, 'unstamped.dev': true, 'unread.dev': 'absent' };
+    expect(flags(jsonContent(await callTool(env, 'list_website_audits', {})))).toEqual(curated);
+    expect(flags(jsonContent(await callTool(env, 'list_website_audits', { view: 'all' })))).toEqual({
+      ...curated,
+      'user-older.dev': true,
+      'user-current.dev': false,
+      'user-legacy.dev': true,
+    });
   });
 
   test('the tool description presents the board as curated + opted-in', async () => {
@@ -1248,6 +1414,9 @@ describe('web-audit MCP freshness envelope', () => {
     }
     expect(body.audited).toBe(true);
     expect(body.source).toBe('fresh-audit');
+    // A result this call produced is scored under the current registry.
+    expect(body.registry_outdated).toBe(false);
+    expect(body).not.toHaveProperty('next_step');
     const stored = JSON.parse(store.get(await keyFor(TARGET, SPEC_VERSION)) as string) as { scored_at: string };
     expect(freshnessOf(body)).toEqual({
       cached: false,

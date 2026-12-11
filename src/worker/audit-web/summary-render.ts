@@ -23,6 +23,7 @@ import { richHtml } from './rich-text';
 import { freshnessHtml, registrySentence } from './summary-freshness';
 import { type WebSummaryInput, webSummaryView } from './summary-input';
 import { RELATIVE_LABEL, RELATIVE_SUBLABEL, STATUS_ORDER } from './summary-labels';
+import { registryNoticeHtml } from './summary-registry';
 import { renderItems, renderLane } from './summary-render-checks';
 import { declaredHostsHtml } from './summary-render-hosts';
 import { transientReasonHtml } from './summary-transient';
@@ -122,7 +123,7 @@ export function buildWebSummaryBody(input: WebSummaryInput): string {
         control: null,
       });
 
-  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${renderBigScore(
+  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${registryNoticeHtml(input.registryCurrency, input.domain)}${renderBigScore(
     {
       pct: model.relative,
       label: RELATIVE_LABEL,

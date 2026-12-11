@@ -201,7 +201,11 @@ upgraded, so it names the same record as the bare host.
   hit, `{ found: false, in_progress: true, started_at }` while an audit for that host is already running, or
   `{ found: false, next_tool: "audit_website" }` on a miss. A read of a `www.<domain>` host that cannot reach the
   `<domain>` record returns `isError: true` with `cache_unavailable`; retry in 30 seconds, because the scorecard has not
-  been removed.
+  been removed. When anc.dev can read its current check registry, a hit also carries `registry_outdated` and
+  `current_registry_fingerprint`. When `registry_outdated` is `true`, the scorecard was scored under an earlier check
+  registry or records none, and while fresh audits are switched on the hit adds `next_tool: "audit_website"` and a
+  `next_step` whose `command` is the `audit_website` call that re-runs it: the tool name, a space, and its arguments as
+  one JSON object.
 - `audit_website` (metered fresh audit): runs a fresh audit and returns a single terminal envelope. There are no
   progress notifications: the server runs stateless per-request. A cached result younger than one minute is returned
   without re-running. Gated by `WEB_AUDIT_ENABLED` + `WEB_AUDIT_LIMITER_IP` (30 per hour per IP, no anon fallback).
@@ -211,7 +215,8 @@ upgraded, so it names the same record as the bare host.
   one keeps the stored choice. The tool takes `url`, `site_type`, and `follow_declarations` only; any other argument,
   `public_listing` included, is refused with `isError: true` before a limit is spent or an audit runs.
 - `list_website_audits`: the website half of the leaderboard, curated by default; `view: "all"` adds the user-submitted
-  domains that opted in to public listing. Each entry carries `scorecard_url`.
+  domains that opted in to public listing. Each entry carries `scorecard_url`, and `registry_outdated` when both its
+  stored record and the current check registry can be read.
 - `set_website_public_listing` (listing write): pass a `url` and a boolean `public_listing`; it opts a site in to or out
   of the user-submitted rows of `list_website_audits` and changes nothing else. Call it only when the user asks to list
   a site or to take it off the board. It needs a stored audit: on a miss it answers `{ changed: false, found: false, next_tool:

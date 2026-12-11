@@ -17,6 +17,7 @@ import { WEBMCP_SCRIPT } from '../src/shared/webmcp-script';
 import { _resetResultCaches, badgeAliasRedirect, handleResultRoute, type ResultEnv } from '../src/worker/audit/result';
 import { sha256Hex, keyFor as webKeyFor } from '../src/worker/audit-web/cache';
 import { webEnvelope } from '../src/worker/audit-web/core';
+import { registryFingerprintPrefix, type WebAuditRegistry } from '../src/worker/audit-web/registry';
 import { handleScoreOg } from '../src/worker/og/route';
 import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
@@ -755,6 +756,100 @@ describe('website records', () => {
     const twin = await (await route('/score/anc.dev/md', env)).text();
     const line = twin.split('\n').find((l) => l.startsWith('Scored 2026-09-10T20:00:00.000Z.'));
     expect(line).toEndWith('Registry version not recorded.');
+  });
+
+  describe('a scorecard scored under another registry', () => {
+    const OTHER_PREFIX = '3f2a9c1b7e40';
+    const currentPrefix = async () =>
+      registryFingerprintPrefix(JSON.parse(await webRegistryJson()) as WebAuditRegistry);
+    // Fresh audits on unless a case turns them off: the re-run step is offered only when audit_website can audit.
+    const envRecording = async (prefix: string | undefined, overrides: Overrides = {}, auditsOn = true) => {
+      const scorecard = { ...WEB_RECORD.scorecard, ...(prefix === undefined ? {} : { registry_fingerprint: prefix }) };
+      const env = await seededEnv({
+        ...overrides,
+        cache: { [await webKeyFor('https://anc.dev/', SPEC_VERSION)]: { ...WEB_RECORD, scorecard } },
+      });
+      return auditsOn ? Object.assign(env, { MCP_ENABLED: 'true', WEB_AUDIT_ENABLED: 'true' }) : env;
+    };
+    const reads = async (env: TestEnv) => ({
+      json: (await (await route('/score/anc.dev/json', env)).json()) as Record<string, unknown>,
+      page: await (await route('/score/anc.dev', env)).text(),
+      twin: await (await route('/score/anc.dev/md', env)).text(),
+    });
+    const RERUN_STEP = {
+      action: 'call_tool',
+      command: 'audit_website {"url":"anc.dev"}',
+      docs: 'https://anc.dev/mcp-skill#audit-a-website',
+    };
+
+    test('another prefix: the JSON flags it with the re-run step, the page opens with the notice, the twin carries the line', async () => {
+      const current = await currentPrefix();
+      const { json, page, twin } = await reads(await envRecording(OTHER_PREFIX));
+      expect(json).toMatchObject({
+        registry_outdated: true,
+        current_registry_fingerprint: current,
+        next_step: RERUN_STEP,
+      });
+      expect((json.scorecard as { registry_fingerprint?: string }).registry_fingerprint).toBe(OTHER_PREFIX);
+      const notice = (await parseHtml(page)).querySelector('[data-web-audit-registry-outdated]');
+      expect(notice?.getAttribute('class')).toBe('scorecard-audience-banner');
+      expect(notice?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        `Scored under older check rules This audit ran under check registry ${OTHER_PREFIX}; the current registry is ${current}. A fresh audit scores the site under the current checks. Re-audit from the control above or the audit form, or call the audit_website MCP tool.`,
+      );
+      expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/audit?lane=web&target=anc.dev');
+      // The notice sits between the spine, which holds the Re-audit control it points at, and the score.
+      expect(page).toMatch(/<\/header>\s*<section class="scorecard-audience-banner" data-web-audit-registry-outdated>/);
+      expect(page.indexOf('data-web-audit-registry-outdated')).toBeLessThan(page.indexOf('class="result-score'));
+      expect(twin.split('\n')).toContain(
+        `**Scored under older check rules.** This audit ran under check registry \`${OTHER_PREFIX}\`; the current registry is \`${current}\`. Re-audit at [https://anc.dev/audit?lane=web&target=anc.dev](https://anc.dev/audit?lane=web&target=anc.dev), or call the \`audit_website\` MCP tool with \`{"url":"anc.dev"}\`.`,
+      );
+      expect(twin).not.toContain('<section');
+    });
+
+    test('no recorded prefix reads as another registry on every representation', async () => {
+      const current = await currentPrefix();
+      const { json, page, twin } = await reads(await envRecording(undefined));
+      expect(json).toMatchObject({
+        registry_outdated: true,
+        current_registry_fingerprint: current,
+        next_step: RERUN_STEP,
+      });
+      const notice = (await parseHtml(page)).querySelector('[data-web-audit-registry-outdated]');
+      expect(notice?.textContent).toContain(
+        `This audit recorded no check registry version; the current registry is ${current}.`,
+      );
+      expect(twin).toContain(
+        `**Scored under older check rules.** This audit recorded no check registry version; the current registry is \`${current}\`.`,
+      );
+    });
+
+    test('with fresh audits switched off, the JSON still flags it but offers no re-run step', async () => {
+      const { json, page } = await reads(await envRecording(OTHER_PREFIX, {}, false));
+      expect(json.registry_outdated).toBe(true);
+      expect(json).not.toHaveProperty('next_step');
+      expect(page).toContain('data-web-audit-registry-outdated');
+    });
+
+    test('the current prefix: the JSON reads false with no step, and neither the page nor the twin carries a notice', async () => {
+      const current = await currentPrefix();
+      const { json, page, twin } = await reads(await envRecording(current));
+      expect(json.registry_outdated).toBe(false);
+      expect(json.current_registry_fingerprint).toBe(current);
+      expect(json).not.toHaveProperty('next_step');
+      expect(page).not.toContain('data-web-audit-registry-outdated');
+      expect(twin).not.toContain('older check rules');
+    });
+
+    test('an unreadable registry leaves the fields and the notice out rather than guessing', async () => {
+      const { json, page, twin } = await reads(
+        await envRecording(OTHER_PREFIX, { assets: { '/_internal/web-audit-registry.json': 'not json' } }),
+      );
+      for (const field of ['registry_outdated', 'current_registry_fingerprint', 'next_step']) {
+        expect(json).not.toHaveProperty(field);
+      }
+      expect(page).not.toContain('data-web-audit-registry-outdated');
+      expect(twin).not.toContain('older check rules');
+    });
   });
 
   test('/score/anc.dev.html and /score/anc.dev/ canonicalize to /score/anc.dev without reaching the assets binding', async () => {
