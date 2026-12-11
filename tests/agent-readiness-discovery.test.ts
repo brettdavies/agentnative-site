@@ -268,11 +268,11 @@ describe('MCP descriptor aliases — 301 to the canonical (R9)', () => {
   });
 
   for (const path of MCP_DESCRIPTOR_ALIASES) {
-    test(`${path} — non-GET returns 405 Allow: GET`, async () => {
+    test(`${path} — non-GET returns 405 Allow: GET, HEAD`, async () => {
       const env = makeEnv();
       const res = await worker.fetch(req(`https://anc.dev${path}`, { method: 'POST' }), env, {} as ExecutionContext);
       expect(res.status).toBe(405);
-      expect(res.headers.get('Allow')).toBe('GET');
+      expect(res.headers.get('Allow')).toBe('GET, HEAD');
     });
   }
 
@@ -380,14 +380,14 @@ describe('SEP-2127 server card and ARD manifest: worker red-team', () => {
     expect(res.headers.get('Content-Type')).toBe('application/mcp-server-card+json; charset=utf-8');
   });
 
-  test('a non-GET on /mcp/server-card returns 405 Allow: GET', async () => {
+  test('a non-GET on /mcp/server-card returns 405 Allow: GET, HEAD', async () => {
     const res = await worker.fetch(
       req('https://anc.dev/mcp/server-card', { method: 'POST' }),
       makeEnv(),
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('Allow')).toBe('GET');
+    expect(res.headers.get('Allow')).toBe('GET, HEAD');
   });
 
   test('a malformed card seed returns 503 instead of an unhandled exception', async () => {
@@ -410,14 +410,14 @@ describe('SEP-2127 server card and ARD manifest: worker red-team', () => {
     expect(manifest.entries[0].url).toBe('https://anc.dev/mcp/server-card');
   });
 
-  test('a non-GET on the ARD manifest returns 405 Allow: GET', async () => {
+  test('a non-GET on the ARD manifest returns 405 Allow: GET, HEAD', async () => {
     const res = await worker.fetch(
       req('https://anc.dev/.well-known/ard.json', { method: 'POST' }),
       makeEnv(),
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('Allow')).toBe('GET');
+    expect(res.headers.get('Allow')).toBe('GET, HEAD');
   });
 
   test("ARD's predecessor path 301s to the manifest on the request's origin and serves no body", async () => {
@@ -432,14 +432,14 @@ describe('SEP-2127 server card and ARD manifest: worker red-team', () => {
     expect(await res.text()).toBe('');
   });
 
-  test("a non-GET on ARD's predecessor path returns 405 Allow: GET", async () => {
+  test("a non-GET on ARD's predecessor path returns 405 Allow: GET, HEAD", async () => {
     const res = await worker.fetch(
       req('https://anc.dev/.well-known/ai-catalog.json', { method: 'POST' }),
       makeEnv(),
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('Allow')).toBe('GET');
+    expect(res.headers.get('Allow')).toBe('GET, HEAD');
   });
 
   test('a missing ARD manifest seed returns 503 instead of an unhandled exception', async () => {
@@ -510,7 +510,7 @@ describe('/.well-known/api-catalog — worker red-team', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('Allow')).toBe('GET');
+    expect(res.headers.get('Allow')).toBe('GET, HEAD');
   });
 
   test('Accept: text/markdown still returns linkset+json (GET intercept precedes CN rewrite)', async () => {

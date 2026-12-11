@@ -466,7 +466,7 @@ function discoveryGetOnly405(): Response {
   return new Response('method not allowed\n', {
     status: 405,
     headers: {
-      Allow: 'GET',
+      Allow: 'GET, HEAD',
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
     },
