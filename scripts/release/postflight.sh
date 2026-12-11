@@ -77,12 +77,15 @@
 #   - ~/.claude/skills/1password/scripts/read_field.sh (for staging CF Access token)
 
 set -euo pipefail
-# +a: allexport would export every value assigned below, the Access token included.
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
 { set +ax; } 2>/dev/null
 
 # Un-exported before the first child starts, so no child's environment holds them.
 # delegate_to_subscript --with-access-token re-exports them for the MCP smoke alone.
 export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# A name the caller exports stays exported when assigned, and this one holds the token.
+export -n ACCESS_HEADERS
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 readonly REPO_ROOT

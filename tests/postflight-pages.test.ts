@@ -138,7 +138,7 @@ function postflight(
       writeFileSync(join(bin, tool), recordsItsEnvironment(tool));
       chmodSync(join(bin, tool), 0o755);
     }
-    writeFileSync(join(bin, 'read_field.sh'), '#!/usr/bin/env bash\necho fixture-secret\n');
+    writeFileSync(join(bin, 'read_field.sh'), `#!/usr/bin/env bash\n${RECORD_CHILD}\necho fixture-secret\n`);
     chmodSync(join(bin, 'read_field.sh'), 0o755);
     writeFileSync(join(bin, 'home.html'), home);
     writeFileSync(join(bin, 'scorecards.html'), scorecards);
@@ -373,6 +373,23 @@ describe('postflight gates that read staging through CF Access', () => {
       env: source === 'exported' ? exported : {},
     });
     expect(urls.length).toBeGreaterThan(0);
+    expect(credentials).toContain('config carries the secret');
+    expect(children).toEqual([]);
+  });
+
+  // bash keeps a name exported when a script assigns it, so these are the names the
+  // scripts store the token under, already exported by the caller.
+  test.each([
+    ['postflight.sh', 'pages'],
+    ['preflight.sh', 'dist'],
+  ])('%s %s: a name the caller already exports carries the token to no child', (script, gate) => {
+    const { credentials, children } = postflight(HOME, SCORECARDS, {
+      script,
+      gate,
+      args: STAGING,
+      token: true,
+      env: { ACCESS_HEADERS: '', cid: '', csec: '' },
+    });
     expect(credentials).toContain('config carries the secret');
     expect(children).toEqual([]);
   });

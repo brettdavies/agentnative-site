@@ -87,12 +87,15 @@
 # uses --env staging|prod with the same shape.
 
 set -euo pipefail
-# +a: allexport would export every value assigned below, the Access token included.
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
 { set +ax; } 2>/dev/null
 
 # Un-exported before the first child starts, so no child's environment holds them. Each
 # gate reads the token from 1Password and gives it only to the child that needs it.
 export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# A name the caller exports stays exported when assigned, and these hold the token.
+export -n ACCESS_HEADERS cid csec
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 readonly REPO_ROOT

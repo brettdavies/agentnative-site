@@ -172,6 +172,11 @@ describe('postflight backport gate', () => {
   test.each([
     ['a title that only contains the version', `docs: record what ${STAMP} shipped`],
     ['the version with a dot replaced', `chore(release): sync dev after ${STAMP.replace('.', 'x')}`],
+    [
+      'a title that quotes the subject after other words',
+      `docs: why chore(release): sync dev after ${STAMP} landed late`,
+    ],
+    ['a longer version that starts with this one', `chore(release): sync dev after ${STAMP}5`],
   ])('does not pass %s, as a merged PR or as a dev commit', (_name, title) => {
     const pr = { number: 512, title, headRefName: 'docs/notes', mergedAt: '2026-11-05T20:00:00Z' };
     const { output } = backportWith(standIn('gh-stray-', MAIN_PRS, [pr]), repoWithDev(title));
