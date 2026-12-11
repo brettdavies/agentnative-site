@@ -1,0 +1,11 @@
+{
+  "skill_repository": "brettdavies/agent-skills",
+  "skill_commit": "22ea7cc2a99a5831a36c40bee0513b7dcf2ce31d",
+  "captured": {
+    "submit-*.json": "submit.py --classify --json over crafted page snapshots; submit-error.json is submit.py --json with no --origin",
+    "render.txt": "report.py render snapshot.json; markdown kept as .txt so the repo lint leaves it as captured"
+  },
+  "hand_written": {
+    "worse-*.json": "report.py has no worse verb at this commit; the shape is the search-presence-worse version 1 schema the monitor reads"
+  }
+}

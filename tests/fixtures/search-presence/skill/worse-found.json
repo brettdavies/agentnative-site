@@ -1,0 +1,23 @@
+{
+  "schema": "search-presence-worse",
+  "version": 1,
+  "snapshot": "snapshot.json",
+  "worse": [
+    {
+      "rule": "What anc.dev serves crawlers",
+      "id": "U1",
+      "subject": null,
+      "before": { "status": "pass", "at": "2026-12-07T09:37:00Z", "snapshot": "earlier/snapshot.json" },
+      "after": { "status": "fail", "at": "2026-12-14T09:00:00Z" }
+    },
+    {
+      "rule": "Bing, per URL",
+      "id": "B5",
+      "subject": "https://anc.dev/p1",
+      "before": { "value": "known", "at": "2026-12-07T09:37:00Z", "snapshot": "earlier/snapshot.json" },
+      "after": { "value": "unknown", "at": "2026-12-14T09:00:00Z" }
+    }
+  ],
+  "not_measured": [],
+  "counts": { "bing": null, "brave": null, "commoncrawl": null }
+}
