@@ -281,9 +281,10 @@ state until the next rescore rebuilds it.
 ### Board view
 
 The two ways the website board at `/scorecards` (and its markdown twin) renders the ranked list: the curated view shows
-only the leaderboard aggregate's registry-seeded rows; the all view, the default, adds the non-expired audits of
-user-submitted sites that opted in to public listing, read live rather than from the aggregate. The MCP board listing
-offers both views, defaults to curated, and caps the user-submitted rows at 100. The homepage pane is curated only.
+only the leaderboard aggregate's registry-seeded rows; the all view, the default, adds the non-expired, public-vantage
+audits of user-submitted sites that opted in to public listing, read live rather than from the aggregate. The MCP board
+listing offers both views, defaults to curated, and caps the user-submitted rows at 100. The homepage pane is curated
+only.
 
 ### Public listing
 
@@ -308,12 +309,13 @@ it, that re-audit replaces the result as any audit would.
 
 ### Web rescore
 
-The batch process that re-audits the curated board domains that are due (never audited, not audited within its rotation
-window, or scored under another registry) and rebuilds the leaderboard aggregate. It takes them in rounds of up to 20,
-starting with the oldest, and rebuilds after each round until every due domain has had one attempt. It runs on a weekly
-schedule and after each deploy; only one batch runs at a time, so overlapping triggers coalesce rather than
-double-spending the audit budget. It is what keeps the board's live scores fresh without committing any scorecard
-snapshots. Distinct from an on-demand audit of a single domain, which caches its own result without starting a batch.
+The batch process that re-audits the curated board domains that are due (never audited, not audited within the batch's
+rotation window, or scored under another registry; all of them after a registry or follow-switch change) and rebuilds the
+leaderboard aggregate. It takes them in rounds of up to 20, starting with the oldest, and rebuilds after each round until
+every due domain has had one attempt. It runs on a weekly schedule and after each deploy; only one batch runs at a time,
+so overlapping triggers coalesce rather than double-spending the audit budget. It is what keeps the board's live scores
+fresh without committing any scorecard snapshots. Distinct from an on-demand audit of a single domain, which caches its
+own result without starting a batch.
 
 ### Site fold
 
