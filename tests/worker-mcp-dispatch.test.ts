@@ -440,7 +440,7 @@ describe('GET /mcp.json — pointer alias', () => {
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
   });
 
-  test('non-GET returns 405 Allow: GET', async () => {
+  test('non-GET returns 405 Allow: GET, HEAD', async () => {
     const env = makeEnv();
     const res = await worker.fetch(
       new Request('https://anc.dev/mcp.json', { method: 'PUT' }),
@@ -448,7 +448,7 @@ describe('GET /mcp.json — pointer alias', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
   });
 
   test('redirects even when MCP_ENABLED is off (descriptor bypasses kill switch)', async () => {
@@ -474,7 +474,7 @@ describe('GET /.well-known/mcp — pointer alias', () => {
     expect(res.headers.get('location')).toBe('https://anc-staging.dev/.well-known/mcp/server-card.json');
   });
 
-  test('non-GET returns 405 Allow: GET', async () => {
+  test('non-GET returns 405 Allow: GET, HEAD', async () => {
     const env = makeEnv();
     const res = await worker.fetch(
       new Request('https://anc.dev/.well-known/mcp', { method: 'PUT' }),
@@ -482,7 +482,7 @@ describe('GET /.well-known/mcp — pointer alias', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
   });
 });
 

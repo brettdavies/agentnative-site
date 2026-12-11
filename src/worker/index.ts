@@ -35,7 +35,7 @@ import type { OgRenderedMessage } from '../shared/og-render';
 import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
 import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
-import { classifyGatewayRequest, detectMcpFormat, detectPreference } from './accept';
+import { classifyGatewayRequest, detectMcpFormat, detectPreference, isGetOrHead } from './accept';
 import { type AuditApiEnv, handleAuditApi, isAuditApiPath } from './audit/api';
 import type { AuditJob } from './audit/job';
 import { badgeAliasRedirect, handleResultRoute, type ResultEnv } from './audit/result';
@@ -133,7 +133,8 @@ function serveSite(request: Request, env: Env, ctx: ExecutionContext): Promise<R
     runWithHitMinPurge(ctx, async () => {
       const response = await handleSiteRequest(request, env, ctx);
       await flushHitMinPurge();
-      return response;
+      // HEAD is GET without the content (RFC 9110 §9.3.2), whichever route answered.
+      return request.method === 'HEAD' ? new Response(null, response) : response;
     }),
   );
 }
@@ -465,7 +466,7 @@ function discoveryGetOnly405(): Response {
   return new Response('method not allowed\n', {
     status: 405,
     headers: {
-      Allow: 'GET',
+      Allow: 'GET, HEAD',
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
     },
@@ -532,23 +533,25 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return handleWebBackfill(request, env as WebBackfillTriggerEnv, ctx);
   }
 
+  const isRead = isGetOrHead(request.method);
+
   // SEP-1649 server card, superseded by the SEP-2127 card below: the
   // well-known path serves the JSON document from
   // dist/_internal/mcp-server-card.json, origin-rewritten at serve time;
   // the pointer aliases 301 to it so one body exists with no ambiguous
   // duplicates.
   if (pathname === MCP_DESCRIPTOR_CANONICAL_PATH && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     const body = await buildMcpDescriptorJsonBody(request, env);
     if (body === null) return discoveryMetadataUnavailable();
     return mcpDescriptorJsonResponse(body);
   }
   if (MCP_DESCRIPTOR_ALIAS_PATHS.has(pathname) && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     return discoveryRedirect(request, MCP_DESCRIPTOR_CANONICAL_PATH);
   }
   if (pathname === ARD_LEGACY_PATH && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     return discoveryRedirect(request, ARD_MANIFEST_PATH);
   }
 
@@ -556,13 +559,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // manifest lists. The /mcp branch below matches its path exactly, so the
   // card needs a branch of its own ahead of the asset dispatch.
   if (pathname === MCP_SERVER_CARD_PATH && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     const body = await buildOriginAwareJsonBody(request, env, MCP_SERVER_CARD_SEED_PATH, rewriteServerCard);
     if (body === null) return discoveryMetadataUnavailable();
     return mcpDescriptorJsonResponse(body, `${MCP_SERVER_CARD_TYPE}; charset=utf-8`);
   }
 
-  if (DISCOVERY_GET_ONLY_PATHS.has(pathname) && request.method !== 'GET' && request.method !== 'OPTIONS') {
+  if (DISCOVERY_GET_ONLY_PATHS.has(pathname) && !isRead && request.method !== 'OPTIONS') {
     return discoveryGetOnly405();
   }
 
@@ -572,7 +575,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // local previews stay self-consistent with the other discovery surfaces,
   // stamp `application/linkset+json`, open CORS (public discovery surface),
   // and mark the response noindex.
-  if (pathname === '/.well-known/api-catalog' && request.method === 'GET') {
+  if (pathname === '/.well-known/api-catalog' && isRead) {
     const body = await buildOriginAwareJsonBody(request, env, '/.well-known/api-catalog', rewriteApiCatalog);
     if (body === null) return discoveryMetadataUnavailable();
     return discoveryCatalogResponse(body, 'application/linkset+json; charset=utf-8');
@@ -580,7 +583,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
 
   // /.well-known/ard.json: the ARD manifest, whose one entry lists the
   // SEP-2127 card, origin-rewritten like every other discovery surface.
-  if (pathname === ARD_MANIFEST_PATH && request.method === 'GET') {
+  if (pathname === ARD_MANIFEST_PATH && isRead) {
     const body = await buildOriginAwareJsonBody(request, env, ARD_MANIFEST_PATH, rewriteArdManifest);
     if (body === null) return discoveryMetadataUnavailable();
     return discoveryCatalogResponse(body, `${ARD_MANIFEST_TYPE}; charset=utf-8`);
