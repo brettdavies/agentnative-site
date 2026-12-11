@@ -147,7 +147,7 @@ Considered and not built:
   - The sites: in the relay, beside the `audit.request` row in `handleAuditApi`, when the row's tier is `registry` or `cache` and its outcome `hit` or `hit_disabled` (`patched` is a listing change, not an audit); in `score_cli`, the `registry` and `live-cache` returns after `readCliTier`; in `audit_website`, the two `source: 'cache'` returns. Each adds through `ctx.waitUntil`, the MCP ones through the request context U1 carries, and a failed add writes `views.tally` and never reaches the answer.
   - The tally holds the count, not `SCORE_KV`: these tiers answer before Turnstile and the limiters, so a KV write per answer would let a scripted client drive unbounded KV writes and would lose most increments to KV's one-write-per-second-per-key refusal. A Durable Object add costs what a view already costs.
   - The key is a closed set of four labels, never the target: the answer asks for a count of how often the audit surfaces answered without a run, and a closed key keeps request input out of the store. Brett chose the four labels on 2026-12-10 (OQ8) over a count per target and a single daily total.
-  - An in-flight attach adds one under its lane and surface: the relay's `attach()` answer, `score_cli`'s attach return and `audit_website`'s `attached` result. It sends no notice, because the run it joined sends one; Brett chose on 2026-12-10 (OQ9) to count it so every visitor request shows in the digest.
+  - An in-flight attach adds one under its lane and surface: the relay's `attach()` answer, `score_cli`'s attach return and `audit_website`'s `attached` result. It sends no notice, because the run it joined sends one; Brett chose on 2026-12-10 (OQ9) to count it so every visitor request shows in the digest. The form's `202 in_progress` answer is not counted: the progress page re-polls it every 3 seconds, up to 20 times, so one visitor would count up to 20 times. Only a request that streams the running audit counts (OQ13).
   - Not counted: the CLI lane's post-discovery cache hit after admission (AE4), which is a run and sends a notice marked `cached`.
 
 ### Digest data source
@@ -434,7 +434,7 @@ Waits on: PR1, needed before this group can start: U2 calls U1's `sendOperatorEm
 
 ## Open Questions
 
-Brett answered all eleven on 2026-12-10. Each entry keeps its question and records his answer, which the units build.
+Brett answered all thirteen on 2026-12-10. Each entry keeps its question and records his answer, which the units build.
 
 - OQ1. **Daily cap on audit emails: 25, 50 or 100?** Recommend 50, provided the MCP count § Assumptions describes is in the tens: about ten times the sampled form volume, and still small enough that a flood is one cap email. **Answer (Brett, 2026-12-10): 100.** KTD4, AE5 and U1's and U2's counter scenarios use 100.
 - OQ2. **Should cache answers email too** (a form lookup that hits the registry or cache, a `score_cli` cache hit)? Recommend no: those tiers run before Turnstile and the limiters, so a scripted client could spend the cap for free. If yes, they share the cap and the subject says `cached`. **Answer (Brett, 2026-12-10): no email of their own; each is counted, and the daily digest shows the count.** R15, AE9 and KTD13; U2 builds the count and the digest line.
@@ -447,6 +447,8 @@ Brett answered all eleven on 2026-12-10. Each entry keeps its question and recor
 - OQ9. **Count in-flight attaches on the cached-answers line?** Recommend leaving them uncounted, since the run they joined sends its own notice. **Answer (Brett, 2026-12-10): count them,** so every visitor request shows in the digest. KTD13 and U2.
 - OQ10. **A search-presence run under a crawler preset counts as search-crawler views: accept?** Recommend accepting: the skill's default User-Agent is its own, and crawler-preset runs are rare manual checks. **Answer (Brett, 2026-12-10): accept, as recommended.** KTD12.
 - OQ11. **PR1's cap leaks in a burst: send first or count first?** PR1's code review measured 30 runs ending together sending 30 notices against a day count of 1. Recommend counting first in PR1, which keeps the cap and drops the notice of a run that ends in the same second as another, then moving the count into `ViewTally` in PR2 so none is dropped. **Answer (Brett, 2026-12-10): count first, and PR2 makes it exact, as recommended.** KTD4, U1 and U2.
+- OQ12. **Should `/privacy` name attaches in the cached-answer sentence?** The approved text says the digest counts audit requests "answered from an existing scorecard", which leaves out the attaches OQ9 added. Recommend adding "or from an audit already in progress" in both places. **Answer (Brett, 2026-12-10): keep the approved wording.** § Privacy page text.
+- OQ13. **Count the form's `202 in_progress` answer as an attach?** The progress page re-polls it every 3 seconds, up to 20 times. Recommend leaving it uncounted, since counting each poll turns one visitor into up to 20; the alternative counts the first 202 of each run. **Answer (Brett, 2026-12-10): leave it uncounted, as recommended.** KTD13.
 
 ## Operator steps
 
@@ -469,3 +471,8 @@ Brett answered all eleven on 2026-12-10. Each entry keeps its question and recor
 - 2026-12-10: PR1 (#632): /compound-engineering:ce-code-review round 1 ended (Opus, 379 s): 0 P0, 0 P1, 1 P2, ready with fixes. P2: runs that end together all read one day count, so a burst sends past the cap; Brett chose to count first (OQ11).
 - 2026-12-10: Brett's answers to OQ8 to OQ11 applied. The cached-answer key stays four labels; attaches are counted on that line; crawler-preset walks count as search-crawler views; PR1 writes the day count before sending, and PR2 moves it into `ViewTally`.
 - 2026-12-10: PR1 (#632): the ce-code-review P2 applied in 2caf27f (count written before the send; burst and write-failure tests); ready on that head.
+- 2026-12-10: PR2 (#638): /compound-engineering:ce-code-review round 1 started on f81207e.
+- 2026-12-10: PR2 (#638): /cso round 1 started on f81207e.
+- 2026-12-10: PR2 (#638): /cso round 1 ended (Opus, 124 s): 0 P0, 0 P1, no findings; a static diff-only run that marked itself partial.
+- 2026-12-10: PR2 (#638): /compound-engineering:ce-code-review round 1 ended (Opus, 1201 s): 0 P0, 0 P1, 1 P2, 1 P3, ready with fixes; P2 (the migration's rollback note) applied to the PR body. The P3 became OQ13.
+- 2026-12-10: Brett's answers to OQ12 and OQ13 applied: the approved `/privacy` wording stays, and the form's `202 in_progress` answer is not counted.
