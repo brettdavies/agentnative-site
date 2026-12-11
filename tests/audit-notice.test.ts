@@ -44,6 +44,8 @@ function setup(
     sendThrows?: boolean;
     readThrows?: boolean;
     writeThrows?: boolean;
+    /** KV refuses a second write to one key inside a second. */
+    oneWrite?: boolean;
   } = {},
 ) {
   const sent: SentMessage[] = [];
@@ -58,6 +60,7 @@ function setup(
       },
       async put(key: string, value: string, options?: { expirationTtl?: number }) {
         if (opts.writeThrows) throw new Error('kv write refused');
+        if (opts.oneWrite && puts.length > 0) throw new Error('KV PUT failed: 429 Too Many Requests');
         puts.push({ key, value, ttl: options?.expirationTtl });
         store.set(key, value);
       },
@@ -268,11 +271,23 @@ describe('audit notice: the daily cap', () => {
     expect(records[0]).toMatchObject({ outcome: 'counter_unavailable', day_count: null });
   });
 
-  test('a counter write that fails after a send still reads sent', async () => {
+  test('a counter write that fails sends nothing', async () => {
     const { env, sent } = setup({ writeThrows: true });
     const records = await run(env);
+    expect(sent).toEqual([]);
+    expect(records[0]).toMatchObject({ outcome: 'counter_unavailable', day_count: null });
+  });
+
+  test('runs that end together send only the email whose count was written', async () => {
+    const { env, sent, store } = setup({ oneWrite: true });
+    const { records } = await withLogCapture(() =>
+      Promise.all(Array.from({ length: 30 }, () => sendAuditNotice(env, notice(), NOW))),
+    );
     expect(sent).toHaveLength(1);
-    expect(records[0]).toMatchObject({ outcome: 'sent' });
+    expect(store.get(DAY_KEY)).toBe('1');
+    const outcomes = records.map((r) => r.record).filter((r) => r.scope === 'notify.audit-run');
+    expect(outcomes.filter((r) => r.outcome === 'sent')).toHaveLength(1);
+    expect(outcomes.filter((r) => r.outcome === 'counter_unavailable')).toHaveLength(29);
   });
 
   test('a send that throws is recorded, counted, and does not reject', async () => {

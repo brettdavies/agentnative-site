@@ -121,18 +121,20 @@ async function deliver(env: AuditNoticeEnv, notice: AuditNotice, finishedAt: Dat
     return uncounted('counter_unavailable');
   }
   const dayCount = before + 1;
+  try {
+    await kv.put(key, String(dayCount), { expirationTtl: COUNT_TTL_SECONDS });
+  } catch {
+    // KV refuses a second write to one key inside a second. Sending only after
+    // the write lands keeps runs that end together from all sending on one
+    // reading of the count.
+    return uncounted('counter_unavailable');
+  }
   let outcome: NoticeOutcome = 'capped';
   if (before < DAILY_CAP) {
     outcome = await sendOperatorEmail(env, { key: 'audit-notice', ...auditEmail(notice, finishedAt, dayCount) });
   } else if (before === DAILY_CAP) {
     const sent = await sendOperatorEmail(env, { key: 'audit-notice-cap', ...CAP_EMAIL });
     outcome = sent === 'sent' ? 'cap_notice' : sent;
-  }
-  try {
-    await kv.put(key, String(dayCount), { expirationTtl: COUNT_TTL_SECONDS });
-  } catch {
-    // KV refuses a second write to one key inside a second. A lost write
-    // undercounts the day, so the cap can run a few emails over.
   }
   return { outcome, dayCount };
 }
