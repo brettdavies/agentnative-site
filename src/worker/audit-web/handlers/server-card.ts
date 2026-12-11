@@ -11,6 +11,7 @@
 import { type CardShape, cardShape, isJsonObject, type JsonObject, parseJsonObject } from '../discovery-documents';
 import type { WebCheck } from '../registry';
 import { DOCUMENT_MAX_BODY_BYTES } from '../ssrf';
+import { firstFew } from './evidence-cap';
 import { type FieldRule, fieldProblems } from './json-fields';
 import type { EvidenceItem, HandlerContext, ProbeOutcome } from './types';
 
@@ -61,7 +62,7 @@ export async function runServerCard(check: WebCheck, ctx: HandlerContext): Promi
   }
   const problems = sep2127Problems(card, w);
   if (problems.length === 0) return { status: 'pass', evidence: [{ ...item, ok: true, why: [] }] };
-  return { status: 'broken', evidence: [{ ...item, ok: false, why: [problems.join('; ')] }] };
+  return { status: 'broken', evidence: [{ ...item, ok: false, why: [firstFew(problems).join('; ')] }] };
 }
 
 /** The row's evidence line: where the card was read and, when it falls short, how. */

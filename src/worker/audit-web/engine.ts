@@ -42,6 +42,7 @@ import { runAuthMd } from './handlers/auth-md';
 import { runContentWithoutJs } from './handlers/content-without-js';
 import { runCorsPreflight } from './handlers/cors-preflight';
 import { runDnsDoh } from './handlers/dns-doh';
+import { cutValue, firstFew } from './handlers/evidence-cap';
 import { runHttp, runLegacyAliasRedirects, runRetainedDocument } from './handlers/http';
 import { runLlmsTxtQuality } from './handlers/llms-txt-quality';
 import { runMarkdownFrontmatter } from './handlers/markdown-frontmatter';
@@ -213,14 +214,15 @@ function summarizeEvidence(check: WebCheck, outcome: ProbeOutcome): string {
     if (op === 'initialize' && outcome.status !== 'error') {
       const si = first.serverInfo as { name?: string } | null;
       return si?.name
-        ? `serverInfo ${si.name}, protocol ${first.protocolVersion}`
+        ? `serverInfo ${cutValue(si.name)}, protocol ${cutValue(first.protocolVersion)}`
         : 'no serverInfo in initialize result';
     }
     if (op === 'server-discover' && 'supported_versions' in first) {
       const versions = first.supported_versions as unknown[] | null;
       const si = first.serverInfo as { name?: string } | null;
       if (!Array.isArray(versions)) return 'no supportedVersions in the server/discover result';
-      return `supports ${versions.join(', ')}, serverInfo ${si?.name ?? 'missing'}`;
+      const supported = firstFew(versions.map(cutValue)).join(', ');
+      return `supports ${supported}, serverInfo ${cutValue(si?.name ?? 'missing')}`;
     }
     if ('tools' in first) {
       const tools = first.tools as unknown[] | null;
@@ -661,6 +663,7 @@ async function* auditWith(input: RunWebAuditInput, memo: RequestMemo): AsyncGene
     publicListing: input.publicListing,
     followDeclarations: following,
     declaredHosts: declared.trail,
+    declaredHostsOmitted: declared.omitted,
     siteHosts: site.siteHosts ?? undefined,
     registry: input.registry,
   });

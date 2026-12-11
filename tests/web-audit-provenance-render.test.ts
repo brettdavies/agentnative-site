@@ -103,6 +103,18 @@ describe('the Declared hosts slot', () => {
     expect(sectionMd(md, '## Declared hosts').match(/^- /gm)).toHaveLength(STRIPE_TRAIL.length);
   });
 
+  for (const [omitted, note] of [
+    [1, '1 more declared URL is not listed.'],
+    [3995, '3995 more declared URLs are not listed.'],
+  ] as const) {
+    test(`a trail that left ${omitted} out says so on the page and the twin`, () => {
+      const scorecard = { ...stripeShaped(), declared_hosts_omitted: omitted };
+      expect(textOf(page(scorecard))).toContain(`credited to stripe.dev. ${note}`);
+      expect(sectionMd(twin(scorecard), '## Declared hosts')).toContain(note);
+      expect(page(stripeShaped())).not.toContain('more declared URL');
+    });
+  }
+
   const STATES: Array<[string, () => Scorecard, TransientReason | undefined, string]> = [
     ['the follow field missing', preProvenance, undefined, 'Declared hosts: not recorded for this audit.'],
     [

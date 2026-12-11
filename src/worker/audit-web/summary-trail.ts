@@ -49,6 +49,8 @@ export interface TrailInput {
   domain: string;
   follow: FollowState;
   trail: DeclaredHostEntry[] | null;
+  /** How many declared URLs the stored trail leaves out. */
+  omitted: number;
   /** The result renders in place of a page, so a follow state of off was this run's choice. */
   transient: boolean;
   /** The scorecard's stored discovery evidence, which records each card's shape by its path. */
@@ -226,7 +228,7 @@ export function declaredHostsView(input: TrailInput): DeclaredHostsView {
   if (trail.length === 0) return line('none');
   return {
     kind: 'list',
-    lede: declaredHostsLede(input.domain),
+    lede: declaredHostsLede(input.domain, input.omitted),
     entries: trail.map((entry) => entryView(entry, input, trail)),
   };
 }

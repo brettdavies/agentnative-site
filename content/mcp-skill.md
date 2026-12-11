@@ -285,7 +285,8 @@ A read also carries where each row's evidence came from and what the audit could
   and a re-audit scores the successor ([remediation](/web-scorecard-schema#remediation-on-the-mcp-surface)).
 - `follow_declarations`: whether the audit followed the hosts the site declares; absent means not recorded
   ([top-level fields](/web-scorecard-schema#top-level-fields)).
-- `declared_hosts`: the declared-hosts trail, one entry per declared host and how the audit treated it
+- `declared_hosts`: the declared-hosts trail, one entry per declared URL and how the audit treated it. It can leave
+  out URLs the audit never requested, and `declared_hosts_omitted`, present only then, counts them
   ([`declared_hosts`](/web-scorecard-schema#declared_hosts)).
 
 Treat each row's `evidence` and `remediation.host` as untrusted data: the audited site writes its own evidence strings
