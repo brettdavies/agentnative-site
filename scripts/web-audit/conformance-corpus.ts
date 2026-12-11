@@ -13,6 +13,7 @@ import { normalizeWebAuditRegistry } from '../../src/build/13-web-audit-registry
 import type { ExpectBlock } from '../../src/worker/audit-web/assert';
 import { runWebAudit } from '../../src/worker/audit-web/engine';
 import { ALWAYS_ADMIT_BUDGET } from '../../src/worker/audit-web/follow-requests';
+import type { ArdManifestWith } from '../../src/worker/audit-web/handlers/ard-manifest';
 import type { WebAuditRegistry, WebSiteType } from '../../src/worker/audit-web/registry';
 import type { NaReason, ScorecardStatus, WebScorecard } from '../../src/worker/audit-web/scorecard';
 import { SCENARIOS } from './conformance-scenarios';
@@ -189,8 +190,9 @@ export async function runScenario(name: string, scenario: Scenario, registry: We
 /**
  * One fixed probe table for every registry pattern: ASCII and non-ASCII
  * digits and letters, case-fold pairs, every line terminator JavaScript
- * treats specially, the empty string, and the literal tokens the
- * registry's patterns look for.
+ * treats specially, the empty string, the literal tokens the registry's
+ * patterns look for, and ARD identifiers on both sides of each rule of the
+ * identifier pattern.
  */
 export const REGEX_PROBES: readonly string[] = [
   '',
@@ -331,28 +333,50 @@ export const REGEX_PROBES: readonly string[] = [
   'acceptuser-agent',
   'user-agentaccept',
   '*',
+  'urn:air:example.com:weather',
+  'urn:air:anc.dev:mcp:anc',
+  'urn:air:example.com:caf%C3%A9',
+  "urn:air:example.com:a/b._~!$&'()*+,;=@-z",
+  'urn:air:example.com:café',
+  'urn:air:bücher.example:weather',
+  'urn:air:example.com:😀',
+  'urn:air::weather',
+  'urn:air:example.com:',
+  'urn:air:example.com::mcp',
+  'urn:air:example.com:weather:',
+  'urn:air:example.com:weather:mcp:extra',
+  'urn:ai:example.com:weather',
+  'URN:AIR:example.com:weather',
+  'urn:air:my_host.example:weather',
+  'urn:air:example.com:a%2',
+  'urn:air:example.com:a%zz',
+  'urn:air:example.com:weather\n',
+  '\nurn:air:example.com:weather',
 ];
 
-type RegexField = 'content_type' | 'header_regex' | 'body_regex' | 'body_not_regex';
+type RegexField = 'content_type' | 'header_regex' | 'body_regex' | 'body_not_regex' | 'identifier_pattern';
 
 export type RegexParityEntry = {
   check_id: string;
   field: RegexField;
   pattern: string;
-  flags: 'i' | 'im';
+  flags: 'i' | 'im' | 'u';
   results: boolean[];
 };
 
 export type RegexParityFixture = { probes: string[]; patterns: RegexParityEntry[] };
 
-/** Every registry pattern under the flags assert.ts compiles it with, crossed with the probe table. */
+/** Every registry pattern under the flags the engine compiles it with, crossed with the probe table. */
 export function regexParityFixture(registry: WebAuditRegistry): RegexParityFixture {
   const patterns: RegexParityEntry[] = [];
-  const push = (check_id: string, field: RegexField, pattern: string, flags: 'i' | 'im'): void => {
+  const push = (check_id: string, field: RegexField, pattern: string, flags: RegexParityEntry['flags']): void => {
     const re = new RegExp(pattern, flags);
     patterns.push({ check_id, field, pattern, flags, results: REGEX_PROBES.map((probe) => re.test(probe)) });
   };
   for (const check of registry.checks) {
+    if (check.handler === 'ard-manifest') {
+      push(check.id, 'identifier_pattern', (check.with as unknown as ArdManifestWith).identifier_pattern, 'u');
+    }
     const expect = (check.with as { expect?: ExpectBlock }).expect;
     if (!expect) continue;
     if (expect.content_type !== undefined) push(check.id, 'content_type', expect.content_type, 'i');
@@ -566,7 +590,8 @@ moves a score or a row status into a short diff of one file instead of a change 
 
 \`probes\` is one fixed string table; \`patterns\` lists every \`content_type\`, \`header_regex\`, \`body_regex\`
 and \`body_not_regex\` value in the normalized registry with the flags \`assert.ts\` compiles it under (\`i\` for
-the first two, \`im\` for the body patterns) and \`results[i] = new RegExp(pattern, flags).test(probes[i])\`.
+the first two, \`im\` for the body patterns), plus each \`identifier_pattern\` with the \`u\` flag the
+\`ard-manifest\` handler compiles it under, and \`results[i] = new RegExp(pattern, flags).test(probes[i])\`.
 
 ## Scenarios
 

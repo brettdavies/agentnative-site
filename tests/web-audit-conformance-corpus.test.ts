@@ -12,9 +12,11 @@ import {
   generateCorpus,
   loadRegistry,
   REGISTRY_PATH,
+  type RegexParityFixture,
   SCENARIOS_DIR,
 } from '../scripts/web-audit/conformance-corpus';
 import { SCENARIOS } from '../scripts/web-audit/conformance-scenarios';
+import { type ArdManifestWith, ardManifestProblems } from '../src/worker/audit-web/handlers/ard-manifest';
 import { scoreWebAudit, universeMaxOf } from '../src/worker/audit-web/score';
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
 
@@ -31,6 +33,31 @@ function committedFiles(): Map<string, string> {
   walk(CORPUS_DIR, '');
   return out;
 }
+
+const ARD_IDENTIFIERS_ACCEPTED = [
+  'urn:air:example.com:weather',
+  'urn:air:anc.dev:mcp:anc',
+  'urn:air:example.com:caf%C3%A9',
+  "urn:air:example.com:a/b._~!$&'()*+,;=@-z",
+];
+
+const ARD_IDENTIFIERS_REJECTED = [
+  'urn:air:example.com:café',
+  'urn:air:bücher.example:weather',
+  'urn:air:example.com:😀',
+  'urn:air::weather',
+  'urn:air:example.com:',
+  'urn:air:example.com::mcp',
+  'urn:air:example.com:weather:',
+  'urn:air:example.com:weather:mcp:extra',
+  'urn:ai:example.com:weather',
+  'URN:AIR:example.com:weather',
+  'urn:air:my_host.example:weather',
+  'urn:air:example.com:a%2',
+  'urn:air:example.com:a%zz',
+  'urn:air:example.com:weather\n',
+  '\nurn:air:example.com:weather',
+];
 
 describe('web-audit conformance corpus', () => {
   const registry = loadRegistry();
@@ -186,6 +213,26 @@ describe('web-audit conformance corpus', () => {
     expect([...second.keys()].sort()).toEqual([...first.keys()].sort());
     for (const [name, content] of first) {
       if (second.get(name) !== content) throw new Error(`${name} differs between two generations`);
+    }
+  });
+
+  test('regex-parity.json holds the ARD identifier pattern under the u flag, with the verdicts the handler gives', () => {
+    const { probes, patterns } = JSON.parse(committedFiles().get('regex-parity.json') ?? 'null') as RegexParityFixture;
+    const ard = registry.checks.find((check) => check.id === 'ard')?.with as unknown as ArdManifestWith;
+    const rows = patterns.filter((row) => row.field === 'identifier_pattern');
+    expect(rows.map(({ check_id, pattern, flags }) => ({ check_id, pattern, flags }))).toEqual([
+      { check_id: 'ard', pattern: ard.identifier_pattern, flags: 'u' },
+    ]);
+    const cases = [
+      ...ARD_IDENTIFIERS_ACCEPTED.map((identifier) => ({ identifier, accepted: true })),
+      ...ARD_IDENTIFIERS_REJECTED.map((identifier) => ({ identifier, accepted: false })),
+    ];
+    for (const { identifier, accepted } of cases) {
+      const table = rows[0].results[probes.indexOf(identifier)];
+      const handler = !ardManifestProblems({ entries: [{ identifier }] }, ard).some((problem) =>
+        problem.includes('is not an ARD URN'),
+      );
+      expect({ identifier, table, handler }).toEqual({ identifier, table: accepted, handler: accepted });
     }
   });
 

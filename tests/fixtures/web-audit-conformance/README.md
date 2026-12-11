@@ -113,7 +113,8 @@ moves a score or a row status into a short diff of one file instead of a change 
 
 `probes` is one fixed string table; `patterns` lists every `content_type`, `header_regex`, `body_regex`
 and `body_not_regex` value in the normalized registry with the flags `assert.ts` compiles it under (`i` for
-the first two, `im` for the body patterns) and `results[i] = new RegExp(pattern, flags).test(probes[i])`.
+the first two, `im` for the body patterns), plus each `identifier_pattern` with the `u` flag the
+`ard-manifest` handler compiles it under, and `results[i] = new RegExp(pattern, flags).test(probes[i])`.
 
 ## Scenarios
 
