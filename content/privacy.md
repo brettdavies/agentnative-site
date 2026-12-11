@@ -26,11 +26,16 @@ Both are read in the moment to derive the fields above, then discarded.
 
 ## How long records are kept
 
-Every telemetry record the site keeps lives in one of three retention tiers, all on the site's hosting platform
-(Cloudflare). No third-party analytics infrastructure is involved.
+Every telemetry record the site keeps lives in one of four retention tiers, all on the site's hosting platform
+(Cloudflare), except the operator emails described under [Email to the operator](#email-to-the-operator), which stay in
+the operator's mailbox until the operator deletes them. No third-party analytics infrastructure is involved.
 
 - **Live tier, 7 days.** Raw operational events for day-to-day monitoring. The platform caps this window at seven days.
 - **Zone tier, 90 days.** Daily rollups: coarse aggregates, no per-request rows.
+- **Audit analytics tier, 3 months.** One row per command-line tool audit requested through the site's audit form or its
+  endpoint: the kind of input, the package manager, the tool name, whether the registry, the cache or a fresh audit
+  answered, the error code when there is one, timings, and the response status. The platform caps this window at three
+  months.
 - **Archive tier, indefinite.** Raw events in an open format, in storage the operator controls. This tier has no fixed
   expiry; records stay until the operator deletes them.
 
@@ -42,10 +47,21 @@ use, how pages perform.
 The operator cannot link a visit in one window to a visit in another. No persistent identifier exists in any record, and
 journey keys cannot be recovered once their window closes. Cross-window linkage is deliberately given up in the design.
 
+## Email to the operator
+
+The site emails the operator through Cloudflare's email service, to a mailbox at the operator's email provider, outside
+Cloudflare, where messages stay until the operator deletes them. An audit email goes out for each audit a visitor starts,
+up to a daily limit. It names the audited site or tool, its score, when the audit ran, whether the result was fresh or
+cached, whether it came from the site's audit form or from the MCP server, the client class and tool name the site
+derives for every request, and the MCP client's self-reported tool name when the request carries one. The site also
+emails the operator when an audit fails or a monitoring check finds a problem; those messages name what failed and, for
+an audit, its target. No email contains an IP address, a User-Agent string, or any identifier that links one visit to
+another.
+
 ## The performance beacon
 
 Pages served to browsers load the Cloudflare Web Analytics beacon, which measures page views and Core Web Vitals. The
-beacon is cookieless. Through it Cloudflare collects the page URL, performance timings, and the browser type. It sets no
+beacon is cookie-free. Through it Cloudflare collects the page URL, performance timings, and the browser type. It sets no
 cookies and does no cross-site tracking.
 
 ## Who is responsible
@@ -54,7 +70,8 @@ The site is operated by Brett Davies, who is the data controller for the process
 [site repository](https://github.com/brettdavies/agentnative-site) is the contact channel. The lawful basis is
 legitimate interest: operating the site and measuring, in aggregate, how it is used. Cloudflare processes all traffic as
 the hosting platform under its standard data processing addendum, with its EU-approved safeguards covering international
-transfers.
+transfers. The operator's email provider receives and stores the operator emails described under
+[Email to the operator](#email-to-the-operator).
 
 Requests that require identifying you, such as access or erasure, cannot be honored: nothing the site retains identifies
 you, so there is no record to look up.

@@ -18,6 +18,7 @@ export type LogScope =
   | 'cache.put'
   | 'cache.write'
   | 'hit-min-purge'
+  | 'notify.audit-run'
   | 'notify.send_failed'
   | 'og.render'
   | 'page.request'

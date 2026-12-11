@@ -107,6 +107,7 @@ import {
   type ScoreTierTelemetry,
 } from '../score/telemetry';
 import { AUDITOR_URL, SITE_SPEC_VERSION, SPEC_VERSION } from '../spec-version.gen';
+import { classifyClient } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
 import { type Admission, type AdmitDeps, type AdmitEnv, admitTransact, clientIpKey } from './admit';
 import {
@@ -119,6 +120,7 @@ import {
   RELAY_DEADLINE_SECONDS,
   readInFlight,
 } from './inflight';
+import { queueAuditNotice } from './notice';
 
 export type AuditApiEnv = AdmitEnv & CliCoreEnv & WebCoreEnv & InFlightEnv & Partial<ScoreTelemetryEnv>;
 
@@ -828,6 +830,20 @@ async function closeWith(
   return terminal;
 }
 
+// An attached stream relays another request's run, which sends its own notice.
+function noticeRun(common: Common, run: RelayRun, terminal: AuditEvent): void {
+  if (!run.flags || !isTerminalEvent(terminal)) return;
+  const { env, ctx, request } = common;
+  queueAuditNotice(
+    env,
+    {
+      client: { derived: classifyClient(request.headers), declared: null },
+      waitUntil: (task) => ctx.waitUntil(task),
+    },
+    { lane: run.lane, surface: 'form', target: run.target, terminal },
+  );
+}
+
 async function relay(common: Common, run: RelayRun, cookie: Record<string, string>): Promise<Response> {
   const { ctx, row, env, request, abort } = common;
   const { events, flags, job } = run;
@@ -849,6 +865,7 @@ async function relay(common: Common, run: RelayRun, cookie: Record<string, strin
     await runWithHitMinPurge(ctx, async () => {
       try {
         terminal = await consume(events, row, async (event) => job?.append(event), abort.signal);
+        noticeRun(common, run, terminal);
       } finally {
         clearDeadline();
         await job?.settled();
@@ -926,6 +943,7 @@ async function relay(common: Common, run: RelayRun, cookie: Record<string, strin
         await writer.close().catch(() => {});
         emitRequestRow(row, common.started);
         emitCliTerminal(env, row, common.started);
+        if (terminal) noticeRun(common, run, terminal);
       }
     }),
   );

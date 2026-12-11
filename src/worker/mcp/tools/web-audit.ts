@@ -54,7 +54,7 @@ import { boardExcludeDomains } from '../../audit-web/seed';
 import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target';
 import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
-import { getMcpRequest } from '../request-context';
+import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
 import { hostWebAudit } from './web-audit-host';
@@ -339,6 +339,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         attach: !optedOut,
         singleFlight: !optedOut,
         signal,
+        caller: getMcpCaller(),
       });
       if (optedOut) return freshResult(run.terminal);
       return run.attached ? attachedResult(run.terminal, signal) : freshResult(run.terminal);

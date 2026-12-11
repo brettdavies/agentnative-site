@@ -116,6 +116,14 @@ the freshness pair, the spec version it was scored under, and the scorecard itse
 CLI result, and a website result each have their own builder, and all three produce this shape. Distinct from the
 scorecard, which is the audit's own output and rides inside the envelope as a single field.
 
+### Visitor-started audit
+
+An audit run the site executes because a request asked for one: through the audit form, `score_cli`, or `audit_website`.
+A request answered from an existing scorecard before a run starts is not one, nor is a request that attaches to a run
+already in progress, nor a rescore, which is the site's own run. A visitor-started audit can still end on an existing
+scorecard, when discovery resolves the target to one the site holds. On production each one emails the operator, up to a
+daily cap.
+
 ## Live scoring
 
 ### anc100

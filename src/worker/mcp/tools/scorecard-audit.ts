@@ -57,6 +57,7 @@ import {
   InFlightFlags,
   RELAY_DEADLINE_SECONDS,
 } from '../../audit/inflight';
+import { type AuditNoticeEnv, queueAuditNotice } from '../../audit/notice';
 import { consumeHourlyBucketBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
 import {
   branchResultTarget,
@@ -72,11 +73,11 @@ import { type DiscoveryHintsIndex, loadRegistryIndex, type RegistryIndex } from 
 import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import type { Catalog } from '../catalog';
-import { getMcpRequest } from '../request-context';
+import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
 
-export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv {
+export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
   MCP_AUDIT_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   SCORE_KV?: KVNamespace;
@@ -378,6 +379,7 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
         throw err;
       } finally {
         writer?.append(terminal);
+        queueAuditNotice(env, getMcpCaller(), { lane: 'cli', surface: 'score_cli', target: runKey, terminal });
         await writer?.settled();
         await flags.clear();
       }

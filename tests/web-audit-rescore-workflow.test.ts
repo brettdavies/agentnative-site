@@ -699,6 +699,25 @@ describe('public listing on re-audit writes', () => {
   });
 });
 
+describe('a rescore and the operator audit email', () => {
+  test('a rescore on production with an email binding sends nothing', async () => {
+    const sent: unknown[] = [];
+    const { env } = makeEnv([seedEntry('a.dev')], { registry: MINIMAL_REGISTRY });
+    Object.assign(env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      SCORE_KV: makeKv().kv,
+      EMAIL: {
+        async send(message: unknown) {
+          sent.push(message);
+        },
+      },
+    });
+    const outcome = await withStubbedFetch(() => auditDomainToCache(env, 'https://a.dev/'));
+    expect(outcome.kind).toBe('saved');
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('a rescore of a seed and its www sibling', () => {
   const FOLD = ['a.dev', 'www.a.dev'];
 
