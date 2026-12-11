@@ -13,6 +13,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
+import type { AuditNoticeCaller } from '../src/worker/audit/notice';
+import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { _resetHintsIndexCache } from '../src/worker/score/orchestrate';
@@ -21,6 +23,7 @@ import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { fakeJobNamespace } from './helpers/audit-job-state';
 import { memoryKv } from './helpers/domain-budget-fakes';
 import { getJsonToolContent, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -912,5 +915,140 @@ describe('score_cli: a run already in flight', () => {
     expect(b.result?.isError).toBe(true);
     expect(getJsonContent(b)).toMatchObject({ error: 'chain_resolved_install_failed', stage: 'attached' });
     expect([...kv.store.keys()].filter((k) => k.startsWith('inflight:'))).toEqual([]);
+  });
+});
+
+describe('score_cli: the operator audit email', () => {
+  const IP = '198.51.100.7';
+
+  function notifying(opts: MakeEnvOpts = {}) {
+    const sent: SentMessage[] = [];
+    const made = makeEnv(opts);
+    Object.assign(made.env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    });
+    return { ...made, sent, subjects: () => sent.map((m) => m.subject) };
+  }
+
+  function mcpCaller(declared: string | null = null) {
+    const queued: Promise<unknown>[] = [];
+    const caller: AuditNoticeCaller = {
+      client: { derived: { clientClass: 'unknown', agentName: null }, declared },
+      waitUntil: (task) => {
+        queued.push(task);
+      },
+    };
+    return { caller, queued };
+  }
+
+  // One call under the context the dispatch enters, with the queued email settled.
+  async function callAs(env: McpEnv, args: Record<string, unknown>, declared: string | null = null) {
+    const { caller, queued } = mcpCaller(declared);
+    const result = await runWithMcpCaller(caller, () => callScoreCli(env, args, IP));
+    await Promise.all(queued);
+    return result;
+  }
+
+  const cachedRecord = {
+    [`scores/cachedlib/${SPEC_VERSION}.json`]: {
+      spec_version: SPEC_VERSION,
+      scorecard: { tool: { binary: 'cachedlib' }, results: [] },
+      anc_version: SPEC_VERSION,
+      tool_version: '1.0.0',
+    },
+  };
+
+  test('a fresh run sends one email naming the tool', async () => {
+    const { env, sent, subjects } = notifying();
+    const result = await callAs(env, { install: 'npm install -g newcli' });
+    expect(getJsonContent(result)).toMatchObject({ source: 'fresh-audit' });
+    expect(subjects()).toEqual(['anc.dev audit: npm install -g newcli no score (CLI, MCP, fresh)']);
+    expect(sent[0]?.text).toContain('\nsurface: MCP score_cli\n');
+  });
+
+  test('an answer from the registry or the cache sends nothing', async () => {
+    const { env, sent } = notifying({ cacheContent: cachedRecord });
+    const registry = await callAs(env, { slug: 'curl' });
+    const cached = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(registry)).toMatchObject({ source: 'registry' });
+    expect(getJsonContent(cached)).toMatchObject({ source: 'live-cache' });
+    expect(sent).toEqual([]);
+  });
+
+  test('a run whose discovery finds a cached scorecard sends one email marked cached', async () => {
+    const { env, subjects, doSpy } = notifying({ cacheContent: cachedRecord });
+    // The read ahead of the gates misses and the read after discovery hits.
+    const bucket = env.SCORE_CACHE as R2Bucket;
+    const get = bucket.get.bind(bucket);
+    let reads = 0;
+    bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+    const result = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(result)).toMatchObject({ audited: false, source: 'live-cache' });
+    expect(doSpy.calls.length).toBe(0);
+    expect(subjects()).toEqual(['anc.dev audit: npm install -g cachedlib no score (CLI, MCP, cached)']);
+  });
+
+  test('a call that attaches to a run in flight sends nothing', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const jobs = fakeJobNamespace();
+    const job = jobs.get(jobs.idFromName('cli:npm install -g somelib'));
+    const claim = await job.claim(at, 90_000);
+    if (!claim.claimed) throw new Error('expected a fresh claim');
+    const failed = {
+      type: 'error',
+      error: { code: 'timeout', message: 'too slow', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const kv: KvStub = {
+      store: new Map([
+        ['inflight:cli:npm install -g somelib', JSON.stringify({ started_at: at, job: 'cli:npm install -g somelib' })],
+      ]),
+      getCalls: 0,
+      putCalls: 0,
+    };
+    const { env, sent, doSpy } = notifying({ jobs, kv });
+    setTimeout(() => void job.append(claim.run, failed), 20);
+    const result = await callAs(env, { install: 'npm install -g somelib' });
+    expect(getJsonContent(result)).toMatchObject({ stage: 'attached' });
+    expect(doSpy.calls.length).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('the release smoke client runs its audit and sends nothing', async () => {
+    const { env, sent, doSpy } = notifying();
+    await callAs(env, { install: 'npm install -g newcli' }, 'anc-mcp-smoke');
+    expect(doSpy.calls.length).toBe(1);
+    expect(sent).toEqual([]);
+  });
+
+  test('a run that throws still sends one email naming the failure', async () => {
+    const { env, subjects } = notifying();
+    env.SCORE = {
+      idFromName: () => ({ name: 'stub' }),
+      get: () => ({
+        async fetch(): Promise<Response> {
+          throw new Error('sandbox exploded');
+        },
+      }),
+    } as unknown as DurableObjectNamespace;
+    const result = await callAs(env, { install: 'npm install -g newcli' });
+    expect(result.result?.isError).toBe(true);
+    expect(subjects()).toEqual([
+      'anc.dev audit: npm install -g newcli ended error: incomplete_response_contract (CLI, MCP)',
+    ]);
+  });
+
+  test('a send that never settles does not delay the answer', async () => {
+    const { env } = notifying();
+    Object.assign(env, { EMAIL: { send: () => new Promise(() => {}) } });
+    const { caller, queued } = mcpCaller();
+    const answer = runWithMcpCaller(caller, () => callScoreCli(env, { install: 'npm install -g newcli' }, IP));
+    const first = await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve('no answer'), 1000))]);
+    expect(first).not.toBe('no answer');
+    expect(queued).toHaveLength(1);
   });
 });

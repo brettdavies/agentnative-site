@@ -35,6 +35,7 @@ import {
   toolsListHeadersClaimingVersion,
 } from './helpers/mcp-modern';
 import { parseMcpHttpBody, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -1266,5 +1267,116 @@ describe('asset-first invariant preserved', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(404);
+  });
+});
+
+// The tool suites enter the caller context themselves, so only a request
+// through the Worker's own fetch shows that the dispatch supplies it.
+describe('POST /mcp: the audit email names the caller the dispatch saw', () => {
+  function auditEnv() {
+    const sent: SentMessage[] = [];
+    const base = makeEnv();
+    const kv = new Map<string, string>();
+    const env = {
+      ...base,
+      ASSETS: {
+        fetch(request: Request) {
+          const path = new URL(request.url).pathname;
+          if (path === '/registry-index.json') {
+            return Promise.resolve(Response.json({ by_slug: {}, by_owner_repo: {} }));
+          }
+          if (path === '/discovery-hints-index.json') return Promise.resolve(Response.json({ by_owner_repo: {} }));
+          return base.ASSETS.fetch(request);
+        },
+      },
+      SCORE: {
+        idFromName: () => ({ name: 'stub' }),
+        get: () => ({
+          fetch: async () => Response.json({ scorecard: { tool: { binary: 'newcli' } }, anc_version: ANC_VERSION }),
+        }),
+      },
+      SCORE_CACHE: { get: async () => null },
+      SCORE_KV: {
+        get: async (key: string) => kv.get(key) ?? null,
+        put: async (key: string, value: string) => void kv.set(key, value),
+        delete: async (key: string) => void kv.delete(key),
+      },
+      TELEMETRY_ENVIRONMENT: 'production',
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    } as unknown as Env;
+    return { env, sent };
+  }
+
+  async function scoreCli(env: Env, body: unknown, headers: Record<string, string>) {
+    const queued: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (task: Promise<unknown>) => void queued.push(task),
+      passThroughOnException() {},
+    } as unknown as ExecutionContext;
+    const { result } = await withLogCapture(async () => {
+      const res = await worker.fetch(
+        new Request('https://anc.dev/mcp', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            host: 'anc.dev',
+            'cf-connecting-ip': '198.51.100.7',
+            'user-agent': 'curl/8.5.0',
+            ...headers,
+          },
+          body: JSON.stringify(body),
+        }),
+        env,
+        ctx,
+      );
+      const parsed = await readMcpJson(res);
+      for (let i = 0; i < queued.length; i++) await queued[i];
+      return parsed;
+    });
+    return JSON.parse(result.result?.content?.[0]?.text ?? 'null') as { source?: string } | null;
+  }
+
+  const ARGS = { install: 'npm install -g newcli' };
+  const modernAs = (client: string) => modernToolCallBodyWithClientName('score_cli', ARGS, client);
+
+  test('a run declared as claude-code sends one email naming it and the derived client', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(env, modernAs('claude-code'), modernToolCallHeaders('score_cli'));
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\ndeclared client: "claude-code"\n');
+  });
+
+  test('a run declared as the release smoke sends nothing', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(env, modernAs('anc-mcp-smoke'), modernToolCallHeaders('score_cli'));
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toEqual([]);
+  });
+
+  // The release smoke's live call: a legacy tools/call with clientInfo in params.
+  test('a legacy tools/call carrying params.clientInfo runs as usual and sends nothing', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(
+      env,
+      {
+        jsonrpc: '2.0',
+        id: 30,
+        method: 'tools/call',
+        params: {
+          name: 'score_cli',
+          clientInfo: { name: 'anc-mcp-smoke', version: '0' },
+          arguments: { ...ARGS, bypass_cache: false },
+        },
+      },
+      {},
+    );
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toEqual([]);
   });
 });

@@ -68,7 +68,7 @@ import { coerceMcpJsonResponse, stripCorsHeaders } from './mcp/coerce-json-respo
 import { MCP_DESCRIPTOR_ALIAS_PATHS, MCP_DESCRIPTOR_CANONICAL_PATH } from './mcp/descriptor-paths';
 import { runWithMcpEnv } from './mcp/env-context';
 import { buildMcpRateLimitKey, headerMcpMethod, headerMcpName } from './mcp/rate-limit';
-import { runWithMcpRequest } from './mcp/request-context';
+import { runWithMcpCaller, runWithMcpRequest } from './mcp/request-context';
 import { getMcpHandler, type McpEnv, resolveLegacyMode, SPEC_REVISION } from './mcp/server';
 import {
   extractClientNameFromBody,
@@ -88,6 +88,7 @@ import { handleScoreOg } from './og/route';
 import { retiredFixRedirect } from './retired-fix-redirect';
 import { SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
+import { classifyClient } from './telemetry/client-class';
 import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } from './telemetry/lake-freshness';
 import { emitLog } from './telemetry/log';
 import { recordPageRequest } from './telemetry/page-request';
@@ -768,8 +769,14 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     await loadCatalog(env as McpEnv);
     getWarmCatalog(); // assert warmed before sync factory read
     const handler = getMcpHandler({ jsonResponse: format === 'json', legacy: legacyMode });
-    const rawResponse = await runWithMcpRequest(sdkRequest, () =>
-      runWithMcpEnv(env as McpEnv, () => handler.fetch(sdkRequest, { parsedBody })),
+    const caller = {
+      client: { derived: classifyClient(request.headers), declared: extractClientNameFromBody(parsedBody) },
+      waitUntil: (task: Promise<unknown>) => ctx.waitUntil(task),
+    };
+    const rawResponse = await runWithMcpCaller(caller, () =>
+      runWithMcpRequest(sdkRequest, () =>
+        runWithMcpEnv(env as McpEnv, () => handler.fetch(sdkRequest, { parsedBody })),
+      ),
     );
     // Legacy transport SSE→JSON when the client negotiated JSON (see
     // coerce-json-response.ts). The modern lane answers JSON under

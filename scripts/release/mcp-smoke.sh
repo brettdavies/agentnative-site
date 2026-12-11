@@ -470,7 +470,7 @@ do_score_cli_call() {
   [[ "$bypass" -eq 1 ]] && bypass_json=true
   local body
   body=$(ecurl -fsS -m 60 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    -d "{\"jsonrpc\":\"2.0\",\"id\":${rpc_id},\"method\":\"tools/call\",\"params\":{\"name\":\"score_cli\",\"arguments\":{\"install\":\"npm install -g ${MCP_BINARY}\",\"bypass_cache\":${bypass_json}}}}" \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":${rpc_id},\"method\":\"tools/call\",\"params\":{\"name\":\"score_cli\",\"clientInfo\":{\"name\":\"anc-mcp-smoke\",\"version\":\"0\"},\"arguments\":{\"install\":\"npm install -g ${MCP_BINARY}\",\"bypass_cache\":${bypass_json}}}}" \
     "${BASE_URL}/mcp" 2>/dev/null || true)
   SCORE_CLI_RAW=$body
   SCORE_CLI_RPC_ERR=$(printf '%s' "$body" | jq -r '.error.code // empty' 2>/dev/null || true)

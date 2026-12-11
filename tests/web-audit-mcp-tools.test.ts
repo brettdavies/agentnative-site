@@ -12,6 +12,7 @@ import { normalizeWebAuditRegistry, normalizeWebRemediation } from '../src/build
 import { getWorksheet } from '../src/client/webmcp-result';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
+import type { AuditNoticeCaller } from '../src/worker/audit/notice';
 import { _resetResultCaches, handleResultRoute, type ResultEnv } from '../src/worker/audit/result';
 import { resolveBoardEntries, type WebBoardEnv } from '../src/worker/audit-web/board';
 import { keyFor, WEB_AUDIT_STALE_AFTER_MS } from '../src/worker/audit-web/cache';
@@ -26,6 +27,7 @@ import {
 import { buildWebSummaryMarkdown } from '../src/worker/audit-web/summary-markdown';
 import { buildWebSummaryBody } from '../src/worker/audit-web/summary-render';
 import { resetCatalogCacheForTests } from '../src/worker/mcp/catalog';
+import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { resetWebRemediationCacheForTests } from '../src/worker/mcp/tools/web-remediation';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
@@ -45,6 +47,7 @@ import { aiCatalog, cardEntry, html, requestsTo, router, type Seen, sep2127Card 
 import { parseHtml } from './helpers/html-elements';
 import { withLogCapture } from './helpers/log-capture';
 import { getJsonToolContent, type JsonRpcBody, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
 import { webRecordBucket } from './helpers/web-record-bucket';
@@ -2356,5 +2359,136 @@ describe('web MCP tools: a host and its www sibling', () => {
     );
     expect(body).toMatchObject({ audited: true, target: 'a.test', scorecard_url: null });
     expect(store.size).toBe(0);
+  });
+});
+
+describe('audit_website: the operator audit email', () => {
+  const IP = '203.0.113.9';
+
+  async function notifying(opts: WebEnvOpts = {}) {
+    const sent: SentMessage[] = [];
+    const env = await makeEnv({ minimalRegistry: true, followSwitch: 'true', ...opts });
+    Object.assign(env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    });
+    return { env, sent, subjects: () => sent.map((m) => m.subject) };
+  }
+
+  function mcpCaller() {
+    const queued: Promise<unknown>[] = [];
+    const caller: AuditNoticeCaller = {
+      client: { derived: { clientClass: 'unknown', agentName: null }, declared: null },
+      waitUntil: (task) => {
+        queued.push(task);
+      },
+    };
+    return { caller, queued };
+  }
+
+  // One call under the context the dispatch enters, offline, with the queued email settled.
+  async function callAs(env: McpEnv, args: Record<string, unknown>) {
+    const { caller, queued } = mcpCaller();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch;
+    try {
+      const { result } = await withLogCapture(async () => {
+        const answer = await runWithMcpCaller(caller, () => callTool(env, 'audit_website', args, IP));
+        await Promise.all(queued);
+        return answer;
+      });
+      return result;
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  test('a fresh run sends one email naming the site', async () => {
+    const { env, sent, subjects } = await notifying();
+    const body = jsonContent(await callAs(env, { url: 'example.com' }));
+    expect(body).toMatchObject({ audited: true, source: 'fresh-audit' });
+    expect(subjects()).toEqual([
+      expect.stringMatching(/^anc\.dev audit: example\.com (\d+%|no score) \(website, MCP, fresh\)$/),
+    ]);
+    expect(sent[0]?.text).toContain('\nsurface: MCP audit_website\n');
+    expect(sent[0]?.text).toContain('\nresult: fresh, saved\n');
+  });
+
+  test('a cached answer sends nothing', async () => {
+    const record = {
+      spec_version: SPEC_VERSION,
+      target_url: 'https://example.com/',
+      scorecard: { target_url: 'https://example.com/', score_pct: 64, results: [] },
+      scored_at: new Date().toISOString(),
+    };
+    const { env, sent } = await notifying({
+      cachePrefill: { [await keyFor('https://example.com/', SPEC_VERSION)]: record },
+    });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(sent).toEqual([]);
+  });
+
+  test('a call that attaches to a run in flight sends nothing, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'unreachable', message: 'no answer', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Record<string, string> = {
+      'inflight:web:example.com': JSON.stringify({ started_at: at, job: 'web:example.com' }),
+    };
+    for (const kvSeed of [flagged, {}]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('web:example.com'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const { env, sent } = await notifying({ jobs, kvSeed });
+      const res = await callAs(env, { url: 'example.com' });
+      expect(res.result?.content?.[0]?.text).toContain('the audit this call attached to did not finish');
+      expect(sent).toEqual([]);
+    }
+  });
+
+  test('a run that does not follow declared hosts sends one email marked not saved', async () => {
+    const { env, sent } = await notifying();
+    await callAs(env, { url: 'example.com', follow_declarations: false });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain('\nresult: fresh, not saved\n');
+    expect(sent[0]?.text).not.toContain('\nscorecard:');
+  });
+
+  test('a run whose stream throws sends one email naming the missing result', async () => {
+    const { env, subjects } = await notifying();
+    Object.defineProperty(env, 'WEB_AUDIT_FOLLOW_ENABLED', {
+      get() {
+        throw new Error('follow switch unreadable');
+      },
+    });
+    const res = await callAs(env, { url: 'example.com' });
+    expect(res.result?.isError).toBe(true);
+    expect(subjects()).toEqual(['anc.dev audit: example.com ended error: incomplete_response_contract (website, MCP)']);
+  });
+
+  test('a send that never settles does not delay the answer', async () => {
+    const { env } = await notifying();
+    Object.assign(env, { EMAIL: { send: () => new Promise(() => {}) } });
+    const { caller, queued } = mcpCaller();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch;
+    try {
+      const { result } = await withLogCapture(() => {
+        const answer = runWithMcpCaller(caller, () => callTool(env, 'audit_website', { url: 'example.com' }, IP));
+        return Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve('no answer'), 1000))]);
+      });
+      expect(result).not.toBe('no answer');
+      expect(queued).toHaveLength(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

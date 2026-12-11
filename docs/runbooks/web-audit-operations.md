@@ -368,3 +368,31 @@ Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
      logs another `web-audit.error` and sends no second email.
 
    The `notifyFailure` tests in `tests/web-audit-observability.test.ts` cover the Worker's send and dedupe logic.
+
+### Audit notices
+
+On production the site also emails the operator once for each audit a visitor starts, through the audit form
+(`POST /api/score`), `score_cli`, or `audit_website`. An answer served from an existing scorecard before a run starts, a
+request that attaches to a run already in progress, and a rescore send nothing. Staging and local runs send nothing,
+and so does a run whose MCP client names itself `anc-mcp-smoke`, the name the live audit in
+`scripts/release/mcp-smoke.sh` declares. `src/worker/audit/notice.ts` holds these gates and writes the message.
+
+`SCORE_KV` counts the day's runs under `audit_notice:<UTC date>`, kept for 48 hours. The cap is 100 emails a day: the
+first run over it sends one cap-reached email, and later runs that day are counted and send nothing. A run writes the
+count before it sends, and sends only if that write lands. KV refuses a second write to one key inside a second, so of
+the runs that end together one sends and the rest read `counter_unavailable`, uncounted. KV is eventually consistent
+across locations, so a busy day can still pass the cap by a few.
+
+Each started run writes one `notify.audit-run` record to Workers Logs with `lane`, `surface`, `target`, `result`
+(`fresh`, `cached`, or how the run ended), `day_count` (null when the run was not counted), and `outcome`:
+
+| `outcome`             | What happened                                                       |
+| --------------------- | ------------------------------------------------------------------- |
+| `sent`                | the email went out                                                  |
+| `send_failed`         | the binding refused the message; `notify.send_failed` has the error |
+| `cap_notice`          | the run was the first over the cap and sent the cap-reached email   |
+| `capped`              | over the cap: counted, nothing sent                                 |
+| `counter_unavailable` | no `SCORE_KV`, or its read or write failed, so nothing was sent     |
+| `unprovisioned`       | no `EMAIL` binding                                                  |
+| `skipped_environment` | not production                                                      |
+| `skipped_site_run`    | the release smoke's run                                             |
