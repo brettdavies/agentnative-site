@@ -302,8 +302,8 @@ jobs:
           server_card=$(discovery_get /mcp/server-card)
           assert_self_hosted "SEP-2127 server card" "$server_card"
 
-          ai_catalog=$(discovery_get /.well-known/ai-catalog.json)
-          assert_self_hosted "AI catalog" "$ai_catalog"
+          ard_manifest=$(discovery_get /.well-known/ard.json)
+          assert_self_hosted "ARD manifest" "$ard_manifest"
 
   production:
     name: build + deploy production
