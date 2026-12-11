@@ -204,9 +204,11 @@ the first two, `im` for the body patterns), plus each `identifier_pattern` with 
 | `http-llms-txt-pass` | a 200 llms.txt with a link index passes and retains its body | `llms-txt` |
 | `http-mixed-candidates-broken` | across `path_any` candidates a broken candidate outranks absent ones | `agent-skills` |
 | `http-path-any-second-candidate` | `openapi` passes on its second `path_any` candidate | `openapi` |
+| `http-path-signal-text-sitemap` | a Content-Signal line limited to a path passes content signals, and a text file with one URL per line passes as a sitemap | `robots`, `content-signals`, `sitemap` |
 | `http-robots-ai-rules` | robots.txt with AI-crawler rules and content signals passes both gated checks | `robots`, `robots-ai-rules`, `content-signals` |
 | `http-robots-broken` | a 5xx where a document is expected is broken | `robots` |
 | `http-robots-no-ai-rules` | robots.txt without a User-agent line or Content-Signal misses both gated checks | `robots-ai-rules`, `content-signals` |
+| `http-robots-sitemap-html-shell` | a 200 HTML app shell on /robots.txt and /sitemap.xml: both are broken, and the checks gated on robots.txt read not applicable | `robots`, `sitemap`, `robots-ai-rules`, `content-signals` |
 | `http-soft-404` | a 200 shell on an unknown path is a soft 404 and broken | `agent-friendly-404`, `agent-friendly-404-md` |
 | `http-transport-timeout-error` | a timeout on a check without an explicit hang budget is an operational error | `llms-txt` |
 | `http-ua-negotiation` | the CLI and AI user-agent probes receive the markdown twin while the default probe receives HTML | `markdown-cli-ua`, `markdown-agent-ua`, `accept-markdown`, `markdown-accept-plain`, `agent-ua-reachable` |
