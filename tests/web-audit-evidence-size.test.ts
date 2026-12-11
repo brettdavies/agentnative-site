@@ -88,36 +88,43 @@ const ARD_ENTRY = {
 };
 const DISCOVER_META = { [SERVER_INFO_META_KEY]: { name: 'example' } };
 
-const CASES: Array<{ list: string; id: string; site: Site; status: EngineResult['status'] }> = [
+const FIVE_VERSIONS = /^supports (\[object Object\], ){5}and \d+ more, serverInfo example$/;
+
+const CASES: Array<{ list: string; id: string; site: Site; status: EngineResult['status']; reads: RegExp }> = [
   {
     list: 'server card remotes[]',
     id: 'mcp-server-card',
     site: { card: { remotes: filled({}, DOCUMENT_MAX_BODY_BYTES) } },
     status: 'broken',
+    reads: /\(([^;]+; ){5}and \d+ more\)$/,
   },
   {
     list: 'ARD entries[] short of the schema',
     id: 'ard',
     site: { ard: { entries: filled({}, DOCUMENT_MAX_BODY_BYTES) } },
     status: 'broken',
+    reads: /; and \d+ more\)$/,
   },
   {
     list: 'ARD entries[] without representativeQueries',
     id: 'ard',
     site: { ard: { entries: filled(ARD_ENTRY, DOCUMENT_MAX_BODY_BYTES) } },
     status: 'pass',
+    reads: /; and \d+ more\)$/,
   },
   {
     list: 'server/discover supportedVersions[]',
     id: 'mcp-server-discover',
     site: { discover: { supportedVersions: filled({}, AUDIT_PROBE_MAX_BODY_BYTES), _meta: DISCOVER_META } },
     status: 'pass',
+    reads: FIVE_VERSIONS,
   },
   {
     list: 'server/discover supportedVersions[] holding one long string',
     id: 'mcp-server-discover',
     site: { discover: { supportedVersions: ['v'.repeat(AUDIT_PROBE_MAX_BODY_BYTES - 1024)], _meta: DISCOVER_META } },
     status: 'pass',
+    reads: /^supports v{200}\.\.\., serverInfo example$/,
   },
   {
     list: 'a list sent as the server/discover serverInfo name',
@@ -129,12 +136,14 @@ const CASES: Array<{ list: string; id: string; site: Site; status: EngineResult[
       },
     },
     status: 'pass',
+    reads: /^supports 2026-07-28, serverInfo .{200}\.\.\.$/,
   },
   {
     list: 'a list sent as the initialize serverInfo name',
     id: 'mcp-initialize',
     site: { initialize: { serverInfo: { name: filled({}, AUDIT_PROBE_MAX_BODY_BYTES) } } },
     status: 'pass',
+    reads: /^serverInfo .{200}\.\.\., protocol null$/,
   },
   {
     list: 'a list sent as the initialize protocolVersion',
@@ -143,30 +152,49 @@ const CASES: Array<{ list: string; id: string; site: Site; status: EngineResult[
       initialize: { serverInfo: { name: 'example' }, protocolVersion: filled({}, AUDIT_PROBE_MAX_BODY_BYTES) },
     },
     status: 'pass',
+    reads: /^serverInfo example, protocol .{200}\.\.\.$/,
   },
 ];
 
+/** The metadata row on an endpoint whose sign-in lists `servers`. */
+function authServersRow(servers: unknown[]) {
+  const check = loadRegistry().checks.find((c) => c.id === 'mcp-auth-servers') as WebCheck;
+  return runProtectedResource(check, {
+    mcpAuth: {
+      endpoint: `${BASE}mcp`,
+      challenge: null,
+      lane: 'legacy',
+      metadataUrl: `${BASE}.well-known/oauth-protected-resource`,
+      metadata: { authorization_servers: servers },
+    },
+  } as unknown as HandlerContext);
+}
+
 describe('row evidence built from a list the audited site writes stays bounded', () => {
-  test.each(CASES)('$list', async ({ id, site, status }) => {
+  test.each(CASES)('$list', async ({ id, site, status, reads }) => {
     const row = await auditedRow(id, site);
     expect(row.status).toBe(status);
     expect(Buffer.byteLength(row.evidence)).toBeLessThan(EVIDENCE_MAX_BYTES);
+    expect(row.evidence).toMatch(reads);
   });
 
-  // Its row needs an endpoint that requires sign-in, so the handler is run
+  // These rows need an endpoint that requires sign-in, so the handler is run
   // on those facts directly; the row's evidence is its `why` joined.
-  test('protected resource metadata authorization_servers[]', async () => {
-    const check = loadRegistry().checks.find((c) => c.id === 'mcp-auth-servers') as WebCheck;
-    const outcome = await runProtectedResource(check, {
-      mcpAuth: {
-        endpoint: `${BASE}mcp`,
-        challenge: null,
-        lane: 'legacy',
-        metadataUrl: `${BASE}.well-known/oauth-protected-resource`,
-        metadata: { authorization_servers: filled('http://example.com/'.padEnd(500, 'a'), DOCUMENT_MAX_BODY_BYTES) },
-      },
-    } as unknown as HandlerContext);
+  test('protected resource authorization_servers[], none usable', async () => {
+    const servers = filled('http://example.com/'.padEnd(500, 'a'), DOCUMENT_MAX_BODY_BYTES);
+    const outcome = await authServersRow(servers);
+    const why = outcome.evidence[0].why as string[];
     expect(outcome.status).toBe('broken');
-    expect(Buffer.byteLength((outcome.evidence[0].why as string[]).join('; '))).toBeLessThan(EVIDENCE_MAX_BYTES);
+    expect(Buffer.byteLength(why.join('; '))).toBeLessThan(EVIDENCE_MAX_BYTES);
+    expect(why).toHaveLength(6);
+    expect(why[0]).toMatch(/^authorization server .{200}\.\.\. is not https$/);
+    expect(why[5]).toBe('and 3 more');
+  });
+
+  test('protected resource authorization_servers[], all usable', async () => {
+    const outcome = await authServersRow(filled('https://auth.example.net', DOCUMENT_MAX_BODY_BYTES));
+    const why = outcome.evidence[0].why as string[];
+    expect(outcome.status).toBe('pass');
+    expect(why.join('; ')).toMatch(/^authorization_servers: (https:\/\/auth\.example\.net, ){5}and \d+ more$/);
   });
 });
