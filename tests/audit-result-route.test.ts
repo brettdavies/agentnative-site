@@ -700,18 +700,20 @@ describe('on-demand website indexing', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
   });
 
-  test('the link to the audited site is followed from a headline of 70 and nofollow below it, seeded or not', async () => {
-    const siteLinkRel = async (relative: number | string, host = HOST) => {
+  test('the link to the audited site is followed only for a curated site with a headline of 70 or more', async () => {
+    const siteLinkRel = async (host: string, relative: number | string) => {
       const res = await route(`/score/${host}`, await onDemandEnv({ score: { relative, global: 30 } }, host));
       const note = (await parseHtml(await res.text())).querySelector('.result-score__note');
       const link = note?.querySelector(`a[href="https://${host}/"]`);
       expect(link?.getAttribute('referrerpolicy')).toBe('no-referrer-when-downgrade');
       return link?.getAttribute('rel');
     };
-    expect(await siteLinkRel(70)).toBeNull();
-    expect(await siteLinkRel(69)).toBe('nofollow');
-    expect(await siteLinkRel('95')).toBe('nofollow');
-    expect(await siteLinkRel(10, 'seeded.dev')).toBe('nofollow');
+    expect(await siteLinkRel('seeded.dev', 70)).toBeNull();
+    expect(await siteLinkRel('seeded.dev', 69)).toBe('nofollow');
+    expect(await siteLinkRel('seeded.dev', '95')).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 100)).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 70)).toBe('nofollow');
+    expect(await siteLinkRel(HOST, 69)).toBe('nofollow');
   });
 
   test('a seeded host stays indexable below the floor', async () => {

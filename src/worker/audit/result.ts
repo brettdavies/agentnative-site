@@ -334,6 +334,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       scorecard: normalized as WebSummaryInput['scorecard'],
       domain: host,
       name: seedEntry?.name,
+      seeded: seedEntry !== undefined,
       targetUrl,
       remediation,
       registry: registryLoad.status === 'fulfilled' ? registryLoad.value : undefined,

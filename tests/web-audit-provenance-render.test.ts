@@ -578,19 +578,20 @@ describe('the Website link in the score note', () => {
     expect(link?.getAttribute('referrerpolicy')).toBe('no-referrer-when-downgrade');
   });
 
-  test('is followed from a headline of 70 and nofollow below it, on a saved page and an inline one', async () => {
-    const siteLinkRels = async (relative: number, opts?: Parameters<typeof input>[1]) => {
+  test('is followed only for a curated site with a headline of 70 or more', async () => {
+    const siteLinkRels = async (relative: number, seeded?: boolean) => {
       const scorecard = { ...stripeShaped(), score: { relative, global: 26 } };
-      const links = (await parseHtml(page(scorecard, opts))).querySelectorAll('a');
+      const links = (await parseHtml(buildWebSummaryBody({ ...input(scorecard), seeded }))).querySelectorAll('a');
       return Array.from(links)
         .filter((a) => a.getAttribute('href')?.startsWith('https://stripe.dev'))
         .map((a) => a.getAttribute('rel'));
     };
-    for (const opts of [undefined, { transient: { kind: 'opt-out' } as const }]) {
-      expect(await siteLinkRels(100, opts)).toEqual([null]);
-      expect(await siteLinkRels(70, opts)).toEqual([null]);
-      expect(await siteLinkRels(69, opts)).toEqual(['nofollow']);
-      expect(await siteLinkRels(0, opts)).toEqual(['nofollow']);
+    expect(await siteLinkRels(100, true)).toEqual([null]);
+    expect(await siteLinkRels(70, true)).toEqual([null]);
+    expect(await siteLinkRels(69, true)).toEqual(['nofollow']);
+    for (const relative of [100, 70, 69]) {
+      expect(await siteLinkRels(relative, false)).toEqual(['nofollow']);
+      expect(await siteLinkRels(relative)).toEqual(['nofollow']);
     }
   });
 });

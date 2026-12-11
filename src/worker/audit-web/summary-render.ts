@@ -65,7 +65,7 @@ function categoryPill(category: SummaryCategory): CategoryPill {
 }
 
 // Lowest headline score at which an on-demand website scorecard is offered to
-// search engines, and at which any website scorecard's link to its site is followed.
+// search engines, and at which a curated site's scorecard follows its link to the site.
 const WEB_INDEXABLE_MIN_SCORE_PCT = 70;
 
 /** A headline that is not a number does not clear the floor. */
@@ -73,11 +73,12 @@ export function clearsWebIndexableFloor(headline: unknown): boolean {
   return typeof headline === 'number' && headline >= WEB_INDEXABLE_MIN_SCORE_PCT;
 }
 
-function scoreNoteHtml(model: WebSummaryModel): string {
+function scoreNoteHtml(model: WebSummaryModel, seeded: boolean): string {
   const clause = model.hostsClause === null ? '' : richHtml(model.hostsClause);
   const notRun = model.notRunNote === null ? '' : ` ${richHtml(model.notRunNote)}`;
   const auditedAt = model.auditedAt === null ? '' : ` (audited at ${escHtml(model.auditedAt)})`;
-  const rel = clearsWebIndexableFloor(model.relative) ? '' : ' rel="nofollow"';
+  // Anyone can request an audit of any site, so a score alone earns no followed link.
+  const rel = seeded && clearsWebIndexableFloor(model.relative) ? '' : ' rel="nofollow"';
   return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}"${rel} referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
 }
 
@@ -139,7 +140,7 @@ export function buildWebSummaryBody(input: WebSummaryInput): string {
       label: RELATIVE_LABEL,
       secondary: { value: String(model.global), label: 'global-ready' },
     },
-  )}${scoreNoteHtml(model)}
+  )}${scoreNoteHtml(model, input.seeded === true)}
 ${auditContextEl(model, freshness)}
 ${declaredHostsHtml(model.declaredHostsView)}<section class="pscore scorecard-audits" aria-labelledby="pscore-heading">
   <h2 id="pscore-heading">Checks by category</h2>
