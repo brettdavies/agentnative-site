@@ -27,6 +27,7 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
   "vantage": { "network": "public", "credentialed": false },
   "follow_declarations": true,
   "declared_hosts": [ ... ],
+  "declared_hosts_omitted": 12,
   "site_hosts": ["example.com", "www.example.com"],
   "registry_fingerprint": "3f2a9c1b7e40",
   "summary": { ... },
@@ -52,7 +53,8 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
 | `public_listing`       | boolean             | engine  | The opt-in to the public board listing, set by the audit form or `set_website_public_listing`. `false` unless explicitly set.                         |
 | `vantage`              | object              | engine  | Where the audit ran and whether it presented a credential. See [vantage](#vantage).                                                |
 | `follow_declarations`  | boolean, optional   | engine  | Whether the audit followed the hosts the site declares (its MCP server, its API host). Absent means no follow state was recorded.  |
-| `declared_hosts`       | array, optional     | engine  | The declared-hosts trail: one entry per host the site declares, with how the audit treated it. Absent means no trail was recorded. |
+| `declared_hosts`       | array, optional     | engine  | The declared-hosts trail: the URLs the site declares off its origin and how the audit treated each. Absent means no trail was recorded. |
+| `declared_hosts_omitted` | integer, optional | engine  | How many entries [`declared_hosts`](#declared_hosts) leaves out. Present only when it leaves out at least one.                      |
 | `site_hosts`           | array of string, optional | engine | Present only when one of the bare and `www.` hosts redirects to the other: both hosts, bare first. Absent means no fold was recorded: the pair did not fold, or the scorecard predates the field. |
 | `registry_fingerprint` | string, optional    | stored  | The first 12 characters of the fingerprint of the check registry the score was computed under. The engine never sets it.           |
 | `summary`              | object              | derived | Tally of check outcomes by status. See [summary](#summary).                                                                        |
@@ -189,6 +191,11 @@ server-card entries, the card under the discovered endpoint, then the well-known
 card document names right after that document. Then come the API catalog's anchors in `linkset` order, then the
 description each API anchor declares. After them come the URLs the site's own MCP paths redirected the discovery POSTs
 to on another origin, in probe order. A URL declared twice keeps its first entry.
+
+A server card can list thousands of URLs in `remotes`, so the trail does not always hold every one. It keeps every
+`followed` entry, every entry anc sent a request for, and every entry with a host that reads `reciprocity-refused`,
+`blocked`, `unreachable`, or `budget-exceeded`, or `not-followed` with reason `follow-disabled`, because a result row
+can name that host. Of all other entries it keeps the first five, and `declared_hosts_omitted` counts the ones left out.
 
 ```json
 {
