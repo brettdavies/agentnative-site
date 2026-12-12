@@ -292,7 +292,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     if (err instanceof WebCacheUnavailableError) return cacheUnavailable(ctx, host);
     throw err;
   }
-  if (!record) return missing(ctx, host, 'web');
+  if (!record) return (await curatedTwinRedirect(ctx, host)) ?? missing(ctx, host, 'web');
 
   const envelope = await webEnvelope(ctx.env, { tier: 'cache', host, record, origin: ctx.origin });
   const now = ctx.deps.now?.() ?? Date.now();
@@ -483,6 +483,22 @@ export async function badgeAliasRedirect(pathname: string, env: ResultEnv): Prom
   const alias = curatedEntryForBinary(slug, registry);
   if (!hasScorecard(alias) || alias.name === slug) return null;
   return redirect(badgePath(alias.name));
+}
+
+/**
+ * `/score/<cli>.md` parses as the website `<cli>.md`, and crawlers request it
+ * for a curated CLI's markdown twin. With no website audit stored for that
+ * host, a curated CLI by that name or binary alias is the document the path
+ * names. The bare path only: its `/md` and `/json` forms name a website.
+ */
+async function curatedTwinRedirect(ctx: RenderContext, host: string): Promise<Response | null> {
+  if (!ctx.negotiated || ctx.served.legacy || !host.endsWith('.md')) return null;
+  const registry = await registryOrNull(ctx.env);
+  if (!registry) return null;
+  const stem = host.slice(0, -'.md'.length);
+  const slugEntry = Object.hasOwn(registry.by_slug, stem) ? registry.by_slug[stem] : undefined;
+  const entry = hasScorecard(slugEntry) ? slugEntry : curatedEntryForBinary(stem, registry);
+  return hasScorecard(entry) ? redirect(scoreMarkdownPath(entry.name)) : null;
 }
 
 async function registryOrNull(env: ResultEnv): Promise<RegistryIndex | null> {

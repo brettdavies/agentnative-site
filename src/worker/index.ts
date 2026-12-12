@@ -87,7 +87,7 @@ import type { OgVideoEnv } from './og/render-request';
 import { handleOgRendered } from './og/rendered-consumer';
 import { handleScoreOg } from './og/route';
 import { retiredFixRedirect } from './retired-fix-redirect';
-import { SITEMAP_PATH, serveSitemap } from './sitemap';
+import { SITEMAP_GUESS_PATHS, SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
 import { classifyClient } from './telemetry/client-class';
 import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } from './telemetry/lake-freshness';
@@ -857,7 +857,11 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // an inbound link minted before the funnel merged still lands somewhere
   // useful. The route module decides which paths qualify: a table, the shape
   // of a website result path, and the shape of a fix page plus the catalog.
-  const retiredTo = retiredRedirectFor(pathname) ?? (await retiredFixRedirect(pathname, env));
+  // A sitemap name crawlers guess lands on the one sitemap the same way.
+  const retiredTo =
+    retiredRedirectFor(pathname) ??
+    (SITEMAP_GUESS_PATHS.has(pathname) ? SITEMAP_PATH : null) ??
+    (await retiredFixRedirect(pathname, env));
   if (retiredTo) {
     return new Response(null, {
       status: 301,

@@ -1,8 +1,9 @@
 // GET /sitemap.xml: the Worker serves the build's sitemap with the days only
 // stored scorecards know. Each curated website result takes its board row's
 // scoring day, and `/` and `/scorecards` take the later of their build date
-// and the newest row their board shows. Runs against the built dist/ file, so
-// the Worker's reading of the entries tracks the build's writing of them.
+// and the newest row their board shows. A listed board row whose page search
+// may index joins the list. Runs against the built dist/ file, so the
+// Worker's reading of the entries tracks the build's writing of them.
 
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
@@ -28,7 +29,14 @@ function row(entry: SeedEntry, scoredAt?: string): WebAggregateEntry {
   };
 }
 
-function makeEnv(sitemap: string, seed: SeedEntry[], boards: Record<WebAggregateKind, WebAggregateEntry[]>): Env {
+type ListedObject = { key: string; customMetadata: Record<string, string> };
+
+function makeEnv(
+  sitemap: string,
+  seed: SeedEntry[],
+  boards: Record<WebAggregateKind, WebAggregateEntry[]>,
+  listed: ListedObject[] = [],
+): Env {
   const store = new Map(
     Object.entries(boards).map(([kind, entries]) => [
       aggregateKeyFor(kind as WebAggregateKind, SPEC_VERSION),
@@ -54,7 +62,7 @@ function makeEnv(sitemap: string, seed: SeedEntry[], boards: Record<WebAggregate
       async put() {},
       async delete() {},
       async list() {
-        return { objects: [], truncated: false };
+        return { objects: listed, truncated: false };
       },
     } as unknown as R2Bucket,
   } as unknown as Env;
@@ -135,5 +143,60 @@ describe('the served sitemap dates the pages stored scorecards fill', () => {
       dated: after.get(scorePath(dated.domain)),
       undated: after.get(scorePath(undated.domain)),
     }).toEqual({ dated: '2030-03-04', undated: null });
+  });
+});
+
+/** A per-domain audit object as the web audit index lists it. */
+function listedAudit(domain: string, relative: number, scoredAt: string, publicListing = true): ListedObject {
+  return {
+    key: `audits/web/${Buffer.from(domain).toString('hex').padEnd(64, '0').slice(0, 64)}/${SPEC_VERSION}.json`,
+    customMetadata: {
+      domain,
+      name: domain,
+      scored_at: scoredAt,
+      score_pct: String(relative),
+      relative: String(relative),
+      global: String(relative - 10),
+      public_listing: String(publicListing),
+      registry_fingerprint: 'unknown',
+    },
+  };
+}
+
+describe('the served sitemap lists the board rows search may index', () => {
+  const scoredAt = new Date().toISOString();
+  const day = scoredAt.slice(0, 10);
+
+  test('a listed row at the indexable floor joins once with its scoring day; one below it or unlisted does not', async () => {
+    const { sitemap, seed } = await built();
+    const listed = [
+      listedAudit('floor.dev', 70, scoredAt),
+      listedAudit('below.dev', 69, scoredAt),
+      listedAudit('unlisted.dev', 90, scoredAt, false),
+    ];
+    const xml = await (
+      await served(makeEnv(sitemap, seed, { leaderboard: [], 'leaderboard-frontpage': [] }, listed))
+    ).text();
+    const after = entries(xml);
+    expect({
+      floor: after.get(scorePath('floor.dev')),
+      below: after.has(scorePath('below.dev')),
+      unlisted: after.has(scorePath('unlisted.dev')),
+    }).toEqual({ floor: day, below: false, unlisted: false });
+    expect(xml.split('<loc>https://anc.dev/score/floor.dev</loc>').length).toBe(2);
+    expect(xml.trimEnd().endsWith('</urlset>')).toBe(true);
+  });
+
+  test('a curated website result is listed once however high its stored row scores', async () => {
+    const { sitemap, seed } = await built();
+    const curated = seed[0].domain;
+    const xml = await (
+      await served(
+        makeEnv(sitemap, seed, { leaderboard: [row(seed[0])], 'leaderboard-frontpage': [] }, [
+          listedAudit(curated, 95, scoredAt),
+        ]),
+      )
+    ).text();
+    expect(xml.split(`<loc>https://anc.dev${scorePath(curated)}</loc>`).length).toBe(2);
   });
 });
