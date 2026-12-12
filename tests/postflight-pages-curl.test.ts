@@ -20,6 +20,7 @@ const SCORE = JSON.stringify({
 const SIGNAL = JSON.stringify({
   spec_version: '0.0.0',
   registry_fingerprint: '0a1b2c3d4e5f',
+  contract_fingerprint: '5f4e3d2c1b0a',
   web_schema_version: '0.5',
 });
 const SIGNAL_ANSWER = `HTTP/1.1 200 OK\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${SIGNAL.length}\r\nconnection: close\r\n\r\n${SIGNAL}`;

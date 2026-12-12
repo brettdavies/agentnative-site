@@ -14,8 +14,8 @@ import { validatePublicUrl } from '../ssrf';
 import { cutValue, firstFew } from './evidence-cap';
 import type { EvidenceItem, HandlerContext, McpAuthRequired, ProbeOutcome } from './types';
 
-const MAX_AUTHORIZATION_SERVERS = 8;
-const MAX_URL_LENGTH = 2048;
+export const MAX_AUTHORIZATION_SERVERS = 8;
+export const MAX_URL_LENGTH = 2048;
 
 const BEARER_CHALLENGE = /(?:^|,)\s*bearer(?:\s|$)/i;
 

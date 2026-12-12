@@ -3,7 +3,7 @@
 // row's evidence is stored and served on every surface.
 
 export const EVIDENCE_LIST_LIMIT = 5;
-const EVIDENCE_VALUE_LENGTH = 200;
+export const EVIDENCE_VALUE_LENGTH = 200;
 
 /** The first few of `items`, then a count of the rest. */
 export function firstFew(items: readonly string[]): string[] {
