@@ -619,6 +619,21 @@ const ALL_IDS = [
 
 const HUGE_TOOLS = { tools: Array.from({ length: 1200 }, (_, i) => ({ name: `tool-${i}`, description: 'x'.repeat(48), inputSchema: {} })) };
 
+// Lists longer than a row names and values longer than it prints. The cut counts UTF-16 code units, so the character
+// outside the Basic Multilingual Plane makes a count of bytes or code points cut somewhere else.
+const LONG_SERVER_NAME = `example \u{1D538} ${'n'.repeat(220)}`;
+const MANY_VERSIONS_DISCOVER_RESULT = {
+  ...DISCOVER_RESULT,
+  supportedVersions: [MODERN_PROTOCOL, `2025-11-25-${'v'.repeat(220)}`, LEGACY_PROTOCOL, UNSUPPORTED_PROTOCOL, '2025-11-25', '2024-11-05', '2024-10-07'],
+  _meta: { 'io.modelcontextprotocol/serverInfo': { name: LONG_SERVER_NAME, version: '1.0.0' } },
+};
+const MANY_AUTH_SERVERS = [AUTH_SERVER, `${AUTH_SERVER}/${'p'.repeat(220)}`, ...[1, 2, 3, 4, 5].map((n) => `${AUTH_SERVER}/tenant-${n}`)];
+// The remotes after the first name no `type`, so the card falls short once for each of them.
+const MANY_REMOTES_CARD = {
+  ...SEP_2127_CARD,
+  remotes: [...SEP_2127_CARD.remotes, ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ url: `https://h${n}.example.net/mcp` }))],
+};
+
 export const SCENARIOS: Record<string, Scenario> = {
   // ---- whole runs -----------------------------------------------------------
   'run-all-pass': scenario('every surface answers as the registry wants it to', ALL_IDS, [...fullSite(), sibling404()], {
@@ -1851,5 +1866,23 @@ export const SCENARIOS: Record<string, Scenario> = {
       get('https://api.example.net/openapi.json', res(200, { 'content-type': 'application/json' }, OPENAPI_PAST_THE_CAP)),
       get(`https://api.example.net${API_FALLBACK_PATH}`, json(API_ERROR, 404)),
     ],
+  ),
+
+  // ---- what a row and the trail keep of a long list --------------------------
+  'evidence-caps': scenario(
+    'the server card, `server/discover` and authorization server rows each read a list longer than a row names and end with `and <n> more`; the `serverInfo` name and one version that `server/discover` reports, and one authorization server, run past the length a row prints and are cut; and the card lists more remotes that are never requested than the declared-hosts trail keeps, so `declared_hosts_omitted` counts the rest',
+    ['mcp-server-card', 'mcp-server-discover', 'mcp-auth-servers'],
+    [
+      get(ARD_PATH, ardManifest(AGENT_CARD_ENTRY, cardEntry({ data: MANY_REMOTES_CARD }))),
+      post(MCP_PATH, rpcResult(MANY_VERSIONS_DISCOVER_RESULT), {
+        headers: { 'mcp-protocol-version': MODERN_PROTOCOL, 'mcp-method': 'server/discover' },
+      }),
+      post(MCP_PATH, challenge401(u(PROTECTED_RESOURCE_PATH)), { body_json_method: 'initialize' }),
+      get(PROTECTED_RESOURCE_PATH, json({ resource: u(MCP_PATH), authorization_servers: MANY_AUTH_SERVERS })),
+      get(`${PROTECTED_RESOURCE_PATH}/anc-web-audit-no-such-resource`, NOT_FOUND),
+      ...fullSite(),
+      sibling404(),
+    ],
+    { allow_unmatched: false },
   ),
 };
