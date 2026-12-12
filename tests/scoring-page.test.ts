@@ -11,7 +11,7 @@ import {
 import { handleScoringPage, type ScoringPageEnv } from '../src/worker/audit/scoring-page';
 import { resetWebAuditRegistryCacheForTests } from '../src/worker/audit-web/registry';
 import { _resetShellTemplateCache } from '../src/worker/shell-template';
-import { askAiLinks, CLI_ASK_AI_PROMPT, oneSet, WEB_ASK_AI_PROMPT } from './helpers/ask-ai';
+import { askAiFooter, laneFooter } from './helpers/ask-ai';
 import { webRegistryJson } from './helpers/audit-api-env';
 import { scriptSources } from './helpers/html-elements';
 
@@ -302,13 +302,13 @@ describe('GET /scoring states a title that names the brand', () => {
   });
 });
 
-describe('GET /scoring takes its ask-an-AI prompt from the target lane', () => {
-  test.each([
-    ['a website target', '/scoring?target=example.com', WEB_ASK_AI_PROMPT],
-    ['a CLI target', '/scoring?target=ripgrep', CLI_ASK_AI_PROMPT],
-    ['no target, so no lane', '/scoring', CLI_ASK_AI_PROMPT],
-  ])('%s', async (_label, path, prompt) => {
+describe('GET /scoring takes its ask-an-AI heading and prompt from the target lane', () => {
+  test.each<[string, string, 'cli' | 'web']>([
+    ['a website target', '/scoring?target=example.com', 'web'],
+    ['a CLI target', '/scoring?target=ripgrep', 'cli'],
+    ['no target, so no lane', '/scoring', 'cli'],
+  ])('%s', async (_label, path, lane) => {
     const { html } = await page(path, env(SITEKEY, emitShellTemplate()));
-    expect(await askAiLinks(html)).toEqual(oneSet(prompt));
+    expect(await askAiFooter(html)).toEqual(laneFooter(lane));
   });
 });

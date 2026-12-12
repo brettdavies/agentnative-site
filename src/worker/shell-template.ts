@@ -8,7 +8,7 @@
 // `<link rel="alternate">` lines in the head), and the page's day in the
 // JSON-LD and the `article:modified_time` tag. A page that names no twin
 // gets `<canonical>.md`; a result page passes its `/md` and `/json`
-// representations. The footer's ask-an-AI links come as one row per lane,
+// representations. The footer's ask-an-AI heading and links come as one block per lane,
 // each between `{{ASK_AI_CLI}}` or `{{ASK_AI_WEB}}` and `{{ASK_AI_END}}`.
 
 import type { Lane } from '../shared/audit-routes';
@@ -22,7 +22,7 @@ import { CANONICAL_SITE_URL } from '../shared/site-url';
 
 const BREADCRUMB_JSONLD_SLOT = `,"${BREADCRUMB_JSONLD_TOKEN}"`;
 const DATE_MODIFIED_JSONLD_SLOT = `,"dateModified":"${DATE_MODIFIED_TOKEN}"`;
-const ASK_AI_ROW = /\{\{ASK_AI_(CLI|WEB)\}\}([\s\S]*?)\{\{ASK_AI_END\}\}/g;
+const ASK_AI_BLOCK = /\{\{ASK_AI_(CLI|WEB)\}\}([\s\S]*?)\{\{ASK_AI_END\}\}/g;
 const SHELL_TOKEN = new RegExp(
   `${[BREADCRUMB_JSONLD_SLOT, DATE_MODIFIED_JSONLD_SLOT].map((slot) => slot.replace(/[{}]/g, '\\$&')).join('|')}|\\{\\{[A-Z_]+\\}\\}`,
   'g',
@@ -81,7 +81,7 @@ export type ShellFields = {
   ogVideoHtml?: string;
   /** The page's `YYYY-MM-DD` content date; a page without one states none. */
   dateModified?: string | null;
-  /** The lane the footer's ask-an-AI links ask about; a page that knows none asks about the CLI standard. */
+  /** The lane the footer's ask-an-AI heading and links ask about; a page that knows none asks about the CLI standard. */
   lane?: Lane | null;
 };
 
@@ -112,9 +112,9 @@ export function substituteShell(template: string, fields: ShellFields): string {
     '{{OG_VIDEO}}': fields.ogVideoHtml ?? '',
     '{{BODY}}': fields.body,
   };
-  // Cut from the bare template, so no request text is ever read as a row token.
-  const rowLane = (fields.lane ?? 'cli').toUpperCase();
-  const oneLane = template.replace(ASK_AI_ROW, (_, name: string, row: string) => (name === rowLane ? row : ''));
+  // Cut from the bare template, so no request text is ever read as a block token.
+  const blockLane = (fields.lane ?? 'cli').toUpperCase();
+  const oneLane = template.replace(ASK_AI_BLOCK, (_, name: string, block: string) => (name === blockLane ? block : ''));
   // One pass with a function replacement, because these values carry request
   // text: a string replacement expands `$&` and its siblings, and a later pass
   // would fill any token a value spells out.

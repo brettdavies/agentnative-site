@@ -47,7 +47,13 @@ const AUDIT_WIDGET = {
 };
 
 export const SUB_PAGES = [
-  { name: 'audit', breadcrumb: 'Audit', extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT], widget: AUDIT_WIDGET },
+  {
+    name: 'audit',
+    breadcrumb: 'Audit',
+    extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT],
+    widget: AUDIT_WIDGET,
+    lane: 'both',
+  },
   { name: 'install', breadcrumb: 'Install' },
   { name: 'about', breadcrumb: 'About' },
   { name: 'badge', breadcrumb: 'Badge' },

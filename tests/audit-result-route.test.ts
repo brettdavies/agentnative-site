@@ -23,7 +23,7 @@ import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { _resetShellTemplateCache } from '../src/worker/shell-template';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
-import { askAiLinks, CLI_ASK_AI_PROMPT, oneSet, WEB_ASK_AI_PROMPT } from './helpers/ask-ai';
+import { askAiFooter, laneFooter } from './helpers/ask-ai';
 import { parseHtml, scriptSources } from './helpers/html-elements';
 import { captureLogs } from './helpers/log-capture';
 import { fakeRender } from './helpers/og-site-fakes';
@@ -1791,18 +1791,18 @@ describe('a Worker-rendered result page states a title that names the brand', ()
   });
 });
 
-describe('a Worker-rendered page takes its ask-an-AI prompt from its lane', () => {
+describe('a Worker-rendered page takes its ask-an-AI heading and prompt from its lane', () => {
   const realShell = { '/_internal/score-live-shell.html': emitShellTemplate() };
 
-  test.each([
-    ['a website scorecard', '/score/anc.dev', 200, WEB_ASK_AI_PROMPT],
-    ['a live CLI scorecard', '/score/ouch', 200, CLI_ASK_AI_PROMPT],
-    ['the not-audited page for a website', '/score/nosuchsite.example.com', 404, WEB_ASK_AI_PROMPT],
-    ['the not-audited page for a CLI tool', '/score/nosuchtool', 404, CLI_ASK_AI_PROMPT],
-  ])('%s', async (_label, path, status, prompt) => {
+  test.each<[string, string, number, 'cli' | 'web']>([
+    ['a website scorecard', '/score/anc.dev', 200, 'web'],
+    ['a live CLI scorecard', '/score/ouch', 200, 'cli'],
+    ['the not-audited page for a website', '/score/nosuchsite.example.com', 404, 'web'],
+    ['the not-audited page for a CLI tool', '/score/nosuchtool', 404, 'cli'],
+  ])('%s', async (_label, path, status, lane) => {
     const env = await seededEnv({ assets: realShell });
     const res = await route(path, env, { accept: 'text/html' });
     expect(res.status).toBe(status);
-    expect(await askAiLinks(await res.text())).toEqual(oneSet(prompt));
+    expect(await askAiFooter(await res.text())).toEqual(laneFooter(lane));
   });
 });

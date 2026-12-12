@@ -23,7 +23,7 @@ function anchorTags(markup: string): string[] {
 }
 
 describe('emitShell: outbound links tell the destination the visit came from anc.dev', () => {
-  // `lane: 'both'` renders the two ask-an-AI rows, so every link either lane can show is here.
+  // `lane: 'both'` renders the two ask-an-AI blocks, so every link either lane can show is here.
   const askAi = anchorTags(region('<div class="ai-summary">', '<p class="site-footer__source">'));
   const sourceRepos = anchorTags(region('<p class="site-footer__source">', '</p>'));
 
