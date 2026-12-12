@@ -97,6 +97,11 @@ async function smoke(base: string | null, env: Record<string, string> = {}) {
 
 const fixture = (name: string) => `http://localhost:${server.port}/${name}`;
 
+// A failed assertion prints what it received, so a child's environment is reduced
+// to the lines that hold a marker before it reaches one.
+const linesHolding = (text: string, markers: readonly string[]) =>
+  text.split('\n').filter((line) => markers.some((marker) => line.includes(marker)));
+
 describe('scripts/smoke-web-audit-version.sh', () => {
   test('passes on the contract', async () => {
     const { exitCode, stdout } = await smoke(fixture('valid'));
@@ -235,13 +240,49 @@ describe('scripts/smoke-web-audit-version.sh', () => {
       await proc.exited;
       expect(await readFile(join(dir, 'during'), 'utf8')).toBe('');
       expect(await readdir(tmp)).toEqual([]);
-      const childEnv = await readFile(join(dir, 'env'), 'utf8');
-      expect(childEnv).not.toContain('CF_ACCESS');
-      expect(childEnv).not.toContain('secret-from-env');
+      expect(linesHolding(await readFile(join(dir, 'env'), 'utf8'), ['CF_ACCESS', 'secret-from-env'])).toEqual([]);
     } finally {
       await rm(dir, { recursive: true });
     }
   }, 30_000);
+
+  // Under allexport every assignment exports its name, and a name the caller exported stays exported when assigned.
+  test.each([
+    ['bash -a', ['bash', '-a', SCRIPT], {}],
+    ['SHELLOPTS=allexport', ['bash', SCRIPT], { SHELLOPTS: 'allexport' }],
+    ['the names it assigns pre-exported', ['bash', SCRIPT], { access_id: '', access_secret: '', access_headers: '' }],
+  ] as const)(
+    'with %s, no child sees the secret',
+    async (_how, command, extra) => {
+      const dir = await mkdtemp(join(tmpdir(), 'smoke-allexport-'));
+      try {
+        for (const name of ['curl', 'dirname', 'jq']) {
+          const real = Bun.which(name);
+          if (!real) throw new Error(`${name} is not on PATH`);
+          await writeFile(join(dir, name), `#!/usr/bin/env bash\nenv >>"${dir}/env"\nexec "${real}" "$@"\n`);
+          await chmod(join(dir, name), 0o755);
+        }
+        const proc = Bun.spawn([...command, fixture('valid')], {
+          env: {
+            ...callerEnv,
+            ...extra,
+            CF_ACCESS_CLIENT_ID: 'id-from-env',
+            CF_ACCESS_CLIENT_SECRET: 'secret-from-env',
+            SMOKE_RETRIES: '0',
+            PATH: `${dir}:${process.env.PATH}`,
+          },
+          stdout: 'ignore',
+          stderr: 'ignore',
+        });
+        expect(await proc.exited).toBe(0);
+        expect(lastHeaders['cf-access-client-secret']).toBe('secret-from-env');
+        expect(linesHolding(await readFile(join(dir, 'env'), 'utf8'), ['id-from-env', 'secret-from-env'])).toEqual([]);
+      } finally {
+        await rm(dir, { recursive: true });
+      }
+    },
+    30_000,
+  );
 
   // An operator's debug run prints each line it traces, so tracing has to be off before the script reads the variables.
   test.each([

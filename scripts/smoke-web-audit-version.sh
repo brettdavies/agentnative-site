@@ -35,7 +35,11 @@
 #      one Access variable without the other, credentials for an unknown target)
 
 set -euo pipefail
-{ set +x; } 2>/dev/null
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it
+# when this script assigns it.
+{ set +ax; } 2>/dev/null
+# A name the caller exported stays exported when assigned, and these hold the token.
+export -n access_id access_secret access_headers
 
 # Captured and unset before the first child starts, so no child's environment
 # holds them.
