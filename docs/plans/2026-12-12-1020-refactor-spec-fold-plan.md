@@ -651,3 +651,4 @@ Reviews follow the brief and each repo's rules:
 ## Review log
 
 - 2026-12-12: plan written on branch `docs/plan-spec-fold`.
+- 2026-12-12: `/plan-devex-review` round 1 started on 675657b.
