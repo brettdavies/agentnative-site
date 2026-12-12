@@ -1,7 +1,7 @@
 // The monitor's command contract: its arguments and error envelope, what its
 // children may see, and what reaches a log, an artifact or an annotation.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REASONS, RUNBOOK_URL } from '../scripts/search-presence/contract';
@@ -18,6 +18,11 @@ import { REPO_ROOT } from './helpers/workflows';
 
 const DEPLOYED = ['release', '--deploy-run', DEPLOY_RUN, '--apply'];
 const USAGE_COMMAND = 'bun scripts/search-presence/monitor.ts --help';
+
+// A full run spawns the stand-in `uv` and `gh` processes. The slowest test took 5.9 s at load average 51 to 53 on 16
+// cores, and 9.5 s with the run and six busy loops sharing two cores. Those runs are the ones the monitor tests make,
+// whose slowest took 14.7 s, so this file takes the same 30 s.
+setDefaultTimeout(30_000);
 
 describe('arguments', () => {
   test.each([
