@@ -43,8 +43,9 @@ import { resolveBaseUrl } from './util.mjs';
  * @param {Array<{ name: string, path: string }>=} args.scorecardLinks
  * @param {Array<{ name: string, path: string }>=} args.websiteScorecardLinks
  * @param {Array<{ name: string, path: string, note?: string }>=} args.skillLinks
- * @param {Array<{ label: string, path: string }>=} args.programmaticAccess
- *        Optional Programmatic access section.
+ * @param {Array<{ label: string, path: string, linked?: boolean }>=} args.programmaticAccess
+ *        Optional Programmatic access section. An entry with `linked: false`
+ *        names its URL as text, for an endpoint a GET cannot fetch.
  *        When provided, renders between the summary and Principles.
  * @param {string=} args.baseUrl
  */
@@ -70,7 +71,11 @@ export function buildLlmsIndex({
     lines.push('## Programmatic access');
     lines.push('');
     for (const entry of programmaticAccess) {
-      lines.push(`- [${entry.label}](${base}${entry.path})`);
+      lines.push(
+        entry.linked === false
+          ? `- ${entry.label}: \`${base}${entry.path}\``
+          : `- [${entry.label}](${base}${entry.path})`,
+      );
     }
     lines.push('');
     lines.push(
