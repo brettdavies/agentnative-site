@@ -85,6 +85,7 @@ export async function handleScoringPage(request: Request, env: ScoringPageEnv): 
     canonicalPath: SCORING_PATH,
     breadcrumb: 'Scoring',
     body: page.body,
+    lane: accepted?.lane,
   });
   const status = refused ? 400 : 200;
   return transient(

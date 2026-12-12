@@ -234,6 +234,7 @@ export async function emitScorecardSurface({
       breadcrumb: 'Leaderboard',
       bodyHtml: leaderboardBody,
       themeInitJs: themeInit,
+      lane: 'both',
       // This page alone: the panes must settle on the stored surface before
       // they paint, and no other page carries both boards.
       extraHeadJs: laneInit,

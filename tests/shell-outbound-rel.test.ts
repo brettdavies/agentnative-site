@@ -9,6 +9,7 @@ const html = emitShell({
   bodyHtml: '<article>body</article>',
   themeInitJs: '/* theme init */',
   baseUrl: undefined,
+  lane: 'both',
 });
 
 function region(open: string, close: string): string {
@@ -22,7 +23,8 @@ function anchorTags(markup: string): string[] {
 }
 
 describe('emitShell: outbound links tell the destination the visit came from anc.dev', () => {
-  const askAi = anchorTags(region('<div class="ai-summary__icons">', '</div>'));
+  // `lane: 'both'` renders the two ask-an-AI blocks, so every link either lane can show is here.
+  const askAi = anchorTags(region('<div class="ai-summary">', '<p class="site-footer__source">'));
   const sourceRepos = anchorTags(region('<p class="site-footer__source">', '</p>'));
 
   test('no anchor in the shell carries a noreferrer token', () => {
@@ -30,7 +32,7 @@ describe('emitShell: outbound links tell the destination the visit came from anc
   });
 
   test('every "Ask <assistant>" link is rel="noopener nofollow"', () => {
-    expect(askAi).toHaveLength(AI_PROVIDERS.length);
+    expect(askAi).toHaveLength(AI_PROVIDERS.length * 2);
     for (const tag of askAi) expect(tag).toContain(' rel="noopener nofollow" ');
   });
 

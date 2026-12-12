@@ -4,6 +4,7 @@
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
+import { CLI_ASK_AI_HEADING, WEB_ASK_AI_HEADING } from '../helpers/ask-ai';
 import { AI_PROVIDER_COUNT, NAV_ENTRY_COUNT, PRINCIPLE_COUNT, WEB_CHECK_COUNT } from '../helpers/site-facts';
 
 // A bare overflow delta names no culprit, and these assertions have failed on
@@ -612,12 +613,68 @@ test.describe('footer AI-provider icons', () => {
   // stretches the unsized <svg> to the anchor's content box.
   test('every footer ai-provider icon has a non-zero rendered bounding box', async ({ page }) => {
     await page.goto('/');
-    const svgs = page.locator('.ai-summary__link svg');
+    // The homepage carries one row per lane and shows one of them.
+    const svgs = page.locator('.ai-summary__link:visible svg');
     await expect(svgs).toHaveCount(AI_PROVIDER_COUNT);
     const count = await svgs.count();
     for (let i = 0; i < count; i++) {
       await expectPaintedBox(svgs.nth(i), `provider svg #${i}`);
     }
+  });
+});
+
+test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
+  const HEADING = { cli: CLI_ASK_AI_HEADING, web: WEB_ASK_AI_HEADING };
+  const block = (page: Page, lane: 'cli' | 'web') => page.locator(`[data-ask-lane="${lane}"]`);
+
+  // The heading and the links are one block, so one lane's pair is visible and
+  // the other's is not.
+  async function expectShows(page: Page, lane: 'cli' | 'web') {
+    await expect(block(page, lane)).toBeVisible();
+    await expect(block(page, lane === 'cli' ? 'web' : 'cli')).toBeHidden();
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(HEADING[lane]);
+    await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
+  }
+
+  const storeWebsiteLane = (page: Page) => page.addInitScript(() => localStorage.setItem('anc-surface', 'web'));
+
+  for (const path of ['/', '/scorecards', '/audit']) {
+    test(`${path} swaps the block when the segment changes`, async ({ page }) => {
+      await page.goto(path);
+      await expectShows(page, 'cli');
+      await page.locator('label[for="s-web"]').click();
+      await expectShows(page, 'web');
+      await page.locator('label[for="s-cli"]').click();
+      await expectShows(page, 'cli');
+    });
+
+    test(`${path} shows the web block to a returning Website visitor`, async ({ page }) => {
+      await storeWebsiteLane(page);
+      await page.goto(path);
+      await expect(page.locator('#s-web')).toBeChecked();
+      await expectShows(page, 'web');
+    });
+
+    test(`${path}?lane=web shows the web block`, async ({ page }) => {
+      await page.goto(`${path}?lane=web`);
+      await expect(page.locator('#s-web')).toBeChecked();
+      await expectShows(page, 'web');
+    });
+  }
+
+  // `/p1` gets html[data-surface] from the stored lane and has no second block
+  // to swap to, so a Website visitor still sees its one.
+  test('/p1 keeps its one block for a Website visitor', async ({ page }) => {
+    await storeWebsiteLane(page);
+    await page.goto('/p1');
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(CLI_ASK_AI_HEADING);
+    await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
+  });
+
+  test('a web-only page shows the web block to a CLI visitor', async ({ page }) => {
+    await page.goto('/fix/llms-txt');
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(WEB_ASK_AI_HEADING);
+    await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
 });
 

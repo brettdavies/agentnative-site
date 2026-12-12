@@ -641,6 +641,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogImageAlt: scoreOgAlt({ name: identity.name, lane, scorePct, specVersion: rendered.envelope.spec_version }),
     ogVideoHtml: clip.metaHtml,
     dateModified,
+    lane,
   });
   return finish(
     ctx,
@@ -823,6 +824,7 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
     markdownTwinPath: input.legacy ? undefined : `${pathname}/md`,
     body,
     alternatesHtml: '',
+    lane: input.lane,
   });
   return applyHeaders(
     new Response(html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } }),

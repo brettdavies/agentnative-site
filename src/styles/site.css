@@ -1338,6 +1338,18 @@ body:has(#s-web:checked) .hero__proof > [data-s="cli"] {
 body:has(#s-web:checked) .hero__proof > [data-s="web"] {
   display: block;
 }
+/* The footer's ask-an-AI blocks (heading and links) sit outside .scope too.
+ * Only a page that ships both carries data-ask-lane: html[data-surface] is set
+ * on every page without the radios, so it must not reach an unmarked block. */
+.ai-summary__lane[data-ask-lane="web"],
+html[data-surface="web"] .ai-summary__lane[data-ask-lane="cli"],
+body:has(#s-web:checked) .ai-summary__lane[data-ask-lane="cli"] {
+  display: none;
+}
+html[data-surface="web"] .ai-summary__lane[data-ask-lane="web"],
+body:has(#s-web:checked) .ai-summary__lane[data-ask-lane="web"] {
+  display: block;
+}
 
 @keyframes principle-enter {
   from {

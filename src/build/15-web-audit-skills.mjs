@@ -214,6 +214,7 @@ export async function emitWebAuditSkillPages({
         breadcrumb: check.breadcrumb,
         bodyHtml: await buildSkillHtmlBody(check, remediation[check.id], registry.categories, base),
         themeInitJs: themeInit,
+        lane: 'web',
         dateModified,
       }),
     );
@@ -256,6 +257,7 @@ export async function emitWebAuditSkillPages({
         breadcrumb: `${successor.breadcrumb} (retired)`,
         bodyHtml: await renderMarkdown(markdown),
         themeInitJs: themeInit,
+        lane: 'web',
         dateModified,
       }),
     );
