@@ -950,7 +950,7 @@ tools:
     install: brew install vhs
     description: Your CLI home video recorder
 
-  # Brett Davies (brettdavies) — 3 tools
+  # Brett Davies (brettdavies) — 2 tools
   - name: anc
     repo: brettdavies/agentnative-cli
     binary: anc
