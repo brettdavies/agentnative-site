@@ -572,8 +572,7 @@ async function respondCli(
     tier: 'cache',
     spine,
     noindex,
-    html: async () =>
-      buildScorecardBody(tool, scorecard, { version: record.tool_version, spine, showBadgePreview: false }),
+    html: async () => buildScorecardBody(tool, scorecard, { version: record.tool_version, spine }),
     markdown: async (page) =>
       buildScorecardMarkdown(tool, scorecard, {
         page,

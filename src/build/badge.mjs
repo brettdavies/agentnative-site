@@ -101,3 +101,18 @@ function softenBadgeShadow(svg) {
 export function renderBadgeSvg(score, specVersion) {
   return softenBadgeShadow(makeBadge(badgeFormat(score, specVersion)));
 }
+
+/**
+ * The root `width` and `height` of a badge SVG, for an `<img>` that shows it
+ * to state its size before it loads.
+ *
+ * @param {string} svg
+ * @returns {{ width: number, height: number }}
+ */
+export function badgeSize(svg) {
+  const root = /^<svg\b[^>]*>/.exec(svg)?.[0] ?? '';
+  const width = Number(/\bwidth="([\d.]+)"/.exec(root)?.[1]);
+  const height = Number(/\bheight="([\d.]+)"/.exec(root)?.[1]);
+  if (!(width > 0 && height > 0)) throw new Error('badgeSize: the SVG root states no width and height');
+  return { width, height };
+}

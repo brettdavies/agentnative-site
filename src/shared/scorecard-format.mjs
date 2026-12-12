@@ -208,6 +208,16 @@ function suppressionCategory(check) {
  * @param {Array<{ status: string, label: string, evidence: string | null }>} checks
  * @returns {string}
  */
+// Hidden from view, not from the accessibility tree: each cell keeps a
+// column header a screen reader can announce.
+const AUDIT_TABLE_HEAD = `      <thead class="visually-hidden">
+        <tr>
+          <th scope="col">Status</th>
+          <th scope="col">Check</th>
+          <th scope="col">Evidence</th>
+        </tr>
+      </thead>`;
+
 export function renderAuditRows(checks) {
   return checks
     .map((check) => {
@@ -400,8 +410,9 @@ ${rows.join('\n')}
 function renderEligibleEmbed(tool, scorecard, opts) {
   const pct = scorecard.badge.score_pct;
   const embedMd = scorecard.badge.embed_markdown;
-  const preview = opts.showBadgePreview
-    ? `\n  <p class="scorecard-embed__preview">Preview: <img src="/badge/${escHtml(tool.name)}.svg" alt="agent-native badge for ${escHtml(tool.name)}" /></p>`
+  const size = opts.badgePreview;
+  const preview = size
+    ? `\n  <p class="scorecard-embed__preview">Preview: <img src="/badge/${escHtml(tool.name)}.svg" alt="agent-native badge for ${escHtml(tool.name)}" width="${size.width}" height="${size.height}" /></p>`
     : '';
   return `<section class="scorecard-embed scorecard-embed--eligible">
   <h2>Embed the badge</h2>
@@ -488,7 +499,7 @@ export function packagePageUrl(install) {
  *   metadata?: { tool?: object, anc?: object, run?: object, target?: object },
  *   spine?: import('./result-spine.ts').SpineInput,
  *   hideBreadcrumb?: boolean,
- *   showBadgePreview?: boolean,
+ *   badgePreview?: { width: number, height: number },
  *   ctaNoteHtml?: string,
  *   hideBadgeEmbed?: boolean,
  *   hideReproduce?: boolean,
@@ -584,6 +595,7 @@ ${metaParts.length > 0 ? `  <div class="result-brief__meta">\n    ${metaParts.jo
     html += `  <div class="audit-group">
     <h3 class="audit-group__title">${groupLink ? `<a href="${groupLink}">` : ''}${escHtml(group)}: ${escHtml(groupName)}${groupLink ? '</a>' : ''}</h3>
     <table class="audit-table">
+${AUDIT_TABLE_HEAD}
       <tbody>
 ${renderAuditRows(checks)}
       </tbody>
@@ -596,6 +608,7 @@ ${renderAuditRows(checks)}
     html += `  <div class="audit-group audit-group--bonus">
     <h3 class="audit-group__title">Code Quality</h3>
     <table class="audit-table">
+${AUDIT_TABLE_HEAD}
       <tbody>
 ${renderAuditRows(bonusChecks)}
       </tbody>
