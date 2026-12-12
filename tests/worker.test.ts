@@ -16,6 +16,7 @@ import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass }
 import worker from '../src/worker/index';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
+import { SITEMAP_GUESS_PATHS } from '../src/worker/sitemap';
 
 function req(url: string, accept?: string, ua?: string): Request {
   const headers: Record<string, string> = {};
@@ -1464,5 +1465,19 @@ describe('worker.fetch — Strict-Transport-Security', () => {
   ])('%s carries none', async (url) => {
     const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
     expect(res.headers.get('strict-transport-security')).toBeNull();
+  });
+});
+
+// Crawlers guess these names for a site's sitemap; each names the one sitemap.
+describe('worker.fetch — sitemap names crawlers guess', () => {
+  test.each(['/sitemap.xml.gz', '/sitemaps.xml'])('%s answers 301 to /sitemap.xml', async (path) => {
+    const env = makeEnv({}, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${path}`), env, {} as ExecutionContext);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('/sitemap.xml');
+  });
+
+  test('no guess is also a retired path, so one table answers each path', () => {
+    expect([...SITEMAP_GUESS_PATHS].filter((path) => Object.hasOwn(RETIRED_REDIRECTS, path))).toEqual([]);
   });
 });
