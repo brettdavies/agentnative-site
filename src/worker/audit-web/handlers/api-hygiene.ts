@@ -17,6 +17,7 @@ import {
   STATUS_ONLY_BODY_BYTES,
   validatePublicUrl,
 } from '../ssrf';
+import { parseStrictJson } from '../strict-json';
 import { deriveApiProbeUrl, deriveHostProbeUrl, type ProbeUrl } from './api-probe-url';
 import { aggregateTargets, plaintextItem, type TargetOutcome, timeoutMsFor } from './shared';
 import type { HandlerContext, ProbeOutcome } from './types';
@@ -44,7 +45,7 @@ function isHtml(resp: ProbeResponse): boolean {
 function isJsonBody(resp: ProbeResponse): boolean {
   if (isHtml(resp)) return false;
   try {
-    const value = JSON.parse(resp.body ?? '');
+    const value = parseStrictJson(resp.body ?? '');
     return value !== null && typeof value === 'object';
   } catch {
     return false;

@@ -9,6 +9,7 @@ import type { ApiHostTarget } from '../api-targets';
 import { isTemplatedUrl } from '../discovery-documents';
 import { onSite, sameSiteOrigin } from '../site-origins';
 import { validatePublicUrl } from '../ssrf';
+import { parseStrictJson } from '../strict-json';
 
 export const API_HYGIENE_FALLBACK_PATH = '/anc-web-audit-no-such-api';
 const PATH_PARAM_RE = /\{[^}]+\}/g;
@@ -61,7 +62,7 @@ function underBase(base: string, path: string): string {
 function parseSpec(openapiBody: string): Record<string, unknown> | null {
   if (openapiBody.length === 0) return null;
   try {
-    return asRecord(JSON.parse(openapiBody));
+    return asRecord(parseStrictJson(openapiBody));
   } catch {
     return null;
   }
