@@ -458,6 +458,32 @@ describe('regression #4 — scorecard pages', () => {
     const sitemap = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
     expect(sitemap).toMatch(/\/score\/[a-z0-9-]+<\/loc>/);
   });
+
+  // A data cell with no header reads as a bare value to a screen reader
+  // (axe td-has-header). The header row is hidden from view, not from the
+  // accessibility tree.
+  test('every audit table on a tool page names its three columns', async () => {
+    const html = await readFile(join(DIST, 'score', 'ripgrep.html'), 'utf8');
+    const tables =
+      html.match(/<table class="audit-table">\s*<thead[\s\S]*?<\/thead>|<table class="audit-table">/g) ?? [];
+    expect(tables.length).toBeGreaterThan(1);
+    for (const table of tables) {
+      expect(table).toMatch(
+        /<thead class="visually-hidden">\s*<tr>\s*<th scope="col">Status<\/th>\s*<th scope="col">Check<\/th>\s*<th scope="col">Evidence<\/th>\s*<\/tr>\s*<\/thead>/,
+      );
+    }
+  });
+
+  // An image with no stated size moves the page when it loads (Lighthouse
+  // unsized-images); the badge's own root attributes are its size.
+  test("a tool page's badge preview states the width and height of the badge it shows", async () => {
+    const html = await readFile(join(DIST, 'score', 'ripgrep.html'), 'utf8');
+    const svg = await readFile(join(DIST, 'badge', 'ripgrep.svg'), 'utf8');
+    const root = /^<svg\b[^>]*>/.exec(svg)?.[0] ?? '';
+    const img = /<img src="\/badge\/ripgrep\.svg"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(img).toContain(`width="${/\bwidth="([^"]+)"/.exec(root)?.[1]}"`);
+    expect(img).toContain(`height="${/\bheight="([^"]+)"/.exec(root)?.[1]}"`);
+  });
 });
 
 describe('regression #7 — live-scoring build indexes (plan U1)', () => {

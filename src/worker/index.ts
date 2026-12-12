@@ -63,7 +63,7 @@ import {
 import type { WebRescoreWorkflowBinding } from './audit-web/rescore-workflow';
 import { canonicalHostRedirect } from './canonical-host';
 import { DISCOVERY_CORS_HEADERS } from './discovery-cors';
-import { applyHeaders, isRepresentationPinned } from './headers';
+import { applyHeaders, isRepresentationPinned, withTransportSecurity } from './headers';
 import { getWarmCatalog, loadCatalog } from './mcp/catalog';
 import { coerceMcpJsonResponse, stripCorsHeaders } from './mcp/coerce-json-response';
 import { MCP_DESCRIPTOR_ALIAS_PATHS, MCP_DESCRIPTOR_CANONICAL_PATH } from './mcp/descriptor-paths';
@@ -87,7 +87,7 @@ import type { OgVideoEnv } from './og/render-request';
 import { handleOgRendered } from './og/rendered-consumer';
 import { handleScoreOg } from './og/route';
 import { retiredFixRedirect } from './retired-fix-redirect';
-import { SITEMAP_PATH, serveSitemap } from './sitemap';
+import { SITEMAP_GUESS_PATHS, SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
 import { classifyClient } from './telemetry/client-class';
 import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } from './telemetry/lake-freshness';
@@ -97,6 +97,7 @@ import { runWithRequestContext } from './telemetry/request-context';
 import { countScorecardView, type ViewTally } from './telemetry/view-tally';
 import { runViewsDigest, type ViewsDigestEnv } from './telemetry/views-digest';
 import { permanentSlashRedirect } from './trailing-slash-redirect';
+import { answerConditional, withBodyTag, withoutConditional } from './validators';
 
 // The CF Sandbox/Containers SDK looks up `ctx.exports.ContainerProxy` at
 // outbound-handler dispatch time and throws "ctx.exports.ContainerProxy
@@ -131,7 +132,7 @@ export { ViewTally } from './telemetry/view-tally';
 function serveSite(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   return runWithRequestContext({}, () =>
     runWithHitMinPurge(ctx, async () => {
-      const response = await handleSiteRequest(request, env, ctx);
+      const response = await withBodyTag(request, await handleSiteRequest(request, env, ctx));
       await flushHitMinPurge();
       // HEAD is GET without the content (RFC 9110 §9.3.2), whichever route answered.
       return request.method === 'HEAD' ? new Response(null, response) : response;
@@ -856,7 +857,11 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // an inbound link minted before the funnel merged still lands somewhere
   // useful. The route module decides which paths qualify: a table, the shape
   // of a website result path, and the shape of a fix page plus the catalog.
-  const retiredTo = retiredRedirectFor(pathname) ?? (await retiredFixRedirect(pathname, env));
+  // A sitemap name crawlers guess lands on the one sitemap the same way.
+  const retiredTo =
+    retiredRedirectFor(pathname) ??
+    (SITEMAP_GUESS_PATHS.has(pathname) ? SITEMAP_PATH : null) ??
+    (await retiredFixRedirect(pathname, env));
   if (retiredTo) {
     return new Response(null, {
       status: 301,
@@ -895,12 +900,14 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   const preferMarkdown = !isRepresentationPinned(pathname) && detectPreference(request) === 'markdown';
   const servedMarkdown = pathIsMarkdown || preferMarkdown;
 
-  let assetRequest = request;
+  // The asset binding answers HEAD with no body, and the board injects below
+  // read it; serveSite drops the body after the page is built and tagged.
+  let assetRequest = request.method === 'HEAD' ? new Request(request, { method: 'GET' }) : request;
   if (preferMarkdown) {
     // Rewrite the asset lookup to the .md twin; the client-visible URL is
     // unchanged (no redirect) — content negotiation MUST stay invisible
     // to crawlers + link shorteners.
-    assetRequest = new Request(rewriteToMarkdown(url), request);
+    assetRequest = new Request(rewriteToMarkdown(url), assetRequest);
   }
 
   const upstream = permanentSlashRedirect(
@@ -1132,10 +1139,14 @@ export default {
       redirected ??
       (isMcpProtocolPath(new URL(request.url).pathname)
         ? await serveSite(request, env, ctx)
-        : await loopbackCachedFetch(ctx, env, classifyGatewayRequest(request)));
+        : answerConditional(
+            request,
+            await loopbackCachedFetch(ctx, env, withoutConditional(classifyGatewayRequest(request))),
+            ctx,
+          ));
     const page = recordPageRequest(request, response, Date.now() - started);
     if (page) countScorecardView(env, ctx, request, page);
-    return response;
+    return withTransportSecurity(request, response);
   },
 
   // Cron dispatch on the controller's cron string; each schedule is
