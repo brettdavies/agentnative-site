@@ -271,8 +271,7 @@ date is the UTC day the release shipped.
 ### Added
 
 - anc.dev publishes a SEP-2127 MCP server card at [/mcp/server-card](/mcp/server-card) and an AI catalog at
-  [/.well-known/ai-catalog.json](/.well-known/ai-catalog.json), advertised beside the SEP-1649 card on every discovery
-  surface.
+  `/.well-known/ai-catalog.json`, advertised beside the SEP-1649 card on every discovery surface.
 
 ### Changed
 
