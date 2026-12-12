@@ -14,8 +14,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
+import { REDIRECTED_FIX_IDS } from '../shared/audit-routes.ts';
 import { PROBE_UA_TOKENS } from '../shared/user-agents.ts';
 import { RETAINED_DOCUMENT_KEYS } from '../shared/web-audit-documents.ts';
+import { ardRequirements, readArdSchema, VENDORED_ARD_SCHEMA_PATH } from './web-audit-ard-schema.mjs';
 import { cardRequirements, readCardSchema, VENDORED_CARD_SCHEMA_PATH } from './web-audit-card-schema.mjs';
 
 export const KEYWORD_BY_TIER = Object.freeze({
@@ -38,12 +40,18 @@ export const WEB_AUDIT_HANDLERS = new Set([
   'api-hygiene',
   'protected-resource',
   'server-card',
+  'ard-manifest',
 ]);
 // The handlers that score a document discovery retained rather than issuing
-// a request: `http` asserts `expect` against it, `server-card` validates it.
-const RETAINED_DOCUMENT_HANDLERS = new Set(['http', 'server-card']);
-// Parameters the build derives for the server-card handler from the vendored schema.
-const CARD_FIELD_PARAMS = ['required', 'remote_required'];
+// a request: `http` asserts `expect` against it, `server-card` and
+// `ard-manifest` validate it. Each schema handler scores one document.
+const RETAINED_DOCUMENT_HANDLERS = new Set(['http', 'server-card', 'ard-manifest']);
+const SCHEMA_HANDLER_DOCUMENT = { 'server-card': 'server-card', 'ard-manifest': 'ard' };
+// Parameters the build derives for each schema handler from its vendored schema.
+const DERIVED_PARAMS = {
+  'server-card': ['required', 'remote_required'],
+  'ard-manifest': ['manifest_required', 'entry_required', 'identifier_pattern', 'locators'],
+};
 export const WEB_AUDIT_SITE_TYPES = new Set(['content', 'api', 'mcp', 'all']);
 export const WEB_AUDIT_ANTECEDENTS = new Set([
   'none',
@@ -96,20 +104,33 @@ function expandProbeUserAgent(id, withParams) {
 }
 
 const BREADCRUMB_MAX = 40;
+
+function isQueryBounds(value) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Number.isInteger(value.min) &&
+    Number.isInteger(value.max) &&
+    value.min >= 0 &&
+    value.min <= value.max
+  );
+}
 const PRINCIPLE_RE = /^P[1-8]$/;
 const CHECK_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
  * Validate + normalize a parsed registry document. Throws a named error on
  * any missing/invalid field so the build fails loudly. A server-card check
- * takes its required-field lists from `cardSchema`, read from the vendored
+ * takes its required-field lists from `cardSchema`, and an ard-manifest
+ * check its manifest rules from `ardSchema`, each read from its vendored
  * schema file when omitted.
  *
  * @param {object} doc — js-yaml load of src/data/web-audit/registry.yaml
  * @param {unknown} [cardSchema] — the parsed SEP-2127 extension schema
+ * @param {unknown} [ardSchema] — the parsed ARD v0.91 entry schema
  * @returns {{ version: number, mcp_discovery: object, category_order: string[], categories: Record<string,string>, mcp_lanes: Record<string,{label: string, note: string}>, alternatives: Array<{ group: string, variants: Record<string, { antecedents: string[], presented_by: string[] }> }>, retired?: Record<string, { successor: string, reason: string }>, checks: Array<object> }}
  */
-export function normalizeWebAuditRegistry(doc, cardSchema) {
+export function normalizeWebAuditRegistry(doc, cardSchema, ardSchema) {
   if (!doc || typeof doc !== 'object') {
     throw new Error('web-audit registry: expected a YAML mapping at the top level');
   }
@@ -122,7 +143,7 @@ export function normalizeWebAuditRegistry(doc, cardSchema) {
   ) {
     throw new Error('web-audit registry: mcp_discovery must carry well_known[], common_paths[], protocol_version');
   }
-  for (const key of ['ai_catalog', 'card_suffix']) {
+  for (const key of ['ard', 'ard_legacy', 'card_suffix']) {
     const value = discovery[key];
     if (typeof value !== 'string' || !value.startsWith('/')) {
       throw new Error(
@@ -153,10 +174,14 @@ export function normalizeWebAuditRegistry(doc, cardSchema) {
     }
   }
 
-  let cardFields = null;
-  const cardFieldsOnce = () => {
-    cardFields ??= cardRequirements(cardSchema ?? readCardSchema());
-    return cardFields;
+  const derived = new Map();
+  const derive = {
+    'server-card': () => cardRequirements(cardSchema ?? readCardSchema()),
+    'ard-manifest': () => ardRequirements(ardSchema ?? readArdSchema()),
+  };
+  const derivedParams = (handler) => {
+    if (!derived.has(handler)) derived.set(handler, derive[handler]());
+    return derived.get(handler);
   };
 
   const seen = new Set();
@@ -259,18 +284,24 @@ export function normalizeWebAuditRegistry(doc, cardSchema) {
         `web-audit registry: check "${id}" declares retained-document, so its handler must score a retained document (${[...RETAINED_DOCUMENT_HANDLERS].join(', ')}), got "${check.handler}"`,
       );
     }
+    const schemaDocument = SCHEMA_HANDLER_DOCUMENT[check.handler];
     if (
-      check.handler === 'server-card' &&
-      (check.eval !== 'retained-document' || check.with.retained !== 'server-card')
+      schemaDocument !== undefined &&
+      (check.eval !== 'retained-document' || check.with.retained !== schemaDocument)
     ) {
       throw new Error(
-        `web-audit registry: check "${id}" uses the server-card handler, so it needs eval retained-document and with.retained "server-card"`,
+        `web-audit registry: check "${id}" uses the ${check.handler} handler, so it needs eval retained-document and with.retained "${schemaDocument}"`,
       );
     }
-    const handAuthored = CARD_FIELD_PARAMS.find((param) => param in check.with);
-    if (check.handler === 'server-card' && handAuthored !== undefined) {
+    const handAuthored = (DERIVED_PARAMS[check.handler] ?? []).find((param) => param in check.with);
+    if (handAuthored !== undefined) {
       throw new Error(
-        `web-audit registry: check "${id}" hand-authors with.${handAuthored}, which the build reads from the vendored server card schema; remove it`,
+        `web-audit registry: check "${id}" hand-authors with.${handAuthored}, which the build reads from the handler's vendored schema; remove it`,
+      );
+    }
+    if (check.handler === 'ard-manifest' && !isQueryBounds(check.with.representative_queries)) {
+      throw new Error(
+        `web-audit registry: check "${id}" needs with.representative_queries { min, max }, non-negative integers with min <= max (got ${JSON.stringify(check.with.representative_queries)})`,
       );
     }
     if (check.handler === 'cors-preflight' && !CORS_SURFACES.has(check.with.surface)) {
@@ -299,8 +330,9 @@ export function normalizeWebAuditRegistry(doc, cardSchema) {
       ...(check.category === 'mcp' ? { lane: check.lane } : {}),
       hint: check.hint,
       handler: check.handler,
-      with:
-        check.handler === 'server-card' ? { ...check.with, ...cardFieldsOnce() } : expandProbeUserAgent(id, check.with),
+      with: Object.hasOwn(DERIVED_PARAMS, check.handler)
+        ? { ...check.with, ...derivedParams(check.handler) }
+        : expandProbeUserAgent(id, check.with),
     };
   });
   const retired = normalizeRetired(doc.retired, normalized);
@@ -308,7 +340,8 @@ export function normalizeWebAuditRegistry(doc, cardSchema) {
   return {
     version: doc.version ?? 1,
     mcp_discovery: {
-      ai_catalog: discovery.ai_catalog,
+      ard: discovery.ard,
+      ard_legacy: discovery.ard_legacy,
       card_suffix: discovery.card_suffix,
       well_known: discovery.well_known,
       common_paths: discovery.common_paths,
@@ -466,12 +499,21 @@ function normalizeAlternatives(groups, checks) {
 /**
  * Load, normalize, and emit the web-audit registry projection.
  *
- * @param {{ registryPath: string, distDir: string, cardSchemaPath?: string }} opts
+ * @param {{ registryPath: string, distDir: string, cardSchemaPath?: string, ardSchemaPath?: string }} opts
  * @returns {Promise<{ checks: number }>}
  */
-export async function emitWebAuditRegistry({ registryPath, distDir, cardSchemaPath = VENDORED_CARD_SCHEMA_PATH }) {
+export async function emitWebAuditRegistry({
+  registryPath,
+  distDir,
+  cardSchemaPath = VENDORED_CARD_SCHEMA_PATH,
+  ardSchemaPath = VENDORED_ARD_SCHEMA_PATH,
+}) {
   const raw = await readFile(registryPath, 'utf8');
-  const normalized = normalizeWebAuditRegistry(yaml.load(raw), readCardSchema(cardSchemaPath));
+  const normalized = normalizeWebAuditRegistry(
+    yaml.load(raw),
+    readCardSchema(cardSchemaPath),
+    readArdSchema(ardSchemaPath),
+  );
   await writeFile(join(distDir, '_internal', 'web-audit-registry.json'), `${JSON.stringify(normalized, null, 2)}\n`);
   return { checks: normalized.checks.length };
 }
@@ -480,7 +522,9 @@ export async function emitWebAuditRegistry({ registryPath, distDir, cardSchemaPa
  * Validate + normalize the remediation catalog against the set of check
  * ids. Pure. Asserts 1:1 coverage (every check has remediation, no
  * orphan remediation). A retired check id keeps its entry too, because its
- * fix page stays live for the stored rows that still link it. Each entry
+ * fix page stays live for the stored rows that still link it, unless
+ * REDIRECTED_FIX_IDS sends that page to its successor's, and then it has
+ * none. Each entry
  * carries title/goal/fix plus optional resources[] doc links; the run's
  * evidence becomes the uniform Issue line at assembly time
  * (src/worker/audit-web/remediation.ts), so no entry carries an evidence
@@ -522,11 +566,12 @@ export function normalizeWebRemediation(doc, checkIds, retiredIds = []) {
     }
     out[id] = { title: entry.title, goal: entry.goal, fix: entry.fix, resources };
   }
-  const ids = new Set([...checkIds, ...retiredIds]);
+  const pagedRetired = retiredIds.filter((id) => !Object.hasOwn(REDIRECTED_FIX_IDS, id));
+  const ids = new Set([...checkIds, ...pagedRetired]);
   for (const id of checkIds) {
     if (!out[id]) throw new Error(`web-audit remediation: check "${id}" has no remediation entry`);
   }
-  for (const id of retiredIds) {
+  for (const id of pagedRetired) {
     if (!out[id]) throw new Error(`web-audit remediation: retired check "${id}" has no remediation entry`);
   }
   for (const id of Object.keys(out)) {

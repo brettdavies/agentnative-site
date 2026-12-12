@@ -8,6 +8,7 @@ import type { ResultLinks, SpineInput } from '../../shared/result-spine';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
 import type { TwinMeta } from '../../shared/twin-frontmatter';
 import type { WebAuditFreshness } from './cache';
+import type { RegistryCurrency } from './registry-currency';
 import type { WebRemediationCatalog } from './remediation';
 import type { FreshnessState } from './summary-freshness';
 import { freshnessState, resolveFreshness } from './summary-freshness';
@@ -21,6 +22,8 @@ export interface WebSummaryInput {
   targetUrl: string;
   /** Friendly display label from the seed; falls back to the domain. */
   name?: string;
+  /** The site is on the curated seed list; omitted reads as not on it. */
+  seeded?: boolean;
   /** Static remediation catalog; absent entries degrade to generic prompts. */
   remediation?: WebRemediationCatalog;
   /** The live registry; its lanes group the MCP category's rows. Omitted renders rows ungrouped. */
@@ -49,6 +52,8 @@ export interface WebSummaryInput {
   links?: ResultLinks;
   /** The page metadata the twin's front matter opens with; omitted, the block names only the representations. */
   page?: TwinMeta;
+  /** The scorecard's registry against the current one; outdated, both renderers carry the re-run notice. */
+  registryCurrency?: RegistryCurrency;
 }
 
 /** Everything a renderer needs, resolved once from the caller's input. */

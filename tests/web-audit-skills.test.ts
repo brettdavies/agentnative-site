@@ -15,6 +15,7 @@ import {
 } from '../src/build/11a-discovery-emit.mjs';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
+import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
 import { inputDayOnly } from './helpers/head-record';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -29,13 +30,29 @@ afterAll(async () => {
   for (const dir of tmpDirs) await rm(dir, { recursive: true, force: true });
 });
 
-async function emitToTmp(pageDate = inputDayOnly) {
+const REAL_SOURCES = { registryPath: REGISTRY_PATH, remediationPath: REMEDIATION_PATH };
+const PAGED_RETIRED_ID = 'old-mcp-card';
+
+/** The real registry and catalog plus one retired id that keeps a page of its own, which a redirected id does not. */
+async function pagedRetiredSources(): Promise<typeof REAL_SOURCES> {
+  const dir = await mkdtemp(join(tmpdir(), 'web-audit-sources-'));
+  tmpDirs.push(dir);
+  const registry = yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as { retired: Record<string, unknown> };
+  const catalog = yaml.load(await readFile(REMEDIATION_PATH, 'utf8')) as { remediation: Record<string, unknown> };
+  registry.retired[PAGED_RETIRED_ID] = { successor: 'mcp-server-card', reason: 'renamed' };
+  catalog.remediation[PAGED_RETIRED_ID] = { title: 'An old card is published', goal: 'g', fix: 'f' };
+  const sources = { registryPath: join(dir, 'registry.yaml'), remediationPath: join(dir, 'remediation.yaml') };
+  await writeFile(sources.registryPath, yaml.dump(registry));
+  await writeFile(sources.remediationPath, yaml.dump(catalog));
+  return sources;
+}
+
+async function emitToTmp(pageDate = inputDayOnly, sources = REAL_SOURCES) {
   const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
   tmpDirs.push(distDir);
   const emitted = await emitWebAuditSkillPages({
     distDir,
-    registryPath: REGISTRY_PATH,
-    remediationPath: REMEDIATION_PATH,
+    ...sources,
     themeInit: '',
     fileDate: FILE_DATE,
     pageDate,
@@ -82,13 +99,14 @@ describe('buildSkillMarkdown', () => {
 });
 
 describe('emitWebAuditSkillPages', () => {
-  test('emits an HTML page and a markdown twin for every registry check and every retired id', async () => {
-    const { distDir, pages } = await emitToTmp();
-    const raw = await readFile(REGISTRY_PATH, 'utf8');
+  test('emits an HTML page and a markdown twin for every registry check and every retired id whose page is not a redirect', async () => {
+    const sources = await pagedRetiredSources();
+    const { distDir, pages } = await emitToTmp(inputDayOnly, sources);
+    const raw = await readFile(sources.registryPath, 'utf8');
     const registry = normalizeWebAuditRegistry(yaml.load(raw) as object);
     const checks = registry.checks as Array<{ id: string }>;
-    const retired = Object.keys(registry.retired ?? {});
-    expect(retired.length).toBeGreaterThan(0);
+    const retired = Object.keys(registry.retired ?? {}).filter((id) => !Object.hasOwn(REDIRECTED_FIX_IDS, id));
+    expect(retired).toEqual([PAGED_RETIRED_ID]);
     expect(pages.length).toBe(checks.length);
     const emitted = await readdir(join(distDir, 'fix'));
     expect(emitted.length).toBe((checks.length + retired.length) * 2);
@@ -104,18 +122,48 @@ describe('emitWebAuditSkillPages', () => {
   // Stored rows and prompts copied from them still link a retired id's page,
   // so it stays live and sends the reader to the check that replaced it.
   test('a retired id gets a page naming its successor, outside the agent-skills index', async () => {
-    const { distDir, pages } = await emitToTmp();
-    const md = await readFile(join(distDir, 'fix', 'well-known-mcp-card.md'), 'utf8');
+    const { distDir, pages } = await emitToTmp(inputDayOnly, await pagedRetiredSources());
+    const md = await readFile(join(distDir, 'fix', `${PAGED_RETIRED_ID}.md`), 'utf8');
     expect(md).toContain(
-      '> Retired web-audit check `well-known-mcp-card`, replaced by [`mcp-server-card`](https://anc.dev/fix/mcp-server-card)',
+      '> Retired web-audit check `old-mcp-card`, replaced by [`mcp-server-card`](https://anc.dev/fix/mcp-server-card)',
     );
     expect(md).toContain('the `mcp-server-card` check should report `pass`');
     expect(md).not.toContain('## Copy-paste prompt');
-    const html = await readFile(join(distDir, 'fix', 'well-known-mcp-card.html'), 'utf8');
-    expect(html).toContain('<link rel="canonical" href="https://anc.dev/fix/well-known-mcp-card"');
+    const html = await readFile(join(distDir, 'fix', `${PAGED_RETIRED_ID}.html`), 'utf8');
+    expect(html).toContain('<link rel="canonical" href="https://anc.dev/fix/old-mcp-card"');
     expect(html).toContain('href="https://anc.dev/fix/mcp-server-card"');
     expect(html).not.toContain('data-copy-text=');
-    expect(pages.map((page) => page.id)).not.toContain('well-known-mcp-card');
+    expect(pages.map((page) => page.id)).not.toContain(PAGED_RETIRED_ID);
+  });
+
+  // The Worker answers a redirected id's path with a 301 to its successor's
+  // page, so the build emits no page there, removes one an earlier build left
+  // in dist/, and lists neither in the sitemap nor the agent-skills index.
+  test('a retired id whose fix page redirects gets no page, and one left in dist/ is removed', async () => {
+    const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
+    tmpDirs.push(distDir);
+    await mkdir(join(distDir, 'fix'), { recursive: true });
+    for (const id of Object.keys(REDIRECTED_FIX_IDS)) {
+      await writeFile(join(distDir, 'fix', `${id}.md`), 'left over');
+      await writeFile(join(distDir, 'fix', `${id}.html`), 'left over');
+    }
+    const { pages, fixPaths } = await emitWebAuditSkillPages({
+      distDir,
+      registryPath: REGISTRY_PATH,
+      remediationPath: REMEDIATION_PATH,
+      themeInit: '',
+      fileDate: FILE_DATE,
+      pageDate: inputDayOnly,
+      baseUrl: 'https://anc.dev',
+    });
+    const emitted = await readdir(join(distDir, 'fix'));
+    expect(Object.keys(REDIRECTED_FIX_IDS)).toEqual(['ai-catalog', 'well-known-mcp-card']);
+    for (const [id, successor] of Object.entries(REDIRECTED_FIX_IDS)) {
+      expect(emitted.filter((name) => name.startsWith(`${id}.`))).toEqual([]);
+      expect(emitted).toContain(`${successor}.md`);
+      expect(fixPaths).not.toContain(`/fix/${id}`);
+      expect(pages.map((page) => page.id)).not.toContain(id);
+    }
   });
 
   test('a representative page serves HTML with the skill body and the twin serves markdown', async () => {
@@ -156,9 +204,9 @@ describe('emitWebAuditSkillPages', () => {
         page.canonicalPath === '/fix/openapi' ? '2026-03-04' : inputDay,
       { save: inputDayOnly.save },
     );
-    const { distDir, fixPaths, pageDates } = await emitToTmp(headMoved);
+    const { distDir, fixPaths, pageDates } = await emitToTmp(headMoved, await pagedRetiredSources());
     expect(fixPaths).toContain('/fix/openapi');
-    expect(fixPaths).toContain('/fix/well-known-mcp-card');
+    expect(fixPaths).toContain(`/fix/${PAGED_RETIRED_ID}`);
     for (const path of fixPaths) {
       const id = path.slice('/fix/'.length);
       const md = await readFile(join(distDir, 'fix', `${id}.md`), 'utf8');

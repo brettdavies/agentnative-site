@@ -158,6 +158,7 @@ function negotiatedRoot(opts: { twin?: string; twinHeaders?: Record<string, stri
 const ROBOTS_FULL = 'User-agent: *\nDisallow: /private\n\nUser-agent: GPTBot\nAllow: /\n\nContent-Signal: ai-train=yes, search=yes\n';
 const ROBOTS_NO_SIGNAL = 'User-agent: *\nDisallow: /private\n';
 const ROBOTS_NO_AI = 'Sitemap: https://example.com/sitemap.xml\n';
+const ROBOTS_PATH_SIGNAL = 'User-agent: *\nContent-Signal: /blog/ ai-train=no, search=yes\nAllow: /\n';
 
 const SITEMAP = [
   '<?xml version="1.0" encoding="UTF-8"?>',
@@ -250,12 +251,24 @@ const SEP_2127_CARD_WITHOUT_REMOTES = {
   description: SEP_2127_CARD.description,
 };
 const cardDocument = (card: unknown): ExchangeResponse => res(200, { 'content-type': MCP_CARD_TYPE }, JSON.stringify(card));
-const aiCatalog = (...entries: unknown[]): ExchangeResponse => json({ specVersion: '1.0', entries });
+const ARD_PATH = '/.well-known/ard.json';
+const ARD_LEGACY_PATH = '/.well-known/ai-catalog.json';
+const ardManifest = (...entries: unknown[]): ExchangeResponse => json({ entries });
+const REPRESENTATIVE_QUERIES = ['search the example catalog', 'look up an example item by name'];
 const cardEntry = (fields: Record<string, unknown>) => ({
   identifier: 'urn:air:example.com:mcp:example',
+  displayName: 'Example MCP server',
   type: MCP_CARD_TYPE,
+  representativeQueries: REPRESENTATIVE_QUERIES,
   ...fields,
 });
+const AGENT_CARD_ENTRY = {
+  identifier: 'urn:air:example.com:agent:example',
+  displayName: 'Example agent',
+  type: 'application/a2a-agent-card+json',
+  url: 'https://example.com/.well-known/agent-card.json',
+  representativeQueries: REPRESENTATIVE_QUERIES,
+};
 
 const TOOLS_RESULT = { tools: [{ name: 'search', description: 'Search', inputSchema: { type: 'object' } }, { name: 'ping' }] };
 const RESOURCES_RESULT = { resources: [{ uri: 'anc://registry', name: 'registry' }] };
@@ -406,7 +419,8 @@ function discoveryAndAuthSurface(): Exchange[] {
     get('/.well-known/security.txt', text('Contact: mailto:security@example.com\nExpires: 2030-01-01T00:00:00Z\n')),
     get('/.well-known/http-message-signatures-directory', json({ keys: [] })),
     get('/.well-known/agent-card.json', json({ name: 'example', version: '1.0.0', supportedInterfaces: [] })),
-    get('/.well-known/ai-catalog.json', json({ specVersion: '1.0', entries: [] })),
+    get(ARD_PATH, ardManifest(AGENT_CARD_ENTRY)),
+    get(ARD_LEGACY_PATH, NOT_FOUND),
     get('/.well-known/agent-skills/index.json', json({ skills: [] })),
     get('/.well-known/openid-configuration', json({ issuer: 'https://example.com', token_endpoint: 'https://example.com/token' })),
     get('/.well-known/oauth-protected-resource', json({ resource: 'https://example.com/mcp', authorization_servers: [] })),
@@ -592,7 +606,7 @@ const ALL_IDS = [
   'web-bot-auth',
   'security-txt',
   'a2a-agent-card',
-  'ai-catalog',
+  'ard',
   'agent-skills',
   'oauth-discovery',
   'oauth-protected-resource',
@@ -621,7 +635,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       ...dualStackMcp({ cors: 'none' }),
       get('/.well-known/security.txt', SERVER_ERROR),
       get('/.well-known/agent-card.json', json({ name: 'example', version: '1.0.0', supportedInterfaces: [] })),
-      get('/.well-known/ai-catalog.json', json({ specVersion: '1.0', entries: [] })),
+      get(ARD_PATH, ardManifest(AGENT_CARD_ENTRY)),
       get('/.well-known/agent-skills/index.json', json({ skills: [] })),
       get('/.well-known/openid-configuration', json({ issuer: 'https://example.com' })),
       get('/.well-known/oauth-protected-resource', json({ resource: 'https://example.com/mcp' })),
@@ -910,22 +924,66 @@ export const SCENARIOS: Record<string, Scenario> = {
     ['robots-ai-rules', 'content-signals'],
     [...baseline(), get('/robots.txt', text(ROBOTS_NO_AI))],
   ),
+  'http-robots-sitemap-html-shell': scenario(
+    'a 200 HTML app shell on /robots.txt and /sitemap.xml: both are broken, the sitemap one despite a line that is a URL, and the checks gated on robots.txt read not applicable',
+    ['robots', 'sitemap', 'robots-ai-rules', 'content-signals'],
+    [
+      ...baseline(),
+      get('/robots.txt', html(rootHtml())),
+      get('/sitemap.xml', html(rootHtml().replace('<body>\n', '<body>\n<pre>\nhttps://example.com/docs\n</pre>\n'))),
+    ],
+  ),
+  'http-path-signal-text-sitemap': scenario(
+    'a Content-Signal line limited to a path passes content signals, and a text file with one URL per line passes as a sitemap',
+    ['robots', 'content-signals', 'sitemap'],
+    [
+      ...baseline(),
+      get('/robots.txt', text(ROBOTS_PATH_SIGNAL)),
+      get('/sitemap.xml', text('https://example.com/\nhttps://example.com/docs/guide\n')),
+    ],
+  ),
   'http-discovery-cards': scenario(
     'the well-known discovery and auth documents answer with the expected JSON shapes',
-    ['a2a-agent-card', 'ai-catalog', 'agent-skills', 'security-txt', 'web-bot-auth', 'oauth-discovery', 'api-catalog', 'sitemap', 'llms-full-txt'],
+    ['a2a-agent-card', 'ard', 'agent-skills', 'security-txt', 'web-bot-auth', 'oauth-discovery', 'api-catalog', 'sitemap', 'llms-full-txt'],
     [...baseline(), ...discoveryAndAuthSurface(), ...apiSurface(), get('/sitemap.xml', res(200, { 'content-type': 'application/xml' }, SITEMAP)), get('/llms-full.txt', text(LLMS_FULL_TXT))],
     { site_type: 'content' },
   ),
   'http-discovery-cards-broken': scenario(
     'discovery documents that answer 200 with the wrong shape are broken',
-    ['a2a-agent-card', 'ai-catalog', 'agent-skills', 'security-txt', 'web-bot-auth'],
+    ['a2a-agent-card', 'ard', 'agent-skills', 'security-txt', 'web-bot-auth'],
     [
       ...baseline(),
       get('/.well-known/security.txt', text('nothing here')),
       get('/.well-known/http-message-signatures-directory', json({ nope: true })),
       get('/.well-known/agent-card.json', html('<html>card</html>')),
-      get('/.well-known/ai-catalog.json', json({ version: '1' })),
+      get(ARD_PATH, json({ version: '1' })),
       get('/.well-known/agent-skills/index.json', json({ tools: [] })),
+    ],
+  ),
+  'ard-legacy-location': scenario(
+    'the ARD manifest is published only at the legacy location, /.well-known/ai-catalog.json, and /.well-known/ard.json answers 404: the manifest passes with the superseded advisory',
+    ['ard'],
+    [...baseline(), get(ARD_LEGACY_PATH, ardManifest(AGENT_CARD_ENTRY))],
+  ),
+  'ard-representative-queries': scenario(
+    'an ARD manifest entry carries one `representativeQueries` string, short of the 2 to 5 ARD v0.91 recommends: the manifest passes with the representative-queries advisory',
+    ['ard'],
+    [...baseline(), get(ARD_PATH, ardManifest({ ...AGENT_CARD_ENTRY, representativeQueries: ['search the example catalog'] }))],
+  ),
+  'ard-entry-invalid': scenario(
+    'an ARD manifest entry with no `displayName`, an `identifier` that is not an ARD URN, and both `url` and `data` reads broken, naming each problem',
+    ['ard'],
+    [
+      ...baseline(),
+      get(
+        ARD_PATH,
+        ardManifest({
+          identifier: 'example-agent',
+          type: 'application/a2a-agent-card+json',
+          url: 'https://example.com/.well-known/agent-card.json',
+          data: { name: 'example' },
+        }),
+      ),
     ],
   ),
 
@@ -1244,19 +1302,19 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   // ---- discovery order: SEP-2127 catalog, card suffix, SEP-1649 --------------
   'discovery-catalog-card': scenario(
-    'an AI catalog entry names a SEP-2127 card on the audited origin; its streamable-http remote is the endpoint, so no common path receives a POST, and the card passes the card check',
-    ['ai-catalog', 'mcp-initialize', 'mcp-server-card'],
+    'an ARD manifest entry names a SEP-2127 card on the audited origin; its streamable-http remote is the endpoint, so no common path receives a POST, and the card passes the card check',
+    ['ard', 'mcp-initialize', 'mcp-server-card'],
     [
       ...baseline(),
-      get('/.well-known/ai-catalog.json', aiCatalog(cardEntry({ url: u(CARD_SUFFIX_PATH) }))),
+      get(ARD_PATH, ardManifest(cardEntry({ url: u(CARD_SUFFIX_PATH) }))),
       get(CARD_SUFFIX_PATH, cardDocument(SEP_2127_CARD)),
       ...legacyOnlyMcp(),
     ],
   ),
   'discovery-catalog-inline-card': scenario(
-    'an AI catalog entry carries its SEP-2127 card inline; the card is read in place and its remote is the endpoint',
-    ['ai-catalog', 'mcp-initialize'],
-    [...baseline(), get('/.well-known/ai-catalog.json', aiCatalog(cardEntry({ data: SEP_2127_CARD }))), ...legacyOnlyMcp()],
+    'an ARD manifest entry carries its SEP-2127 card inline; the card is read in place and its remote is the endpoint',
+    ['ard', 'mcp-initialize'],
+    [...baseline(), get(ARD_PATH, ardManifest(cardEntry({ data: SEP_2127_CARD }))), ...legacyOnlyMcp()],
   ),
   'discovery-catalog-declarations': scenario(
     'catalog cards off the audited origin or behind a URL template are declared, never requested; discovery falls through to initialize',
@@ -1264,8 +1322,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     [
       ...baseline(),
       get(
-        '/.well-known/ai-catalog.json',
-        aiCatalog(
+        ARD_PATH,
+        ardManifest(
           cardEntry({ url: 'https://cards.example.net/example/server-card' }),
           cardEntry({ data: { ...SEP_2127_CARD, remotes: [{ type: 'streamable-http', url: 'https://{tenant}.example.com/mcp' }] } }),
         ),
@@ -1294,11 +1352,11 @@ export const SCENARIOS: Record<string, Scenario> = {
     [...baseline(), get(CARD_PATH, html(rootHtml())), ...legacyOnlyMcp()],
   ),
   'mcp-server-card-missing-field': scenario(
-    'an AI catalog names a SEP-2127 card that omits the required name: its remote is still the endpoint, and the card check reads broken naming the missing field',
+    'an ARD manifest names a SEP-2127 card that omits the required name: its remote is still the endpoint, and the card check reads broken naming the missing field',
     ['mcp-server-card'],
     [
       ...baseline(),
-      get('/.well-known/ai-catalog.json', aiCatalog(cardEntry({ url: u(CARD_SUFFIX_PATH) }))),
+      get(ARD_PATH, ardManifest(cardEntry({ url: u(CARD_SUFFIX_PATH) }))),
       get(CARD_SUFFIX_PATH, cardDocument(SEP_2127_CARD_WITHOUT_NAME)),
       ...legacyOnlyMcp(),
     ],
@@ -1317,7 +1375,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ['oauth-protected-resource', 'auth-md'],
     [
       ...baseline(),
-      get('/.well-known/ai-catalog.json', aiCatalog(cardEntry({ data: SEP_2127_CARD }))),
+      get(ARD_PATH, ardManifest(cardEntry({ data: SEP_2127_CARD }))),
       get(CARD_PATH, json(SERVER_CARD_WITH_AUTH)),
       ...legacyOnlyMcp(),
       get('/.well-known/oauth-protected-resource', json({ resource: 'https://example.com/mcp', authorization_servers: ['https://example.com'] })),
@@ -1337,22 +1395,22 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
   ),
   'follow-catalog-card-document': scenario(
-    'the AI catalog names, by URL, the SEP-2127 card at `<endpoint>/server-card` on another host, and no well-known card exists: the follow slice reads that card, its remote is the endpoint of record, and the card passes the card check there',
+    'the ARD manifest names, by URL, the SEP-2127 card at `<endpoint>/server-card` on another host, and no well-known card exists: the follow slice reads that card, its remote is the endpoint of record, and the card passes the card check there',
     ['mcp-server-card', 'mcp-initialize'],
     [
       ...baseline(),
-      get('/.well-known/ai-catalog.json', aiCatalog(cardEntry({ url: `${DECLARED_ENDPOINT}/server-card` }))),
+      get(ARD_PATH, ardManifest(cardEntry({ url: `${DECLARED_ENDPOINT}/server-card` }))),
       selfNamingCard(DECLARED_ENDPOINT),
       ...legacyOnlyMcp({ endpoint: DECLARED_ENDPOINT, cors: 'full' }),
     ],
   ),
   'follow-host-catalog-card': scenario(
-    "the well-known SEP-1649 card names an endpoint on another host that serves no card at `<endpoint>/server-card`, but its host's own AI catalog lists, by URL, a SEP-2127 card naming it: that card admits the endpoint and, outranking the SEP-1649 card, passes the card check with no advisory",
+    "the well-known SEP-1649 card names an endpoint on another host that serves no card at `<endpoint>/server-card`, but its host's own ARD manifest lists, by URL, a SEP-2127 card naming it: that card admits the endpoint and, outranking the SEP-1649 card, passes the card check with no advisory",
     ['mcp-server-card'],
     [
       ...baseline(),
       declaringCard(DECLARED_ENDPOINT),
-      get('https://mcp.example.net/.well-known/ai-catalog.json', aiCatalog(cardEntry({ url: 'https://mcp.example.net/cards/mcp.json' }))),
+      get(`https://mcp.example.net${ARD_PATH}`, ardManifest(cardEntry({ url: 'https://mcp.example.net/cards/mcp.json' }))),
       get('https://mcp.example.net/cards/mcp.json', cardDocument({ ...SEP_2127_CARD, remotes: [{ type: 'streamable-http', url: DECLARED_ENDPOINT }] })),
       ...legacyOnlyMcp({ endpoint: DECLARED_ENDPOINT, cors: 'full' }),
     ],
@@ -1398,8 +1456,8 @@ export const SCENARIOS: Record<string, Scenario> = {
     [
       ...baseline(),
       get(
-        '/.well-known/ai-catalog.json',
-        aiCatalog(
+        ARD_PATH,
+        ardManifest(
           ...[1, 2, 3, 4].map((n) =>
             cardEntry({ data: { ...SEP_2127_CARD, remotes: [{ type: 'streamable-http', url: `https://h${n}.example.net/mcp` }] } }),
           ),
@@ -1421,13 +1479,13 @@ export const SCENARIOS: Record<string, Scenario> = {
     { follow_declarations: false },
   ),
   'follow-http-declarations': scenario(
-    'the AI catalog names an https endpoint that redirects to http, the card names an http endpoint, and the api-catalog anchors an http API host whose description is http, each host answering as one the audit would follow: nothing is requested over http, every entry reads not-followed with reason insecure-scheme (the redirected one with its hop as the final URL), and no MCP or API row is evaluated at any of them: the API rows read absent, as nothing declared over http earns more than a missing API',
+    'the ARD manifest names an https endpoint that redirects to http, the card names an http endpoint, and the api-catalog anchors an http API host whose description is http, each host answering as one the audit would follow: nothing is requested over http, every entry reads not-followed with reason insecure-scheme (the redirected one with its hop as the final URL), and no MCP or API row is evaluated at any of them: the API rows read absent, as nothing declared over http earns more than a missing API',
     ['mcp-initialize', 'openapi', 'json-errors'],
     [
       ...baseline(),
       get(
-        '/.well-known/ai-catalog.json',
-        aiCatalog(cardEntry({ data: { ...SEP_2127_CARD, remotes: [{ type: 'streamable-http', url: REDIRECTED_ENDPOINT }] } })),
+        ARD_PATH,
+        ardManifest(cardEntry({ data: { ...SEP_2127_CARD, remotes: [{ type: 'streamable-http', url: REDIRECTED_ENDPOINT }] } })),
       ),
       get(REDIRECTED_ENDPOINT, redirect(HTTP_REDIRECT_HOP, 302)),
       selfNamingCard(HTTP_REDIRECT_HOP),

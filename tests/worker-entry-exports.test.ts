@@ -123,6 +123,14 @@ describe('Worker entry — named export contract for CF Sandbox / Containers SDK
     expect(typeof workerEntry.AuditJob).toBe('function');
   });
 
+  test('exports `ViewTally` with the calls its VIEW_TALLY stub makes', () => {
+    // wrangler.jsonc binds `class_name: "ViewTally"` in both environments.
+    const proto = (workerEntry.ViewTally as unknown as { prototype: Record<string, unknown> }).prototype;
+    for (const method of ['addView', 'addWalk', 'addCachedAnswer', 'claimAuditNotice', 'read']) {
+      expect(typeof proto[method], `ViewTally.prototype.${method}`).toBe('function');
+    }
+  });
+
   test('AuditJob class exposes claim, append, fetch, and alarm', () => {
     // The transact endpoint and the MCP tools call claim, append, and fetch
     // through the stub, and the runtime calls alarm; a lost method fails only

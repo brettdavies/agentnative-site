@@ -1,6 +1,6 @@
 // Live-network e2e for discoverability surfaces against the staging
 // Worker. Opt-in suite (project: staging-mcp). Asserts the wire surfaces
-// (the SEP-2127 card and the AI catalog, .well-known/mcp, security.txt,
+// (the SEP-2127 card and the ARD manifest, .well-known/mcp, security.txt,
 // ai.txt, plus the llms.txt Programmatic access section) AND the mcp-skill HTML + .md
 // twin pages U2 ships, with cross-surface drift assertions so a change
 // in any one (the JSON pointer's documentation URL, the well-known +
@@ -12,6 +12,7 @@
 
 import { expect, test } from '@playwright/test';
 import { MCP_DISCOVERY_DOCUMENTS } from '../../src/shared/mcp-discovery';
+import { OPERATOR_CONTACT_EMAIL } from '../../src/shared/operator-contact';
 
 const STAGING_BASE = process.env.ANC_STAGING_BASE_URL;
 
@@ -86,7 +87,7 @@ test.describe('staging MCP descriptor aliases', () => {
 
 // The staging deployment must hand out staging URLs: a card or catalog
 // entry naming production sends a client out of the environment it asked.
-test.describe('staging SEP-2127 server card and AI catalog', () => {
+test.describe('staging SEP-2127 server card and ARD manifest', () => {
   test('/mcp/server-card names its remote on the staging origin', async ({ request }) => {
     const res = await request.get(`${STAGING_BASE}/mcp/server-card`, {
       headers: { accept: 'application/mcp-server-card+json' },
@@ -98,23 +99,29 @@ test.describe('staging SEP-2127 server card and AI catalog', () => {
     expect(card.remotes).toEqual([{ type: 'streamable-http', url: `${STAGING_BASE}/mcp` }]);
   });
 
-  test('/.well-known/ai-catalog.json points its card entry at the staging origin', async ({ request }) => {
-    const res = await request.get(`${STAGING_BASE}/.well-known/ai-catalog.json`);
+  test('/.well-known/ard.json points its card entry at the staging origin', async ({ request }) => {
+    const res = await request.get(`${STAGING_BASE}/.well-known/ard.json`);
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('application/ai-catalog+json');
-    const catalog = (await res.json()) as { entries: Array<{ type: string; url: string }> };
-    expect(catalog.entries).toHaveLength(1);
-    expect(catalog.entries[0].type).toBe('application/mcp-server-card+json');
-    expect(catalog.entries[0].url).toBe(`${STAGING_BASE}/mcp/server-card`);
+    const manifest = (await res.json()) as { entries: Array<{ type: string; url: string }> };
+    expect(manifest.entries).toHaveLength(1);
+    expect(manifest.entries[0].type).toBe('application/mcp-server-card+json');
+    expect(manifest.entries[0].url).toBe(`${STAGING_BASE}/mcp/server-card`);
+  });
+
+  test("ARD's predecessor path 301s to the manifest on the staging origin", async ({ request }) => {
+    const res = await request.get(`${STAGING_BASE}/.well-known/ai-catalog.json`, { maxRedirects: 0 });
+    expect(res.status()).toBe(301);
+    expect(res.headers().location).toBe(`${STAGING_BASE}/.well-known/ard.json`);
   });
 });
 
 test.describe('staging /.well-known/security.txt', () => {
-  test('carries Contact 97-boss-beetle@icloud.com and a valid Expires field', async ({ request }) => {
+  test(`carries Contact ${OPERATOR_CONTACT_EMAIL} and a valid Expires field`, async ({ request }) => {
     const res = await request.get(`${STAGING_BASE}/.well-known/security.txt`);
     expect(res.status()).toBe(200);
     const text = await res.text();
-    expect(text).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(text).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     const match = text.match(/^Expires:\s+(\S+)/m);
     expect(match).not.toBeNull();
     expect(() => new Date(match?.[1] ?? '')).not.toThrow();
@@ -129,7 +136,7 @@ test.describe('staging /.well-known/ai.txt', () => {
     // Navigational: the endpoint declaration names the deployment serving
     // this document, so on staging it is the staging host.
     expect(text).toContain(`Programmatic-API: ${STAGING_BASE}/mcp`);
-    expect(text).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(text).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     expect(text).toContain('Allow-AI-Training: yes');
     expect(text).toContain('Allow-Inference: yes');
   });

@@ -334,7 +334,7 @@ describe('toolsFor(pathname)', () => {
     expect(positions.every((index) => index >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(answer).toContain('MCP server card (SEP-2127): https://staging.example/mcp/server-card');
-    expect(answer).toContain('AI catalog: https://staging.example/.well-known/ai-catalog.json');
+    expect(answer).toContain('ARD manifest: https://staging.example/.well-known/ard.json');
   });
 
   describe('get_skill_package', () => {

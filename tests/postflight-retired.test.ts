@@ -40,6 +40,12 @@ const EMPTY_SCORE_CACHE = {
   },
 } as unknown as R2Bucket;
 
+/** A Location on the requested host as its path and query; the rows carry no host, so one gate run fits every deployment. */
+function sameOriginPath(location: string): string {
+  const url = new URL(location, 'https://anc.dev');
+  return url.origin === 'https://anc.dev' ? `${url.pathname}${url.search}` : url.href;
+}
+
 /** What the gate's `curl -I` sees: the Worker's answer to a HEAD request. */
 function headFromWorker(path: string): Promise<Response> {
   return worker.fetch(
@@ -82,8 +88,9 @@ describe('postflight retired gate', () => {
     expect(rows.length).toBeGreaterThan(Object.keys(RETIRED_REDIRECTS).length);
     for (const [path, want] of rows) {
       const res = await headFromWorker(path);
+      const location = res.headers.get('location');
       expect(
-        { status: res.status, location: res.headers.get('location') },
+        { status: res.status, location: location && sameOriginPath(location) },
         `scripts/release/postflight.sh RETIRED_REDIRECTS pins "${path}|${want}", which the Worker must answer with a 301 to that destination`,
       ).toEqual({ status: 301, location: want });
     }

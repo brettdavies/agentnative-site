@@ -8,7 +8,9 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import worker, { type Env } from '../src/worker/index';
 import type { LogRecord } from '../src/worker/telemetry/log';
 import { recordPageRequest } from '../src/worker/telemetry/page-request';
+import type { ViewTally } from '../src/worker/telemetry/view-tally';
 import { captureLogs, type LogCapture } from './helpers/log-capture';
+import { unreachableTallyNamespace } from './helpers/view-tally-state';
 
 const CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.6367.60 Safari/537.36';
@@ -273,5 +275,113 @@ describe('page.request at the gateway', () => {
     expect(record.client_class).toBe('unknown');
     expect(record.agent_name).toBeNull();
     expect(JSON.stringify(record)).not.toContain('SuperSecret');
+  });
+});
+
+const GOOGLEBOT_UA = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+const SEARCH_PRESENCE_UA =
+  'search-presence/1.0 (+https://github.com/brettdavies/agent-skills/tree/main/search-presence)';
+const SITEMAP_WALK_UA = 'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)';
+const MARKDOWN = 'text/markdown; charset=utf-8';
+
+/** A tally that records each call it receives, arguments included. */
+function recordingTally() {
+  const calls: unknown[][] = [];
+  const record =
+    (name: string) =>
+    async (...args: unknown[]) =>
+      void calls.push([name, ...args]);
+  const namespace = {
+    idFromName: (name: string) => ({ name }),
+    get: () => ({ addView: record('addView'), addWalk: record('addWalk') }),
+  } as unknown as DurableObjectNamespace<ViewTally>;
+  return { namespace, calls };
+}
+
+/** One request through the gateway, with the work it queued behind the response settled. */
+async function serve(
+  req: Request,
+  canned: Canned = {},
+  tally: DurableObjectNamespace<ViewTally> = recordingTally().namespace,
+): Promise<Response> {
+  const queued: Promise<unknown>[] = [];
+  const ctx = { ...cachedCtx(canned), waitUntil: (task: Promise<unknown>) => void queued.push(task) };
+  const env: Env = { ...assetsEnv('text/html'), VIEW_TALLY: tally };
+  const response = await worker.fetch(req, env, ctx as unknown as ExecutionContext);
+  await Promise.all(queued);
+  return response;
+}
+
+describe('the view tally at the gateway', () => {
+  test('a served scorecard page counts one view under its target and client class', async () => {
+    logs = captureLogs();
+    const { namespace, calls } = recordingTally();
+    await serve(request('https://anc.dev/score/ripgrep', { ua: GOOGLEBOT_UA, accept: 'text/html' }), {}, namespace);
+    expect(calls).toEqual([['addView', 'ripgrep', 'search-crawler', expect.any(Number)]]);
+  });
+
+  test('the markdown twin counts as a view of the same scorecard', async () => {
+    logs = captureLogs();
+    const { namespace, calls } = recordingTally();
+    await serve(
+      request('https://anc.dev/score/ripgrep/md', { ua: 'curl/8.5.0' }),
+      { contentType: MARKDOWN },
+      namespace,
+    );
+    expect(calls).toEqual([['addView', 'ripgrep', 'cli-client', expect.any(Number)]]);
+  });
+
+  test.each<[string, string, string, Canned]>([
+    ['a HEAD', 'HEAD', '/score/ripgrep', {}],
+    ['a 404', 'GET', '/score/ripgrep', { status: 404 }],
+    ['a redirect', 'GET', '/score/ripgrep', { status: 301 }],
+    ['the JSON representation', 'GET', '/score/ripgrep/json', { contentType: 'application/json' }],
+    ['the leaderboard', 'GET', '/scorecards', {}],
+  ])('%s is not a view', async (_name, method, path, canned) => {
+    logs = captureLogs();
+    const { namespace, calls } = recordingTally();
+    await serve(request(`https://anc.dev${path}`, { ua: GOOGLEBOT_UA, method }), canned, namespace);
+    expect(calls).toEqual([]);
+  });
+
+  test.each([
+    ['search-presence', SEARCH_PRESENCE_UA],
+    ['anc-sitemap-walk', SITEMAP_WALK_UA],
+  ])('a request from the %s walk counts under the walk and not as a view', async (walk, ua) => {
+    logs = captureLogs();
+    const { namespace, calls } = recordingTally();
+    await serve(request('https://anc.dev/score/ripgrep', { ua, accept: 'text/html' }), {}, namespace);
+    expect(calls).toEqual([['addWalk', walk, expect.any(Number)]]);
+  });
+
+  test('the count carries neither the client address nor any User-Agent text', async () => {
+    logs = captureLogs();
+    const { namespace, calls } = recordingTally();
+    await serve(
+      request('https://anc.dev/score/ripgrep', {
+        ua: 'DistinctiveAgent/9.9 (+https://example.invalid)',
+        accept: 'text/html',
+        extra: { 'cf-connecting-ip': '203.0.113.9' },
+      }),
+      {},
+      namespace,
+    );
+    expect(calls).toEqual([['addView', 'ripgrep', 'unknown', expect.any(Number)]]);
+    expect(JSON.stringify(calls)).not.toMatch(/203\.0\.113\.9|DistinctiveAgent/);
+  });
+
+  test('a tally that cannot be reached leaves the response unchanged and records one lost count', async () => {
+    logs = captureLogs();
+    const response = await serve(
+      request('https://anc.dev/score/ripgrep', { ua: CHROME_UA, accept: 'text/html' }),
+      {},
+      unreachableTallyNamespace(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('inner');
+    const lost = logs.records.filter((r) => r.record.scope === 'views.tally');
+    expect(lost).toEqual([
+      { level: 'warn', record: { scope: 'views.tally', count: 'view', error: 'tally unreachable' } },
+    ]);
   });
 });

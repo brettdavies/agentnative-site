@@ -335,24 +335,64 @@ cannot honestly reach.
 
 ## Failure notifications
 
-`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool), deduplicated to one
-email per alert key per hour through `SCORE_KV`. It is a no-op until provisioned; the code and wiring ship dormant.
+`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
+production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
+same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
+Alerts go from `ALERT_SENDER_EMAIL` to `OPERATOR_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, the contact
+`/.well-known/security.txt` publishes. An environment without the binding gets `unprovisioned` from `notifyFailure`, and
+its failures show only in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake
+check.
 
-To provision (Cloudflare Email Service, Email Sending beta, Workers Paid):
+Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
 2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
    destination addresses is free on all plans.
-3. Add the binding and addresses to `wrangler.jsonc` (staging first, then top-level at promotion):
+3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
+   `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
+   the staging block; the top-level block reaches production with the next release.
 
    ```jsonc
-   "send_email": [{ "name": "EMAIL" }],
-   "vars": { "ALERT_EMAIL_FROM": "alerts@<zone>", "ALERT_EMAIL_TO": "<verified destination>" }
+   "send_email": [{ "name": "EMAIL" }]
    ```
 
-4. Deploy and confirm with a forced failure on staging; expect one email and a `deduped` outcome on an immediate second
-   failure.
+4. Confirm each environment after its first deploy with the binding, without forcing an audit failure:
+   - Read-only binding check: the deployed version lists the `EMAIL` `send_email` binding
+     (`bun x wrangler versions view <version-id> --env staging`; production takes no `--env`).
+   - One test send from the module's sender to its contact address through the Email Sending REST API. It exercises the
+     domain, the sender, and the recipient without running the Worker.
+   - On the first real alert: an `alert:<key>` entry in that environment's `SCORE_KV`
+     (`bun x wrangler kv key list --binding SCORE_KV --prefix alert: --remote`, plus `--env staging` there), expiring an
+     hour after the email went out, and the message in the Email Sending activity log. A repeat failure within that hour
+     logs another `web-audit.error` and sends no second email.
 
-Until step 3 lands, `notifyFailure` returns `unprovisioned` and the only failure signal is `web-audit.error` in Workers
-Logs.
+   The `notifyFailure` tests in `tests/web-audit-observability.test.ts` cover the Worker's send and dedupe logic.
+
+### Audit notices
+
+On production the site also emails the operator once for each audit a visitor starts, through the audit form
+(`POST /api/score`), `score_cli`, or `audit_website`. An answer served from an existing scorecard before a run starts, a
+request that attaches to a run already in progress, and a rescore send nothing. Staging and local runs send nothing,
+and so does a run whose MCP client names itself `anc-mcp-smoke`, the name the live audit in
+`scripts/release/mcp-smoke.sh` declares. `src/worker/audit/notice.ts` holds these gates and writes the message.
+
+The [view tally](./sitewide-analytics.md#views-digest) counts the day's runs, keeping the current and previous UTC day.
+The cap is 100 emails a day: the first run over it sends one cap-reached email, and later runs that day are counted and
+send nothing. A run claims its number before it sends: one call adds it to the day's count and returns the new total, so
+runs that end together each get their own number and the cap holds. The next views digest reports how many audits sent
+no email.
+
+Each started run writes one `notify.audit-run` record to Workers Logs with `lane`, `surface`, `target`, `result`
+(`fresh`, `cached`, or how the run ended), `day_count` (null when the run was not counted), and `outcome`:
+
+| `outcome`             | What happened                                                       |
+| --------------------- | ------------------------------------------------------------------- |
+| `sent`                | the email went out                                                  |
+| `send_failed`         | the binding refused the message; `notify.send_failed` has the error |
+| `cap_notice`          | the run was the first over the cap and sent the cap-reached email   |
+| `capped`              | over the cap: counted, nothing sent                                 |
+| `counter_unavailable` | no `VIEW_TALLY`, or the claim failed, so nothing was sent           |
+| `unprovisioned`       | no `EMAIL` binding                                                  |
+| `skipped_environment` | not production                                                      |
+| `skipped_site_run`    | the release smoke's run                                             |

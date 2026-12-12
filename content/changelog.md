@@ -8,6 +8,41 @@ The standard's own version history lives in the
 the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
 date is the UTC day the release shipped.
 
+## 2026-12-12
+
+### Added
+
+- A [privacy page](/privacy), linked from every page footer, states what anc.dev derives from a visit, what it never
+  stores, and how long each kind of record is kept.
+- An [ARD](/.well-known/ard.json) manifest at `/.well-known/ard.json` lists the MCP server card with a display name, a
+  description, and five representative queries, and every discovery surface links it with `rel="ard"`.
+  `/.well-known/ai-catalog.json` redirects to it with a 301.
+- A website scorecard scored under an earlier set of check rules says so: the scorecard page shows a notice with a
+  re-run step, the website board marks the row "older rules", and the scorecard JSON and `get_website_audit` carry
+  `registry_outdated`.
+
+### Changed
+
+- The website audit's `ai-catalog` check is now [`ard`](/fix/ard): it reads `/.well-known/ard.json` first and the
+  legacy location second, and holds the manifest to the ARD v0.91 entry schema. `/fix/ai-catalog` redirects to
+  `/fix/ard`.
+- The `robots` and `sitemap` checks fail an HTML page, such as a single-page app shell, and `sitemap` needs an XML
+  sitemap, a feed, or a list of URLs. The `content-signals` check accepts a signal line limited to a path. The
+  [robots](/fix/robots), [sitemap](/fix/sitemap), and [content-signals](/fix/content-signals) fix pages show the
+  failure each file prevents, a working example, and how to check it.
+- The leaderboard lists 96 tools and no longer lists bird, which is retired in favor of `xr`. `/score/bird` answers 404.
+- The "Ask an AI" links in the page footer ask about the website audit on website pages, and follow the CLI/Website
+  toggle on [/](/), [/scorecards](/scorecards), and [/audit](/audit). Links to audited sites and tools carry
+  `rel="nofollow"`, except a curated website scoring 70 or more.
+
+### Fixed
+
+- `/favicon.ico` serves the site icon. `HEAD` on the MCP server cards, the API catalog, and the ARD manifest answers
+  like `GET`.
+- Light mode reads at AA contrast on the SHOULD labels, the amber score text and `warn` and `partial` badges, and code
+  block comments.
+- `/fix/well-known-mcp-card` redirects to [/fix/mcp-server-card](/fix/mcp-server-card).
+
 ## 2026-12-10
 
 ### Added

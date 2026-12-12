@@ -87,11 +87,15 @@
 # uses --env staging|prod with the same shape.
 
 set -euo pipefail
-{ set +x; } 2>/dev/null
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
+{ set +ax; } 2>/dev/null
 
-# Unset before the first child starts, so no child's environment holds them. Each gate
-# reads the token from 1Password and gives it only to the child that needs it.
-unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# Un-exported before the first child starts, so no child's environment holds them. Each
+# gate reads the token from 1Password and gives it only to the child that needs it.
+export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# A name the caller exports stays exported when assigned, and these hold the token.
+export -n ACCESS_HEADERS cid csec
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 readonly REPO_ROOT
@@ -104,6 +108,15 @@ PRODUCTION_URL="${PRODUCTION_URL:-https://anc.dev}"
 # Shared output helpers, gate counters, dependency checks ------------------
 
 . "$REPO_ROOT/scripts/release/_lib.sh"
+
+# An older _lib.sh takes --with-access-token for the script to delegate to, runs
+# nothing, and reports no failure.
+declare -F surface_reachable >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
+
 . "$REPO_ROOT/scripts/release/skill-hash.sh"
 
 # Argument parsing -----------------------------------------------------------
@@ -735,13 +748,6 @@ gate_do_smoke() {
 #   - staging: mcp-smoke.sh gets the service token from 1Password in its
 #     environment.
 #   - local:   no auth; we verify $ENV_URL reachability before delegating.
-# A prefix on delegate_to_subscript itself would reach its mktemp and rm as well.
-# Reads gate_mcp's local cid and csec through bash's dynamic scope, so only gate_mcp can call it.
-mcp_smoke_with_access() {
-  CF_ACCESS_CLIENT_ID="$cid" CF_ACCESS_CLIENT_SECRET="$csec" \
-    "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$@"
-}
-
 gate_mcp() {
   require_bin curl
 
@@ -761,11 +767,12 @@ gate_mcp() {
     return
   fi
 
-  # Staging: stage CF Access from 1Password and delegate.
-  local cid csec
-  cid=$(read_op_field "$OP_ITEM_TOKEN" client_id) || true
-  csec=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || true
-  if [[ -z "$cid" || -z "$csec" ]]; then
+  # Staging: stage CF Access from 1Password and delegate. The locals carry the names
+  # --with-access-token exports.
+  local CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+  CF_ACCESS_CLIENT_ID=$(read_op_field "$OP_ITEM_TOKEN" client_id) || true
+  CF_ACCESS_CLIENT_SECRET=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || true
+  if [[ -z "$CF_ACCESS_CLIENT_ID" || -z "$CF_ACCESS_CLIENT_SECRET" ]]; then
     header "Live MCP surface against $ENV_URL"
     gate_skip "all MCP gates" \
       "could not stage CF Access service token from 1Password ($OP_ITEM_TOKEN)"
@@ -775,7 +782,7 @@ gate_mcp() {
   # Staging is the canonical release-smoke surface; --full-cache-coverage
   # ensures the live container DO path is exercised every run instead of
   # silently passing on a live-cache short-circuit.
-  delegate_to_subscript mcp_smoke_with_access "$ENV_URL" \
+  delegate_to_subscript --with-access-token "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$ENV_URL" \
     --mcp-binary "$MCP_BINARY" --full-cache-coverage
 }
 

@@ -11,6 +11,7 @@ import {
 import { handleScoringPage, type ScoringPageEnv } from '../src/worker/audit/scoring-page';
 import { resetWebAuditRegistryCacheForTests } from '../src/worker/audit-web/registry';
 import { _resetShellTemplateCache } from '../src/worker/shell-template';
+import { askAiFooter, laneFooter } from './helpers/ask-ai';
 import { webRegistryJson } from './helpers/audit-api-env';
 import { scriptSources } from './helpers/html-elements';
 
@@ -298,5 +299,16 @@ describe('GET /scoring states a title that names the brand', () => {
     const title = titleOf(html) ?? '';
     expect(title.length).toBeLessThanOrEqual(70);
     expect(title.endsWith(' · agentnative')).toBe(true);
+  });
+});
+
+describe('GET /scoring takes its ask-an-AI heading and prompt from the target lane', () => {
+  test.each<[string, string, 'cli' | 'web']>([
+    ['a website target', '/scoring?target=example.com', 'web'],
+    ['a CLI target', '/scoring?target=ripgrep', 'cli'],
+    ['no target, so no lane', '/scoring', 'cli'],
+  ])('%s', async (_label, path, lane) => {
+    const { html } = await page(path, env(SITEKEY, emitShellTemplate()));
+    expect(await askAiFooter(html)).toEqual(laneFooter(lane));
   });
 });

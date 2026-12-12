@@ -16,8 +16,11 @@ export const DECLARED_HOSTS_HEADING = 'Declared hosts';
 
 const DECLARED_HOSTS_LINK = { text: DECLARED_HOSTS_HEADING, href: `#${DECLARED_HOSTS_ID}` };
 
-export function declaredHostsLede(domain: string): string {
-  return `${domain} points agents to these hosts; results from the hosts anc could confirm are credited to ${domain}.`;
+export function declaredHostsLede(domain: string, omitted: number): string {
+  const lede = `${domain} points agents to these hosts; results from the hosts anc could confirm are credited to ${domain}.`;
+  if (omitted === 0) return lede;
+  const rest = omitted === 1 ? '1 more declared URL is' : `${omitted} more declared URLs are`;
+  return `${lede} ${rest} not listed.`;
 }
 
 /** Why the slot carries one line instead of a list. */
@@ -67,7 +70,7 @@ export const SURFACE_LABELS = {
   cardRemotes: ['server card (', { code: 'remotes[].url' }, ')'],
   cardTransport: ['server card (', { code: 'transport.url' }, ')'],
   card: ['server card'],
-  aiCatalog: ['ai-catalog entry'],
+  ard: ['ARD manifest entry'],
   apiAnchor: ['api-catalog anchor'],
   apiDescription: ['api-catalog service-desc'],
 } as const satisfies Record<string, Rich>;
@@ -113,7 +116,7 @@ export function notConfirmedOutcome(host: string): string {
 
 export function admittedByWhy(by: AdmittedBy, endpointCard: string, host: string): Rich {
   if (by === 'card') return ['confirmed by ', { code: endpointCard }];
-  if (by === 'ai-catalog') return [`confirmed by ${host}'s ai-catalog`];
+  if (by === 'ard') return [`confirmed by ${host}'s ARD manifest`];
   return ['confirmed by RFC 9728 metadata'];
 }
 
@@ -123,7 +126,7 @@ export const OPENAPI_FOUND: Rich = ['OpenAPI description found'];
 export function confirmGuidance(
   host: string,
   endpoint: string,
-  urls: { card: string; catalog: string; metadata: string },
+  urls: { card: string; manifest: string; metadata: string },
 ): Rich {
   return [
     `To be evaluated, ${host} publishes one of these naming `,
@@ -131,7 +134,7 @@ export function confirmGuidance(
     ': a SEP-2127 server card at ',
     { code: urls.card },
     ', an entry in ',
-    { code: urls.catalog },
+    { code: urls.manifest },
     ', or RFC 9728 metadata at ',
     { code: urls.metadata },
     '.',

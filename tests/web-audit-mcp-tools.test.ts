@@ -12,6 +12,7 @@ import { normalizeWebAuditRegistry, normalizeWebRemediation } from '../src/build
 import { getWorksheet } from '../src/client/webmcp-result';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
+import type { AuditNoticeCaller } from '../src/worker/audit/notice';
 import { _resetResultCaches, handleResultRoute, type ResultEnv } from '../src/worker/audit/result';
 import { resolveBoardEntries, type WebBoardEnv } from '../src/worker/audit-web/board';
 import { keyFor, WEB_AUDIT_STALE_AFTER_MS } from '../src/worker/audit-web/cache';
@@ -26,6 +27,7 @@ import {
 import { buildWebSummaryMarkdown } from '../src/worker/audit-web/summary-markdown';
 import { buildWebSummaryBody } from '../src/worker/audit-web/summary-render';
 import { resetCatalogCacheForTests } from '../src/worker/mcp/catalog';
+import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { resetWebRemediationCacheForTests } from '../src/worker/mcp/tools/web-remediation';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
@@ -40,13 +42,16 @@ import {
   stripeShaped,
   twoAnchorShaped,
 } from './helpers/declared-host-scorecards';
+import { requireDistBuild } from './helpers/dist';
 import { budgetKeyPrefix, memoryKv, memoryRateLimit } from './helpers/domain-budget-fakes';
-import { aiCatalog, cardEntry, html, requestsTo, router, type Seen, sep2127Card } from './helpers/follow-fixtures';
+import { ardManifest, cardEntry, html, requestsTo, router, type Seen, sep2127Card } from './helpers/follow-fixtures';
 import { parseHtml } from './helpers/html-elements';
 import { withLogCapture } from './helpers/log-capture';
 import { getJsonToolContent, type JsonRpcBody, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 import { webRecordBucket } from './helpers/web-record-bucket';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
@@ -108,7 +113,8 @@ function makeBucket(store: Map<string, string>): R2Bucket {
 const MINIMAL_REGISTRY = {
   version: 1,
   mcp_discovery: {
-    ai_catalog: '/.well-known/ai-catalog.json',
+    ard: '/.well-known/ard.json',
+    ard_legacy: '/.well-known/ai-catalog.json',
     card_suffix: '/server-card',
     well_known: [],
     common_paths: [],
@@ -297,6 +303,121 @@ describe('get_website_audit', () => {
     const env = await makeEnv();
     const res = await callTool(env, 'get_website_audit', { url: 'http://169.254.169.254/' });
     expect(res.result?.isError).toBe(true);
+  });
+
+  describe('a hit scored under another registry', () => {
+    const IP = '203.0.113.81';
+    const hitRecording = async (prefix: string | undefined, opts: { webEnabled?: boolean; scoredAt?: string } = {}) =>
+      makeEnv({
+        webEnabled: opts.webEnabled,
+        cachePrefill: {
+          [await keyFor('https://example.com/', SPEC_VERSION)]: {
+            spec_version: SPEC_VERSION,
+            target_url: 'https://example.com/',
+            ...(opts.scoredAt === undefined ? {} : { scored_at: opts.scoredAt }),
+            scorecard: { badge: { score_pct: 88 }, ...(prefix === undefined ? {} : { registry_fingerprint: prefix }) },
+          },
+        },
+      });
+    const RERUN = {
+      next_tool: 'audit_website',
+      next_step: {
+        action: 'call_tool',
+        command: 'audit_website {"url":"example.com"}',
+        docs: 'https://anc.dev/mcp-skill#audit-a-website',
+      },
+    };
+
+    test('another prefix reads outdated and points at audit_website', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(OTHER_REGISTRY_PREFIX), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({
+        found: true,
+        registry_outdated: true,
+        current_registry_fingerprint: await currentRegistryPrefixOfProjection(),
+        ...RERUN,
+      });
+    });
+
+    test('no recorded prefix reads outdated', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(undefined), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: true, ...RERUN });
+    });
+
+    // An agent sends the command as written, so it must name a served tool with
+    // arguments its input schema takes, and the docs anchor must exist in the
+    // guide the build ships.
+    test('the re-run step names a call audit_website accepts and a guide section that exists', async () => {
+      const env = await hitRecording(OTHER_REGISTRY_PREFIX);
+      const body = jsonContent(await callTool(env, 'get_website_audit', { url: 'example.com' }));
+      const step = body.next_step as { command: string; docs: string };
+      const space = step.command.indexOf(' ');
+      const [name, args] = [step.command.slice(0, space), JSON.parse(step.command.slice(space + 1))];
+      const { body: listed } = await mcpRpc(env, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+      const tool = (
+        (listed.result?.tools ?? []) as Array<{
+          name: string;
+          inputSchema: { properties: Record<string, unknown>; required?: string[] };
+        }>
+      ).find((t) => t.name === name);
+      expect(tool?.name).toBe('audit_website');
+      expect(Object.keys(args).filter((key) => !(key in (tool?.inputSchema.properties ?? {})))).toEqual([]);
+      expect((tool?.inputSchema.required ?? []).filter((key) => !(key in args))).toEqual([]);
+      requireDistBuild(join(REPO_ROOT, 'dist'));
+      const guide = await readFile(join(REPO_ROOT, 'dist', 'mcp-skill.html'), 'utf8');
+      expect(new URL(step.docs).pathname).toBe('/mcp-skill');
+      expect(guide).toContain(`id="${new URL(step.docs).hash.slice(1)}"`);
+    });
+
+    // A step whose call answers from the cache would come back on every call.
+    test('with fresh audits switched off, an outdated hit names no next step', async () => {
+      const body = jsonContent(
+        await callTool(await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }), 'get_website_audit', {
+          url: 'example.com',
+        }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: true });
+      expect(body).not.toHaveProperty('next_tool');
+      expect(body).not.toHaveProperty('next_step');
+    });
+
+    test('audit_website answering from the cache flags the scorecard but names no re-run step', async () => {
+      const disabled = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { webEnabled: false }),
+          'audit_website',
+          {
+            url: 'example.com',
+          },
+          IP,
+        ),
+      );
+      const reused = jsonContent(
+        await callTool(
+          await hitRecording(OTHER_REGISTRY_PREFIX, { scoredAt: new Date().toISOString() }),
+          'audit_website',
+          { url: 'example.com' },
+          IP,
+        ),
+      );
+      for (const body of [disabled, reused]) {
+        expect(body).toMatchObject({ audited: false, source: 'cache', registry_outdated: true });
+        expect(body).not.toHaveProperty('next_step');
+      }
+    });
+
+    test('the current prefix reads current and names no next step', async () => {
+      const current = await currentRegistryPrefixOfProjection();
+      const body = jsonContent(
+        await callTool(await hitRecording(current), 'get_website_audit', { url: 'example.com' }),
+      );
+      expect(body).toMatchObject({ found: true, registry_outdated: false, current_registry_fingerprint: current });
+      expect(body).not.toHaveProperty('next_tool');
+      expect(body).not.toHaveProperty('next_step');
+    });
   });
 });
 
@@ -539,6 +660,12 @@ function listedRow(domain: string, publicListing?: boolean): ListedObject {
   return { key, customMetadata };
 }
 
+const OTHER_REGISTRY_PREFIX = '3f2a9c1b7e40';
+
+async function currentRegistryPrefixOfProjection(): Promise<string> {
+  return registryFingerprintPrefix(JSON.parse((await projections()).registry) as WebAuditRegistry);
+}
+
 // The domains rendered as user (on-demand) rows on the /web markdown board,
 // pulled from the /web/<domain> link in each on-demand table row.
 describe('list_website_audits', () => {
@@ -661,6 +788,50 @@ describe('list_website_audits', () => {
     expect(mcpUserRows).toEqual(['another-in.dev', 'opted-in.dev']);
   });
 
+  // Each row's flag compares the prefix its own record's metadata carries with
+  // the current registry: a curated row finds its record in the listing at the
+  // aggregate rebuild's key, a user row is that listing. A row whose record is
+  // not listed carries no flag.
+  test('each row flags an audit scored under another registry, or none, and leaves an unreadable row unflagged', async () => {
+    const current = await currentRegistryPrefixOfProjection();
+    const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
+    const userRow = (domain: string, prefix?: string) => {
+      const listed = listedRow(domain, true);
+      if (prefix !== undefined) listed.customMetadata = { ...listed.customMetadata, registry_fingerprint: prefix };
+      return listed;
+    };
+    const env = await makeEnv({
+      cachePrefill: {
+        [CURATED_AGGREGATE_KEY]: curatedAggregate(['older.dev', 'current.dev', 'unstamped.dev', 'unread.dev']),
+      },
+      listPages: [
+        [
+          { key: await keyOf('older.dev'), customMetadata: { registry_fingerprint: OTHER_REGISTRY_PREFIX } },
+          { key: await keyOf('current.dev'), customMetadata: { registry_fingerprint: current } },
+          { key: await keyOf('unstamped.dev'), customMetadata: { registry_fingerprint: 'unknown' } },
+          userRow('user-older.dev', OTHER_REGISTRY_PREFIX),
+          userRow('user-current.dev', current),
+          userRow('user-legacy.dev'),
+        ],
+      ],
+    });
+    const flags = (body: Record<string, unknown>) =>
+      Object.fromEntries(
+        (body.entries as Array<{ domain: string; registry_outdated?: boolean }>).map((e) => [
+          e.domain,
+          'registry_outdated' in e ? e.registry_outdated : 'absent',
+        ]),
+      );
+    const curated = { 'older.dev': true, 'current.dev': false, 'unstamped.dev': true, 'unread.dev': 'absent' };
+    expect(flags(jsonContent(await callTool(env, 'list_website_audits', {})))).toEqual(curated);
+    expect(flags(jsonContent(await callTool(env, 'list_website_audits', { view: 'all' })))).toEqual({
+      ...curated,
+      'user-older.dev': true,
+      'user-current.dev': false,
+      'user-legacy.dev': true,
+    });
+  });
+
   test('the tool description presents the board as curated + opted-in', async () => {
     const env = await makeEnv();
     const { body } = await mcpRpc(env, {
@@ -738,6 +909,21 @@ describe('get_web_remediation (reshaped, U13)', () => {
     const bare = jsonContent(await callTool(env, 'get_web_remediation', { check_id: 'openapi' }));
     expect((bare.remediation as { prompt: string }).prompt).not.toContain('begin evidence');
   });
+
+  test.each([
+    ['ai-catalog', 'ard'],
+    ['well-known-mcp-card', 'mcp-server-card'],
+  ])(
+    'a retired check id whose fix page redirects (%s) returns its successor remediation, named',
+    async (id, successor) => {
+      const env = await makeEnv();
+      const body = jsonContent(await callTool(env, 'get_web_remediation', { check_id: id }));
+      expect(body.found).toBe(true);
+      const remediation = body.remediation as Record<string, unknown>;
+      expect(remediation.check_id).toBe(successor);
+      expect(remediation.skill_url).toBe(`https://anc.dev/fix/${successor}`);
+    },
+  );
 
   test('an unknown check id returns found:false', async () => {
     const env = await makeEnv();
@@ -1234,6 +1420,9 @@ describe('web-audit MCP freshness envelope', () => {
     }
     expect(body.audited).toBe(true);
     expect(body.source).toBe('fresh-audit');
+    // A result this call produced is scored under the current registry.
+    expect(body.registry_outdated).toBe(false);
+    expect(body).not.toHaveProperty('next_step');
     const stored = JSON.parse(store.get(await keyFor(TARGET, SPEC_VERSION)) as string) as { scored_at: string };
     expect(freshnessOf(body)).toEqual({
       cached: false,
@@ -1408,8 +1597,7 @@ describe('audit_website: the declared-domain budget', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       seen,
     );
@@ -1455,8 +1643,7 @@ describe('audit_website: the declared-domain budget', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       [],
     );
@@ -2356,5 +2543,191 @@ describe('web MCP tools: a host and its www sibling', () => {
     );
     expect(body).toMatchObject({ audited: true, target: 'a.test', scorecard_url: null });
     expect(store.size).toBe(0);
+  });
+});
+
+describe('audit_website: the operator audit email', () => {
+  const IP = '203.0.113.9';
+
+  async function notifying(opts: WebEnvOpts = {}) {
+    const sent: SentMessage[] = [];
+    const env = await makeEnv({ minimalRegistry: true, followSwitch: 'true', ...opts });
+    const tally = fakeTallyNamespace();
+    Object.assign(env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: tally,
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    });
+    const answers = async () => (await tally.today()).answers;
+    return { env, sent, subjects: () => sent.map((m) => m.subject), answers };
+  }
+
+  function mcpCaller() {
+    const queued: Promise<unknown>[] = [];
+    const caller: AuditNoticeCaller = {
+      client: { derived: { clientClass: 'unknown', agentName: null }, declared: null },
+      waitUntil: (task) => {
+        queued.push(task);
+      },
+    };
+    return { caller, queued };
+  }
+
+  // One call under the context the dispatch enters, offline, with the queued email settled.
+  async function callAs(env: McpEnv, args: Record<string, unknown>) {
+    const { caller, queued } = mcpCaller();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch;
+    try {
+      const { result } = await withLogCapture(async () => {
+        const answer = await runWithMcpCaller(caller, () => callTool(env, 'audit_website', args, IP));
+        await Promise.all(queued);
+        return answer;
+      });
+      return result;
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  test('a fresh run sends one email naming the site', async () => {
+    const { env, sent, subjects } = await notifying();
+    const body = jsonContent(await callAs(env, { url: 'example.com' }));
+    expect(body).toMatchObject({ audited: true, source: 'fresh-audit' });
+    expect(subjects()).toEqual([
+      expect.stringMatching(/^anc\.dev audit: example\.com (\d+%|no score) \(website, MCP, fresh\)$/),
+    ]);
+    expect(sent[0]?.text).toContain('\nsurface: MCP audit_website\n');
+    expect(sent[0]?.text).toContain('\nresult: fresh, saved\n');
+  });
+
+  async function storedExample(scored_at: string) {
+    return {
+      [await keyFor('https://example.com/', SPEC_VERSION)]: {
+        spec_version: SPEC_VERSION,
+        target_url: 'https://example.com/',
+        scorecard: { target_url: 'https://example.com/', score_pct: 64, results: [] },
+        scored_at,
+      },
+    };
+  }
+
+  test('an answer from a fresh cached scorecard counts one website MCP answer', async () => {
+    const { env, answers } = await notifying({ cachePrefill: await storedExample(new Date().toISOString()) });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+  });
+
+  test('a stale cached scorecard served while audits are off counts one answer', async () => {
+    const { env, answers } = await notifying({ cachePrefill: await storedExample('2026-01-01T00:00:00.000Z') });
+    Object.assign(env, { WEB_AUDIT_ENABLED: 'false' });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+  });
+
+  test('a call that attaches to a run in flight counts one answer, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'unreachable', message: 'no answer', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Record<string, string> = {
+      'inflight:web:example.com': JSON.stringify({ started_at: at, job: 'web:example.com' }),
+    };
+    for (const kvSeed of [flagged, {}]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('web:example.com'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const { env, answers } = await notifying({ jobs, kvSeed });
+      await callAs(env, { url: 'example.com' });
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'mcp', count: 1 }]);
+    }
+  });
+
+  test('a fresh run counts nothing, whether or not it follows declared hosts', async () => {
+    const { env, answers } = await notifying();
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'fresh-audit' });
+    await callAs(env, { url: 'example.org', follow_declarations: false });
+    expect(await answers()).toEqual([]);
+  });
+
+  test('a cached answer sends nothing', async () => {
+    const record = {
+      spec_version: SPEC_VERSION,
+      target_url: 'https://example.com/',
+      scorecard: { target_url: 'https://example.com/', score_pct: 64, results: [] },
+      scored_at: new Date().toISOString(),
+    };
+    const { env, sent } = await notifying({
+      cachePrefill: { [await keyFor('https://example.com/', SPEC_VERSION)]: record },
+    });
+    expect(jsonContent(await callAs(env, { url: 'example.com' }))).toMatchObject({ source: 'cache' });
+    expect(sent).toEqual([]);
+  });
+
+  test('a call that attaches to a run in flight sends nothing, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'unreachable', message: 'no answer', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Record<string, string> = {
+      'inflight:web:example.com': JSON.stringify({ started_at: at, job: 'web:example.com' }),
+    };
+    for (const kvSeed of [flagged, {}]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('web:example.com'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const { env, sent } = await notifying({ jobs, kvSeed });
+      const res = await callAs(env, { url: 'example.com' });
+      expect(res.result?.content?.[0]?.text).toContain('the audit this call attached to did not finish');
+      expect(sent).toEqual([]);
+    }
+  });
+
+  test('a run that does not follow declared hosts sends one email marked not saved', async () => {
+    const { env, sent } = await notifying();
+    await callAs(env, { url: 'example.com', follow_declarations: false });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain('\nresult: fresh, not saved\n');
+    expect(sent[0]?.text).not.toContain('\nscorecard:');
+  });
+
+  test('a run whose stream throws sends one email naming the missing result', async () => {
+    const { env, subjects } = await notifying();
+    Object.defineProperty(env, 'WEB_AUDIT_FOLLOW_ENABLED', {
+      get() {
+        throw new Error('follow switch unreadable');
+      },
+    });
+    const res = await callAs(env, { url: 'example.com' });
+    expect(res.result?.isError).toBe(true);
+    expect(subjects()).toEqual(['anc.dev audit: example.com ended error: incomplete_response_contract (website, MCP)']);
+  });
+
+  test('a send that never settles does not delay the answer', async () => {
+    const { env } = await notifying();
+    Object.assign(env, { EMAIL: { send: () => new Promise(() => {}) } });
+    const { caller, queued } = mcpCaller();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch;
+    try {
+      const { result } = await withLogCapture(() => {
+        const answer = runWithMcpCaller(caller, () => callTool(env, 'audit_website', { url: 'example.com' }, IP));
+        return Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve('no answer'), 1000))]);
+      });
+      expect(result).not.toBe('no answer');
+      expect(queued).toHaveLength(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

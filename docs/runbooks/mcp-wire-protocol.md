@@ -322,7 +322,8 @@ headers (KTD-10 / R15). `/mcp/` is a 308 to `/mcp` for every other method, so a 
 configured with the trailing slash still reaches the server.
 
 The human and agent description of the endpoint is `/mcp-docs` (HTML and markdown negotiation). `/mcp.md` and
-`/mcp.html` 301 there. The server card, the AI catalog, and `rel="mcp"` still name `https://anc.dev/mcp` as the server.
+`/mcp.html` 301 there. The server card, the ARD manifest, and `rel="mcp"` still name `https://anc.dev/mcp` as the
+server.
 
 `mcp-get-fast-fail` probes `GET` with `Accept: text/event-stream`. A `200` whose content type is not `text/event-stream`
 (HTML or markdown included) is broken. A `405`, or a `200` of `text/event-stream`, passes. A held-open hang or a `5xx`

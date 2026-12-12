@@ -8,7 +8,7 @@
 // /web-audit the query is a visitor-typed value.
 
 import { isGetOrHead } from '../accept';
-import { classifyClient } from './client-class';
+import { type AgentName, type ClientClass, classifyClient } from './client-class';
 import { emitLog, type LogFields } from './log';
 import { deriveUserAgent } from './user-agent';
 
@@ -18,6 +18,14 @@ import { deriveUserAgent } from './user-agent';
 const MAX_PATH_LENGTH = 256;
 
 export type ServedFormat = 'html' | 'markdown';
+
+export type PageRequestFields = LogFields & {
+  method: string;
+  status: number;
+  format: ServedFormat;
+  client_class: ClientClass;
+  agent_name: AgentName | null;
+};
 
 function servedFormat(response: Response): ServedFormat | null {
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
@@ -31,7 +39,7 @@ function servedFormat(response: Response): ServedFormat | null {
  * is not a page: a non-GET, an `/api/` path, or a response whose content
  * type is anything but HTML or markdown (assets, JSON, text files).
  */
-export function pageRequestFields(original: Request, response: Response, durationMs: number): LogFields | null {
+export function pageRequestFields(original: Request, response: Response, durationMs: number): PageRequestFields | null {
   if (!isGetOrHead(original.method)) return null;
   const { pathname } = new URL(original.url);
   if (pathname.startsWith('/api/')) return null;
@@ -63,12 +71,17 @@ export function pageRequestFields(original: Request, response: Response, duratio
   };
 }
 
-/** Never throws: the page record can never fail the response it describes. */
-export function recordPageRequest(original: Request, response: Response, durationMs: number): void {
+/**
+ * Emit the record and return its fields, or null when there is none. Never
+ * throws: the page record can never fail the response it describes.
+ */
+export function recordPageRequest(original: Request, response: Response, durationMs: number): PageRequestFields | null {
   try {
     const fields = pageRequestFields(original, response, durationMs);
     if (fields !== null) emitLog({ scope: 'page.request' }, fields);
+    return fields;
   } catch {
     // Swallowed by design, matching the emitter.
+    return null;
   }
 }

@@ -522,14 +522,15 @@ export function buildScorecardBody(tool, scorecard, opts = {}) {
   if (tool.tier)
     metaParts.push(`<span class="tier-badge tier-badge--${escHtml(tool.tier)}">${escHtml(tool.tier)}</span>`);
   if (tool.language) metaParts.push(`<span>${escHtml(tool.language)}</span>`);
-  if (tool.repo) metaParts.push(`<a href="https://github.com/${escHtml(tool.repo)}">${escHtml(tool.repo)}</a>`);
+  if (tool.repo)
+    metaParts.push(`<a href="https://github.com/${escHtml(tool.repo)}" rel="nofollow">${escHtml(tool.repo)}</a>`);
   else if (tool.url)
     metaParts.push(
-      `<a href="${escHtml(tool.url)}" referrerpolicy="no-referrer-when-downgrade">${escHtml(tool.url)}</a>`,
+      `<a href="${escHtml(tool.url)}" rel="nofollow" referrerpolicy="no-referrer-when-downgrade">${escHtml(tool.url)}</a>`,
     );
   else {
     const pageUrl = packagePageUrl(tool.packageRef);
-    if (pageUrl) metaParts.push(`<a href="${escHtml(pageUrl)}">${escHtml(pageUrl)}</a>`);
+    if (pageUrl) metaParts.push(`<a href="${escHtml(pageUrl)}" rel="nofollow">${escHtml(pageUrl)}</a>`);
   }
 
   // Summary chips: MUST/SHOULD coverage, non-pass counts, audit stamp.

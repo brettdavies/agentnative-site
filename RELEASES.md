@@ -155,8 +155,10 @@ trash <each main-only file listed above>
 #    changed shape on dev. This runs BEFORE the strip below: each script is
 #    itself a guarded path, so stripping first would delete the tool that has
 #    not run yet. Delete a script when its feature ships. See § Withheld
-#    features for what is held back and why.
-scripts/release/withhold-telemetry-lake.py
+#    features for what is held back and why. On exit 1, stop: the fix goes on
+#    dev by PR, because step 3b strips the script from this branch, and the
+#    cut restarts from step 1 with the new <dev-sha>.
+scripts/release/withhold-search-presence.py
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
 #     among them. The set resolves from the workflow; never restate it inline,
@@ -200,8 +202,9 @@ git add -A
 
 # 5. Verify before committing.
 #    A: staged tree equals dev's minus CHANGELOG.md, content/changelog.md, the stripped
-#       guarded paths, and whatever step 3b withheld. Anything else printed here is a
-#       mistake; the withheld paths are expected and listed in § Withheld features.
+#       guarded paths, and whatever step 3 withheld. Anything else printed here is a
+#       mistake. The paths step 3 withheld print here too, each listed by the script as
+#       it deleted it, and the "unexpected delta" line after them is then expected.
 git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
   | grep -Ev '^(CHANGELOG|content/changelog)\.md$' \
   && echo "unexpected delta above; investigate" || echo "(clean: only intended deltas)"
@@ -278,20 +281,23 @@ script that removes files `main` does not have would be dead weight there. Runni
 from deleting a tool that has not run yet. The script is the record of what is held back, so the removal is applied
 rather than re-derived by hand at each cut, and it is deliberately brittle: an exact match that no longer matches is a
 hard error, because a silently skipped edit ships the feature. After applying, it greps the tree for every marker the
-feature owns and fails on any survivor, which catches a miss whichever edit caused it. The grep skips hidden,
-gitignored and binary files, `bun.lock`, `node_modules`, `dist`, the script itself, the guarded paths, and top-level
-`scorecards/*.json`: a scorecard is audit data about a third-party CLI, so its evidence strings can name a marker
-without carrying any of the feature. The script also fails when a removal takes a `describe` or `test` the feature does
-not own, so an edit that matches too much cannot strip unrelated tests from `main`. A grep that cannot run is a hard
-error, never a clean tree. `--check` runs the same removals in memory and the same grep on the tree they would leave,
-reports without writing, exits 1 on a survivor or a grep that could not run, and exits 2 while anything is still
-pending, so a clean `--check` predicts a clean cut.
+feature owns and fails on any survivor, which catches a miss whichever edit caused it. The grep reads `.github/`, where
+a workflow would start the feature, and otherwise skips hidden, gitignored and binary files. It also skips `bun.lock`,
+`node_modules`, `dist`, the script itself, the guarded paths, and top-level `scorecards/*.json`: a scorecard is audit
+data about a third-party CLI, so its evidence strings can name a marker without carrying any of the feature. The script
+also fails when a removal takes a `describe` or `test` the feature does not own, so an edit that matches too much cannot
+strip unrelated tests from `main`. A script that only deletes whole files has no edit to match; it fails instead on a
+test file its deletion globs match that names none of the feature's paths. A grep that cannot run is a hard error, never
+a clean tree. `--check` runs the same removals in memory and the same grep on the tree they would leave, reports without
+writing, exits 1 on a survivor, a test the feature does not own, or a grep that could not run, and exits 2 while
+anything is still pending. Exit 2 with a file list is the expected result before the cut and predicts a cut that passes.
 
-| Feature        | Script                                       | Held back because                                                                                                                                                                      |
-| -------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telemetry lake | `scripts/release/withhold-telemetry-lake.py` | The stall alert calls `notify()`, which returns `unprovisioned` while no `EMAIL` binding exists, and the privacy posture page describes telemetry the release would not be collecting. |
+| Feature | Script | Held back because |
+| --- | --- | --- |
+| Search-presence monitor | `scripts/release/withhold-search-presence.py` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
 
-Delete the script in the same PR that clears the blocker; from the next cut the feature ships with everything else.
+Delete the script, its test, its `guard-main-docs` entry, its release step 3 line and its row here in the same PR that
+clears the blocker; from the next cut the feature ships with everything else.
 Expect the withheld paths to show up in preflight's diff-B gate, which reports every divergence from `dev` outside the
 guarded set: that gate is how a withholding stays visible rather than becoming invisible drift.
 
@@ -389,7 +395,7 @@ After committing, when the sync carried `CHANGELOG.md` and `git-cliff` is on `PA
 `scripts/generate-changelog.py --dry-run --tag v<version>` and warns with the generator's own reason if the regenerated
 changelog would differ (a PR body edited after the release, or a difference in line wrapping only). The warning does not
 block the backport. The script then opens a PR against `dev` titled `chore(release): sync dev after v<version>`; merge
-it once CI is green. The postflight backport gate finds that merged PR by title:
+it once CI is green. The postflight backport gate finds the backport by that subject:
 `scripts/release/postflight.sh --env prod --release-slug v<version> backport`. Never merge `main` into `dev` or push to
 `dev` directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides
 touched, and a direct push bypasses `dev`'s required checks.
@@ -633,6 +639,34 @@ A burst of clips, such as the first curated pass or the one after a template bum
 of 5 a minute. The `og-rendered` consumer batches each burst into a few purge calls and retries a refused one for about
 15 minutes. An `og_rendered_gave_up` record in the site Worker's `hit-min-purge` logs names a page that will name its
 clip only when its cached copy expires.
+
+#### R2 telemetry-lake catalog
+
+Configure once per bucket. The lake stores raw telemetry events indefinitely, so NO object-expiry lifecycle rules are
+configured on either lake bucket — permanence is the point, and `anc-score-cache`'s prefix-scoped expiry rules never
+apply here (dedicated buckets).
+
+```bash
+bun x wrangler r2 bucket create anc-telemetry-lake
+bun x wrangler r2 bucket create anc-telemetry-lake-staging
+bun x wrangler r2 bucket catalog enable anc-telemetry-lake
+bun x wrangler r2 bucket catalog enable anc-telemetry-lake-staging
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake-staging
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake-staging
+```
+
+Verify:
+
+```bash
+bun x wrangler r2 bucket catalog get anc-telemetry-lake
+bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
+```
+
+Both buckets were created on 2026-09-02; the catalog commands additionally require the R2 Data Catalog permission on the
+API token (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The `tests/wrangler-config.test.ts`
+drift-guard pins the exact literal catalog-enable commands above.
 
 ## Live-scoring (v3) release procedure
 

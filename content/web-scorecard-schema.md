@@ -27,6 +27,7 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
   "vantage": { "network": "public", "credentialed": false },
   "follow_declarations": true,
   "declared_hosts": [ ... ],
+  "declared_hosts_omitted": 12,
   "site_hosts": ["example.com", "www.example.com"],
   "registry_fingerprint": "3f2a9c1b7e40",
   "summary": { ... },
@@ -44,7 +45,7 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
 | `spec_version`         | string              | engine  | Version of the agentnative spec the run scored against. Same value the CLI scorecard carries.                                      |
 | `target_url`           | string              | engine  | The origin the checks ran against: scheme, host, trailing slash. On a folded site, the host the www/bare redirect lands on.       |
 | `mcp_endpoint`         | string \| null      | engine  | The discovered MCP endpoint (on a followed declared host when the site serves none), or `null` when none was found. Web-specific.  |
-| `mcp_discovery`        | array               | engine  | The discovery trail: each document read (server cards, AI catalog, API catalog) and common-path probe, and what it returned.       |
+| `mcp_discovery`        | array               | engine  | The discovery trail: each document read (server cards, ARD manifest, API catalog) and common-path probe, and what it returned.     |
 | `tool`                 | object              | engine  | Web identity: `{ name, url }`. No `binary`, `install`, `tier`, or `language`. See [tool](#tool).                                   |
 | `audience`             | null                | engine  | Always `null` for web targets; the audience classifier is a CLI concept.                                                           |
 | `audit_profile`        | null                | engine  | Always `null` for web targets; audit profiles are a CLI concept.                                                                   |
@@ -52,7 +53,8 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
 | `public_listing`       | boolean             | engine  | The opt-in to the public board listing, set by the audit form or `set_website_public_listing`. `false` unless explicitly set.                         |
 | `vantage`              | object              | engine  | Where the audit ran and whether it presented a credential. See [vantage](#vantage).                                                |
 | `follow_declarations`  | boolean, optional   | engine  | Whether the audit followed the hosts the site declares (its MCP server, its API host). Absent means no follow state was recorded.  |
-| `declared_hosts`       | array, optional     | engine  | The declared-hosts trail: one entry per host the site declares, with how the audit treated it. Absent means no trail was recorded. |
+| `declared_hosts`       | array, optional     | engine  | The declared-hosts trail: the URLs the site declares off its origin and how the audit treated each. Absent means no trail was recorded. |
+| `declared_hosts_omitted` | integer, optional | engine  | How many entries [`declared_hosts`](#declared_hosts) leaves out. Present only when it leaves out at least one.                      |
 | `site_hosts`           | array of string, optional | engine | Present only when one of the bare and `www.` hosts redirects to the other: both hosts, bare first. Absent means no fold was recorded: the pair did not fold, or the scorecard predates the field. |
 | `registry_fingerprint` | string, optional    | stored  | The first 12 characters of the fingerprint of the check registry the score was computed under. The engine never sets it.           |
 | `summary`              | object              | derived | Tally of check outcomes by status. See [summary](#summary).                                                                        |
@@ -109,6 +111,48 @@ The `/web/<domain>` page publishes the same three values twice: as visible prose
 `data-web-audit-context` element that also carries both scores and a count per status, which is what the page's WebMCP
 tools read. The markdown twin carries the prose form.
 
+## Scored under another registry
+
+A stored scorecard records the check registry it was scored under in `registry_fingerprint`. Every web result response
+compares that prefix with the registry anc.dev scores under now and reports the comparison beside the scorecard, never
+inside it. Source `served` means the value is computed on every response and never stored: a deploy that changes the
+registry marks every scorecard scored before it, and a fresh audit clears the mark by recording the current prefix. The
+curated board's sites are re-audited after such a deploy, and each reads as scored under another registry until the
+rescore reaches it.
+
+| Field                          | Type              | Source | Meaning                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------ | ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registry_outdated`            | boolean, optional | served | `true` when the scorecard's `registry_fingerprint` differs from `current_registry_fingerprint` or is missing.                                                                                                                                                                                                                                         |
+| `current_registry_fingerprint` | string, optional  | served | The first 12 characters of the fingerprint of the registry anc.dev scores under now.                                                                                                                                                                                                                                                                  |
+| `next_step`                    | object, optional  | served | Present only when `registry_outdated` is `true` and a fresh audit can start. `action` is `call_tool`; `command` is the `audit_website` MCP call that re-runs the audit, verbatim and safe to send unattended, written as the tool name, a space, and the arguments as one JSON object; `docs` is the absolute URL of the guide section for that tool. |
+
+```json
+{
+  "registry_outdated": true,
+  "current_registry_fingerprint": "9a8b7c6d5e4f",
+  "next_step": {
+    "action": "call_tool",
+    "command": "audit_website {\"url\":\"example.com\"}",
+    "docs": "https://anc.dev/mcp-skill#audit-a-website"
+  },
+  "scorecard": { "registry_fingerprint": "3f2a9c1b7e40", "...": "..." }
+}
+```
+
+All three fields are absent when anc.dev cannot read its current registry, which means not evaluated. They ride on every
+response that carries the result envelope: `/score/<target>/json`, the JSON answer and `complete` event of
+`POST /api/score`, and the `get_website_audit` and `audit_website` MCP results. A result the current call produced is
+never outdated. `next_step` is left off while the operator has fresh website audits switched off, and on an
+`audit_website` answer that returned the stored scorecard without auditing (`audited: false`), because the same call
+would return the same answer. A `get_website_audit` hit that carries `next_step` also carries
+`next_tool: "audit_website"`.
+
+The result page opens with a notice that names both registries and points at its Re-audit control and the audit form,
+and the markdown twin carries the same as one line under its freshness line. Each row of `list_website_audits` carries
+`registry_outdated`, and each row of the website board at `/scorecards` and its markdown twin carries an "older rules"
+mark when the flag is `true`. A row whose stored record cannot be read carries neither. The badge and the social card
+show no mark.
+
 ## `tool`
 
 Web identity. The CLI-only header fields (`tier`, `language`, `repo`, `install`) are absent on a web `tool` object.
@@ -142,11 +186,17 @@ local or credentialed score is never ranked beside a public one. A scorecard sto
 
 ## `declared_hosts`
 
-One entry per URL the site's discovery documents declare off its own origin, in declaration order: the AI catalog's MCP
-server-card entries, the card under the discovered endpoint, then the well-known cards, with the endpoints a followed
-card document names right after that document. Then come the API catalog's anchors in `linkset` order, then the
-description each API anchor declares. After them come the URLs the site's own MCP paths redirected the discovery POSTs
-to on another origin, in probe order. A URL declared twice keeps its first entry.
+One entry per URL the site's discovery documents declare off its own origin, apart from any left out as described
+below. Entries are in declaration order: the ARD manifest's MCP server-card entries, the card under the discovered
+endpoint, then the well-known cards, with the endpoints a followed card document names right after that document. Then
+come the API catalog's anchors in `linkset` order, then the description each API anchor declares. After them come the
+URLs the site's own MCP paths redirected the discovery POSTs to on another origin, in probe order. A URL declared
+twice keeps its first entry.
+
+A server card can list thousands of URLs in `remotes`, so the trail can leave entries out. Only one kind of entry is
+ever left out: anc sent no request for its URL, and it reads `not-followed` for a reason other than `follow-disabled` or
+has no `host`. The trail keeps the first five of these, and `declared_hosts_omitted` counts the rest. All other entries
+are kept. Entries stay in declaration order, with no marker where one was left out.
 
 ```json
 {
@@ -161,18 +211,19 @@ to on another origin, in probe order. A URL declared twice keeps its first entry
 
 | Field         | Type             | Meaning                                                                                                                                                                                                                |
 | ------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `surface`     | string           | Where the URL was declared: a path on the audited site, an AI catalog entry or an API catalog link as a JSON Pointer, or a followed card's URL.                                                                      |
+| `surface`     | string           | Where the URL was declared: a path on the audited site, an ARD manifest entry or an API catalog link as a JSON Pointer, or a followed card's URL.                                                                    |
 | `kind`        | string           | `mcp-endpoint` for an MCP server URL, `card-document` for a server card hosted off the audited site, `api-anchor` for an API catalog anchor, `api-description` for the description an anchor's `service-desc` names. |
 | `url`         | string           | The declared URL.                                                                                                                                                                                                      |
 | `host`        | string, optional | The declared URL's host.                                                                                                                                                                                               |
 | `final_url`   | string, optional | Where one redirect from the declared URL led, when it changed the URL, including a hop the audit refused.                                                                                                              |
 | `outcome`     | string           | `followed`, `reciprocity-refused`, `not-followed`, `blocked`, `unreachable`, or `budget-exceeded`.                                                                                                                     |
-| `admitted_by` | string, optional | On a followed `mcp-endpoint`, what its own host publishes naming it: `card`, `ai-catalog`, or `metadata`.                                                                                                              |
+| `admitted_by` | string, optional | On a followed `mcp-endpoint`, what its own host publishes naming it: `card`, `ard`, or `metadata`. A scorecard stored before `ard` carries `ai-catalog` in its place, with the same meaning.                         |
 | `cause`       | string, optional | On `budget-exceeded`, the limit reached: `per-audit-cap`, `slice`, or `domain-budget`.                                                                                                                                 |
 | `reason`      | string, optional | On `not-followed`, why: `templated-url`, `self-path`, `beyond-endpoint-of-record`, `follow-disabled`, `no-service-desc`, or `insecure-scheme`.                                                                         |
 
 An MCP endpoint on another host receives a wire probe only after that host confirms it: a SEP-2127 card at
-`<endpoint>/server-card`, an entry in the host's own `/.well-known/ai-catalog.json`, or RFC 9728 protected-resource
+`<endpoint>/server-card`, an entry in the host's own ARD manifest (`/.well-known/ard.json`, or the legacy
+`/.well-known/ai-catalog.json` when the first holds none), or RFC 9728 protected-resource
 metadata whose `resource` is the endpoint. Every way a host can fail to confirm reads `reciprocity-refused` and records
 nothing more. A `card-document` is read, not confirmed: it reads `unreachable` when its host gives no response at all (a
 refused connection, a DNS failure, a timeout), and `reciprocity-refused` when the answer names no endpoint. The first
@@ -349,7 +400,7 @@ One object per check.
 | `status`    | string         | `pass`, `noncompliant`, `broken`, `absent`, `n_a`, `skip`, or `error`. `noncompliant` = works but violates a spec detail; `broken` = present but invalid; `absent` = not there. See [statuses](#statuses).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `na_reason` | string         | Present only on `n_a` rows, one of a closed set. See [statuses](#statuses) for every value. Absent on handler-emitted `n_a` rows with nothing to probe.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `unprobed`  | boolean        | Present only when `true`: the row settled from an antecedent the audit did observe rather than from its own request, so the run holds no observation of the surface itself. It still scores, and it carries no `remediation` object, because a fix prompt would name a defect nothing observed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `advisory`  | string         | Present only on a `pass` row that passed in a shape a newer one replaces, from a closed set: `superseded` marks a server card in the SEP-1649 shape, which earns full credit while SEP-2127 is the shape to publish. The result page shows the row open with a note naming where SEP-2127 puts the card; the row carries no `remediation` object.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `advisory`  | string         | Present only on a `pass` row that passed short of what a spec recommends, from a closed set. `superseded` marks a server card in the SEP-1649 shape, which earns full credit while SEP-2127 is the shape to publish, or an ARD manifest found only at the legacy location `/.well-known/ai-catalog.json`, while `/.well-known/ard.json` is where to publish it. `representative-queries` marks an ARD manifest with an entry that does not carry 2 to 5 `representativeQueries`, which ARD v0.91 recommends. The result page shows the row open with a note naming what to change; the row carries no `remediation` object.                                                                                                                                                                                                  |
 | `evidence`  | string \| null | A compact human-readable summary of what the probe observed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `hosts`     | array          | The distinct hosts the row's evidence was requested from, as `{ host }` objects in evidence order. Empty when the row settled without a request (an unmet antecedent, a skipped check) or its evidence names no URL; a URL the SSRF guard refused names no host. An `n_a` row whose reason names a declared host (`follow-disabled` through `declared-host-budget-exceeded`) names instead the declared host it could not be evaluated at, or where that host redirected, whether or not anc sent it a request; `follow-disabled` sends none. A row that evaluated several API anchor targets on more than one host gives each entry that host's own `status`, and its `na_reason` when that is `n_a`; the row's `status` is the worst among the hosts it evaluated, and a host not evaluated neither passes nor fails it. |
 | `host`      | string         | Present only when `hosts` has exactly one entry: that host. A row carrying neither `hosts` nor `host` reads as evaluated at the audited host.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

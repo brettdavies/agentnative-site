@@ -30,6 +30,7 @@ import {
 import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
+import { OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { distAssetsEnv } from './helpers/dist';
 import { mcpInitialize, resetMcpTestState } from './helpers/mcp-rpc';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -42,7 +43,8 @@ const DIST_DIR = join(REPO_ROOT, 'dist');
 const SEP_2127_SCHEMA_URL = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
 const SERVER_CARD_TYPE = 'application/mcp-server-card+json';
 const SERVER_CARD_SEED = join(DIST_DIR, '_internal', 'mcp-server-card-sep2127.json');
-const AI_CATALOG = join(DIST_DIR, '.well-known', 'ai-catalog.json');
+const ARD_MANIFEST = join(DIST_DIR, '.well-known', 'ard.json');
+const ARD_SCHEMA = join(REPO_ROOT, 'src', 'data', 'web-audit', 'ard-entry.schema.json');
 
 type ServerCard = {
   $schema: string;
@@ -55,7 +57,17 @@ type ServerCard = {
   remotes: Array<{ type: string; url: string }>;
 };
 
-type AiCatalog = { specVersion: string; entries: Array<{ identifier: string; type: string; url: string }> };
+type ArdManifest = {
+  specVersion: string;
+  entries: Array<{
+    identifier: string;
+    displayName: string;
+    type: string;
+    url: string;
+    description: string;
+    representativeQueries: string[];
+  }>;
+};
 
 async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(path, 'utf8')) as T;
@@ -69,6 +81,27 @@ function schemaErrors(card: unknown): string[] {
   const validate = ajv.getSchema('card#/$defs/ServerCard');
   if (validate === undefined) throw new Error('the vendored schema defines no ServerCard');
   return validate(card) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message}`);
+}
+
+/**
+ * Every way `manifest` falls short of the vendored ARD schema: the manifest
+ * against `ArdManifest`, then each entry against `ArdEntry`, the two passes
+ * ARD's conformance tool makes.
+ */
+async function ardSchemaErrors(manifest: unknown): Promise<string[]> {
+  const ajv = new Ajv2020({ allErrors: true });
+  addFormats(ajv);
+  ajv.addSchema(JSON.parse(await readFile(ARD_SCHEMA, 'utf8')) as Record<string, unknown>, 'ard');
+  const report = (name: string, value: unknown, at: string): string[] => {
+    const validate = ajv.getSchema(`ard#/$defs/${name}`);
+    if (validate === undefined) throw new Error(`the vendored ARD schema defines no ${name}`);
+    return validate(value) ? [] : (validate.errors ?? []).map((e) => `${at}${e.instancePath || '/'} ${e.message}`);
+  };
+  const entries = (manifest as { entries?: unknown }).entries;
+  return [
+    ...report('ArdManifest', manifest, ''),
+    ...(Array.isArray(entries) ? entries.flatMap((entry, i) => report('ArdEntry', entry, `entries[${i}]`)) : []),
+  ];
 }
 
 describe('sitemap names the result surface, not the retired boards', () => {
@@ -174,18 +207,49 @@ describe('SEP-2127 server card seed (built dist/)', () => {
   });
 });
 
-describe('.well-known/ai-catalog.json (built dist/)', () => {
+describe('.well-known/ard.json (built dist/)', () => {
   test('lists the server card under the card media type at the card location', async () => {
-    const catalog = await readJson<AiCatalog>(AI_CATALOG);
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
     const card = await readJson<ServerCard>(SERVER_CARD_SEED);
-    expect(catalog.specVersion).toBe('1.0');
-    expect(catalog.entries).toHaveLength(1);
-    const [entry] = catalog.entries;
+    // The AI Catalog schema requires specVersion of a document served as application/ai-catalog+json.
+    expect(manifest.specVersion).toBe('1.0');
+    expect(manifest.entries).toHaveLength(1);
+    const [entry] = manifest.entries;
     expect(entry.type).toBe(SERVER_CARD_TYPE);
     // SEP-2127 reserves <streamable-http-url>/server-card as an endpoint's card location.
     expect(entry.url).toBe(`${card.remotes[0].url}/server-card`);
     expect(entry.url).toBe('https://anc.dev/mcp/server-card');
-    expect(entry.identifier).toMatch(/^urn:air:anc\.dev:mcp:[a-z0-9-]+$/);
+    expect(entry.identifier).toBe('urn:air:anc.dev:mcp:anc');
+    expect({ displayName: entry.displayName, description: entry.description }).toEqual({
+      displayName: card.title,
+      description: card.description,
+    });
+  });
+
+  test('validates against the vendored ARD schema: required terms, URN form, url xor data', async () => {
+    expect(await ardSchemaErrors(await readJson<unknown>(ARD_MANIFEST))).toEqual([]);
+  });
+
+  // The schema leaves the count open; ARD's conformance tool and Lighthouse
+  // warn outside two to five, and a warning costs the Lighthouse audit its pass.
+  test('every entry carries two to five representative queries', async () => {
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
+    for (const entry of manifest.entries) {
+      const count = entry.representativeQueries?.length ?? 0;
+      expect({ entry: entry.identifier, inRange: count >= 2 && count <= 5 }).toEqual({
+        entry: entry.identifier,
+        inRange: true,
+      });
+    }
+  });
+
+  test('the schema check rejects an entry with no displayName, both url and data, or a non-URN identifier', async () => {
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
+    const [entry] = manifest.entries;
+    const { displayName: _dropped, ...unnamed } = entry;
+    for (const bad of [unnamed, { ...entry, data: {} }, { ...entry, identifier: 'anc.dev/anc' }]) {
+      expect(await ardSchemaErrors({ entries: [bad] })).not.toEqual([]);
+    }
   });
 });
 
@@ -193,7 +257,7 @@ describe('.well-known/security.txt (built dist/)', () => {
   test('file exists and has the RFC 9116 fields in order', async () => {
     const raw = await readFile(join(DIST_DIR, '.well-known', 'security.txt'), 'utf8');
     const lines = raw.trim().split('\n');
-    expect(lines[0]).toBe('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(lines[0]).toBe(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     expect(lines[1]).toMatch(/^Expires:\s+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(lines[2]).toBe('Preferred-Languages: en');
     expect(lines[3]).toBe('Canonical: https://anc.dev/.well-known/security.txt');
@@ -217,7 +281,7 @@ describe('.well-known/ai.txt (built dist/)', () => {
     expect(raw).toContain('Allow-AI-Training: yes');
     expect(raw).toContain('Allow-Inference: yes');
     expect(raw).toContain('Programmatic-API: https://anc.dev/mcp');
-    expect(raw).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(raw).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
   });
 });
 
@@ -231,7 +295,7 @@ describe('emitDiscovery() in isolation', () => {
       expect(stats.securityPath).toBe(join(tmp, '.well-known', 'security.txt'));
       expect(stats.aiPath).toBe(join(tmp, '.well-known', 'ai.txt'));
       expect(stats.mcpServerCardSeedPath).toBe(join(tmp, '_internal', 'mcp-server-card-sep2127.json'));
-      expect(stats.aiCatalogPath).toBe(join(tmp, '.well-known', 'ai-catalog.json'));
+      expect(stats.ardManifestPath).toBe(join(tmp, '.well-known', 'ard.json'));
 
       const mcp = JSON.parse(await readFile(stats.mcpDescriptorSeedPath, 'utf8')) as {
         mcp_endpoint: string;
@@ -242,8 +306,8 @@ describe('emitDiscovery() in isolation', () => {
 
       const card = await readJson<ServerCard>(stats.mcpServerCardSeedPath);
       expect(card.remotes[0].url).toBe('https://example.test/mcp');
-      const catalog = await readJson<AiCatalog>(stats.aiCatalogPath);
-      expect(catalog.entries[0].url).toBe('https://example.test/mcp/server-card');
+      const manifest = await readJson<ArdManifest>(stats.ardManifestPath);
+      expect(manifest.entries[0].url).toBe('https://example.test/mcp/server-card');
 
       const security = await readFile(stats.securityPath, 'utf8');
       expect(security).toContain('Canonical: https://example.test/.well-known/security.txt');
@@ -269,9 +333,9 @@ describe('emitDiscovery() in isolation', () => {
       ]);
       expect(card.remotes[0].url).toBe('https://example.test/mcp');
 
-      const catalog = await readJson<AiCatalog>(stats.aiCatalogPath);
-      expect(catalog.entries[0].identifier).toBe('urn:air:anc.dev:mcp:anc');
-      expect(catalog.entries[0].url).toBe('https://example.test/mcp/server-card');
+      const manifest = await readJson<ArdManifest>(stats.ardManifestPath);
+      expect(manifest.entries[0].identifier).toBe('urn:air:anc.dev:mcp:anc');
+      expect(manifest.entries[0].url).toBe('https://example.test/mcp/server-card');
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
@@ -317,7 +381,7 @@ describe('llms.txt Programmatic access section', () => {
     expect(princIdx).toBeGreaterThan(progIdx);
   });
 
-  test('links the MCP endpoint, both server cards, the AI catalog, and the client skill', async () => {
+  test('links the MCP endpoint, both server cards, the ARD manifest, and the client skill', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
     expect(section.match(/^- \[/gm)).toHaveLength(6);
@@ -326,7 +390,8 @@ describe('llms.txt Programmatic access section', () => {
     expect(section).toContain('returns 405');
     expect(section).toContain('https://anc.dev/.well-known/mcp/server-card.json');
     expect(section).toContain('(https://anc.dev/mcp/server-card)');
-    expect(section).toContain('(https://anc.dev/.well-known/ai-catalog.json)');
+    expect(section).toContain('(https://anc.dev/.well-known/ard.json)');
+    expect(section).not.toContain('ai-catalog');
     expect(section).toContain('https://anc.dev/mcp-skill.md');
     expect(section).toContain('No authentication');
     expect(section).toContain('initialize');
@@ -488,7 +553,8 @@ describe('auth.md (built dist/)', () => {
     expect(raw.toLowerCase()).not.toContain('oauth');
     expect(raw).toContain('/.well-known/mcp/server-card.json');
     expect(raw).toContain('https://anc.dev/mcp/server-card');
-    expect(raw).toContain('https://anc.dev/.well-known/ai-catalog.json');
+    expect(raw).toContain('https://anc.dev/.well-known/ard.json');
+    expect(raw).not.toContain('ai-catalog');
   });
 });
 
@@ -540,13 +606,14 @@ describe('emitAgentReadiness() in isolation', () => {
         linkset: Array<{
           anchor: string;
           'service-desc': Array<{ href: string }>;
-          'ai-catalog': Array<{ href: string }>;
+          ard: Array<{ href: string }>;
         }>;
       };
       expect(catalog.linkset[0].anchor).toBe('https://example.test/mcp');
       expect(catalog.linkset[0]['service-desc'][0].href).toBe('https://example.test/.well-known/mcp/server-card.json');
       expect(catalog.linkset[0]['service-desc'][1].href).toBe('https://example.test/mcp/server-card');
-      expect(catalog.linkset[0]['ai-catalog'][0].href).toBe('https://example.test/.well-known/ai-catalog.json');
+      expect(catalog.linkset[0].ard[0].href).toBe('https://example.test/.well-known/ard.json');
+      expect(catalog.linkset[0]).not.toHaveProperty('ai-catalog');
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
@@ -589,7 +656,7 @@ describe('operational discovery surfaces are pure ASCII (mojibake gate)', () => 
   const PATHS = [
     join(DIST_DIR, '_internal', 'mcp-server-card.json'),
     SERVER_CARD_SEED,
-    AI_CATALOG,
+    ARD_MANIFEST,
     join(DIST_DIR, '.well-known', 'security.txt'),
     join(DIST_DIR, '.well-known', 'ai.txt'),
     join(DIST_DIR, '.well-known', 'api-catalog'),
@@ -626,7 +693,7 @@ describe('emitDiscovery() emits pure ASCII (isolation pass)', () => {
       for (const path of [
         stats.mcpDescriptorSeedPath,
         stats.mcpServerCardSeedPath,
-        stats.aiCatalogPath,
+        stats.ardManifestPath,
         stats.securityPath,
         stats.aiPath,
       ]) {

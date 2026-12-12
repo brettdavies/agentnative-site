@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry, normalizeWebRemediation } from '../src/build/13-web-audit-registry.mjs';
+import { assertHttp, type ExpectBlock } from '../src/worker/audit-web/assert';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const DATA = join(REPO_ROOT, 'src', 'data', 'web-audit');
@@ -43,6 +44,21 @@ describe('web remediation catalog coverage', () => {
     }
   });
 
+  test('the content-signals fix shows a robots.txt line that passes the content-signals check', async () => {
+    const { remediation } = await load();
+    const registry = normalizeWebAuditRegistry(
+      yaml.load(await readFile(join(DATA, 'registry.yaml'), 'utf8')) as object,
+    );
+    const checks = registry.checks as Array<{ id: string; with?: { expect?: ExpectBlock } }>;
+    const expected = checks.find((c) => c.id === 'content-signals')?.with?.expect;
+    const examples = [...remediation['content-signals'].fix.matchAll(/`(Content-Signal: [^`]+)`/g)].map((m) => m[1]);
+    expect(examples.length).toBeGreaterThan(0);
+    for (const body of examples) {
+      const verdict = assertHttp(expected ?? {}, { status: 200, headers: {}, body, error: null });
+      expect({ body, ok: verdict.ok }).toEqual({ body, ok: true });
+    }
+  });
+
   test('no entry carries an evidence slot (evidence is assembled at audit time)', async () => {
     const { remediation } = await load();
     for (const entry of Object.values(remediation)) {
@@ -67,7 +83,7 @@ describe('web remediation catalog coverage', () => {
 
   // A retired id's fix page stays live for the stored rows that link it, so
   // its entry is kept, while an id the registry never knew is still an orphan.
-  test('a retired check id keeps its entry, and an id neither live nor retired is an orphan', async () => {
+  test('a retired check id keeps its entry, and an id neither live nor retired is an orphan', () => {
     const entry = { title: 't', goal: 'g', fix: 'f' };
     const doc = { remediation: { 'llms-txt': entry, 'old-llms': entry } };
     expect(Object.keys(normalizeWebRemediation(doc, ['llms-txt'], ['old-llms']))).toEqual(['llms-txt', 'old-llms']);
@@ -78,8 +94,6 @@ describe('web remediation catalog coverage', () => {
     expect(() => normalizeWebRemediation({ remediation: { 'llms-txt': entry } }, ['llms-txt'], ['old-llms'])).toThrow(
       'retired check "old-llms" has no remediation entry',
     );
-    const { remediation } = await load();
-    expect(remediation['well-known-mcp-card']?.goal).toContain('SEP-2127');
   });
 
   test('a missing remediation entry aborts normalization', async () => {

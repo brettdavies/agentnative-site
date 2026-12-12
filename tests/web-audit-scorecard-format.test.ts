@@ -717,6 +717,7 @@ const DOCUMENTED_TOP_LEVEL = [
   'vantage',
   'follow_declarations',
   'declared_hosts',
+  'declared_hosts_omitted',
   'site_hosts',
   'registry_fingerprint',
   'summary',
@@ -728,9 +729,16 @@ const DOCUMENTED_TOP_LEVEL = [
 ];
 
 // Documented and optional: an engine build that evaluated no declared host
-// records no follow state and no trail, and the registry fingerprint is never
-// the engine's to set, so a fresh build carries none of the three.
-const OPTIONAL_TOP_LEVEL = ['follow_declarations', 'declared_hosts', 'site_hosts', 'registry_fingerprint'];
+// records no follow state, no trail, and no count of entries left out of one;
+// an unfolded site has no second host; and the registry fingerprint is never
+// the engine's to set. A fresh build carries none of them.
+const OPTIONAL_TOP_LEVEL = [
+  'follow_declarations',
+  'declared_hosts',
+  'declared_hosts_omitted',
+  'site_hosts',
+  'registry_fingerprint',
+];
 
 // The web scorecard schema doc (content/web-scorecard-schema.md) is the
 // published contract. Pin an engine-produced scorecard to the documented

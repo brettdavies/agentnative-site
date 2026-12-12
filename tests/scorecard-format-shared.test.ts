@@ -233,6 +233,23 @@ describe('buildScorecardBody sends the audited tool the scorecard URL', () => {
   });
 });
 
+describe('buildScorecardBody never follows the link to the audited tool', () => {
+  test.each([
+    ['repo', { repo: 'o/r' }, 'https://github.com/o/r'],
+    ['homepage', { url: 'https://cow.example' }, 'https://cow.example'],
+    ['package page', { packageRef: { pm: 'npm', package: 'cowsay' } }, 'https://www.npmjs.com/package/cowsay'],
+  ])('the %s link is nofollow at a passing score and a failing one', async (_name, fields, href) => {
+    for (const score_pct of [100, 10]) {
+      const html = buildScorecardBody(
+        { name: 'cowsay', binary: 'cowsay', ...fields },
+        { spec_version: SPEC_VERSION, badge: { score_pct, eligible: false }, results: [] },
+      );
+      const link = (await parseHtml(html)).querySelector(`a[href="${href}"]`);
+      expect(link?.getAttribute('rel')).toBe('nofollow');
+    }
+  });
+});
+
 describe('buildScorecardBody escapes every scorecard field it renders', () => {
   const MARKUP = '"><img src=x onerror=1>';
   const render = (fields: Record<string, unknown>) =>

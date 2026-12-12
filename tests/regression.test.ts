@@ -533,6 +533,15 @@ describe('regression #8 — /api/score response triad + spec-version exports + n
     expect(missing).toEqual([]);
   });
 
+  // bird is retired in favor of xr. A registry row with no scorecard passes the
+  // build, and the MCP catalog and /api/score list every row.
+  test('registry.yaml has no bird entry', async () => {
+    const yaml = await import('js-yaml');
+    const raw = await readFile(join(REPO_ROOT, 'registry.yaml'), 'utf8');
+    const doc = yaml.load(raw) as { tools: Array<{ name: string }> };
+    expect(doc.tools.map((t) => t.name)).not.toContain('bird');
+  });
+
   test('src/worker/spec-version.gen.ts exports SPEC_VERSION + SITE_SPEC_VERSION + AUDITOR_URL as non-empty strings', async () => {
     // Existence guard on the build-emitted constants the response-shape
     // depends on. tests/spec-version-gen.test.ts already covers freshness
@@ -697,7 +706,7 @@ describe('regression #10 — one content date per page', () => {
   });
 
   test('a page rendered from stored records or shared data states no publication day', async () => {
-    for (const stem of ['index', 'scorecards', 'coverage', 'fix/ai-catalog']) {
+    for (const stem of ['index', 'scorecards', 'coverage', 'fix/ard']) {
       const html = await readFile(join(DIST, `${stem}.html`), 'utf8');
       expect({ stem, published: techArticleField(html, 'datePublished') }).toEqual({ stem, published: undefined });
     }
@@ -761,7 +770,7 @@ describe('regression #10 — one content date per page', () => {
           'src/build/skill-page.mjs',
         ],
       },
-      ...['openapi', 'well-known-mcp-card'].map((id) => ({
+      ...['openapi', 'mcp-server-card'].map((id) => ({
         path: `/fix/${id}`,
         files: [
           'src/data/web-audit/registry.yaml',

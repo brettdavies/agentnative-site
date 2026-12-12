@@ -1,11 +1,13 @@
 // Search engines still list the retired /web-audit/skill/<id> fix-page path, so
-// every id the remediation catalog holds redirects to its /fix/<id> twin, and
+// every id the remediation catalog holds redirects to its /fix/<id> twin, a
+// retired id the catalog no longer holds redirects to its successor's page, and
 // any other id is a 404.
 
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
+import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
 import worker from '../src/worker/index';
 import { _resetIndexCache } from '../src/worker/score/core';
 
@@ -44,8 +46,7 @@ describe('retired /web-audit/skill/<id> paths', () => {
     _resetIndexCache();
   });
 
-  test('the catalog holds the retired id as well as the live checks', () => {
-    expect(IDS).toContain('well-known-mcp-card');
+  test('the catalog holds every live check', () => {
     expect(IDS.length).toBeGreaterThan(60);
   });
 
@@ -67,10 +68,37 @@ describe('retired /web-audit/skill/<id> paths', () => {
     }
   });
 
+  test('a retired id the catalog no longer holds 301s to its successor fix page, and its .md twin to the twin', async () => {
+    for (const [id, successor] of Object.entries(REDIRECTED_FIX_IDS)) {
+      expect(IDS).not.toContain(id);
+      for (const suffix of ['', '.md']) {
+        const res = await get(`/web-audit/skill/${id}${suffix}`);
+        expect({ status: res.status, location: res.headers.get('location') }).toEqual({
+          status: 301,
+          location: `/fix/${successor}${suffix}`,
+        });
+      }
+    }
+  });
+
+  test('the retired MCP card page 301s to the server card page from either path', async () => {
+    for (const base of ['/fix/', '/web-audit/skill/']) {
+      for (const suffix of ['', '.md']) {
+        const from = `${base}well-known-mcp-card${suffix}`;
+        const res = await get(from);
+        expect({ from, status: res.status, location: res.headers.get('location') }).toEqual({
+          from,
+          status: 301,
+          location: `/fix/mcp-server-card${suffix}`,
+        });
+      }
+    }
+  });
+
   test('the redirect does not follow content negotiation', async () => {
-    const res = await get('/web-audit/skill/ai-catalog', { headers: { Accept: 'text/markdown' } });
+    const res = await get('/web-audit/skill/ard', { headers: { Accept: 'text/markdown' } });
     expect(res.status).toBe(301);
-    expect(res.headers.get('location')).toBe('/fix/ai-catalog');
+    expect(res.headers.get('location')).toBe('/fix/ard');
   });
 
   test('an id outside the catalog stays a 404, with no Location', async () => {

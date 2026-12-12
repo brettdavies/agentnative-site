@@ -1,5 +1,5 @@
 // What anc.dev's MCP server calls itself and where its discovery documents
-// live. The build writes the SEP-2127 server card and the AI catalog from
+// live. The build writes the SEP-2127 server card and the ARD manifest from
 // these, the Worker serves and origin-rewrites them, the MCP server reports
 // the same identity at runtime, the web audit reads cards by the same media
 // type, and every surface that advertises the documents renders
@@ -24,6 +24,18 @@ export const MCP_SERVER_TITLE = 'anc.dev agent-native standard';
 export const MCP_SERVER_DESCRIPTION =
   'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards';
 export const MCP_SERVER_WEBSITE_PATH = '/mcp-skill';
+/**
+ * The ARD entry's `representativeQueries`: requests a user might make that
+ * the server answers, which an ARD registry indexes for search. ARD asks for
+ * two to five.
+ */
+export const MCP_SERVER_REPRESENTATIVE_QUERIES: readonly string[] = [
+  'score this CLI tool against the agent-native standard',
+  'audit my website for AI agent readiness',
+  'what does the agent-native standard require of a CLI for machine-readable output',
+  'which command-line tools rank highest on the agent-native leaderboard',
+  'how do I fix a failing website agent-readiness check',
+];
 
 /** An MCP `Icon`: an image a client can show for the server. */
 export interface McpServerIcon {
@@ -62,7 +74,10 @@ export function mcpServerMetadata(origin: string): McpServerMetadata {
 export const SEP_1649_CARD_PATH = '/.well-known/mcp/server-card.json';
 /** SEP-2127 reserves `<streamable-http-url>/server-card` as an endpoint's card location. */
 export const MCP_SERVER_CARD_PATH = '/mcp/server-card';
-export const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
+/** ARD v0.91 §5.1 publishes a domain's entries here. */
+export const ARD_MANIFEST_PATH = '/.well-known/ard.json';
+/** The path ARD's predecessor specified; it 301s to the manifest. */
+export const ARD_LEGACY_PATH = '/.well-known/ai-catalog.json';
 
 // Build seeds the Worker rewrites to the request's origin and serves at the
 // card paths; the Worker 404s every /_internal/ path, so a seed is never served as itself.
@@ -70,7 +85,11 @@ export const MCP_SERVER_CARD_SEED_PATH = '/_internal/mcp-server-card-sep2127.jso
 export const SEP_1649_CARD_SEED_PATH = '/_internal/mcp-server-card.json';
 
 export const MCP_SERVER_CARD_TYPE = 'application/mcp-server-card+json';
-export const AI_CATALOG_TYPE = 'application/ai-catalog+json';
+/**
+ * ARD v0.91 §3.3 names this media type for a manifest or catalog of entries
+ * and defines no other, so the manifest is served under it.
+ */
+export const ARD_MANIFEST_TYPE = 'application/ai-catalog+json';
 
 /** A machine-readable document that describes or lists the MCP server. */
 export interface McpDiscoveryDocument {
@@ -84,13 +103,13 @@ export interface McpDiscoveryDocument {
 /**
  * The discovery documents every advertising surface lists, in this order.
  * Neither server card spec defines a link relation, so both cards use RFC
- * 8631 `service-desc`; `ai-catalog` is the relation the AI Catalog spec
- * defines for its document.
+ * 8631 `service-desc`; `ard` is the relation ARD v0.91 §5.1 defines for its
+ * manifest.
  */
 export const MCP_DISCOVERY_DOCUMENTS: readonly McpDiscoveryDocument[] = [
   { path: SEP_1649_CARD_PATH, type: 'application/json', label: 'MCP server card (SEP-1649)', rel: 'service-desc' },
   { path: MCP_SERVER_CARD_PATH, type: MCP_SERVER_CARD_TYPE, label: 'MCP server card (SEP-2127)', rel: 'service-desc' },
-  { path: AI_CATALOG_PATH, type: AI_CATALOG_TYPE, label: 'AI catalog', rel: 'ai-catalog' },
+  { path: ARD_MANIFEST_PATH, type: ARD_MANIFEST_TYPE, label: 'ARD manifest', rel: 'ard' },
 ];
 
 /**

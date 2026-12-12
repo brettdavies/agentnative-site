@@ -4,6 +4,8 @@
 interface __BaseEnv_Env {
 	SCORE_KV: KVNamespace;
 	SCORE_CACHE: R2Bucket;
+	TELEMETRY_LAKE: R2Bucket;
+	EMAIL: SendEmail;
 	SCORE_TELEMETRY: AnalyticsEngineDataset;
 	SCORE_LIMITER: RateLimit;
 	SCORE_LIMITER_IP: RateLimit;
@@ -19,12 +21,14 @@ interface __BaseEnv_Env {
 	WEB_AUDIT_FOLLOW_ENABLED?: "true";
 	MCP_LEGACY_ENABLED: "true";
 	WEB_AUDIT_DEBUG?: "true";
+	TELEMETRY_ENVIRONMENT: "staging" | "production";
 	TURNSTILE_SECRET: string;
 	SESSION_HMAC_SECRET: string;
 	MCP_ENABLED: string;
 	MCP_LIVE_SCORING_ENABLED: string;
 	SCORE: DurableObjectNamespace<import("./worker/index").Sandbox>;
 	AUDIT_JOB: DurableObjectNamespace<import("./worker/index").AuditJob>;
+	VIEW_TALLY: DurableObjectNamespace<import("./worker/index").ViewTally>;
 	WEB_RESCORE_WORKFLOW: Workflow<Parameters<import("./worker/index").WebRescoreWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
@@ -35,6 +39,8 @@ declare namespace Cloudflare {
 	interface StagingEnv {
 		SCORE_KV: KVNamespace;
 		SCORE_CACHE: R2Bucket;
+		TELEMETRY_LAKE: R2Bucket;
+		EMAIL: SendEmail;
 		SCORE_TELEMETRY: AnalyticsEngineDataset;
 		SCORE_LIMITER: RateLimit;
 		SCORE_LIMITER_IP: RateLimit;
@@ -50,12 +56,14 @@ declare namespace Cloudflare {
 		WEB_AUDIT_FOLLOW_ENABLED: "true";
 		MCP_LEGACY_ENABLED: "true";
 		WEB_AUDIT_DEBUG: "true";
+		TELEMETRY_ENVIRONMENT: "staging";
 		TURNSTILE_SECRET: string;
 		SESSION_HMAC_SECRET: string;
 		MCP_ENABLED: string;
 		MCP_LIVE_SCORING_ENABLED: string;
 		SCORE: DurableObjectNamespace<import("./worker/index").Sandbox>;
 		AUDIT_JOB: DurableObjectNamespace<import("./worker/index").AuditJob>;
+		VIEW_TALLY: DurableObjectNamespace<import("./worker/index").ViewTally>;
 		WEB_RESCORE_WORKFLOW: Workflow<Parameters<import("./worker/index").WebRescoreWorkflow['run']>[0]['payload']>;
 	}
 	interface Env extends __BaseEnv_Env {}
@@ -65,7 +73,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITEKEY" | "MCP_CACHE_BYPASS_ALLOWED" | "WEB_AUDIT_ENABLED" | "WEB_AUDIT_FOLLOW_ENABLED" | "MCP_LEGACY_ENABLED" | "WEB_AUDIT_DEBUG" | "TURNSTILE_SECRET" | "SESSION_HMAC_SECRET" | "MCP_ENABLED" | "MCP_LIVE_SCORING_ENABLED">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "TURNSTILE_SITEKEY" | "MCP_CACHE_BYPASS_ALLOWED" | "WEB_AUDIT_ENABLED" | "WEB_AUDIT_FOLLOW_ENABLED" | "MCP_LEGACY_ENABLED" | "WEB_AUDIT_DEBUG" | "TELEMETRY_ENVIRONMENT" | "TURNSTILE_SECRET" | "SESSION_HMAC_SECRET" | "MCP_ENABLED" | "MCP_LIVE_SCORING_ENABLED">> {}
 }
 
 // Begin runtime types

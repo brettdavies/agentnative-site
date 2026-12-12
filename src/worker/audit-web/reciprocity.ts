@@ -5,8 +5,9 @@
 //
 // Three artifacts count, each read from a fixed location on the
 // endpoint's own host: a SEP-2127 card at <endpoint> + card suffix, an
-// entry in that host's AI catalog (never the audited site's), and RFC 9728
-// protected-resource metadata. Each must name the endpoint exactly after
+// entry in that host's ARD manifest (never the audited site's), read at
+// the current location or, when that holds no manifest, the legacy one,
+// and RFC 9728 protected-resource metadata. Each must name the endpoint exactly after
 // RFC 3986 syntax normalization, so an artifact naming one path admits no
 // other path, scheme, or port. A 405, an Allow header, or a JSON-RPC
 // envelope is what any POST-only route answers, so none of them admits.
@@ -29,7 +30,7 @@ import { RETRY_SHAPED_STATUSES, resolveUrl } from './handlers/shared';
 import type { WebAuditDiscoveryConfig } from './registry';
 import { DOCUMENT_MAX_BODY_BYTES, isHttpsUrl, METADATA_MAX_BODY_BYTES, notHttps, validatePublicUrl } from './ssrf';
 
-export type AdmittedBy = 'card' | 'ai-catalog' | 'metadata';
+export type AdmittedBy = 'card' | 'ard' | 'metadata';
 
 export interface ArtifactReadOptions {
   maxBodyBytes: number;
@@ -86,19 +87,35 @@ async function cardNaming(source: ArtifactSource, url: string, endpoint: string)
   return response.status === 200 && cardNamesEndpoint(parseJsonObject(response), url, endpoint) ? response : null;
 }
 
-/** A card read where it was found; an inline catalog card is the catalog URL with a JSON Pointer fragment. */
+/** A card read where it was found; an inline manifest card is the manifest URL with a JSON Pointer fragment. */
 type AdmittingCard = { url: string; response: ProbeResponse };
 
-/** The first card the endpoint host's own AI catalog lists, inline or by a same-host URL, that names the endpoint. */
-async function hostCatalogCard(
+/** The endpoint host's ARD manifest: the current location's, else the legacy location's; null when neither holds one. */
+async function hostManifest(
   source: ArtifactSource,
   endpoint: string,
-  catalogPath: string,
+  cfg: Pick<WebAuditDiscoveryConfig, 'ard' | 'ard_legacy'>,
+): Promise<{ url: string; response: ProbeResponse; manifest: JsonObject } | null> {
+  const origin = new URL(endpoint).origin;
+  for (const path of [cfg.ard, cfg.ard_legacy]) {
+    const url = resolveUrl(origin, path);
+    const response = await source.get(url, { maxBodyBytes: DOCUMENT_MAX_BODY_BYTES });
+    const manifest = response.status === 200 ? parseJsonObject(response) : null;
+    if (manifest !== null) return { url, response, manifest };
+  }
+  return null;
+}
+
+/** The first card the endpoint host's own ARD manifest lists, inline or by a same-host URL, that names the endpoint. */
+async function hostManifestCard(
+  source: ArtifactSource,
+  endpoint: string,
+  cfg: Pick<WebAuditDiscoveryConfig, 'ard' | 'ard_legacy'>,
 ): Promise<AdmittingCard | null> {
-  const catalogUrl = resolveUrl(new URL(endpoint).origin, catalogPath);
-  const response = await source.get(catalogUrl, { maxBodyBytes: DOCUMENT_MAX_BODY_BYTES });
-  const catalog = response.status === 200 ? parseJsonObject(response) : null;
-  for (const entry of catalog === null ? [] : catalogCardEntries(catalog)) {
+  const read = await hostManifest(source, endpoint, cfg);
+  if (read === null) return null;
+  const { url: catalogUrl, response } = read;
+  for (const entry of catalogCardEntries(read.manifest)) {
     if ('data' in entry) {
       if (cardNamesEndpoint(entry.data, catalogUrl, endpoint)) {
         return {
@@ -109,7 +126,7 @@ async function hostCatalogCard(
     } else if ('url' in entry) {
       const cardUrl = resolveUrl(catalogUrl, entry.url);
       if (!sameHost(cardUrl, endpoint)) {
-        source.decline(cardUrl, 'catalog card on another host');
+        source.decline(cardUrl, 'manifest card on another host');
         continue;
       }
       const card = await cardNaming(source, cardUrl, endpoint);
@@ -246,7 +263,7 @@ export function httpsOnly(source: ArtifactSource): ArtifactSource {
 export interface Admission {
   by: AdmittedBy;
   metadata: MetadataMatch | null;
-  /** The card at <endpoint> + card suffix, or the one the host's AI catalog lists, when a card admitted the endpoint. */
+  /** The card at <endpoint> + card suffix, or the one the host's ARD manifest lists, when a card admitted the endpoint. */
   card?: AdmittingCard;
 }
 
@@ -256,7 +273,7 @@ export interface Admission {
  */
 export async function admittingArtifact(
   endpoint: string,
-  cfg: Pick<WebAuditDiscoveryConfig, 'ai_catalog' | 'card_suffix'>,
+  cfg: Pick<WebAuditDiscoveryConfig, 'ard' | 'ard_legacy' | 'card_suffix'>,
   source: ArtifactSource,
   challenge?: string,
 ): Promise<Admission | null> {
@@ -264,8 +281,8 @@ export async function admittingArtifact(
   const cardUrl = cardSuffixUrl(endpoint, cfg.card_suffix);
   const card = await cardNaming(reading, cardUrl, endpoint);
   if (card !== null) return { by: 'card', metadata: null, card: { url: cardUrl, response: card } };
-  const catalogCard = await hostCatalogCard(reading, endpoint, cfg.ai_catalog);
-  if (catalogCard !== null) return { by: 'ai-catalog', metadata: null, card: catalogCard };
+  const manifestCard = await hostManifestCard(reading, endpoint, cfg);
+  if (manifestCard !== null) return { by: 'ard', metadata: null, card: manifestCard };
   const metadata = await resolveProtectedResourceMetadata(endpoint, reading, { challenge });
   return metadata === null ? null : { by: 'metadata', metadata };
 }

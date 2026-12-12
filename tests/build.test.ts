@@ -540,15 +540,15 @@ describe('emitShell — OG image alt text', () => {
       '/mcp-docs',
       '/.well-known/mcp/server-card.json',
       '/mcp/server-card',
-      '/.well-known/ai-catalog.json',
+      '/.well-known/ard.json',
       '/skill.json',
       '/.well-known/api-catalog',
     ]) {
       expect(html).toContain(`<a href="${href}">${href}</a>`);
     }
     const noscript = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
-    const order = ['/.well-known/mcp/server-card.json', '/mcp/server-card', '/.well-known/ai-catalog.json'].map(
-      (href) => noscript.indexOf(`<a href="${href}">`),
+    const order = ['/.well-known/mcp/server-card.json', '/mcp/server-card', '/.well-known/ard.json'].map((href) =>
+      noscript.indexOf(`<a href="${href}">`),
     );
     expect(order.every((index) => index >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -2432,6 +2432,18 @@ describe('renderBadgeSvg — SVG output', () => {
 // pointing at /badge and the top-issues section.
 // -------------------------------------------------------------------
 
+describe('buildScorecardBody: the curated page link to the audited tool', () => {
+  test('is nofollow, whatever the score', () => {
+    const html = buildScorecardBody(
+      { name: 'rg', binary: 'rg', repo: 'BurntSushi/ripgrep' },
+      { badge: { score_pct: 100, eligible: false }, results: [] },
+      [],
+      { met: 8, total: 8, details: [] },
+    );
+    expect(html).toContain('<a href="https://github.com/BurntSushi/ripgrep" rel="nofollow">');
+  });
+});
+
 describe('buildScorecardBody — embed-snippet gating', () => {
   function tool(name = 'rg') {
     return {
@@ -3273,6 +3285,21 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(auditMd).toContain('## Audit a website');
   });
 
+  test('privacy twin opens with frontmatter derived from its source; HTML stays clean', async () => {
+    const source = await readFile(join(CONTENT_DIR, 'privacy.md'), 'utf8');
+    const privacyMd = await readFile(join(distDir, 'privacy.md'), 'utf8');
+    const expectedFm = renderFrontmatter({
+      title: extractTitle(source),
+      description: extractDescription(source),
+      url: 'https://anc.dev/privacy',
+      dateModified: STUB_FILE_DAY,
+    });
+    expect(privacyMd.startsWith(expectedFm)).toBe(true);
+    const privacyHtml = await readFile(join(distDir, 'privacy.html'), 'utf8');
+    expect(privacyHtml).not.toContain('---\ntitle:');
+    expect(privacyHtml).not.toMatch(/^url: /m);
+  });
+
   test('/audit dates from its content, its web-lane partial, and the modules that write its widget copy', () => {
     const inputs = (datedInputs.get(join(CONTENT_DIR, 'audit.md')) ?? []).map((p) => p.split('/').slice(-2).join('/'));
     expect(inputs).toEqual([
@@ -3281,6 +3308,7 @@ describe('emitSubPages — twin frontmatter', () => {
       'build/07-subpages.mjs',
       'build/audit-form.mjs',
     ]);
+    expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {

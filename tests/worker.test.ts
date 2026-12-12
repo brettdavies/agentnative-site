@@ -368,7 +368,7 @@ describe('applyHeaders — HTML branch', () => {
         '</.well-known/api-catalog>; rel="api-catalog", ' +
         '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json", ' +
         '</mcp/server-card>; rel="service-desc"; type="application/mcp-server-card+json", ' +
-        '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", ' +
+        '</.well-known/ard.json>; rel="ard"; type="application/ai-catalog+json", ' +
         '</mcp-skill>; rel="service-doc", ' +
         '</.well-known/ai.txt>; rel="service-meta"',
     );

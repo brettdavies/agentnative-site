@@ -35,7 +35,7 @@
 //
 // The slice keeps the card it read for the endpoint it admitted (the card
 // document that named it, or the card that admitted it, at <endpoint> +
-// card suffix or listed in the host's AI catalog, whichever stands
+// card suffix or listed in the host's ARD manifest, whichever stands
 // higher), so the card check can score a card published on the endpoint's
 // host rather than the audited origin.
 
@@ -93,7 +93,7 @@ export interface FollowInput {
   enabled: boolean;
   /** A card already named an endpoint on the audited origin, which no declared host can displace. */
   entryEndpointDeclared: boolean;
-  discovery: Pick<WebAuditDiscoveryConfig, 'ai_catalog' | 'card_suffix'>;
+  discovery: Pick<WebAuditDiscoveryConfig, 'ard' | 'ard_legacy' | 'card_suffix'>;
   budget: DomainBudget;
   timeoutMs: number;
   deadlineAt: number;

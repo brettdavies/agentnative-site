@@ -527,9 +527,10 @@ describe('provenance on stored scorecards', () => {
   });
 });
 
-// A row carries two notes about its check rather than its host: a server card
-// that passed in the SEP-1649 shape, and a stored row whose check id the
-// registry retired. Both read the live registry and catalog, as every row does.
+// A row carries notes about its check rather than its host: a pass in a
+// superseded shape or location, an ARD manifest short of representativeQueries,
+// and a stored row whose check id the registry retired. Each reads the live
+// registry and catalog, as every row does.
 describe('rows noted for their check: the superseded card and the retired id', () => {
   const ORIGIN = 'https://anc.dev';
   const FRESHNESS = { cached: true, scored_at: '2026-10-01T12:00:00.000Z', refresh_after: '2026-10-01T12:01:00.000Z' };
@@ -591,7 +592,7 @@ describe('rows noted for their check: the superseded card and the retired id', (
     });
     const { html, md } = surfaces([card, failingRow]);
     const caption =
-      'Superseded shape (SEP-1649). SEP-2127 moves the card to https://example.com/mcp/server-card, listed in /.well-known/ai-catalog.json.';
+      'Superseded shape (SEP-1649). SEP-2127 moves the card to https://example.com/mcp/server-card, listed in /.well-known/ard.json.';
     const cardHtml = rowHtml(html, 'mcp-server-card');
     expect(cardHtml).toStartWith('<details class="web-check web-check--pass" open data-id="mcp-server-card"');
     const note = /<p class="web-check__note">([\s\S]*?)<\/p>/.exec(cardHtml)?.[1] ?? '';
@@ -599,7 +600,7 @@ describe('rows noted for their check: the superseded card and the retired id', (
     expect(note).toContain('<a href="https://anc.dev/fix/mcp-server-card">Fix skill</a>');
     expect(cardHtml).not.toContain('web-check__prompt');
     expect(md).toContain(
-      '- Note: Superseded shape (SEP-1649). SEP-2127 moves the card to `https://example.com/mcp/server-card`, listed in `/.well-known/ai-catalog.json`.',
+      '- Note: Superseded shape (SEP-1649). SEP-2127 moves the card to `https://example.com/mcp/server-card`, listed in `/.well-known/ard.json`.',
     );
     const doc = await parseHtml(html);
     const assembled = selectAssemblePrompts(findingRowsFromElements(doc.querySelectorAll('.web-check[data-id]')), {
@@ -666,5 +667,63 @@ describe('rows noted for their check: the superseded card and the retired id', (
 
     expect(md).toContain('- Note: Retired check, replaced by mcp-server-card. Re-audit to score it.');
     expect(md).toContain('[Fix skill](https://anc.dev/fix/mcp-server-card)');
+  });
+
+  test('an ARD manifest that passed at the legacy location names the current one, not the card location', () => {
+    const ard = row('ard', 'pass', {
+      advisory: 'superseded',
+      evidence: 'https://example.com/.well-known/ai-catalog.json -> 200',
+      ...at('example.com'),
+    });
+    const { html, md } = surfaces([ard, failingRow]);
+    const note = /<p class="web-check__note">([\s\S]*?)<\/p>/.exec(rowHtml(html, 'ard'))?.[1] ?? '';
+    expect(textOf(note)).toBe(
+      'Found only at the legacy location. ARD v0.91 publishes the manifest at /.well-known/ard.json, where every ARD consumer looks. Fix skill',
+    );
+    expect(note).toContain('<a href="https://anc.dev/fix/ard">Fix skill</a>');
+    expect(md).toContain(
+      '- Note: Found only at the legacy location. ARD v0.91 publishes the manifest at `/.well-known/ard.json`, where every ARD consumer looks.',
+    );
+  });
+
+  test('an ARD manifest short of representativeQueries carries that note', () => {
+    const ard = row('ard', 'pass', {
+      advisory: 'representative-queries',
+      evidence:
+        'https://example.com/.well-known/ard.json -> 200 (entries[0] carries no representativeQueries; 2 to 5 are recommended)',
+      ...at('example.com'),
+    });
+    const { html, md } = surfaces([ard, failingRow]);
+    const note = /<p class="web-check__note">([\s\S]*?)<\/p>/.exec(rowHtml(html, 'ard'))?.[1] ?? '';
+    expect(textOf(note)).toBe(
+      'An entry does not carry the 2 to 5 representativeQueries ARD v0.91 recommends, the requests a registry indexes it under. Fix skill',
+    );
+    expect(md).toContain(
+      '- Note: An entry does not carry the 2 to 5 `representativeQueries` ARD v0.91 recommends, the requests a registry indexes it under.',
+    );
+  });
+
+  test('a stored ai-catalog row renders under the ard check it was renamed to, with the ard fix page', () => {
+    const stored = {
+      id: 'ai-catalog',
+      label: '/.well-known/ai-catalog.json published (ARD)',
+      category: 'agent-discovery-auth',
+      group: 'P8',
+      layer: 'web',
+      keyword: 'may',
+      tier: 'optional',
+      principle: 'P8',
+      status: 'pass',
+      evidence: 'https://example.com/.well-known/ai-catalog.json -> 200',
+      ...at('example.com'),
+    };
+    const { enriched, html, md } = surfaces([stored, failingRow]);
+    expect(enriched.results.find((r) => r.id === 'ai-catalog')).toMatchObject({ status: 'pass', successor: 'ard' });
+    const storedHtml = rowHtml(html, 'ai-catalog');
+    expect(storedHtml).toContain(
+      '<p class="web-check__note">Retired check, replaced by ard. Re-audit to score it.</p>',
+    );
+    expect(storedHtml).not.toContain('/fix/ai-catalog');
+    expect(md).toContain('- Note: Retired check, replaced by ard. Re-audit to score it.');
   });
 });

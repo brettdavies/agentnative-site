@@ -20,7 +20,8 @@ export type WebCheckHandler =
   | 'llms-txt-quality'
   | 'api-hygiene'
   | 'protected-resource'
-  | 'server-card';
+  | 'server-card'
+  | 'ard-manifest';
 
 /** Declared audit site type (the entry-point argument). */
 export type WebSiteType = 'content' | 'api';
@@ -93,8 +94,10 @@ export interface McpLaneSpec {
 }
 
 export interface WebAuditDiscoveryConfig {
-  /** The AI catalog whose MCP server-card entries discovery reads first. */
-  ai_catalog: string;
+  /** Where ARD v0.91 publishes a domain's manifest, whose MCP server-card entries discovery reads first. */
+  ard: string;
+  /** The location ARD's predecessor specified, read when `ard` holds no manifest. */
+  ard_legacy: string;
   /** Appended to a streamable-HTTP endpoint to locate that endpoint's own server card. */
   card_suffix: string;
   well_known: string[];

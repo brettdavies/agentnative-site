@@ -267,14 +267,18 @@ audit ends without a score, and any score already stored stands. There are four 
 - **DNS-over-HTTPS** — SVCB lookups for DNS-AID records under the `_agents` namespace.
 
 The audit first discovers the MCP endpoint from declared cards. One concurrent round reads the SEP-1649 well-known
-server cards, the AI catalog (`/.well-known/ai-catalog.json`), and the API catalog (`/.well-known/api-catalog`). The
-catalog's first MCP server-card entries (type `application/mcp-server-card+json`, at most four) are read next: an inline
-card in place, and a card URL on the audited origin by fetch. A card URL on another origin is recorded and never
-requested. An endpoint on the audited origin named by a card, catalog cards first, is the endpoint. A card endpoint on
+server cards, the ARD manifest at `/.well-known/ard.json` and at the legacy location `/.well-known/ai-catalog.json`, and
+the API catalog (`/.well-known/api-catalog`). The manifest of record is the first of the two that answers a JSON object,
+`ard.json` first. Its first MCP server-card entries (type `application/mcp-server-card+json`, at most four) are read
+next: an inline card in place, and a card URL on the audited origin by fetch. A card URL on another origin is recorded
+and never requested. An endpoint on the audited origin named by a card, manifest cards first, is the endpoint. A card endpoint on
 another origin, or written as a URL template, is recorded and never probed. With no such endpoint, a legacy `initialize`
 and a modern header-routed `tools/list` go to the common paths together, and a legacy answer wins, so a modern-only
 server is still discovered. MCP-shape checks apply only when an endpoint is found; on a site without one they are marked
 `n_a` and excluded from the relative score.
+The `ard` row is stricter than discovery: ARD v0.91 has a consumer fetch `ard.json` and only lets it read the legacy
+location, so the row scores `ard.json` whenever it answers 200 with a JSON content type. A broken manifest there reads
+broken even beside a valid one at the legacy location, which the row's evidence names.
 
 Each check maps onto one of P1 through P8, so a web scorecard is isomorphic with a CLI scorecard and renders through the
 same presentation. Web results carry no badge; they live at a shareable `/score/<domain>` page, and the
