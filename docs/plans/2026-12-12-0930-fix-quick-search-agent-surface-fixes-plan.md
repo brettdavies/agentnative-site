@@ -262,3 +262,4 @@ Production can be measured only after a release. The post-release recheck is the
 
 - 2026-12-12: plan written on `fix/quick-seo-fixes` (site `dev` frozen until #503 and #504 merge); OQ1, OQ2 and a `DESIGN.md` scope grant sent to agentnative-site-prime.
 - 2026-12-12: the prime took OQ1 and OQ2 to Brett. `DESIGN.md` §3.4 lands in this PR through an exact-path grant after the first refused push; §4.14 only if OQ1 is (a). The `/check` redirect stays out.
+- 2026-12-12: `/plan-eng-review` started (Opus, `claude -p` from a clone of the pushed head). `/plan-devex-review` is not run: the plan adds no command, flag, output mode, or setup step.
