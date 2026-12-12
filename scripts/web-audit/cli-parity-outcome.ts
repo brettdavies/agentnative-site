@@ -1,5 +1,5 @@
 // Classifies what a CLI-parity run collected: a report, a stated "report unavailable"
-// the contract can explain, or a broken run the workflow itself must fix. A missing
+// the contract can explain, or a failed run the contract does not explain. A missing
 // or mangled divergence dump never classifies as zero divergences.
 
 export interface ParityInput {

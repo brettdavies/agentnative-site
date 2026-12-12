@@ -6,7 +6,7 @@
 //
 // Exit 0 for any report or a stated "report unavailable", because a divergence is
 // expected whenever the engine changes and a contract can stop the CLI building.
-// Exit 1 only for a run the contract cannot explain, so a broken workflow stays red.
+// Exit 1 only for a run the contract cannot explain, so that run stays red.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

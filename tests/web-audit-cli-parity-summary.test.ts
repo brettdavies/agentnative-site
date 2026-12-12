@@ -451,6 +451,13 @@ Caused by:
     expect(report.exitCode).toBe(1);
   });
 
+  test('a refusal line under a sync exit other than 1 fails the run', () => {
+    const syncLog = 'error: commit abc has no tests/fixtures/web-audit-score-parity.json\n';
+    const report = renderParityReport(input({ syncExit: 2, syncLog, testExit: null, testLog: '', dump: null }));
+    expect(report.exitCode).toBe(1);
+    expectBroken(report.summary, 'the CLI sync ended with exit code 2');
+  });
+
   test('a contract the sync refuses for a symlink stays green', () => {
     const syncLog = 'error: commit abc vendors a symlink, which a sync refuses: build/link.json\n';
     const report = renderParityReport(input({ syncExit: 1, syncLog, testExit: null, testLog: '', dump: null }));
@@ -667,7 +674,34 @@ describe('the script as the workflow runs it', () => {
     expect(summary).not.toContain(MARKER);
   });
 
-  test('a test step the workflow skipped arrives as an empty exit code and reads as unavailable', () => {
+  test('a run with a dump, a ledger and an unported list reports green from every file it was given', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cli-parity-report-'));
+    const file = (name: string, text: string): string => {
+      const path = join(dir, name);
+      writeFileSync(path, text);
+      return path;
+    };
+    const { code, summary, comment } = run({
+      dump: file('divergences.json', '[["a","row:one"]]'),
+      ledger: file('ledger.toml', ledgerOf(['a', 'row:one', '#504'], ['b', 'row:two', '#505'])),
+      unported: file('unported.json', JSON.stringify({ handlers: { 'brand-new': ['x'] }, evals: {} })),
+    });
+    expect(code).toBe(0);
+    expect(comment.startsWith(`${MARKER}\n`)).toBe(true);
+    expect(summary).toContain(
+      '**No new divergence. 1 divergence already in the CLI ledger. 1 ledger entry no longer diverging. 1 handler kind or eval rule not yet ported.**',
+    );
+    expect(summary).toContain('| `a` | `row:one` | in the CLI ledger (`#504`) |');
+    expect(summary).toContain('| `b` | `row:two` | no longer diverges, in the CLI ledger (`#505`) |');
+  });
+
+  test('steps the workflow skipped arrive as empty exit codes and never read as exit 0', () => {
+    const { code, comment } = run({ 'sync-exit': '', 'test-exit': '' });
+    expect(code).toBe(1);
+    expect(comment).toContain('**Run failed, not caused by this contract: the CLI sync did not run.**');
+  });
+
+  test('a sync refusal beside a skipped test step reads as unavailable', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cli-parity-sync-'));
     const syncLog = join(dir, 'sync.log');
     writeFileSync(syncLog, 'error: commit abc has no tests/fixtures/web-audit-score-parity.json\n');
@@ -693,6 +727,7 @@ describe('the workflow', () => {
     run?: string;
     uses?: string;
     if?: string;
+    shell?: string;
     env?: Record<string, string>;
     with?: Record<string, unknown>;
   }
@@ -746,6 +781,13 @@ describe('the workflow', () => {
     expect(dumpRun).toContain('WEB_AUDIT_UNPORTED_OUT=');
     expect(suitesRun).not.toContain('WEB_AUDIT_');
     expect(step?.env).toBeUndefined();
+  });
+
+  test('the test step keeps the default shell, whose lack of pipefail lets tee finish before PIPESTATUS is read', () => {
+    const step = doc.jobs.report.steps.find((candidate) => candidate.id === 'tests');
+    expect(step?.shell).toBeUndefined();
+    expect(doc.jobs.report).not.toHaveProperty('defaults');
+    expect(doc).not.toHaveProperty('defaults');
   });
 
   test('a failure in either cargo run reaches the exit code the report reads', () => {
