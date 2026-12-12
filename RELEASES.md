@@ -338,9 +338,17 @@ git cherry HEAD origin/dev | grep '^+' || echo "(none)"
 ```
 
 Cherry-picks of PRs that touched guarded paths hit modify/delete or rename/delete conflicts, since those paths live on
-`dev` but are blocked from `main`: mark each unmerged guarded path deleted in the index
-(`git update-index --remove $(git diff --name-only --diff-filter=U)`), trash the orphan worktree files, and
-`git cherry-pick --continue --no-edit`. Steps 4 to 9 of the overlay recipe then apply unchanged, including the staging
+`dev` but are blocked from `main`. Trash the unmerged paths' worktree files first, then mark them deleted in the index:
+
+```bash
+u="$(git diff --name-only --diff-filter=U)"
+trash $u
+git update-index --remove $u
+git cherry-pick --continue --no-edit
+```
+
+The order matters: while a file is still on disk, `git update-index --remove` stages its content as an addition, and the
+guarded path ships in the release commit. Steps 4 to 9 of the overlay recipe then apply unchanged, including the staging
 deploy of the release commit.
 
 → Triple-diff false-positive triage:
