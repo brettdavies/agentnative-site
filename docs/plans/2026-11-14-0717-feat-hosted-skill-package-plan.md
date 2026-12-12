@@ -222,7 +222,7 @@ Brett answered these after the plan's three reviews, each with the recommended o
 | OD3 | Public URLs | (a) `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` with the version pointer at `/.well-known/agent-skills/agent-native-cli/VERSION`; (b) `/skill/agent-native-cli-<version>.tar.gz` and `/skill/VERSION`; (c) an unversioned `/.well-known/agent-skills/agent-native-cli.tar.gz`, purged on release | (a) | The RFC hosts skill files under `/.well-known/agent-skills/` by convention. A versioned name caches as immutable. Under (c), the 24-hour `s-maxage` can pair an old archive with a new digest until the purge lands (§ How the decisions combine). |
 | OD4 | Disposition of `brettdavies/agentnative-skill` | (a) bridge release, then archive in place; (b) bridge, then delete; (c) bridge, then leave it unarchived with a moved notice; (d) archive with no bridge | (a) | Every released `anc` (0.5.x to 0.7.x) updates by re-cloning that repo's `main`. An archived repo stays cloneable, while a deleted one answers 404. 0 issues, 0 open PRs, 0 forks. |
 | OD7 | List the third-party installer on `/skill` | (a) list `npx skills add https://anc.dev --skill agent-native-cli -g -a <agent> -y`; (b) do not list it | (a) | The vercel `skills` CLI reads the same index, checks the same digest, refuses link entries, and extracts the same archive. It runs third-party code on the reader's machine. Without `-g` and `-y` it installs into the current project and prompts for agents and install method (vercel-labs/skills `docs/commands.md`, read 2026-11-14). |
-| OD8 | When the MCP server serves the skill, and at which server version | (a) S4 after the op-layer `0.2.0` release (stack plus PR9), with `MCP_SERVER_VERSION` `0.3.0`; (b) S4 inside the `0.2.0` release; (c) not now | (a) | SEP-2640 is Final, with the extension at Beta, and SDK 2.4.0 ships `ext/skills`. No tool is added. Under (b), the release that OD17 of the op-layer plan holds for PR9 would also wait on S4. None of the hosts `anc skill install` maps consumes skills over MCP today. |
+| OD8 | When the MCP server serves the skill, and at which server version | (a) S4 after the op-layer release (stack plus PR9), with `MCP_SERVER_VERSION` at the next minor version at release; (b) S4 inside the op-layer release, which takes the next minor version at release; (c) not now | (a) | SEP-2640 is Final, with the extension at Beta, and SDK 2.4.0 ships `ext/skills`. No tool is added. Under (b), the release that OD17 of the op-layer plan holds for PR9 would also wait on S4. None of the hosts `anc skill install` maps consumes skills over MCP today. |
 | OD10 | The six local commits on `feat/testing-guidance` in the skill repo's prime checkout (`d85cb8e`, `057cbc7`, `9a7cf18`, `2d3d498`, `f36e61b`, `31e27f8`) and its uncommitted `.gitignore` edit | (a) merge them on the skill repo before the freeze, so S1 imports them; (b) discard them; (c) freeze now and carry them into the site after S1 as PR S1b | (c) | (c) lets the freeze start at once, and the work gets the same review and version rule as every later skill change. `origin/dev` already holds a testing guide. A `revert/pr-34-testing-guidance` branch shows an earlier round was reverted, so the content needs Brett's read either way. |
 
 ### How the decisions combine
@@ -245,10 +245,10 @@ Brett answered these after the plan's three reviews, each with the recommended o
   - The bridge tag and its `VERSION` take OD1's value.
   - The bridge's `bin/check-update` takes OD3's version-pointer URL.
   - The bridge's `references/update-check.md` takes OD2's upgrade instruction.
-- **OD8 with the op-layer releases.**
+- **OD8 with the op-layer releases.** Server versions follow Brett's rule of 2026-12-12: "neither claims, they take the next minor when they are released."
   - S3 (the package) ships in R1 and does not depend on the op-layer plan.
-  - Under (a), S4 is cut from `dev` after the op-layer `0.2.0` release (the stack plus PR9, per that plan's OD17). It ships in R2 at `MCP_SERVER_VERSION` `0.3.0`.
-  - Under (b), S4 is stacked on the op-layer stack's top. It merges before that release is cut and ships at `0.2.0`, and the op-layer release then waits on S4 as well as PR9.
+  - Under (a), S4 is cut from `dev` after the op-layer release (the stack plus PR9, per that plan's OD17). It ships in R2 with `MCP_SERVER_VERSION` at the next minor version at release.
+  - Under (b), S4 is stacked on the op-layer stack's top. It merges before that release is cut and ships at the next minor version at release, and the op-layer release then waits on S4 as well as PR9.
   - Under (c), S4 is not built, and F4 drops out of S2, because no copy is served over MCP.
 - **OD8 with OD1.** F4 is a package byte change.
   - If Brett picks (a) or (b) before S2 is built, F4 rides S2 and the first hosted version covers it.
@@ -269,7 +269,7 @@ Brett answered these after the plan's three reviews, each with the recommended o
 | `/skill.json` | `anc_min_version` (`"0.8.0"`) | new top-level key: the lowest `anc` whose `skill install` takes the hosted package, from the same constant `/skill` and the WebMCP tool read (S3) | Brett, on S3 code-review finding #4 |
 | Index | entry `agent-native-cli`, `type: archive` | new | decided |
 | MCP | capability `extensions["io.modelcontextprotocol/skills"]` with `directoryRead: true`; `skills/list`, `skills/get`, `resources/directory/read`; resources `skill://agent-native-cli/<path>`, with `SKILL.md` in `resources/list`; one resource template | new (S4) | OD8 |
-| MCP | `MCP_SERVER_VERSION` `0.3.0` | bump (S4) | OD8 |
+| MCP | `MCP_SERVER_VERSION` at the next minor version at release | bump (S4) | OD8 |
 | WebMCP | `get_skill_package` | new tool (S5) | decided |
 | CLI | `ANC_SKILL_RECORD_URL` | new, read only in debug builds: the test seam for the record URL (C1) | OD2 (a) |
 | CLI | envelope keys `url`, `digest`, `version` | new (D2) | decided |
@@ -475,7 +475,7 @@ dist/skill.json   index.json entry   /skill + /skill.md   dist/.well-known/agent
 | 7 | K1 | skill | U15 | R1 live on anc.dev | the skill repo's release of the bridge (`v0.6.0` under OD1 (a)) | `ce-code-review`, `/devex-review` (the update path for every git install) |
 | 8 | O7 | skill | archive | K1 released | none | none: an operator step, no diff |
 | 9 | P1 | spec | U19 | O7 | none: docs only; spec releases trigger on principles or `VERSION` | `ce-code-review` |
-| 10 | S4 | site | U16 | S3 merged to `dev`, and under OD8 (a) the op-layer `0.2.0` release on `main` | R2: the next site release | `ce-code-review`, `/devex-review` (a new MCP capability and methods), `/cso` (`resources/read` and `resources/directory/read` on caller-supplied URIs against ASSETS) |
+| 10 | S4 | site | U16 | S3 merged to `dev`, and under OD8 (a) the op-layer release on `main` | R2: the next site release | `ce-code-review`, `/devex-review` (a new MCP capability and methods), `/cso` (`resources/read` and `resources/directory/read` on caller-supplied URIs against ASSETS) |
 
 Every review runs one round on Opus, with its verdict in a PR comment and its start and end logged in this plan's Review log.
 
@@ -884,11 +884,11 @@ Not built (D6): the frozen tree already holds this work. The unit stays as writt
   - `src/worker/mcp/skills.ts`: the `SkillFiles` adapter, `loadSkills(env)` with its success-only per-isolate cache, `getWarmSkills()`, and `attachSkills(server)`.
   - `src/worker/index.ts`: the dispatch shell awaits `loadSkills(env)` beside `loadCatalog(env)`.
   - `src/worker/mcp/server.ts`: `createAncServer` attaches the warm skills catalog. `buildMcpHandler` is marked deprecated and kept for test migration, so it gets no new wiring.
-  - `src/shared/mcp-discovery.ts`: `MCP_SERVER_CAPABILITIES.extensions`, and `MCP_SERVER_VERSION` `0.3.0`.
+  - `src/shared/mcp-discovery.ts`: `MCP_SERVER_CAPABILITIES.extensions`, and `MCP_SERVER_VERSION` at the next minor version at release.
   - `src/worker/mcp/instructions.ts`: one sentence naming `skill://agent-native-cli/SKILL.md` and `/skill.json`, within `client-limits.ts`.
   - `content/mcp-skill.md`, `docs/runbooks/mcp-wire-protocol.md` (the extension methods, `resources/directory/read` included, and their errors).
   - `scripts/release/mcp-smoke.sh` (a `skills/list` check).
-  - `AGENTS.md` § MCP server: the resource count gains the skills template and the `SKILL.md` resource, and the section names `skills/list`, `skills/get`, and `resources/directory/read`. U16 edits that line as the op-layer `0.2.0` release leaves it and quotes no tool count, because that release changes the tool set.
+  - `AGENTS.md` § MCP server: the resource count gains the skills template and the `SKILL.md` resource, and the section names `skills/list`, `skills/get`, and `resources/directory/read`. U16 edits that line as the op-layer release leaves it and quotes no tool count, because that release changes the tool set.
   - Tests: `tests/mcp-capabilities.test.ts`, `tests/worker-mcp.test.ts`, `tests/mcp-client-limits.test.ts`, `tests/e2e/mcp.e2e.ts`.
 - **Approach:**
   - `SkillsExtension.load(adapter, { strict: true, cacheHint: { ttlMs: 3_600_000, cacheScope: 'public' } })`.
@@ -1062,11 +1062,11 @@ Each subsection lists what changes when Brett picks an option other than the rec
 #### OD8: MCP timing
 
 - **(a)** is as written.
-- **(b) Inside `0.2.0`:**
+- **(b) Inside the op-layer release:**
   - S4 is stacked on the op-layer stack's top branch with `gh stack`, and merges with the stack.
   - S4 waits on S3 merged to `dev`, because U16 reads the record's `source.files` and the `dist/_internal/skill/` copy S3 builds. A stack cut before S3 merged is restacked onto that `dev` first.
   - Release order: each release carries all of `dev`, so whichever ships first carries the other's merged work. R1 ships first, so the package does not wait on PR9, and the op-layer release then carries S4. One combined release is the alternative.
-  - `MCP_SERVER_VERSION` stays `0.2.0`.
+  - `MCP_SERVER_VERSION` is the op-layer release's, the next minor version at release; S4 adds no bump of its own.
   - The op-layer plan's PR6 test fixtures for capabilities gain `extensions`.
   - The op-layer release waits on S4 as well as PR9.
   - F4 rides S2.
@@ -1206,3 +1206,4 @@ All read 2026-11-14.
 - 2026-12-08: C1 restacks onto CLI PR 331 (the fix for CLI issue 328) once that PR's review is done, on Brett's call; both land with one stack merge.
 - 2026-12-08: C1 (CLI PR 330, head f58e383): `/compound-engineering:ce-code-review` round 1 ended: ready with fixes (P0 0, P1 0). The in-brief findings from all three reviews are fixed in 3a77546. On Brett's call, `anc skill update` reports its destination as found on disk (`non-empty-dir` over an install, `absent` when it creates one), in 474fd32. `message` and `next_step` in the envelope and a typed reason for a failed staging write go to a separate CLI PR. The verdict and a disposition comment are in PR comments.
 - 2026-12-08: CLI PR 331 merged to CLI `dev` first (5ce3b78), so C1 rebased onto `dev` instead of stacking; the patch IDs are unchanged. C1 is out of draft at 474fd32 with CI green, waiting on Brett's merge. R1 waits for C1 and a third CLI PR (JSON-mode grading of a bad-flag error), then R1 and `anc` 0.8.0 run back to back (O6), on Brett's call.
+- 2026-12-12: Brett's rule on server versions applied after the reviews (§ OD8 with the op-layer releases quotes it). OD8's options, its op-layer notes, the S4 rows of the change and stack tables, U16's file lines and the OD8 (b) variant name no MCP server version: `0.3.0` and the S4 `0.2.0` read the next minor version at release, and the op-layer release carries no number. OD8's answer and ordering are unchanged.
