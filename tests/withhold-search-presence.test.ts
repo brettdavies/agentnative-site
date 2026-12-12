@@ -7,7 +7,16 @@
 // redirected stdin instead of the tree when it is given no path. `trash` resolves to a stand-in too.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { REPO_ROOT } from './helpers/workflows';
@@ -85,10 +94,16 @@ function standIn(name: string, body: string): void {
   chmodSync(join(bin, name), 0o755);
 }
 
-function withhold(args: string[] = [], stdin?: string): { status: number; stdout: string; stderr: string } {
-  const proc = Bun.spawnSync(['python3', '-B', join(tree, SCRIPT), ...args], {
+const PYTHON = Bun.which('python3') ?? 'python3';
+
+function withhold(
+  args: string[] = [],
+  stdin?: string,
+  path = `${bin}:${process.env.PATH}`,
+): { status: number; stdout: string; stderr: string } {
+  const proc = Bun.spawnSync([PYTHON, '-B', join(tree, SCRIPT), ...args], {
     cwd: tree,
-    env: { ...cleanEnv(), PATH: `${bin}:${process.env.PATH}` },
+    env: { ...cleanEnv(), PATH: path },
     stdin: stdin === undefined ? undefined : Buffer.from(stdin),
   });
   return { status: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
@@ -150,7 +165,8 @@ describe('withhold-search-presence.py ownership', () => {
         "import { classify } from '../src/worker/telemetry/client-class';\ntest('names the walk', classify);\n",
       );
       const { status, stderr } = withhold(args);
-      expect(stderr).toContain(`DRIFT: ${foreign}: removes tests the monitor does not own`);
+      expect(stderr).toContain(`DRIFT: ${foreign}: matches a deletion glob but names no monitor path`);
+      expect(stderr).toContain('Nothing was deleted. Rename the test or narrow DELETE on dev by PR');
       expect(status).toBe(1);
       expect(present([foreign, ...MONITOR_FILES])).toEqual([foreign, ...MONITOR_FILES]);
     },
@@ -177,7 +193,17 @@ describe('withhold-search-presence.py residue check', () => {
     const { status, stderr } = withhold([...args]);
     expect(stderr).toContain('search-presence monitor references survive in:');
     expect(stderr).toContain(`  ${path}\n`);
+    expect(stderr).toContain('Do it on dev by PR, because step 3b strips this script');
     expect(status).toBe(1);
+  });
+
+  test('tells the cut that its tree already lost the files, and --check that nothing was deleted', () => {
+    for (const path of MONITOR_FILES) copy(path);
+    plant('.github/workflows/presence.yml', 'run: bun scripts/search-presence/monitor.ts\n');
+    expect(withhold(['--check']).stderr).toContain(
+      'Nothing was deleted. After the fix lands, restart the cut from step 1',
+    );
+    expect(withhold().stderr).toContain('discard this release branch, then restart the cut from step 1');
   });
 
   test('has a marker for every file it deletes', () => {
@@ -197,7 +223,9 @@ describe('withhold-search-presence.py residue check', () => {
     const cut = withhold();
     expect(check.status).toBe(1);
     expect(cut.status).toBe(1);
-    expect(cut.stderr).toBe(check.stderr);
+    const listing = (stderr: string) => stderr.split('\n\n')[0];
+    expect(listing(cut.stderr)).toContain('  .github/workflows/presence.yml');
+    expect(listing(cut.stderr)).toBe(listing(check.stderr));
   });
 
   test('passes when top-level scorecard JSON names a marker', () => {
@@ -232,6 +260,55 @@ describe('withhold-search-presence.py residue scan trust', () => {
     expect(stderr).toContain(`the residue scan could not run: ${message}`);
     expect(stdout).not.toContain('already withheld');
     expect(status).toBe(1);
+  });
+});
+
+describe('withhold-search-presence.py tools', () => {
+  test.each([[[]], [['--check']]])('stops before deleting anything when rg is missing (%j)', (args) => {
+    for (const path of MONITOR_FILES) copy(path);
+    standIn('trash', 'rm -- "$@"\n');
+    rmSync(join(bin, 'rg'));
+    const { status, stderr } = withhold(args, undefined, bin);
+    expect(stderr).toContain(
+      'ERROR: rg is not on PATH; install it (brew install ripgrep) and rerun. Nothing was deleted.',
+    );
+    expect(stderr).not.toContain('Traceback');
+    expect(status).toBe(1);
+    expect(present(MONITOR_FILES)).toEqual(MONITOR_FILES);
+  });
+
+  test('stops before deleting anything when trash is missing', () => {
+    for (const path of MONITOR_FILES) copy(path);
+    rmSync(join(bin, 'trash'));
+    const { status, stderr } = withhold([], undefined, bin);
+    expect(stderr).toContain('ERROR: trash is not on PATH; install it (brew install trash-cli) and rerun.');
+    expect(stderr).not.toContain('Traceback');
+    expect(status).toBe(1);
+    expect(present(MONITOR_FILES)).toEqual(MONITOR_FILES);
+  });
+
+  test.each([[[]], [['--check']]])('fails, not as drift, when guarded-paths.sh fails (%j)', (args) => {
+    plant(
+      'scripts/release/guarded-paths.sh',
+      '#!/usr/bin/env bash\necho "guarded-paths: simulated failure" >&2\nexit 1\n',
+    );
+    chmodSync(join(tree, 'scripts/release/guarded-paths.sh'), 0o755);
+    plant('src/planted.ts', 'scripts/search-presence\n');
+    const { status, stdout, stderr } = withhold(args);
+    expect(stderr).toContain(
+      'the residue scan could not run: guarded-paths.sh exited 1: guarded-paths: simulated failure',
+    );
+    expect(stderr).not.toContain('references survive');
+    expect(stdout).not.toContain('already withheld');
+    expect(status).toBe(1);
+  });
+});
+
+describe('withhold-search-presence.py deletion globs', () => {
+  test('are the globs this test lists', () => {
+    const source = readFileSync(join(REPO_ROOT, SCRIPT), 'utf8');
+    const block = /^DELETE = \(\n([\s\S]*?)^\)/m.exec(source)?.[1] ?? '';
+    expect([...block.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(MONITOR_GLOBS);
   });
 });
 

@@ -155,7 +155,9 @@ trash <each main-only file listed above>
 #    changed shape on dev. This runs BEFORE the strip below: each script is
 #    itself a guarded path, so stripping first would delete the tool that has
 #    not run yet. Delete a script when its feature ships. See § Withheld
-#    features for what is held back and why.
+#    features for what is held back and why. On exit 1, stop: the fix goes on
+#    dev by PR, because step 3b strips the script from this branch, and the
+#    cut restarts from step 1 with the new <dev-sha>.
 scripts/release/withhold-search-presence.py
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
@@ -200,8 +202,9 @@ git add -A
 
 # 5. Verify before committing.
 #    A: staged tree equals dev's minus CHANGELOG.md, content/changelog.md, the stripped
-#       guarded paths, and whatever step 3b withheld. Anything else printed here is a
-#       mistake; the withheld paths are expected and listed in § Withheld features.
+#       guarded paths, and whatever step 3 withheld. Anything else printed here is a
+#       mistake. The paths step 3 withheld (§ Withheld features) print here too, and
+#       the "unexpected delta" line after them is then expected.
 git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
   | grep -Ev '^(CHANGELOG|content/changelog)\.md$' \
   && echo "unexpected delta above; investigate" || echo "(clean: only intended deltas)"
@@ -281,18 +284,20 @@ hard error, because a silently skipped edit ships the feature. After applying, i
 feature owns and fails on any survivor, which catches a miss whichever edit caused it. The grep reads `.github/`, where
 a workflow would start the feature, and otherwise skips hidden, gitignored and binary files. It also skips `bun.lock`,
 `node_modules`, `dist`, the script itself, the guarded paths, and top-level `scorecards/*.json`: a scorecard is audit
-data about a third-party CLI, so its evidence strings can name a marker
-without carrying any of the feature. The script also fails when a removal takes a `describe` or `test` the feature does
-not own, so an edit that matches too much cannot strip unrelated tests from `main`. A grep that cannot run is a hard
-error, never a clean tree. `--check` runs the same removals in memory and the same grep on the tree they would leave,
-reports without writing, exits 1 on a survivor or a grep that could not run, and exits 2 while anything is still
-pending, so a clean `--check` predicts a clean cut.
+data about a third-party CLI, so its evidence strings can name a marker without carrying any of the feature. The script
+also fails when a removal takes a `describe` or `test` the feature does not own, so an edit that matches too much cannot
+strip unrelated tests from `main`. A script that only deletes whole files has no edit to match; it fails instead on a
+test file its deletion globs match that names none of the feature's paths. A grep that cannot run is a hard error, never
+a clean tree. `--check` runs the same removals in memory and the same grep on the tree they would leave, reports without
+writing, exits 1 on a survivor, a test the feature does not own, or a grep that could not run, and exits 2 while
+anything is still pending. Exit 2 with a file list is the expected result before the cut and predicts a cut that passes.
 
-| Feature | Script | Held back because |
-| --- | --- | --- |
-| Search-presence monitor | `scripts/release/withhold-search-presence.py` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
+| Feature | Script | Removes | Held back because |
+| --- | --- | --- | --- |
+| Search-presence monitor | `scripts/release/withhold-search-presence.py` | `.github/workflows/search-presence-monitor.yml`, `docs/runbooks/search-presence-monitor.md`, `scripts/search-presence/`, `tests/fixtures/search-presence/`, `tests/search-presence-*.test.ts` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
 
-Delete the script in the same PR that clears the blocker; from the next cut the feature ships with everything else.
+Delete the script, its test, its `guard-main-docs` entry, its release step 3 line and its row here in the same PR that
+clears the blocker; from the next cut the feature ships with everything else.
 Expect the withheld paths to show up in preflight's diff-B gate, which reports every divergence from `dev` outside the
 guarded set: that gate is how a withholding stays visible rather than becoming invisible drift.
 
