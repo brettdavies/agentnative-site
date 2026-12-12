@@ -176,8 +176,8 @@ constructor in `templates/output-format.rs` shows all three checks combined into
 
 Implement shell completion generation using `clap_complete`. Add a `Completions` subcommand (or a `--completions` flag)
 that accepts a `clap_complete::Shell` as a `ValueEnum` and writes the completion script to stdout. Use the three-tier
-dependency gating pattern from xurl-rs: completion generation is a Tier 1 meta-command that requires no config, no
-network, and no authentication. It always works, even in a broken environment. See `templates/clap-main.rs` for the
+dependency gating pattern: completion generation is a Tier 1 meta-command that requires no config, no network, and no
+authentication, as it is in xurl-rs. It always works, even in a broken environment. See `templates/clap-main.rs` for the
 three-tier dispatch pattern where completions are handled before config loading.
 
 Support piped stdin for commands that accept input. Use `std::io::stdin().is_terminal()` to detect whether input is
