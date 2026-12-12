@@ -411,14 +411,10 @@ gate_pages() {
       "tier=$tier scorecard_url=$scorecard_url spec=$spec_v (curl exited $FETCH_STATUS, $(fetch_detail))"
   fi
 
-  # A missing token and the smoke's exit 2 (a target it will not send credentials
-  # to) say nothing about the surface, so neither may read as a broken one.
-  if [[ "$ENV_AUTH_NEEDED" -eq 1 && -z "$ACCESS_HEADERS" ]] && ! is_local_preview; then
-    gate_skip "${ENV_URL}/api/web-audit/version" "no CF Access token staged"
-    return 0
-  fi
   # The smoke reads the token from its environment, so the subshell that becomes
   # it re-exports the values, the way delegate_to_subscript does for the MCP smoke.
+  # Its exit 2 (a target it will not send credentials to) says nothing about the
+  # surface, so it reads as a skip rather than a broken signal.
   local signal_output signal_status=0
   signal_output=$(
     ((ENV_AUTH_NEEDED == 0)) || export CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
