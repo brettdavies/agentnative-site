@@ -1121,6 +1121,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     ...noModernLane(),
     ...legacyMcp({ toolsFraming: 'sse' }),
   ]),
+  'mcp-unpaired-surrogate': scenario(
+    "the card names the endpoint, and its `initialize` answer escapes an unpaired surrogate in `serverInfo.name`: the body reads as invalid JSON (RFC 7493 §2.1), so the rows that read the handshake are broken and the name never reaches the scorecard",
+    ['mcp-initialize', 'mcp-capabilities'],
+    [
+      ...baseline(),
+      ...cardSurface(),
+      ...legacyOnlyMcp({
+        initializeResult: { ...INITIALIZE_RESULT, serverInfo: { name: 'example \ud800', version: '1.0.0' } },
+      }),
+    ],
+  ),
   'mcp-open-stream': scenario(
     'a server that answers initialize on a stream it never closes: the seam records the per-check timeout, exactly as a live run does',
     ['mcp-initialize', 'mcp-capabilities'],
