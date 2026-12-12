@@ -6,6 +6,8 @@ title: "Quick search and agent-surface fixes from the 2026-12-12 review - Plan"
 type: fix
 date: 2026-12-12
 topic: quick-search-agent-surface-fixes
+status: active
+prs: ["#662"]
 ---
 
 # Quick search and agent-surface fixes from the 2026-12-12 review - Plan
