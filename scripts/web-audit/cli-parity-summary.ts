@@ -12,7 +12,15 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { CONTRACT_FINGERPRINT_PATH, REPO_ROOT } from '../../src/build/web-audit-contract-paths.mjs';
-import { classify, DETAIL_CHAR_CAP, type Outcome, type ParityInput, type Row } from './cli-parity-outcome';
+import {
+  CLI_NOT_CHECKED_OUT,
+  CONTRACT_UNREADABLE,
+  classify,
+  DETAIL_CHAR_CAP,
+  type Outcome,
+  type ParityInput,
+  type Row,
+} from './cli-parity-outcome';
 
 // A PR comment holds 65,536 characters and a step summary 1 MiB; a contract change
 // can diverge every row of every scenario, which overruns both.
@@ -105,6 +113,23 @@ function unportedLine(list: ReturnType<typeof parseUnported>): string {
     : `Not yet ported by the CLI: ${parts.join(', ')}.`;
 }
 
+/** The repository and run id a run URL names, for commands that act on that run. */
+function runOf(runUrl: string): { repo: string; id: string } | null {
+  const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(runUrl);
+  return match?.[1] && match[2] ? { repo: match[1], id: match[2] } : null;
+}
+
+function rerunLine(runUrl: string): string {
+  const run = runOf(runUrl);
+  const how = run === null ? `from the [run](${runUrl})` : `with ${code(`gh run rerun ${run.id} --failed --repo ${run.repo}`)}`;
+  return `Re-run the failed jobs ${how}. If it fails again, the workflow needs a fix.`;
+}
+
+function dispatchCommand(runUrl: string): string {
+  const repo = runOf(runUrl)?.repo ?? 'brettdavies/agentnative-site';
+  return code(`gh workflow run web-audit-cli-parity.yml --repo ${repo} --ref <site branch> -f cli_ref=<branch or tag>`);
+}
+
 function render(input: ParityInput, outcome: Outcome, cap: number, overflow: string): string {
   const suites = outcome.kind === 'report' ? ` Ran ${plural(outcome.suiteCount, 'CLI test suite', 'CLI test suites')}.` : '';
   const pin = input.cliPin === null ? '' : ` (pinned to site ${code(input.cliPin.trim().slice(0, 12))})`;
@@ -128,13 +153,30 @@ function render(input: ParityInput, outcome: Outcome, cap: number, overflow: str
     );
     return sections.join('\n\n');
   }
-  sections.push(`**Report unavailable: ${outcome.reason}.**`, context);
-  if (outcome.detail !== '') sections.push(fence(outcome.detail));
   if (outcome.kind === 'unavailable') {
-    sections.push(unportedLine(unported));
-    sections.push('Informational: this check is not required. The result says nothing about parity at this contract.');
+    sections.push(`**Report unavailable: ${outcome.reason}.**`, context);
+    if (outcome.detail !== '') sections.push(fence(outcome.detail));
+    if (outcome.reason === CONTRACT_UNREADABLE) {
+      sections.push(
+        `CLI ${code(input.cliRef)} reads a path this contract does not hold. Either this PR moved or removed a file that CLI ref still reads, or that ref does not read this layout yet.`,
+      );
+    }
+    if (input.unported !== null) sections.push(unportedLine(unported));
+    sections.push(
+      `Informational: this check is not required, and the result says nothing about parity at this contract. This check asks no change of this PR. To report against a CLI branch or tag that reads this contract: ${dispatchCommand(input.runUrl)}.`,
+    );
+    return sections.join('\n\n');
+  }
+  sections.push(`**Run failed, not caused by this contract: ${outcome.reason}.**`, context);
+  if (outcome.detail !== '') sections.push(fence(outcome.detail));
+  if (outcome.reason === CLI_NOT_CHECKED_OUT) {
+    sections.push(
+      `\`cli_ref\` must name a branch or tag of brettdavies/agentnative-cli. Dispatch again with one: ${dispatchCommand(input.runUrl)}. If ${code(input.cliRef)} is one, ${rerunLine(input.runUrl).replace(/^Re-run/, 're-run')}`,
+    );
   } else {
-    sections.push('This run failed for a reason the contract does not explain. The cause is in the run log.');
+    sections.push(
+      `This run failed for a reason the contract does not explain. The cause is in the run log. ${rerunLine(input.runUrl)}`,
+    );
   }
   return sections.join('\n\n');
 }
@@ -142,7 +184,7 @@ function render(input: ParityInput, outcome: Outcome, cap: number, overflow: str
 export function renderParityReport(input: ParityInput): ParityReport {
   const outcome = classify(input);
   return {
-    summary: render(input, outcome, SUMMARY_ROW_CAP, 'not shown.'),
+    summary: render(input, outcome, SUMMARY_ROW_CAP, 'not shown; this run keeps no other copy of them.'),
     comment: `${input.marker}\n${render(input, outcome, COMMENT_ROW_CAP, `not shown here; the [job summary](${input.runUrl}) shows the first ${SUMMARY_ROW_CAP}.`)}`,
     exitCode: outcome.kind === 'broken' ? 1 : 0,
   };

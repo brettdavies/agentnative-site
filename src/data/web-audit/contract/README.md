@@ -58,7 +58,12 @@ The CLI picks up a regenerated contract only when it moves its pin, and tests ag
 
 `.github/workflows/web-audit-cli-parity.yml` runs on each PR that changes this directory: it runs CLI `dev`'s web suites
 against the PR's contract without moving the pin and reports, in a job summary and one PR comment, what the CLI's next
-bump will carry. The report is informational and in no ruleset.
+bump will carry. The report is informational and in no ruleset. To report a branch's contract against another CLI branch
+or tag, with a job summary and no comment:
+
+```bash
+gh workflow run web-audit-cli-parity.yml --repo brettdavies/agentnative-site --ref <site branch> -f cli_ref=<branch or tag>
+```
 
 ## Settings and request sets
 

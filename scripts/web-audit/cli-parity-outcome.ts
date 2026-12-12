@@ -54,6 +54,8 @@ const PROCESS_KILLED = /process didn't exit successfully: .*\(signal: /;
 const BUMP_SUITES_RAN = /^\s*Running unittests /m;
 
 export const DETAIL_CHAR_CAP = 2000;
+export const CONTRACT_UNREADABLE = 'the CLI could not read this contract';
+export const CLI_NOT_CHECKED_OUT = 'the CLI ref was not checked out from brettdavies/agentnative-cli';
 
 const rowKey = (scenario: string, element: string): string => `${scenario}\0${element}`;
 // From the end: the tail of a log is where its failure is named.
@@ -144,9 +146,12 @@ function classifyMissingDump(input: ParityInput): Outcome {
 
 function classifySync(input: ParityInput): Outcome | null {
   if (input.syncExit === 0) return null;
+  if (input.syncExit === null && input.cliSha === 'unknown') {
+    return { kind: 'broken', reason: CLI_NOT_CHECKED_OUT, detail: '' };
+  }
   const refused = CONTRACT_REFUSED.exec(input.syncLog);
   if (input.syncExit === 1 && refused && !(refused[1] && input.siteHasPath(refused[1]))) {
-    return { kind: 'unavailable', reason: 'the CLI could not read this contract', detail: lastLines(input.syncLog, 5) };
+    return { kind: 'unavailable', reason: CONTRACT_UNREADABLE, detail: lastLines(input.syncLog, 5) };
   }
   return {
     kind: 'broken',

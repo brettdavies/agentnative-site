@@ -215,7 +215,7 @@ describe('a run that produced a dump', () => {
     expect(report.summary).toContain('**No new divergence. 1 divergence already in the CLI ledger.**');
   });
 
-  test('a ledger entry the dump no longer holds reads as now matching', () => {
+  test('a ledger entry the dump no longer holds reads as no longer diverging', () => {
     const report = renderParityReport(input({ ledger: ledgerOf(['a', 'row:one', '#504']) }));
     expect(report.summary).toContain('**No new divergence. 1 ledger entry no longer diverging.**');
     expect(report.summary).toContain('| `a` | `row:one` | no longer diverges, in the CLI ledger (`#504`) |');
@@ -362,7 +362,7 @@ test scorecard::audience::tests::rejects_a_duplicate_signal - should panic ... F
     expect(report.comment).toContain('The next CLI bump carries 5000 new divergences across 5000 scenarios.');
     expect(report.comment).toContain('4800 more rows not shown here; the [job summary]');
     expect(report.comment).toContain('shows the first 2000.');
-    expect(report.summary).toContain('3000 more rows not shown.');
+    expect(report.summary).toContain('3000 more rows not shown; this run keeps no other copy of them.');
     expect(new TextEncoder().encode(report.summary).length).toBeLessThan(1024 * 1024);
   });
 
@@ -410,6 +410,12 @@ describe('a run with no dump never reads as zero divergences', () => {
   const ZERO_CLAIMS = ['reproduces every', 'No scorecard divergence', 'No new divergence', 'new divergence'];
   const expectUnavailable = (text: string, reason: string): void => {
     expect(text).toContain(`**Report unavailable: ${reason}.**`);
+    expect(text).not.toContain('Run failed');
+    for (const claim of ZERO_CLAIMS) expect(text).not.toContain(claim);
+  };
+  const expectBroken = (text: string, reason: string): void => {
+    expect(text).toContain(`**Run failed, not caused by this contract: ${reason}.**`);
+    expect(text).not.toContain('Report unavailable');
     for (const claim of ZERO_CLAIMS) expect(text).not.toContain(claim);
   };
 
@@ -421,7 +427,7 @@ describe('a run with no dump never reads as zero divergences', () => {
     ]) {
       const report = renderParityReport(input({ syncExit: 1, syncLog, testExit: null, testLog: '', dump: null }));
       expect(report.exitCode).toBe(1);
-      expectUnavailable(report.summary, 'the CLI sync ended with exit code 1');
+      expectBroken(report.summary, 'the CLI sync ended with exit code 1');
     }
   });
 
@@ -432,7 +438,7 @@ describe('a run with no dump never reads as zero divergences', () => {
       input({ syncExit: 1, syncLog, siteHasPath, testExit: null, testLog: '', dump: null }),
     );
     expect(report.exitCode).toBe(1);
-    expectUnavailable(report.summary, 'the CLI sync ended with exit code 1');
+    expectBroken(report.summary, 'the CLI sync ended with exit code 1');
   });
 
   test('a killed rustc fails the run: the runner is the cause, not the contract', () => {
@@ -456,7 +462,7 @@ Caused by:
     for (const vendoredFingerprint of ['aaaaaaaaaaaa\n', null]) {
       const report = renderParityReport(input({ vendoredFingerprint }));
       expect(report.exitCode).toBe(1);
-      expectUnavailable(report.summary, 'the CLI did not vendor this contract');
+      expectBroken(report.summary, 'the CLI did not vendor this contract');
       expect(report.summary).toContain('contract fingerprint 686ddd155166');
     }
     const noSiteFile = renderParityReport(input({ siteFingerprint: null }));
@@ -466,7 +472,7 @@ Caused by:
   test('a suite failing beside a missing dump fails the run: the suites loaded the contract', () => {
     const report = renderParityReport(input({ testExit: 101, testLog: CHANGED_GOLDEN_LOG, dump: null }));
     expect(report.exitCode).toBe(1);
-    expectUnavailable(report.summary, 'the CLI tests ended with exit code 101 and wrote no divergence dump');
+    expectBroken(report.summary, 'the CLI tests ended with exit code 101 and wrote no divergence dump');
   });
 
   test("a long log's excerpt keeps the end, where the failure is named", () => {
@@ -522,7 +528,7 @@ Caused by:
   test('tests that pass without writing a dump fail the run: the web feature was dropped', () => {
     const report = renderParityReport(input({ testExit: 0, testLog: NO_FEATURE_LOG, dump: null }));
     expect(report.exitCode).toBe(1);
-    expectUnavailable(report.summary, 'the CLI tests ended with exit code 0 and wrote no divergence dump');
+    expectBroken(report.summary, 'the CLI tests ended with exit code 0 and wrote no divergence dump');
     expect(report.summary).toContain('a reason the contract does not explain');
   });
 
@@ -537,18 +543,67 @@ Caused by:
       input({ syncExit: 127, syncLog: 'bash: scripts/sync-web-audit.sh: No such file' }),
     );
     expect(noScript.exitCode).toBe(1);
-    expectUnavailable(noScript.summary, 'the CLI sync ended with exit code 127');
+    expectBroken(noScript.summary, 'the CLI sync ended with exit code 127');
     const noSync = renderParityReport(input({ syncExit: null }));
     expect(noSync.exitCode).toBe(1);
-    expectUnavailable(noSync.summary, 'the CLI sync did not run');
+    expectBroken(noSync.summary, 'the CLI sync did not run');
     const neverRan = renderParityReport(input({ testExit: null, testLog: '', dump: null }));
     expect(neverRan.exitCode).toBe(1);
-    expectUnavailable(neverRan.summary, 'the CLI tests did not run');
+    expectBroken(neverRan.summary, 'the CLI tests did not run');
     for (const dump of ['[["trun', '{"a":1}', '[["only-one"]]']) {
       const mangled = renderParityReport(input({ dump }));
       expect(mangled.exitCode).toBe(1);
-      expectUnavailable(mangled.summary, 'the divergence dump is not a list of pairs');
+      expectBroken(mangled.summary, 'the divergence dump is not a list of pairs');
     }
+  });
+
+  test('a broken run names the command that re-runs its failed jobs', () => {
+    const report = renderParityReport(input({ syncExit: 1, syncLog: 'error: pin must be a full 40-hex commit SHA\n' }));
+    expect(report.exitCode).toBe(1);
+    expect(report.comment).toContain(
+      'Re-run the failed jobs with `gh run rerun 1 --failed --repo brettdavies/agentnative-site`. If it fails again, the workflow needs a fix.',
+    );
+  });
+
+  test('a CLI ref that was not checked out says so and how to dispatch again, not that the sync failed', () => {
+    const report = renderParityReport(
+      input({
+        cliRef: 'deev',
+        cliSha: 'unknown',
+        syncExit: null,
+        syncLog: '',
+        testExit: null,
+        testLog: '',
+        dump: null,
+      }),
+    );
+    expect(report.exitCode).toBe(1);
+    expectBroken(report.summary, 'the CLI ref was not checked out from brettdavies/agentnative-cli');
+    expect(report.summary).toContain('CLI `deev` at `unknown`');
+    expect(report.summary).toContain(
+      '`gh workflow run web-audit-cli-parity.yml --repo brettdavies/agentnative-site --ref <site branch> -f cli_ref=<branch or tag>`',
+    );
+  });
+
+  test('an unavailable report says the PR needs no change and how to get a report from another CLI ref', () => {
+    const syncLog = 'error: commit abc has no tests/fixtures/web-audit-score-parity.json\n';
+    const report = renderParityReport(input({ syncExit: 1, syncLog, testExit: null, testLog: '', dump: null }));
+    expect(report.exitCode).toBe(0);
+    expect(report.comment).toContain(
+      'Either this PR moved or removed a file that CLI ref still reads, or that ref does not read this layout yet.',
+    );
+    expect(report.comment).toContain('This check asks no change of this PR.');
+    expect(report.comment).toContain(
+      '`gh workflow run web-audit-cli-parity.yml --repo brettdavies/agentnative-site --ref <site branch> -f cli_ref=<branch or tag>`',
+    );
+  });
+
+  test('an unavailable report with no unported list leaves the list out instead of saying it was not checked', () => {
+    const syncLog = 'error: commit abc has no tests/fixtures/web-audit-score-parity.json\n';
+    const report = renderParityReport(
+      input({ syncExit: 1, syncLog, testExit: null, testLog: '', dump: null, unported: null }),
+    );
+    expect(report.summary).not.toContain('Unported handler kinds');
   });
 
   test('a dump beside a ledger of the wrong shape fails the run instead of calling everything new', () => {
@@ -557,7 +612,7 @@ Caused by:
     for (const ledger of [null, 'site_sha = ', renamedTable, noOwner, 'divergence = 1\n']) {
       const report = renderParityReport(input({ dump: '[["a","row:one"]]', ledger }));
       expect(report.exitCode).toBe(1);
-      expectUnavailable(report.summary, 'the CLI divergence ledger is missing or unreadable');
+      expectBroken(report.summary, 'the CLI divergence ledger is missing or unreadable');
     }
   });
 });
@@ -607,7 +662,7 @@ describe('the script as the workflow runs it', () => {
     const { code, summary, comment } = run({});
     expect(code).toBe(1);
     expect(summary.startsWith('an earlier step wrote this\n')).toBe(true);
-    expect(summary).toContain('**Report unavailable:');
+    expect(summary).toContain('**Run failed, not caused by this contract:');
     expect(comment.startsWith(`${MARKER}\n`)).toBe(true);
     expect(summary).not.toContain(MARKER);
   });
@@ -627,7 +682,7 @@ describe('the script as the workflow runs it', () => {
     writeFileSync(syncLog, 'error: commit abc has no src/data/web-audit/contract/build/\n');
     const { code, comment } = run({ 'sync-exit': '1', 'test-exit': '', 'sync-log': syncLog });
     expect(code).toBe(1);
-    expect(comment).toContain('**Report unavailable: the CLI sync ended with exit code 1.**');
+    expect(comment).toContain('**Run failed, not caused by this contract: the CLI sync ended with exit code 1.**');
   });
 });
 
@@ -712,6 +767,12 @@ describe('the workflow', () => {
     const [post] = doc.jobs.comment.steps;
     expect(post?.env?.BODY).toContain('needs.report.outputs.comment');
     expect(post?.run).not.toContain('needs.report.outputs');
+  });
+
+  test('a report job that wrote nothing leaves a comment that reads as a failed run', () => {
+    const [post] = doc.jobs.comment.steps;
+    expect(post?.run).toContain('**Run failed, not caused by this contract: the report job ended with result %s');
+    expect(post?.run).not.toContain('Report unavailable');
   });
 
   test('cli_ref is accepted only when it names a branch or tag of the CLI repo, before the CLI checkout', () => {

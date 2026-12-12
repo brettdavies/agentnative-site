@@ -219,8 +219,8 @@ jobs:
             printf '%s\n' "$BODY" > "$file"
           else
             # A failed run must not leave an older comment standing as its report.
-            printf '%s\n## CLI parity\n\n**Report unavailable: the report job ended with result %s before writing a report.** [Run](%s)\n' \
-              "$COMMENT_MARKER" "$REPORT_RESULT" "$RUN_URL" > "$file"
+            printf '%s\n## CLI parity\n\n**Run failed, not caused by this contract: the report job ended with result %s before writing a report.** [Run](%s)\n\nRe-run the failed jobs with \x60gh run rerun %s --failed --repo %s\x60. If it fails again, the workflow needs a fix.\n' \
+              "$COMMENT_MARKER" "$REPORT_RESULT" "$RUN_URL" "$GITHUB_RUN_ID" "$REPO" > "$file"
           fi
           existing="$(
             gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
