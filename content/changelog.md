@@ -30,7 +30,6 @@ date is the UTC day the release shipped.
   sitemap, a feed, or a list of URLs. The `content-signals` check accepts a signal line limited to a path. The
   [robots](/fix/robots), [sitemap](/fix/sitemap), and [content-signals](/fix/content-signals) fix pages show the
   failure each file prevents, a working example, and how to check it.
-- The leaderboard lists 96 tools and no longer lists bird, which is retired in favor of `xr`. `/score/bird` answers 404.
 - The "Ask an AI" links in the page footer ask about the website audit on website pages, and follow the CLI/Website
   toggle on [/](/), [/scorecards](/scorecards), and [/audit](/audit). Links to audited sites and tools carry
   `rel="nofollow"`, except a curated website scoring 70 or more.
