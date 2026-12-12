@@ -107,14 +107,14 @@ The skill repo still exists. It is archived but public and cloneable: 222 clones
 
 ### Overlap with the spec-fold plan
 
-The spec-fold plan (branch `docs/plan-spec-fold`) folds `brettdavies/agentnative` into this repo. The coordinating session assigned these shared items:
+The spec-fold plan (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`, branch `docs/plan-spec-fold`) folds `brettdavies/agentnative` into this repo. The coordinating session assigned these shared items:
 
 - O1, spec-fold: the sentence in `principles/p8-discoverable-skill-bundle.md` that names "the `agentnative-skill` repo's `bin/check-update`". It is vendored into `src/data/spec/`, the bundle's `spec/`, and the CLI; changing it changes package bytes, so it rides a skill `VERSION` bump in that plan. It does not block deletion.
-- O2, spec-fold: the spec repo's skill routing and links (`.github/ISSUE_TEMPLATE/config.yml`, `00-blank.yml`, `README.md`, `docs/syncs.md`, `docs/architecture/voice-enforcement.md`, `RELEASES.md`). That plan either fixes them or makes the spec repo private first, and names which. U7 checks that its O2 unit is done.
+- O2, spec-fold: the spec repo's skill routing and links (`.github/ISSUE_TEMPLATE/config.yml`, `00-blank.yml`, `README.md`, `docs/syncs.md`, `docs/architecture/voice-enforcement.md`, `RELEASES.md`). Spec-fold U6, "Mark the spec repo deprecated and fix its public routing", removes them on spec `main` before spec-fold U7 makes the repo private. This plan's U7 checks that spec-fold U6 is on spec `main`, or that the spec repo is private.
 - O3, spec-fold: `BRAND.md`'s source of truth lists `agentnative-skill` as a channel; the copy in `brettdavies/agent-skills` follows that repo's next sync.
 - O4, spec-fold: the bundle's links to the spec repo (`SKILL.md`, `getting-started.md`, `spec/README.md`, `spec/reading-the-spec.md`), which a private spec repo breaks.
 - O5, spec-fold: any byte the fold changes in the bundle's `spec/` needs a skill `VERSION` bump (`RELEASES.md` § Skill releases).
-- O6, this plan if it executes last: one solutions refresh (U11).
+- O6, whichever plan executes last: one solutions refresh (U11 here, U8 in the spec-fold plan).
 
 This plan changes no package byte, so the two plans never bump the skill `VERSION` against each other.
 
@@ -166,7 +166,7 @@ flowchart TD
   PR -->|released| LIVE[anc.dev serves conforming index]
   U5[U5 profile README link] --> U7
   U6[U6 history backup] --> U7
-  O2[spec-fold O2 unit] --> U7
+  O2[spec-fold U6 routing fix] --> U7
   U7[U7 pre-deletion gate] -->|passes, Q1 date reached| GO{Brett's go}
   GO --> U8[U8 delete and verify]
   U8 --> U10[U10 local retirement]
@@ -188,7 +188,7 @@ U7 waits on the site PR's merge to `dev` for U4 only; the conformance work (U1 t
 | A future repo named `brettdavies/agentnative-skill` would be cloned by every older `anc` | Never reuse the name; U10's dotfiles note records it |
 | The `.md` path of a new `SKILL.md` meets the Worker's markdown negotiation and answers with a rewrite or 404 | U1 and U3 test GET, HEAD, and `Accept: text/html` on the new paths against the local Worker |
 | A fix-skill change ships and the gate is skipped | The gate is part of `postflight.sh all`, which every release runs (`RELEASES-POSTFLIGHT.md`) |
-| The deletion runs before the spec repo stops routing skill issues to it | U7 checks the spec-fold O2 unit first |
+| The deletion runs before the spec repo stops routing skill issues to it | U7 checks spec-fold U6 first |
 
 ---
 
@@ -301,13 +301,13 @@ Waits on: nothing for building; merging waits on site `dev` reopening after #503
 
 - **Goal:** one report that says whether anything still depends on the repo.
 - **Requirements:** R6, R8, R10.
-- **Dependencies:** PR1 merged to `dev` (U4); U5; U6; the spec-fold plan's O2 unit done.
+- **Dependencies:** PR1 merged to `dev` (U4); U5; U6; spec-fold U6 ("Mark the spec repo deprecated and fix its public routing") on spec `main`, or spec-fold U7 done.
 - **Carried out by:** a site slot (Opus) with a read-only brief, launched by the coordinating session; it reports to agentnative-site-prime.
 - **Files:** this plan's `## Review log` only.
 - **Approach:** each check passes or fails with its evidence:
   1. `gh search code agentnative-skill` and a search of the local `brettdavies/*` checkouts find only change records, plans, solutions docs, and the vendored spec copies.
   2. anc.dev's `/skill.json`, index, and package entry are unchanged since the last release, and the archive's digest matches.
-  3. The spec-fold plan's O2 unit is merged, or the spec repo is private.
+  3. Spec-fold U6 is on spec `main` (`rg agentnative-skill` over its `README.md`, `.github/`, `docs/syncs.md` and `RELEASES.md` finds nothing), or spec-fold U7 has made the spec repo private.
   4. U6's backup verifies.
   5. The repo's clone and view counts for the last 14 days are recorded.
   6. Q1's date has passed.
