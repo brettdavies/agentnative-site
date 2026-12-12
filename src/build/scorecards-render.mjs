@@ -16,6 +16,7 @@ import {
 } from '../shared/scorecard-format.mjs';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { renderSurfaceSeg } from '../shared/surface-seg.mjs';
+import { badgeSize, renderBadgeSvg } from './badge.mjs';
 
 const BADGE_FLOOR_DISPLAY_PCT = BADGE_ELIGIBILITY_FLOOR_PCT;
 
@@ -160,7 +161,7 @@ export function buildScorecardBody(tool, scorecard, topIssues, principleScore, r
     principleScore,
     version: resolvedVersion,
     metadata,
-    showBadgePreview: true,
+    badgePreview: badgeSize(renderBadgeSvg(scorecard.badge.score_pct / 100, scorecard.spec_version)),
   });
 }
 

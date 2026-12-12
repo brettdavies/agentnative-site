@@ -414,6 +414,37 @@ describe('curated slugs (registry first)', () => {
   });
 });
 
+// Crawlers request `/score/<cli>.md` for a curated CLI's markdown twin. The
+// path parses as the website `<cli>.md`, so only a website miss redirects.
+describe('the .md form of a curated CLI scorecard', () => {
+  test.each([
+    ['/score/ripgrep.md', '/score/ripgrep/md'],
+    ['/score/rg.md', '/score/ripgrep/md'],
+  ])('%s answers 301 to %s', async (path, target) => {
+    const res = await route(path, await seededEnv());
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(target);
+  });
+
+  test('a stored website scorecard for the .md host keeps its page', async () => {
+    const env = await seededEnv({
+      cache: {
+        [await webKeyFor('https://ripgrep.md/', SPEC_VERSION)]: { ...WEB_RECORD, target_url: 'https://ripgrep.md/' },
+      },
+    });
+    const res = await route('/score/ripgrep.md', env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+  });
+
+  test.each(['/score/not-curated.md', '/score/ripgrep.md/md', '/score/ripgrep.md/json'])(
+    '%s keeps the not-audited 404',
+    async (path) => {
+      expect((await route(path, await seededEnv())).status).toBe(404);
+    },
+  );
+});
+
 describe('live and branch records', () => {
   test('/score/ouch with an R2 record renders HTML, the twin, and JSON whose scorecard equals the record', async () => {
     const env = await seededEnv();

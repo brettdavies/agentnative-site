@@ -8,6 +8,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { RETIRED_REDIRECTS } from '../src/shared/audit-routes';
+import { ARD_LEGACY_PATH } from '../src/shared/mcp-discovery';
+import { MCP_DESCRIPTOR_ALIAS_PATHS } from '../src/worker/mcp/descriptor-paths';
 
 const SOURCE = readFileSync(new URL('../content/changelog.md', import.meta.url), 'utf8');
 const OWN_HOST_URL =
@@ -17,5 +20,12 @@ describe('content/changelog.md', () => {
   test('links to the site carry no absolute anc.dev, workers.dev, or localhost URL', () => {
     const absolute = [...SOURCE.matchAll(OWN_HOST_URL)].map((m) => m[0]);
     expect(absolute).toEqual([]);
+  });
+
+  // A crawler that follows a link to a redirect spends a second request on it.
+  test('links to the site name final URLs, not paths the Worker redirects', () => {
+    const redirected = new Set([ARD_LEGACY_PATH, ...MCP_DESCRIPTOR_ALIAS_PATHS, ...Object.keys(RETIRED_REDIRECTS)]);
+    const destinations = [...SOURCE.matchAll(/\]\((\/[^)\s#]*)/g)].map((m) => m[1]);
+    expect(destinations.filter((path) => redirected.has(path))).toEqual([]);
   });
 });

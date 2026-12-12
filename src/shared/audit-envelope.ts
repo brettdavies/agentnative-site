@@ -294,7 +294,6 @@ function inlineSummaryHtml(target: string, record: CliRecordLike): string {
     version: record.tool_version,
     spine: { target, lane: 'cli', tier: 'live', freshnessHtml, linked: false, control: null },
     hideBadgeEmbed: true,
-    showBadgePreview: false,
   });
 }
 

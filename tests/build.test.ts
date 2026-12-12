@@ -3464,6 +3464,25 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
     expect(out).toContain('https://anc.dev/mcp-skill.md');
     expect(out).toContain('Full recipes');
   });
+
+  // llmstxt.org makes every file-list item a link, and GET on a POST endpoint
+  // fails the llms-txt-links probe, so the item links what describes it.
+  test('a POST endpoint entry links its description and names the endpoint in its notes', () => {
+    const out = buildLlmsIndex({
+      introTitle: 'The agent-native standard',
+      summary: 'One bar for agent-readiness.',
+      principles: [{ n: 1, slug: 'p1-non-interactive-by-default', title: 'P1 — Non-Interactive by Default' }],
+      programmaticAccess: [
+        { label: 'MCP server (streamable HTTP)', path: '/mcp-docs.md', postEndpoint: '/mcp' },
+        { label: 'MCP endpoint docs', path: '/mcp-docs.md' },
+      ],
+    });
+    expect(out).toContain(
+      '- [MCP server (streamable HTTP)](https://anc.dev/mcp-docs.md): `POST https://anc.dev/mcp`\n',
+    );
+    expect(out).not.toContain('](https://anc.dev/mcp)');
+    expect(out).toContain('- [MCP endpoint docs](https://anc.dev/mcp-docs.md)\n');
+  });
 });
 
 describe('llms.txt scorecard links', () => {

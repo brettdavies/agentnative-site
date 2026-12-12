@@ -16,6 +16,7 @@ import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass }
 import worker from '../src/worker/index';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
+import { SITEMAP_GUESS_PATHS } from '../src/worker/sitemap';
 
 function req(url: string, accept?: string, ua?: string): Request {
   const headers: Record<string, string> = {};
@@ -1433,5 +1434,50 @@ describe('worker.fetch — agent-friendly 404', () => {
     const md = await res.text();
     expect(md).toContain('[Sitemap](https://agentnative-site-staging.workers.dev/sitemap.xml)');
     expect(md).not.toContain('https://anc.dev');
+  });
+});
+
+// includeSubDomains and preload are left off: each commits more than this host
+// to HTTPS, which is the domain owner's call.
+describe('worker.fetch — Strict-Transport-Security', () => {
+  beforeEach(() => {
+    _resetIndexCache();
+  });
+
+  test.each([
+    ['a page', 'https://anc.dev/p1'],
+    ['a canonical-host redirect', 'https://www.anc.dev/p1'],
+    ['the protocol endpoint', 'https://anc.dev/mcp'],
+    ['a static asset', 'https://anc.dev/fonts/inter.woff2'],
+  ])('%s over https carries max-age only', async (_name, url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+  });
+
+  // HSTS covers every port of a host, so a local https check must not pin
+  // every localhost dev server to https for a year.
+  test.each([
+    'http://anc.dev/p1',
+    'http://localhost:8787/p1',
+    'https://localhost:8787/p1',
+    'https://127.0.0.1:8787/p1',
+    'https://[::1]:8787/p1',
+  ])('%s carries none', async (url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBeNull();
+  });
+});
+
+// Crawlers guess these names for a site's sitemap; each names the one sitemap.
+describe('worker.fetch — sitemap names crawlers guess', () => {
+  test.each(['/sitemap.xml.gz', '/sitemaps.xml'])('%s answers 301 to /sitemap.xml', async (path) => {
+    const env = makeEnv({}, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${path}`), env, {} as ExecutionContext);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('/sitemap.xml');
+  });
+
+  test('no guess is also a retired path, so one table answers each path', () => {
+    expect([...SITEMAP_GUESS_PATHS].filter((path) => Object.hasOwn(RETIRED_REDIRECTS, path))).toEqual([]);
   });
 });

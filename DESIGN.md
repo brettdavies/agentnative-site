@@ -242,6 +242,17 @@ Rollback is `wrangler rollback`.
 - **Website result pages** (`/score/<host>`, HTML) are indexable when the host is seeded or its headline score
   (`score.relative`, else `score_pct`, else 0) is 70 or more, and carry `X-Robots-Tag: noindex` below that. The `/md`
   twin and the `/json` representation carry `noindex` at every score, as does the in-flight 202.
+- **Validators.** A Worker-built 200 markdown response, or a result page's 200 JSON, without `no-store` carries a strong
+  `ETag`: the first 32 hex digits of the SHA-256 of its body, quoted. Static assets keep the asset binding's tag. A
+  Worker-built HTML page carries none: Cloudflare Web Analytics automatic setup injects its beacon into HTML at the edge
+  and removes the tag, so production HTML has no validator, a limit accepted at the site's crawl volume. The gateway
+  `fetch` removes `If-None-Match` before the cache and the asset binding see the request, and answers a `GET` or `HEAD`
+  whose `If-None-Match` matches the 200's tag under weak comparison, or is `*`, with a 304 carrying the 200's headers
+  minus `Content-Length`. No response carries `Last-Modified`: a content date does not move when the template, the
+  stylesheet hash, or a board changes the bytes.
+- **Every https response** to a host other than a loopback name (`localhost`, `127.0.0.1`, `[::1]`) carries
+  `Strict-Transport-Security: max-age=31536000`, set by the gateway `fetch`. It names no `includeSubDomains` and no
+  `preload`.
 
 **Cache strategy (P4).** Three classes, written only by `applyHeaders` (`src/worker/headers.ts`). A route that knows
 more than the path can tell passes the class it served (the result route: a curated slug and a live binary share a path
@@ -1283,11 +1294,13 @@ format. A record or row whose date does not parse states no date; the Worker nev
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `/score/<domain>` (seeded and on-demand), live and branch `/score/<target>` | the UTC day of the record's scoring instant (`scored_at`; a CLI record without one falls back to `run.started_at`) | the result route: the shell template's `{{DATE_MODIFIED}}` and `{{MODIFIED_TIME_META}}` slots, and the twin's frontmatter |
 | `/`, `/scorecards` (HTML and twin)                                          | whichever is newer: the build's date or the newest `scored_at` among the website board rows shown                        | the board inject, before the rows go in                                                                                   |
-| `/sitemap.xml`                                                              | a seeded web result takes its `leaderboard` row's `scored_at`; `/` and `/scorecards` take the day each page states | `src/worker/sitemap.ts`                                                                                                   |
+| `/sitemap.xml`                                                              | a web result takes its board row's `scored_at`; `/` and `/scorecards` take the day each page states                | `src/worker/sitemap.ts`                                                                                                   |
 
 A board row's `scored_at` is copied from its per-domain record when the rescore rebuilds the aggregates. The served
 sitemap reads the same board data as the board pages, so it is cached the same way: HIT-min under the `home` tag the
-rebuild already purges. Its `<loc>` list stays the build's; an on-demand result is never listed.
+rebuild already purges. Its `<loc>` list is the build's plus each publicly listed board row whose result page search may
+index (the score floor in §3.4), so the list never names a `noindex` page. An unlisted on-demand result is never listed.
+The file stays one sitemap, with no sitemap index.
 
 The build refuses to run without the history: on a shallow clone it stops before its first stage and names the fix
 (`git fetch --unshallow`, or `fetch-depth: 0` on the CI checkout). It never falls back to the build date. Every workflow

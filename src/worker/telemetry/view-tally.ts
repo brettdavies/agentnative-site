@@ -149,12 +149,12 @@ function countBehind(
 }
 
 /**
- * Count a served scorecard page: a `GET` answered 200 in HTML or markdown. A
- * request from one of the site's own walks counts under the walk instead.
- * Never throws.
+ * Count a served scorecard page: a `GET` answered 200 in HTML or markdown, or
+ * 304 to a reader that already holds it. A request from one of the site's own
+ * walks counts under the walk instead. Never throws.
  */
 export function countScorecardView(env: TallyEnv, ctx: Background, request: Request, page: PageRequestFields): void {
-  if (page.method !== 'GET' || page.status !== 200) return;
+  if (page.method !== 'GET' || (page.status !== 200 && page.status !== 304)) return;
   const split = splitRepresentation(new URL(request.url).pathname);
   if (!split) return;
   const walk = SITE_WALKS.find((name) => name === page.agent_name);

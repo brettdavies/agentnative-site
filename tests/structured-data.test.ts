@@ -196,6 +196,16 @@ describe('JSON-LD graph', () => {
     expect(JSON.stringify(graph)).not.toMatch(/"(aggregateRating|review|reviewRating)"/);
   });
 
+  // The endpoint is open to any client at no charge, which is the only price
+  // an Offer may state for it.
+  test('both applications state a free offer', () => {
+    const graph = graphOf(shell());
+    for (const id of ['anc-cli', 'mcp-server']) {
+      const app = graph.find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#${id}`);
+      expect({ id, offers: app?.offers }).toEqual({ id, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } });
+    }
+  });
+
   test('the article states datePublished only when the page has one', () => {
     expect(nodeOf(graphOf(shell()), 'TechArticle')).not.toHaveProperty('datePublished');
     const article = nodeOf(graphOf(shell({ datePublished: '2026-01-05', dateModified: '2026-02-06' })), 'TechArticle');
