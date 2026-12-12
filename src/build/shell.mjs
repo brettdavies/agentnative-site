@@ -243,6 +243,8 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
   });
 }
 
+const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
+
 /**
  * @param {object} args
  * @param {string} args.title                — og:title, twitter:title, and the JSON-LD headline.
@@ -425,7 +427,7 @@ export function emitShell({
         documentation: 'https://docs.rs/agentnative',
         softwareVersion: ANC_VERSION,
         url: `${base}${AUDIT_PATH}`,
-        offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+        offers: FREE_OFFER,
         publisher: { '@id': orgId },
       },
       {
@@ -439,6 +441,7 @@ export function emitShell({
         url: `${base}/mcp`,
         documentation: `${base}/mcp-skill`,
         softwareVersion: SITE_SPEC_VERSION,
+        offers: FREE_OFFER,
         potentialAction: {
           '@type': 'ConsumeAction',
           name: 'Invoke MCP',
