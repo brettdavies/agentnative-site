@@ -25,8 +25,8 @@
 #   deploy     deploy.yml on the env's branch (dev for staging, main for prod):
 #              conclusion=success
 #   container  Env container app state is `ready`
-#   pages      `<env-url>/`, `/scorecards`, `/api/score` registry-hit all return
-#              expected
+#   pages      `<env-url>/`, `/scorecards`, `/api/score` registry-hit,
+#              `/api/web-audit/version` all return expected
 #   retired    every path the funnel retired answers 404 with no redirect,
 #              except the published inbound links, which 301 to a pinned
 #              destination. Run after the zone purge, or a cached pre-cut
@@ -410,6 +410,21 @@ gate_pages() {
     gate_fail "${ENV_URL}/api/score registry hit" \
       "tier=$tier scorecard_url=$scorecard_url spec=$spec_v (curl exited $FETCH_STATUS, $(fetch_detail))"
   fi
+
+  # The smoke reads the token from its environment, so the subshell that becomes
+  # it re-exports the values, the way delegate_to_subscript does for the MCP smoke.
+  # Its exit 2 (a target it will not send credentials to) says nothing about the
+  # surface, so it reads as a skip rather than a broken signal.
+  local signal_output signal_status=0
+  signal_output=$(
+    ((ENV_AUTH_NEEDED == 0)) || export CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+    SMOKE_RETRIES=2 exec "$REPO_ROOT/scripts/smoke-web-audit-version.sh" "$ENV_URL" 2>&1
+  ) || signal_status=$?
+  case "$signal_status" in
+    0) gate_pass "${ENV_URL}/api/web-audit/version serves the version signal" ;;
+    2) gate_skip "${ENV_URL}/api/web-audit/version" "$signal_output" ;;
+    *) gate_fail "${ENV_URL}/api/web-audit/version" "$signal_output" ;;
+  esac
 }
 
 # Gate: retired -------------------------------------------------------------

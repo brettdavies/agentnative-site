@@ -19,7 +19,7 @@ done < <(env -0)`;
 
 const FAKE_CURL = `#!/usr/bin/env bash
 ${RECORD_CHILD}
-url="" html="" out=/dev/stdout format="" agent="" method=GET
+url="" html="" out=/dev/stdout format="" agent="" method=GET secret_config=""
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 while [ $# -gt 0 ]; do
@@ -34,12 +34,13 @@ while [ $# -gt 0 ]; do
     -K)
       if [ -p "$2" ]; then echo 'config through a pipe' >>"$FAKE_CURL_DIR/credentials.log"
       else echo 'config in a file' >>"$FAKE_CURL_DIR/credentials.log"; fi
-      grep -q fixture-secret "$2" && echo 'config carries the secret' >>"$FAKE_CURL_DIR/credentials.log"
+      grep -q fixture-secret "$2" && echo 'config carries the secret' >>"$FAKE_CURL_DIR/credentials.log" && secret_config=1
       shift ;;
   esac
   shift
 done
 printf '%s\\n' "$url" >>"$FAKE_CURL_DIR/urls.log"
+[ -z "$secret_config" ] || printf 'secret sent to %s\\n' "$url" >>"$FAKE_CURL_DIR/credentials.log"
 if [ -n "\${FAKE_CURL_REDIRECT:-}" ]; then
   : >"$out"
   printf '302 %s' "$FAKE_CURL_REDIRECT"
@@ -47,6 +48,7 @@ if [ -n "\${FAKE_CURL_REDIRECT:-}" ]; then
 fi
 case "$url" in
   */api/score) cat "$FAKE_CURL_DIR/score.json" >"$out"; printf '200 '; exit 0 ;;
+  */api/web-audit/version) printf '%s\\n200 application/json; charset=utf-8' "$(cat "$FAKE_CURL_DIR/signal.json")"; exit 0 ;;
   */sitemap.xml) cat "$FAKE_CURL_DIR/sitemap.xml" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
   */skill.json) printf '{"version":"%s","source":{"url":"https://fixture.invalid/.well-known/agent-skills/agent-native-cli/%s.tar.gz","digest":"%s"}}' "\${FAKE_SKILL_VERSION:-0.0.0}" "\${FAKE_SKILL_VERSION:-0.0.0}" "$FAKE_ARCHIVE_DIGEST" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
   */agent-native-cli/*.tar.gz) printf '%s' "$FAKE_ARCHIVE_BYTES" >"$out"; printf '200 '; exit 0 ;;
@@ -76,6 +78,11 @@ grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL
 PATH="$REAL_PATH" exec ${tool} "$@"
 `;
 
+const SIGNAL = JSON.stringify({
+  spec_version: '0.0.0',
+  registry_fingerprint: '0a1b2c3d4e5f',
+  web_schema_version: '0.5',
+});
 const SCORE = JSON.stringify({
   tier: 'registry',
   scorecard_url: 'https://fixture.invalid/score/ripgrep',
@@ -96,6 +103,13 @@ const ARCHIVE_DIGEST = `sha256:${createHash('sha256').update(ARCHIVE_BYTES).dige
 const LOGIN_REDIRECT = 'https://team.cloudflareaccess.com/cdn-cgi/access/login/fixture';
 
 const PROD = ['--env', 'prod', '--prod-url', 'https://fixture.invalid'];
+const STAGING_ORIGIN = (() => {
+  const origin = readFileSync(join(REPO_ROOT, 'scripts/release/release.env'), 'utf8').match(
+    /^STAGING_URL_DEFAULT="([^"]+)"$/m,
+  )?.[1];
+  if (!origin) throw new Error('scripts/release/release.env names no STAGING_URL_DEFAULT');
+  return origin;
+})();
 const STAGING = ['--env', 'staging', '--staging-url', 'https://fixture.invalid'];
 
 // 264 KB, past twice the 64 KB pipe buffer, so a writer feeding `grep -q` is still
@@ -148,6 +162,7 @@ function postflight(
     writeFileSync(join(bin, 'home.html'), home);
     writeFileSync(join(bin, 'scorecards.html'), scorecards);
     writeFileSync(join(bin, 'score.json'), SCORE);
+    writeFileSync(join(bin, 'signal.json'), SIGNAL);
     writeFileSync(join(bin, 'sitemap.xml'), sitemap);
     writeFileSync(join(bin, 'urls.log'), '');
     writeFileSync(join(bin, 'walk.log'), '');
@@ -186,6 +201,7 @@ describe('postflight pages gate', () => {
     const { status, output } = postflight(HOME, SCORECARDS);
     expect(output).toContain('home page renders (has hero__title)');
     expect(output).toContain('/scorecards renders (has lrow)');
+    expect(output).toContain('/api/web-audit/version serves the version signal');
     expect(status).toBe(0);
   });
 
@@ -322,6 +338,19 @@ describe('postflight gates that read staging through CF Access', () => {
     expect(output).not.toContain('no CF Access service token');
     expect(urls.length).toBeGreaterThan(0);
     expect(credentials).toContain('config carries the secret');
+  });
+
+  // Every other staging case targets a host the smoke refuses to send credentials to.
+  test('pages against the staging origin sends the version-signal request with the token, and no child sees it', () => {
+    const { status, output, credentials, children } = postflight(HOME, SCORECARDS, {
+      args: ['--env', 'staging', '--staging-url', STAGING_ORIGIN],
+      token: true,
+    });
+    expect(output).toContain(`${STAGING_ORIGIN}/api/web-audit/version serves the version signal`);
+    expect(credentials).toContain(`secret sent to ${STAGING_ORIGIN}/api/web-audit/version`);
+    expect(credentials).not.toContain('secret in environment');
+    expect(children).toEqual([]);
+    expect(status).toBe(0);
   });
 
   test('sitemap fails an entry whose transfer failed after it answered 200', () => {
