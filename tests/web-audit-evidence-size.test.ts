@@ -1,12 +1,13 @@
 // A row's evidence is stored in the scorecard and served on every surface,
-// and some rows build it from a list the audited site writes. Each case
-// hands one such row a list as long as its read cap allows and holds the
+// and some rows build it from a list the audited site writes. Each case that
+// runs a row hands it a list as long as its read cap allows and holds the
 // evidence under a fixed size, without moving the row's status.
 
 import { describe, expect, test } from 'bun:test';
 import { loadRegistry } from '../scripts/web-audit/conformance-corpus';
 import { runWebAudit } from '../src/worker/audit-web/engine';
 import { ALWAYS_ADMIT_BUDGET } from '../src/worker/audit-web/follow-requests';
+import { cutValue } from '../src/worker/audit-web/handlers/evidence-cap';
 import { runProtectedResource } from '../src/worker/audit-web/handlers/protected-resource';
 import type { HandlerContext } from '../src/worker/audit-web/handlers/types';
 import type { WebCheck } from '../src/worker/audit-web/registry';
@@ -196,5 +197,21 @@ describe('row evidence built from a list the audited site writes stays bounded',
     const why = outcome.evidence[0].why as string[];
     expect(outcome.status).toBe('pass');
     expect(why.join('; ')).toMatch(/^authorization_servers: (https:\/\/auth\.example\.net, ){5}and \d+ more$/);
+  });
+});
+
+// Strict JSON parsers refuse a string holding half of a character pair, and
+// the scorecard is stored as JSON.
+describe('a cut value holds only whole characters', () => {
+  test('a pair straddling the limit is left out whole', () => {
+    const cut = cutValue(`${'a'.repeat(199)}\u{1F600}tail`);
+    expect(cut).toBe(`${'a'.repeat(199)}...`);
+    const encoded = JSON.stringify(cut);
+    expect(encoded).not.toContain('\\ud');
+    expect(JSON.parse(encoded)).toBe(cut);
+  });
+
+  test('a pair ending at the limit is kept whole', () => {
+    expect(cutValue(`${'a'.repeat(198)}\u{1F600}tail`)).toBe(`${'a'.repeat(198)}\u{1F600}...`);
   });
 });
