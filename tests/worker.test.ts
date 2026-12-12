@@ -1435,3 +1435,34 @@ describe('worker.fetch — agent-friendly 404', () => {
     expect(md).not.toContain('https://anc.dev');
   });
 });
+
+// includeSubDomains and preload are left off: each commits more than this host
+// to HTTPS, which is the domain owner's call.
+describe('worker.fetch — Strict-Transport-Security', () => {
+  beforeEach(() => {
+    _resetIndexCache();
+  });
+
+  test.each([
+    ['a page', 'https://anc.dev/p1'],
+    ['a canonical-host redirect', 'https://www.anc.dev/p1'],
+    ['the protocol endpoint', 'https://anc.dev/mcp'],
+    ['a static asset', 'https://anc.dev/fonts/inter.woff2'],
+  ])('%s over https carries max-age only', async (_name, url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+  });
+
+  // HSTS covers every port of a host, so a local https check must not pin
+  // every localhost dev server to https for a year.
+  test.each([
+    'http://anc.dev/p1',
+    'http://localhost:8787/p1',
+    'https://localhost:8787/p1',
+    'https://127.0.0.1:8787/p1',
+    'https://[::1]:8787/p1',
+  ])('%s carries none', async (url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBeNull();
+  });
+});
