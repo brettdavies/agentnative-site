@@ -619,9 +619,11 @@ const ALL_IDS = [
 
 const HUGE_TOOLS = { tools: Array.from({ length: 1200 }, (_, i) => ({ name: `tool-${i}`, description: 'x'.repeat(48), inputSchema: {} })) };
 
-// Lists longer than a row names and values longer than it prints. The cut counts UTF-16 code units, so the character
-// outside the Basic Multilingual Plane makes a count of bytes or code points cut somewhere else.
-const LONG_SERVER_NAME = `example \u{1D538} ${'n'.repeat(220)}`;
+// Lists longer than a row names and values longer than it prints. The cut keeps at most 200 UTF-16 code units and
+// never half a surrogate pair. In the server name the early character outside the Basic Multilingual Plane makes a
+// count of bytes or code points end somewhere else, and the second takes the 200th and 201st units, so a cut that
+// keeps the first half prints a different value.
+const LONG_SERVER_NAME = `example \u{1D538} ${'n'.repeat(188)}\u{1D538}${'n'.repeat(20)}`;
 const MANY_VERSIONS_DISCOVER_RESULT = {
   ...DISCOVER_RESULT,
   supportedVersions: [MODERN_PROTOCOL, `2025-11-25-${'v'.repeat(220)}`, LEGACY_PROTOCOL, UNSUPPORTED_PROTOCOL, '2025-11-25', '2024-11-05', '2024-10-07'],
