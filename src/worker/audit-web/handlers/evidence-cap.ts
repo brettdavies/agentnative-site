@@ -12,8 +12,15 @@ export function firstFew(items: readonly string[]): string[] {
   return [...items.slice(0, EVIDENCE_LIST_LIMIT), `and ${rest} more`];
 }
 
-/** A value the audited site chose, of whatever JSON type, as text cut to a fixed length. */
+/**
+ * A value the audited site chose, of whatever JSON type, as text cut at a
+ * fixed length. The cut never splits a surrogate pair: strict JSON parsers
+ * refuse half of one.
+ */
 export function cutValue(value: unknown): string {
   const text = String(value);
-  return text.length > EVIDENCE_VALUE_LENGTH ? `${text.slice(0, EVIDENCE_VALUE_LENGTH)}...` : text;
+  if (text.length <= EVIDENCE_VALUE_LENGTH) return text;
+  const last = text.charCodeAt(EVIDENCE_VALUE_LENGTH - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? EVIDENCE_VALUE_LENGTH - 1 : EVIDENCE_VALUE_LENGTH;
+  return `${text.slice(0, end)}...`;
 }
