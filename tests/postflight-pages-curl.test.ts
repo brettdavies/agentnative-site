@@ -17,6 +17,13 @@ const SCORE = JSON.stringify({
   spec_version: '0.0.0',
 });
 
+const SIGNAL = JSON.stringify({
+  spec_version: '0.0.0',
+  registry_fingerprint: '0a1b2c3d4e5f',
+  web_schema_version: '0.5',
+});
+const SIGNAL_ANSWER = `HTTP/1.1 200 OK\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${SIGNAL.length}\r\nconnection: close\r\n\r\n${SIGNAL}`;
+
 type Answer =
   | 'page'
   | 'score'
@@ -89,6 +96,7 @@ async function gate({ home = ['page'], score = ['score'], token = false, staging
         if (!start) return;
         if (start[1] === '/') socket.write(answer(home[Math.min(served.home++, home.length - 1)]));
         else if (start[1] === '/api/score') socket.write(answer(score[Math.min(served.score++, score.length - 1)]));
+        else if (start[1] === '/api/web-audit/version') socket.write(SIGNAL_ANSWER);
         else socket.write(answer('page'));
         socket.end();
       },
