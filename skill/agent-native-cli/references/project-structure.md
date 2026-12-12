@@ -87,8 +87,7 @@ and diagnostic messages throughout the codebase.
 ## Testing Patterns
 
 The behavioral contract (what to assert per principle, the language-to-harness table, and the adaptable OSS test files)
-lives in [`testing.md`](./testing.md). This section covers only the Rust-specific hermetic-test architecture, which both
-bird and xurl-rs share.
+lives in [`testing.md`](./testing.md). This section covers only the Rust-specific hermetic-test architecture.
 
 **Wiremock for API mocking.** Use the `wiremock` crate to create mock HTTP servers in tests. Register request matchers
 and response templates, then point the tool at the mock server's URL instead of the real API. This makes tests hermetic:
