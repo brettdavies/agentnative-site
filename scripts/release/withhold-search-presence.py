@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Remove the search-presence monitor from a release tree.
+
+The monitor is complete on `dev` and withheld from releases. On `main`, the
+default branch, its workflow runs after every production deploy and every
+Monday, and what it needs is not in place: the `search-presence.toml` site
+config, the features it calls on the skill repo's `main`, and the
+`search-presence` environment. Every run would fail, and the first would create
+the environment with no branch policy.
+
+Run this against a `release/*` branch after the overlay and before the
+guarded-path strip, which removes this script. `dev` keeps every line, so the
+monitor ships whole once those are in place and this script is deleted.
+
+Usage:
+    scripts/release/withhold-search-presence.py [--check]
+
+    --check   Report what would change and exit non-zero if anything would,
+              without writing. It runs the residue scan on the tree the
+              removals would leave, so a clean --check predicts a clean cut.
+
+Exit codes: 0 applied (or already clean); 1 drift or a residue scan that could
+not run, see stderr; 2 --check found pending changes and no residue.
+
+The monitor owns only whole files, so the cut only deletes. Drift is a hard
+error, never a skip: a test matched by a deletion glob that is not the
+monitor's, or a reference to the monitor that survives the deletions. The
+residue scan reads `.github/` and otherwise skips what `rg` skips by default
+(hidden, gitignored and binary files). It also skips `bun.lock`,
+`node_modules`, `dist`, this script, the guarded paths, which never reach
+`main`, and top-level `scorecards/*.json`, which is audit data.
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+
+# Globs for the files the monitor owns outright.
+DELETE = (
+    ".github/workflows/search-presence-monitor.yml",
+    "docs/runbooks/search-presence-monitor.md",
+    "scripts/search-presence/**/*",
+    "tests/fixtures/search-presence/**/*",
+    "tests/search-presence-*.test.ts",
+)
+
+# Nothing in a withheld tree may mention these. The bare name stays allowed: the
+# view tally counts the skill's page walk under it, and that code ships.
+RESIDUE = (
+    "search-presence-monitor",
+    "scripts/search-presence",
+    "fixtures/search-presence",
+    r"\./search-presence/",
+    r"search-presence-[a-z]+\.test",
+)
+PATTERN = "|".join(RESIDUE)
+
+# Scorecard JSON is audit output about third-party CLIs, whose evidence strings
+# can name a marker.
+AUDIT_DATA = re.compile(r"^scorecards/[^/]+\.json$")
+
+SELF = "scripts/release/withhold-search-presence.py"
+
+
+class ScanError(Exception):
+    pass
+
+
+def _owned() -> list[str]:
+    return sorted({p.relative_to(REPO).as_posix() for glob in DELETE for p in REPO.glob(glob) if p.is_file()})
+
+
+def _survivors(deleted: set[str]) -> list[str]:
+    """Lists the paths outside `deleted` that carry a marker."""
+    found = subprocess.run(
+        # `.github` is named because rg skips hidden directories, and a workflow
+        # is what runs the monitor.
+        ["rg", "-l", "--glob", "!bun.lock", "--glob", "!node_modules", "--glob", "!dist", "-e", PATTERN, ".", ".github"],
+        cwd=REPO,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if found.returncode not in (0, 1):  # 1 is no match, which is the good case; a signal death is negative
+        raise ScanError(f"rg exited {found.returncode}: {found.stderr.strip()}")
+    guarded = subprocess.run(
+        [str(REPO / "scripts/release/guarded-paths.sh")],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    guarded_re = re.compile(guarded) if guarded else None
+    paths = (line.removeprefix("./") for line in found.stdout.splitlines())
+    return [
+        p
+        for p in paths
+        if p != SELF and p not in deleted and not AUDIT_DATA.match(p) and not (guarded_re and guarded_re.search(p))
+    ]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--check", action="store_true", help="report without writing")
+    args = ap.parse_args()
+
+    owned = _owned()
+
+    # A deletion glob can match a test of shipping code, which names no marker.
+    foreign = [p for p in owned if p.endswith(".test.ts") and not re.search(PATTERN, (REPO / p).read_text())]
+    if foreign:
+        for p in foreign:
+            print(f"DRIFT: {p}: removes tests the monitor does not own", file=sys.stderr)
+        print("\nThe monitor changed shape on dev. Update this script to match before cutting.", file=sys.stderr)
+        return 1
+
+    if owned and not args.check:
+        subprocess.run(["trash", *owned], cwd=REPO, check=True)
+
+    try:
+        survivors = _survivors(set(owned))
+    except ScanError as e:
+        print(f"ERROR: the residue scan could not run: {e}", file=sys.stderr)
+        return 1
+    if survivors:
+        print("DRIFT: search-presence monitor references survive in:", file=sys.stderr)
+        for p in survivors:
+            print(f"  {p}", file=sys.stderr)
+        return 1
+
+    if not owned:
+        print("search-presence monitor already withheld from this tree")
+        return 0
+    if args.check:
+        print(f"would withhold the search-presence monitor ({len(owned)} change(s)):")
+        for p in owned:
+            print(f"  delete {p}")
+        return 2
+    print(f"withheld the search-presence monitor ({len(owned)} change(s)); no references survive")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
