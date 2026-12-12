@@ -32,7 +32,6 @@ All notable changes to this project will be documented in this file.
 - Expand the `/fix/robots`, `/fix/sitemap` and `/fix/content-signals` pages with the failure each file prevents, a working example, and how to verify it. by @brettdavies in [#647](https://github.com/brettdavies/agentnative-site/pull/647)
 - Change the `robots` web check so a site that answers `/robots.txt` with an HTML page, such as a single-page app shell, fails it and scores lower. by @brettdavies in [#648](https://github.com/brettdavies/agentnative-site/pull/648)
 - Change the `sitemap` web check so `/sitemap.xml` no longer passes on any `200`: it needs an XML sitemap, an RSS or Atom feed, or a line that is a URL, and an HTML page never passes. Sites that fail it score lower.
-- Remove `bird` from the CLI leaderboard and registry, as it is retired in favor of `xr`. `/score/bird` and `/badge/bird.svg` answer 404, like any binary with no audit. by @brettdavies in [#653](https://github.com/brettdavies/agentnative-site/pull/653)
 
 ### Fixed
 
