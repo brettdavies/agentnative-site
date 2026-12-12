@@ -40,7 +40,7 @@ Settled by Brett. Not reopened here.
 | A1     | Start fresh from Search Console's current index state; no earlier tracker carries over.                                                                                                                                                                       | The Google pass (KTD8), K1           |
 | A2     | The queue and the request log live in `~/dev/agentnative-site/.context/search-presence/` only (no GitHub issue, no vault copy). The log records each URL, the date requested, and its status before and after.                                                | The Google pass (KTD8), § Files      |
 | A3     | A queue after each production release, plus a weekly batch while a backlog remains. Brett clicks "Request indexing" himself.                                                                                                                                  | The Google pass (KTD8)               |
-| A4     | Business order: core pages, then the best-known scorecards (ripgrep, jq, gh), then `/fix/` pages, then the rest.                                                                                                                                              | K4, S1, KTD9                         |
+| A4     | Business order: core pages, then `/fix/` pages, then the best-known scorecards (ripgrep, jq, gh), then the rest.                                                                                                                                              | K4, S1, KTD9                         |
 | A5     | Index state read through OpenSEO `inspect_urls` over the existing Search Console connection.                                                                                                                                                                  | The Google pass (KTD8), K1           |
 | B1     | Indexes: Google, Bing, Brave, Common Crawl. Not Yandex.                                                                                                                                                                                                       | Google: KTD8. Bing, Brave, Common Crawl: S2, K3, K5 |
 | B2, B5 | Answer engines: Anthropic only, through `answer_engines.py --lane anthropic` and its budget. No new spend: Perplexity, OpenAI, Exa and xAI stay off.                                                                                                         | K5, KTD10, S1, Decision 1            |
@@ -213,12 +213,12 @@ name = "core"
 paths = ["/*", "!/score/*", "!/fix/*"]
 
 [[queue.tiers]]
-name = "top-scorecards"
-paths = ["/score/ripgrep", "/score/jq", "/score/gh"]
-
-[[queue.tiers]]
 name = "fix"
 paths = ["/fix/*"]
+
+[[queue.tiers]]
+name = "top-scorecards"
+paths = ["/score/ripgrep", "/score/jq", "/score/gh"]
 ```
 
 A URL's tier is the first tier with a matching pattern; it matches when a positive pattern matches its path and no `!` pattern does (`fnmatch`, where `*` crosses `/`). Unmatched URLs form a final tier, `rest`. Inside a tier the skill's priority order holds, then sitemap order.
