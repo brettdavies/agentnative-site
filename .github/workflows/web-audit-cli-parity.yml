@@ -13,8 +13,9 @@
 # Triggers:
 #   pull_request       a change to the contract, or to this report.
 #   workflow_dispatch  `gh workflow run web-audit-cli-parity.yml --ref <site branch>
-#                      -f cli_ref=<cli ref>` reports that branch's contract against
-#                      another CLI ref, with a job summary and no comment.
+#                      -f cli_ref=<branch or tag>` reports that branch's contract
+#                      against another CLI branch or tag, with a job summary and no
+#                      comment.
 
 name: web-audit-cli-parity
 
@@ -29,7 +30,7 @@ on:
   workflow_dispatch:
     inputs:
       cli_ref:
-        description: agentnative-cli ref to build
+        description: agentnative-cli branch or tag to build; a dispatched run reports in its job summary, not a PR comment
         required: false
         default: dev
         type: string
@@ -72,6 +73,16 @@ jobs:
         with:
           bun-version-file: .bun-version
 
+      # GitHub also resolves a commit SHA or a pull ref from the CLI repo's forks.
+      - name: Accept only a branch or tag of the CLI repo as the CLI ref
+        id: cli-ref
+        run: |
+          if [[ $CLI_REF =~ ^[0-9a-fA-F]{7,40}$ ]] \
+            || { [[ $CLI_REF == refs/* ]] && [[ $CLI_REF != refs/heads/* ]] && [[ $CLI_REF != refs/tags/* ]]; }; then
+            echo 'error: cli_ref must name a branch or tag of brettdavies/agentnative-cli' >&2
+            exit 1
+          fi
+
       - name: Check out the CLI
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +121,8 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: cli
+          # A PR run saves into its own scope; a dispatch's scope is a branch other runs restore.
+          save-if: ${{ github.event_name == 'pull_request' }}
 
       # The dump's suite runs alone with the dump paths set: tests/web_audit_bump.rs
       # drives a cargo shim that writes fixture data to whatever those variables name,

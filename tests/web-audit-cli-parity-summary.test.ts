@@ -714,6 +714,44 @@ describe('the workflow', () => {
     expect(post?.run).not.toContain('needs.report.outputs');
   });
 
+  test('cli_ref is accepted only when it names a branch or tag of the CLI repo, before the CLI checkout', () => {
+    const steps = doc.jobs.report.steps;
+    const gate = steps.findIndex((step) => step.id === 'cli-ref');
+    const checkout = steps.findIndex((step) => step.with?.repository === 'brettdavies/agentnative-cli');
+    expect(gate).toBeGreaterThan(-1);
+    expect(checkout).toBeGreaterThan(gate);
+    const script = steps[gate]?.run ?? '';
+    expect(script).not.toContain('${{');
+    const accepts = (ref: string): boolean =>
+      Bun.spawnSync(['bash', '-c', script], { env: { ...process.env, CLI_REF: ref } }).exitCode === 0;
+    for (const ref of [
+      'dev',
+      'main',
+      'feat/web-audit-contract-repin',
+      'refs/heads/dev',
+      'refs/tags/v0.4.0',
+      'v0.4.0',
+    ]) {
+      expect(accepts(ref)).toBe(true);
+    }
+    for (const ref of [
+      'refs/pull/300/head',
+      'refs/pull/300/merge',
+      'refs/remotes/origin/dev',
+      '148e458',
+      '148e458da17c',
+      '148e458da17cb2e9c1a0b7a1d1f2f0a6f1e3a9c1',
+    ]) {
+      expect(accepts(ref)).toBe(false);
+    }
+  });
+
+  test('a dispatch never saves the CLI build cache: only a PR run saves it, into its own scope', () => {
+    const cache = doc.jobs.report.steps.find((step) => step.uses?.startsWith('Swatinem/rust-cache@'));
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, not a template
+    expect(cache?.with?.['save-if']).toBe("${{ github.event_name == 'pull_request' }}");
+  });
+
   test('crate downloads stay on HTTP/1.1, as the CLI needs on hosted runners', () => {
     expect(doc.jobs.report.env?.CARGO_HTTP_MULTIPLEXING).toBe('false');
   });
