@@ -960,15 +960,6 @@ tools:
     install: brew install brettdavies/tap/agentnative
     description: Audit CLI tools against the agent-native standard
 
-  - name: bird
-    repo: brettdavies/bird
-    binary: bird
-    language: Rust
-    tier: notable
-    creator: Brett Davies
-    install: brew install brettdavies/tap/bird
-    description: Rust CLI for the X (Twitter) API
-
   - name: xr
     repo: brettdavies/xurl-rs
     binary: xr
