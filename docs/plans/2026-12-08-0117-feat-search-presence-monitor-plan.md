@@ -15,10 +15,10 @@ topic: search-presence-monitor
 
 - **Objective:** a GitHub Actions workflow in agentnative-site measures anc.dev's standing in Bing, Brave, Common Crawl and Anthropic's web search, and what anc.dev serves crawlers, after every production release and every week, with no Claude session. It starts once the deploy run has finished and never holds the release. After each release it sends the added and changed URLs to IndexNow, picked from the live sitemap. A run that finds something worse fails, and GitHub's failure email is the alert. Google index state, the Request-indexing queue and the request log stay with a Claude session that reads Google through OpenSEO (C1).
 - **Means:** one new workflow, `search-presence-monitor.yml`, and a small TypeScript orchestrator under `scripts/search-presence/` (S2) run the search-presence skill, checked out read-only from the private agent-skills repo. Three skill units finish the measures (K3 Common Crawl, K5 the fleet's settings, K6 worse detection); K1, K2 and K4 are on agent-skills `main` and change nothing here. S1 commits the site config. D3 reverts the dotfiles timer units D1 and D2, which nothing runs.
-- **Authority:** Brett's answers (A1 to A5, B1 to B9 of 2026-12-08; B6, C1 and C2 of 2026-12-10) are settled requirements. Key Technical Decisions bind mechanism, and units override neither. Two decisions wait on Brett (§ Decisions for Brett); the units they touch say which answer changes what.
+- **Authority:** Brett's answers (A1 to A5, B1 to B9 of 2026-12-08; B6, C1, C2 and C3 of 2026-12-10; A4's order of 2026-12-11) are settled requirements. Key Technical Decisions bind mechanism, and units override neither. Decisions 1, 2 and 3 are answered (§ Decisions for Brett).
 - **Execution profile:**
-  - agentnative-site: two PRs (S1, S2) from `feat/` branches cut from `dev`, squash-merged to `dev`. The workflow acts only from `main`, so it starts with the first production release that carries S1 and S2.
-  - agent-skills: K3 (#279) and K5 land as built; K6 is one PR to `main` on top of them.
+  - agentnative-site: two PRs (S1, S2) from `feat/` branches cut from `dev`, squash-merged to `dev`. S2 is on `dev` (#633, dde9b62); S1 waits on K5. The workflow acts only from `main`, so it starts with the first production release that carries S2, and Decision 3 settles which release that is.
+  - agent-skills: K3 (#279) and K5 (#282) are open and land as built; K6 is one PR to `main` on top of them.
   - dotfiles: one PR (D3) from a `fix/` branch cut from `dev`.
   - § Operator steps: the environment and its secrets, the notification check, the first run, and the session's Google pass.
 - **Stop conditions:**
@@ -40,7 +40,7 @@ Settled by Brett. Not reopened here.
 | A1     | Start fresh from Search Console's current index state; no earlier tracker carries over.                                                                                                                                                                       | The Google pass (KTD8), K1           |
 | A2     | The queue and the request log live in `~/dev/agentnative-site/.context/search-presence/` only (no GitHub issue, no vault copy). The log records each URL, the date requested, and its status before and after.                                                | The Google pass (KTD8), § Files      |
 | A3     | A queue after each production release, plus a weekly batch while a backlog remains. Brett clicks "Request indexing" himself.                                                                                                                                  | The Google pass (KTD8)               |
-| A4     | Business order: core pages, then `/fix/` pages, then the best-known scorecards (ripgrep, jq, gh), then the rest.                                                                                                                                              | K4, S1, KTD9                         |
+| A4     | Business order: core pages, then `/fix/` pages, then the best-known scorecards (ripgrep, jq, gh), then the rest. Brett (2026-12-11), on the Fleet page: "they are website content that should be indexed before scorecards".                                                                                                                                              | K4, S1, KTD9                         |
 | A5     | Index state read through OpenSEO `inspect_urls` over the existing Search Console connection.                                                                                                                                                                  | The Google pass (KTD8), K1           |
 | B1     | Indexes: Google, Bing, Brave, Common Crawl. Not Yandex.                                                                                                                                                                                                       | Google: KTD8. Bing, Brave, Common Crawl: S2, K3, K5 |
 | B2, B5 | Answer engines: Anthropic only, through `answer_engines.py --lane anthropic` and its budget. No new spend: Perplexity, OpenAI, Exa and xAI stay off.                                                                                                         | K5, KTD10, S1, Decision 1            |
@@ -59,7 +59,7 @@ Two notes on how these combine:
 - **B8's transport.** B8 names OpenSEO, and a GitHub runner cannot reach OpenSEO, which runs on a tailnet host. OpenSEO's anc.dev project key is the key the site serves from its committed key file (KTD4), so the workflow sends to IndexNow directly with that key, and B8's what and when hold unchanged. The coordinating brief names this route, provided OpenSEO's sends use the same key, which they do (KTD4). A direct send does not appear in OpenSEO's send history; the run's `submit.json` artifact is its record.
 - **B9 stop rule (Brett, 2026-12-08):** the submit form's automatic proof-of-work challenge is normal operation and does not stop the run. A visible CAPTCHA, a failed challenge, or an error page stops it.
 
-**Sources.** The quotes in B6, C1 and C2 are Brett's words in the openseo-exploration session (agentnative-site/3) on 2026-12-10. That session relayed them to this planner, B6 also through the coordinating brief, and recorded them in its findings log (`~/dev/agentnative-site/.context/openseo/findings.md`, the entries "The monitor moves to GitHub Actions" and "Two more decisions"). The text after each quote is the relaying session's reading or this plan's, not Brett's words.
+**Sources.** The quotes in B6, C1 and C2 are Brett's words in the openseo-exploration session (agentnative-site/3) on 2026-12-10, and A4's quote is his words there on 2026-12-11. That session relayed them to this planner, B6 also through the coordinating brief, and recorded them in its findings log (`~/dev/agentnative-site/.context/openseo/findings.md`, the entries "The monitor moves to GitHub Actions" and "Two more decisions"). The text after each quote is the relaying session's reading or this plan's, not Brett's words. A4's quote asked for the Fleet page's `/fix/` pages to come before its scorecards; reading it as the business order for every queue (KTD9) is this plan's reading.
 
 ---
 
@@ -85,6 +85,8 @@ The skill was read at agent-skills `main` f3c83f9 (2026-12-10), with K1 (3d9cd0c
 | Google, the queue, the request log (A1 to A5) | K1 (`coverage.py --google-via openseo`), K4 (`report.py queue`, `request_log.py`), OpenSEO's MCP tools in a session                           | None: a session runs them (KTD8)                                                                                                    |
 | The dotfiles timer                          | D1 (#569) and D2 (#570) on dotfiles `dev`, neither stowed nor enabled                                                                            | **D3** reverts both                                                                                                                 |
 
+S2's rows are built on `dev` (#633) and reach `main` with the release that carries S2 (Decision 3).
+
 What the workflow deliberately does not use: OpenSEO and every Google path (C1); `report.py issue` (A2 forbids a GitHub issue); `submit.py`'s Bing URL and Google sitemap channels (B8 names IndexNow only); `core_web_vitals.py` (not in B1); every answer-engine lane but Anthropic and Brave; and the org's reusable `search-presence.yml`, whose one step is the same `audit_indexability.py --config` the fleet's `audit` step runs, so calling both would audit twice.
 
 ---
@@ -107,7 +109,7 @@ What the workflow deliberately does not use: OpenSEO and every Google path (C1);
 
   `monitor.ts` refuses a `sha` or `dry_run: false` with `mode: weekly`, and a `sha` that is not 40 hex, with `usage` (next step: `git rev-parse <sha>`), so no input is ignored silently.
 
-`workflow_run` and `schedule` run only from the workflow file on the default branch, so the workflow acts once S1 and S2 reach `main`. In a public repository GitHub disables a scheduled workflow after 60 days without repository activity; this repository is active every week.
+`workflow_run` and `schedule` run only from the workflow file on the default branch, so the workflow acts once S2 reaches `main` (Decision 3). In a public repository GitHub disables a scheduled workflow after 60 days without repository activity; this repository is active every week.
 
 ### KTD2: A release is the production deployment whose status names the deploy run
 
@@ -201,7 +203,7 @@ gh run download <run-id> --repo brettdavies/agentnative-site --name search-prese
 
 ### KTD8: Google index state, the queue and the request log stay with a session
 
-C1 keeps Google out of the workflow. A Claude session (the prime or openseo-exploration) reads Google after each production release, and weekly while a backlog remains, through OpenSEO's `inspect_urls` over the session's MCP connection, as it did for the interim release and R1. It writes `queue.tsv` in A4's order, keeps the request record (D11 is open in openseo-exploration's decision list and outside this plan), and pulls the workflow's report (KTD7). The plan builds nothing more for it: K1's `coverage.py --google-via openseo` and K4's `report.py queue` and `request_log.py` are on agent-skills `main` for a session that wants the skill's form of the same work. S1 sets no `[google] via`, so the workflow's fleet run finds no Google identity, runs coverage for Bing alone, and adds no deploy-queue step (it gets no `--deployed-at`).
+C1 keeps Google out of the workflow. A Claude session (the prime or openseo-exploration) reads Google after each production release, and weekly while a backlog remains, through OpenSEO's `inspect_urls` over the session's MCP connection, as it did for the interim release, R1 and R2. Brett requests indexing from the Fleet page, a claude.ai artifact the session rebuilds from each read: each property's sitemap URLs with Search Console's state and inspection link, grouped and ranked in A4's order. A tick there records the request in the page's shared `requests` collection, which is Brett's request record: 85 requests on 2026-12-11, 55 of them on anc.dev, the newest 11 ticked on 2026-12-10. `queue.tsv` and `requests.tsv` hold the skill's form of the same work, and `requests.tsv` holds no request; D11, open in openseo-exploration's decision list and outside this plan, decides how the page's requests reach the skill's log. The session also pulls the workflow's report (KTD7). The plan builds nothing more for it: K1's `coverage.py --google-via openseo` and K4's `report.py queue` and `request_log.py` are on agent-skills `main` for a session that wants the skill's form of the same work. S1 sets no `[google] via`, so the workflow's fleet run finds no Google identity, runs coverage for Bing alone, and adds no deploy-queue step (it gets no `--deployed-at`).
 
 ### KTD9: Business order is a list of path tiers in the site config
 
@@ -221,7 +223,7 @@ name = "top-scorecards"
 paths = ["/score/ripgrep", "/score/jq", "/score/gh"]
 ```
 
-A URL's tier is the first tier with a matching pattern; it matches when a positive pattern matches its path and no `!` pattern does (`fnmatch`, where `*` crosses `/`). Unmatched URLs form a final tier, `rest`. Inside a tier the skill's priority order holds, then sitemap order.
+A URL's tier is the first tier with a matching pattern; it matches when a positive pattern matches its path and no `!` pattern does (`fnmatch`, where `*` crosses `/`). Unmatched URLs form a final tier, `rest`. Inside a tier the skill's priority order holds, then sitemap order. The Fleet page ranks anc.dev's URLs in this order.
 
 ### KTD10: Answer engines run at full depth weekly and at key-page depth after a release
 
@@ -233,13 +235,13 @@ The brave lane's domain inventory (E10) sends `site:anc.dev` searches at 20 resu
 
 ### Decided from evidence
 
-- **Bing pace 8 s.** On 2026-11-14 a 5 s pace was throttled after 19 lookups, and an 8 s pace finished 174 unthrottled (`findings.md`). K5 changes the default.
+- **Bing pace 8 s.** On 2026-11-14 a 5 s pace was throttled after 19 lookups, and an 8 s pace finished 174 unthrottled (`findings.md`). On 2026-12-11 a 5 s pace was throttled on its first lookup, and an 8 s pace then read all 242 sitemap URLs unthrottled. K5 changes the default.
 - **Coverage `--max 300`.** The sitemap lists 242 URLs on 2026-12-10; fleet's default of 100 would take three runs to cover it.
 - **Weekly coverage at `--max-age 6`.** At the 7-day default, URLs read late in last week's 33-minute pass are not yet due and would wait 14 days (`_coverage.py` `due`). Release runs keep the default.
 - **Same-day ties go to the skill's ledger.** 19 of 53 production deployments went out on the same UTC day as the one before, and on R2 a date-only rule would have resent 84 unchanged pages (KTD3). `submit.py` already fingerprints every URL it is given against its ledger, so the orchestrator keeps no hash of its own and reads no page.
 - **Rescore changes go out with the next release.** A curated web scorecard's lastmod is its `scored_at`, so KTD3 picks a weekly rescore up at the next release run. The rescore `deploy.yml` starts after each production deploy runs asynchronously, so scorecards it finishes after the monitor reads the sitemap also go out with the next release. A weekly run only previews (B8 names releases).
 - **A release whose IndexNow did not go out fails its run and keeps the baseline.** The next release run's selection still finds those pages, and a dispatch with `dry_run: false` sends them sooner. No retry loop.
-- **Removed URLs go to IndexNow when they answer 404, 410 or a redirect (C3).** The IndexNow documentation asks for exactly those URLs, so engines drop or move them; IndexNow's 200 means only that the URL was received. `submit.py` skips every URL that does not answer 200, so a removed URL cannot go through it: the orchestrator sends removed URLs itself, in one direct POST (release step 3b). A removed URL that still answers 200 is listed in the report and not sent. `/score/xsv` left the sitemap at R2 and answers 404.
+- **Removed URLs go to IndexNow when they answer 404, 410 or a redirect (C3).** The IndexNow documentation asks for exactly those URLs, so engines drop or move them; IndexNow's 200 means only that the URL was received. `submit.py` skips every URL that does not answer 200, so a removed URL cannot go through it: the orchestrator sends removed URLs itself, in one direct POST (release step 3b). A removed URL that still answers 200 is listed in the report and not sent. `/score/xsv` left the sitemap at R2 and answers 404. On `dev`, `/fix/ai-catalog` redirects to `/fix/ard` (#636) and `/fix/well-known-mcp-card` to `/fix/mcp-server-card` (#647), so both leave the sitemap with the next release and answer a redirect.
 - **A cold release run sends its fallback.** The CI tool state note has lost state fail toward doing less, against an "everything changed" flood. KTD3's fallback is no flood: it is bounded by the previous production deployment's day, 240 pages at R2 against 156 that changed. Holding it back for a dispatch would send the same set later, with an empty ledger to filter it, and would raise an alert B7 does not allow (nothing got worse) while B8 asks for an automatic send. The devex review proposed the hold and the doc review the send; the send follows B7 and B8. O3 watches the first live run.
 - **State comes only from this workflow's runs on `main`.** Any run in the repository can upload an artifact by that name (KTD5); 8 workflows here run on `pull_request`, and fork PRs from returning contributors run without approval (`actions/permissions/fork-pr-contributor-approval` reads `first_time_contributors`).
 - **The skill is read at agent-skills `main`.** agent-skills is first-party, and the org's reusable workflow reads it the same way; a pinned commit would need a site PR for each skill change. A skill PR that changes a flag or a JSON field `monitor.ts` reads names this workflow as a consumer in its body, and S2's fixtures record the skill commit their outputs came from.
@@ -259,9 +261,9 @@ The brave lane's domain inventory (E10) sends `site:anc.dev` searches at 20 resu
 | `search-presence-monitor`, release        | After each `deploy` run on `main` that deployed production | KTD3's selection, IndexNow, a fleet run at release depth, worse detection, the report                                                                   | Environment `search-presence` (Decision 1); the IndexNow key from the checkout |
 | `search-presence-monitor`, weekly         | Monday 09:37 UTC                                           | A preview of the next release's send, a fleet run at full depth, worse detection, the report                                                            | Same                                                                        |
 | `search-presence-monitor`, dispatch       | By hand                                                    | Either mode; release mode sends nothing unless `dry_run` is false                                                                                       | Same                                                                        |
-| A Claude session (the prime or openseo-exploration) | After each production release, and weekly while a backlog remains | Google index state through OpenSEO, `queue.tsv`, the request record, the report pull                                                        | The session's OpenSEO connection                                            |
+| A Claude session (the prime or openseo-exploration) | After each production release, and weekly while a backlog remains | Google index state through OpenSEO, the Fleet page's rebuild, the report pull                                                        | The session's OpenSEO connection                                            |
 | The brave-submit session                  | Daily until every sitemap URL is submitted                 | B9's form submissions; its `brave-index.tsv` checks                                                                                                     | A browser; the free Brave key locally                                       |
-| Brett, by hand                            | Whenever `queue.tsv` has rows                              | Request indexing in Search Console                                                                                                                      | His Google account                                                          |
+| Brett, by hand                            | Whenever the Fleet page lists URLs to request              | Request indexing in Search Console, ticked on the Fleet page                                                                                                      | His Google account                                                          |
 
 ### The release run, in order
 
@@ -347,10 +349,11 @@ Written by sessions and by the report pull; the workflow never writes here.
 | --------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `search-presence.toml` (repo root)            | The site config, committed (S1). The workflow reads the copy on `main`                  |
 | `~/.local/state/search-presence/`             | The skill's state for local and session runs, apart from the workflow's (KTD5)          |
+| The Fleet page (a claude.ai artifact)         | Each property's sitemap URLs with Google's state in A4's order, and Brett's request record, its `requests` collection (KTD8) |
 
 ### KTD12: The Brave log keeps the brave-submit session's format
 
-`brave-submissions.tsv` has columns `url`, `date`, `result` (`submitted`, `challenge` or `error`) and `note`; 160 rows, all `submitted`, from 2026-12-08 to 2026-12-10. The workflow does not read it: the report's Brave line is E10's count, and the submitted count belongs to the session that keeps the file.
+`brave-submissions.tsv` has columns `url`, `date`, `result` (`submitted`, `challenge` or `error`) and `note`; 281 rows, all `submitted`, from 2026-12-08 to 2026-12-10. The workflow does not read it: the report's Brave line is E10's count, and the submitted count belongs to the session that keeps the file.
 
 ---
 
@@ -379,7 +382,7 @@ The report's worse section and the job summary's first lines carry each worsenin
 
 The brave-submit session runs these from an interactive session with a browser. Brave's API has no URL-submission endpoint (the brave-submit session read its OpenAPI spec on 2026-12-10: search, admin and chat endpoints only), and the form posts through a proof-of-work worker, so submissions stay in a browser. This plan builds no runner for them.
 
-- **State on 2026-12-10:** 160 sitemap URLs submitted and 81 queued, with no challenge, at 25 s spacing. At 40 a day from 2026-12-11 the rest go on 2026-12-11, 12 and 13.
+- **State on 2026-12-10:** 241 of the 242 sitemap URLs submitted, every one but `/`, in 281 rows with no challenge at 25 s spacing: 40 on 2026-12-08, 40 on 2026-12-09 and 201 on 2026-12-10, 40 of them resubmissions of pages whose Brave copy predated that day's release.
 - **Order:** the KTD9 tiers, each in sitemap order. Each batch re-reads the live sitemap, skips URLs it no longer lists, skips a URL already `submitted`, and honors an exclude list (`/score/xsv`).
 - **Pacing:** one URL at a time, at least 25 seconds apart, at most 40 a day unless Brett raises it for a day. Waiting through the form's automatic proof-of-work is normal operation.
 - **Stop rule:** at the first visible CAPTCHA, failed challenge or error page, log the row (`challenge` or `error`, with what the page showed in `note`), stop the session, and report to Brett. Resume only on his go. Never solve, bypass or retry a challenge.
@@ -445,7 +448,7 @@ The skill's scripts keep their envelope, `{"error": {"reason", "exit_code", "mes
 
 ## Decisions for Brett
 
-Sent to agentnative-site-prime with options, a recommendation and evidence. Each unit names what its answer changes. C1 answered the Google question (outside the workflow) and with it D11 (outside the workflow, still open in openseo-exploration's list). Removed URLs go to IndexNow when they answer 404, 410 or a redirect (C3, release step 3b). Brett answered Decisions 1 and 2 on 2026-12-10; each records its answer below its options.
+Sent to agentnative-site-prime with options, a recommendation and evidence. Each unit names what its answer changes. C1 answered the Google question (outside the workflow) and with it D11 (outside the workflow, still open in openseo-exploration's list). Removed URLs go to IndexNow when they answer 404, 410 or a redirect (C3, release step 3b). Brett answered Decisions 1 and 2 on 2026-12-10 and Decision 3 on 2026-12-11; each records its answer below its options.
 
 **Decision 1: which keys go into the `search-presence` environment's secrets.**
 
@@ -467,22 +470,32 @@ Recommendation: store the Bing and Brave keys, and Anthropic (a). The two free k
 
 **Answered 2026-12-10:** (a). Brett confirmed it after reading a preview of the report and both artifacts: no output holds personal data or a credential's value.
 
+**Decision 3: how the next production release carries S2.** S2 is on `dev` (#633) and S1 is not. agent-skills `main` (22ea7cc) has neither K5 (the config's `[answers] lanes`, the release run's `--answers presence`) nor K6 (`report.py worse`), and the `search-presence` environment does not exist. RELEASES.md § Withheld features withholds nothing, so the next cut ships S2, and that release's deploy run starts a run that fails at the skill checkout or with `config-missing`. Until K5, K6, S1 and O1 are in place, every release and Monday run fails, each with its failure email, and the first run creates the environment with no branch policy (the runbook's § Secrets).
+
+- (a) Recommended: withhold S2 at each cut with a `scripts/release/` withholding script until K5, K6, S1, O1 and O2 are done. #633 added only new files, so the strip removes them whole, and the PR that clears the last blocker deletes the script.
+- (b) Ship S2, create the environment (policy only) before the cut, and disable the workflow (`gh workflow disable search-presence-monitor.yml`) right after the release merges. The last three production deploy runs finished 1 to 2.5 minutes after they started, so the disable races the first run.
+- (c) Ship S2 with the environment created first, and accept a red run at each release and each Monday until K5, K6 and S1 land.
+
+Recommendation: (a). It fails closed through the mechanism RELEASES.md documents for a feature whose blocker has not cleared; (b) rests on a two-minute window, and (c) turns the plan's only alert into weekly noise. Sent to agentnative-site-prime on 2026-12-11.
+
+**Answered 2026-12-11:** (a). A withholding script under `scripts/release/` drops S2 from each cut until K5, K6, S1, O1 and O2 are done.
+
 ---
 
 ## Implementation Units
 
 ### Unit Index
 
-| Unit | Repo, base              | Title                                                     | State on 2026-12-10                 | Depends on                       | Reviews                                         |
+| Unit | Repo, base              | Title                                                     | State on 2026-12-11                 | Depends on                       | Reviews                                         |
 | ---- | ----------------------- | --------------------------------------------------------- | ----------------------------------- | -------------------------------- | ----------------------------------------------- |
 | K1   | agent-skills, `main`    | The OpenSEO client and Google index state through it      | Merged (#270, 3d9cd0c); no change   |                                  | Done                                            |
 | K2   | agent-skills, `main`    | IndexNow through OpenSEO                                  | Merged (#271, 08ec488); no change   |                                  | Done                                            |
 | K4   | agent-skills, `main`    | Business-order queue, the queue file, the request log     | Merged (#276, f3c83f9); no change   |                                  | Done                                            |
-| K3   | agent-skills, `main`    | The Common Crawl capture check                            | #279 ready; no change               | K4                               | ce-code-review, /devex-review, /cso             |
+| K3   | agent-skills, `main`    | The Common Crawl capture check                            | #279 ready (head 3f0e26c); no change | K4                               | ce-code-review, /devex-review, /cso             |
 | K5   | agent-skills, `main`    | The fleet carries the monitor's settings                  | #282 ready (head 4329bad); no change | K3, K4                           | ce-code-review, /devex-review                   |
 | K6   | agent-skills, `main`    | Worse detection and the coverage section                  | Not started; trimmed here           | K5                               | ce-code-review, /devex-review                   |
-| S1   | agentnative-site, `dev` | The committed site config                                 | Not started                         | K4, K5 on agent-skills `main`    | ce-code-review                                  |
-| S2   | agentnative-site, `dev` | The monitor workflow, its orchestrator, the runbook       | Not started                         | none to build; S1, K3, K5, K6 for the first live run | ce-code-review, /devex-review, /cso |
+| S1   | agentnative-site, `dev` | The committed site config                                 | Not started; waits on K5            | K4, K5 on agent-skills `main`    | ce-code-review                                  |
+| S2   | agentnative-site, `dev` | The monitor workflow, its orchestrator, the runbook       | Merged to `dev` (#633, dde9b62)     | none to build; S1, K3, K5, K6 for the first live run | ce-code-review, /devex-review, /cso |
 | D3   | dotfiles, `dev`         | Revert D1 and D2                                          | Not started                         | none                             | None: a mechanical revert of two unreleased commits, verified by the suite |
 
 K1, K2 and K4 serve sessions: K1 and K4 for the Google pass (KTD8), and K2 for a session that sends through OpenSEO. The workflow uses none of them. Each review runs one round on Opus in its own process from a clone of the pushed head, with its verdict in a PR comment and its start and end in this plan's Review log (agent-slot `references/slot-rules.md` § Reviews). Every code-touching brief carries "never `any`"; for the Python unit it reads as "no untyped catch-alls".
@@ -491,7 +504,7 @@ K1, K2 and K4 serve sessions: K1 and K4 for the Google pass (KTD8), and K2 for a
 
 1. **K3 and K5** land as built, then **K6** on top of them, all on agent-skills `main`.
 2. **S1** once K4 and K5 are on agent-skills `main`: `_config.py` refuses unknown keys (`invalid-config`), and the workflow validates the config with the skill on `main`.
-3. **S2** can be built now against the interfaces this plan fixes, since its tests stub the skill. It merges to `dev` with or after S1; both ship to `main` in one production release, whose deploy run is the workflow's first trigger.
+3. **S2** is on `dev` (#633, dde9b62), merged before S1. It ships to `main` in the first production release that does not withhold it (Decision 3), whose deploy run is the workflow's first trigger; a green first run needs S1, K5 and K6 merged and O1 and O2 done before that release.
 4. **D3** any time before dotfiles `dev` next ships to `main`.
 5. **§ Operator steps.**
 
@@ -664,9 +677,9 @@ On 2026-12-08, `index.commoncrawl.org/<crawl>-index?url=...` answered 504 after 
 
 | #  | Who                                           | When                                                    | What                                                                                                                                                                                                                                                                                     |
 | -- | --------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O1 | Brett, or the prime on his go                 | Before the release that carries S1 and S2               | Create the `search-presence` environment (deployment branch policy: `main` only; no reviewers), and set its secrets from 1Password per Decision 1, each piped with no value on argv: `~/.claude/skills/1password/scripts/read_field.sh <item-uuid> credential \| gh secret set <NAME> --env search-presence --repo brettdavies/agentnative-site`. `SEARCH_PRESENCE_SKILL_TOKEN` comes from "GitHub Token - search-presence skill read (agent-skills)" (Contents read on agent-skills only, expiring 2027-10-06). `ANTHROPIC_API_KEY` and `ANTHROPIC_WORKSPACE_ID` come from "Anthropic API Key - Personal" (`credential` and `workspace_id`) the same way, and the workspace's monthly spend limit is read in the Claude Console and quoted. `gh secret list --env search-presence` lists the names, and `gh api repos/brettdavies/agentnative-site/environments/search-presence --jq .deployment_branch_policy` reads the branch policy back (both quoted) |
+| O1 | Brett, or the prime on his go                 | Before the release that carries S2 (Decision 3)               | Create the `search-presence` environment (deployment branch policy: `main` only; no reviewers), and set its secrets from 1Password per Decision 1, each piped with no value on argv: `~/.claude/skills/1password/scripts/read_field.sh <item-uuid> credential \| gh secret set <NAME> --env search-presence --repo brettdavies/agentnative-site`. `SEARCH_PRESENCE_SKILL_TOKEN` comes from "GitHub Token - search-presence skill read (agent-skills)" (Contents read on agent-skills only, expiring 2027-10-06). `ANTHROPIC_API_KEY` and `ANTHROPIC_WORKSPACE_ID` come from "Anthropic API Key - Personal" (`credential` and `workspace_id`) the same way, and the workspace's monthly spend limit is read in the Claude Console and quoted. `gh secret list --env search-presence` lists the names, and `gh api repos/brettdavies/agentnative-site/environments/search-presence --jq .deployment_branch_policy` reads the branch policy back (both quoted) |
 | O2 | Brett                                         | Before the same release                                 | In GitHub's notification settings, Actions: email on failed workflows. The first red run's email confirms it                                                                                                                                                                             |
-| O3 | The prime                                     | The release that carries S1 and S2                      | Watch the run its deploy starts (`gh run watch <id> --exit-status --interval 30`, in the background), then quote the summary's first lines and the artifact list. Within the run's first minutes, read `cf-cache-status` and `Age` on `/`, `/p1` and `/score/ripgrep` with plain `curl -sI` and compare each `Age` with the seconds since the production job finished (KTD3; quoted). Then dispatch one weekly run (`gh workflow run search-presence-monitor.yml --ref main -f mode=weekly`) and do the same. Confirm no key reached a log or artifact: with each key read into a shell variable and never printed, `gh run view <id> --log \| rg -F -c -f <(printf '%s\n' ...)` and the same over the unpacked artifacts print counts only, all 0 |
+| O3 | The prime                                     | The release that carries S2                      | Watch the run its deploy starts (`gh run watch <id> --exit-status --interval 30`, in the background), then quote the summary's first lines and the artifact list. Within the run's first minutes, read `cf-cache-status` and `Age` on `/`, `/p1` and `/score/ripgrep` with plain `curl -sI` and compare each `Age` with the seconds since the production job finished (KTD3; quoted). Then dispatch one weekly run (`gh workflow run search-presence-monitor.yml --ref main -f mode=weekly`) and do the same. Confirm no key reached a log or artifact: with each key read into a shell variable and never printed, `gh run view <id> --log \| rg -F -c -f <(printf '%s\n' ...)` and the same over the unpacked artifacts print counts only, all 0 |
 | O4 | The prime or openseo-exploration              | After each production release, and weekly while a backlog remains | The Google pass (KTD8), and the report pull (KTD7)                                                                                                                                                                                                                                       |
 | O5 | The brave-submit session                      | Daily until every sitemap URL is submitted              | § Brave submissions                                                                                                                                                                                                                                                                      |
 
@@ -678,7 +691,7 @@ Listed for the coordinating session, which requests them. This plan requests non
 | ------------------------------------------- | ------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `brettdavies/agent-skills` (base `main`)    | `~/dev/agent-skills`      | K6     | `search-presence/scripts/**`, `search-presence/references/**`, `search-presence/fixtures/**`, `search-presence/tests/**`                                                                                                                    |
 | `brettdavies/dotfiles` (base `dev`)         | `~/dotfiles`              | D3     | The paths in U-D3                                                                                                                                                                                                                           |
-| `brettdavies/agentnative-site` (base `dev`) | `~/dev/agentnative-site`  | S1, S2 | `search-presence.toml`; `.github/workflows/search-presence-monitor.yml`, `scripts/search-presence/**`, `tests/search-presence-*.test.ts`, `tests/fixtures/search-presence/**`, `docs/runbooks/search-presence-monitor.md`                    |
+| `brettdavies/agentnative-site` (base `dev`) | `~/dev/agentnative-site`  | S1     | `search-presence.toml`; under Decision 3 (a), a withholding script under `scripts/release/` and RELEASES.md § Withheld features |
 
 ---
 
@@ -730,6 +743,15 @@ Read-only probes run while planning. None sent a submission, ran an answer-engin
 - GitHub: `actions/permissions/fork-pr-contributor-approval` (`first_time_contributors`) and the 8 workflows here that run on `pull_request`; the 53 production deployments from 2026-05-01 to 2026-12-10 and their UTC days (19 on the same day as the one before); agent-skills #282 at head 4329bad (`answers.lanes`, `--answers presence`, `--requested`, `--max-age`, the 8 s Bing pace).
 - Peer sessions: openseo-exploration (Brett's B6, C1 and C2 with the findings-log entries that record them, the sitemap's dating rules and where lastmod misses pages, and R2's text diff against R1 in its `r2-release/diff-summary.json`), brave-submit (the Brave answers in § Brave submissions and KTD11), agent-skills-prime through the prime (unit states, the weekly run's timing at the 8 s pace).
 
+2026-12-11 (CST), for the update to that day's state:
+
+- GitHub: #633 merged 2026-12-11 04:08 UTC as dde9b62; agent-skills #279 (head 3f0e26c) and #282 (head 4329bad) open, neither a draft; dotfiles 6160151 and d421512 on `dev`, not on `main`; this repository's environments `production` and `staging` only; `search-presence-monitor.yml` not on `main`; RELEASES.md § Withheld features withholding nothing; deploy runs 48507622599, 48464212410 and 48077939749 on `main`, each finished 1 to 2.5 minutes after it started.
+- agent-skills `main` 22ea7cc: `report.py` takes `render`, `diff`, `issue` and `queue`; `fleet.py --answers` takes no value; `_config.py` reads `[[queue.tiers]]` and no `[answers]` table.
+- `scripts/release/postflight.sh` on `dev`: the redirects `/fix/ai-catalog` to `/fix/ard` and `/fix/well-known-mcp-card` to `/fix/mcp-server-card`.
+- The Fleet page's `requests` collection, through the Artifact tool's `read_db`: 85 records, 55 on anc.dev, 11 dated 2026-12-10 and the rest 2026-10-04 to 2026-10-07.
+- `brave-submissions.tsv` against the live sitemap (`?v=`, 242 URLs): 281 rows, 241 distinct URLs, every sitemap URL but `/`.
+- openseo-exploration's Bing read (GetUrlInfo for every sitemap URL, 01:13 UTC): a 5 s pace throttled on its first lookup; at 8 s, 238 of 242 URLs carry a Bing record.
+
 ## Review log
 
 - 2026-12-08: plan written, with Brett's B6 answer (2026-12-08: local timer only, no CI gate) applied.
@@ -754,3 +776,4 @@ Read-only probes run while planning. None sent a submission, ran an answer-engin
 - 2026-12-10: /cso round 1 (S2, #633) ended on 8e48904: no P0, no P1, 1 P2, 3 P3 (Opus, 176 s).
 - 2026-12-10: /devex-review round 1 (S2, #633) ended on 8e48904: no P0, no P1, 3 P2, 11 P3 (Opus, 267 s).
 - 2026-12-10: /compound-engineering:ce-code-review round 1 (S2, #633) ended on 8e48904: no P0, no P1, 4 P2, 3 P3 (Opus, eight reviewers, 828 s). Fixes in 9b79035 and ccabba3; no second round, since no review found a P0 or P1.
+- 2026-12-11: updated to that day's state by openseo-exploration at Brett's request: S2 merged to `dev` (#633); K3 and K5 open; the source of A4's order (2546724), Brett's answer of 2026-12-11; the Fleet page as Brett's request record (KTD8); the Brave submission count; the 2026-12-11 Bing pace reading; the two `/fix/` redirects the next release sends in step 3b; Decision 3 (how the next release carries S2), sent to agentnative-site-prime. No review round: no mechanism changed.
