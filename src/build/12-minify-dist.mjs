@@ -45,6 +45,14 @@ async function walk(dir) {
   return files;
 }
 
+/** The wire form of a JSON file: same keys in the same order, no whitespace. */
+export function minifyJson(text) {
+  const compact = JSON.stringify(JSON.parse(text));
+  // A file authored as pure ASCII stays pure ASCII: re-serializing would
+  // turn its \uXXXX escapes back into raw bytes.
+  return /[\u0080-\uffff]/.test(text) ? compact : escapeNonAscii(compact);
+}
+
 /** Minify one CSS file with the same Bun.build options the dist pipeline uses. */
 export async function minifyCssFile(filePath) {
   const result = await Bun.build({
@@ -87,10 +95,7 @@ export async function minifyDist(distDir) {
       bytesAfter += minified.length;
     } else if (ext === '.json') {
       const original = await readFile(file, 'utf8');
-      const compact = JSON.stringify(JSON.parse(original));
-      // A file authored as pure ASCII stays pure ASCII: re-serializing would
-      // turn its \uXXXX escapes back into raw bytes.
-      const minified = /[\u0080-\uffff]/.test(original) ? compact : escapeNonAscii(compact);
+      const minified = minifyJson(original);
       await writeFile(file, minified);
       counts.json++;
       bytesBefore += original.length;

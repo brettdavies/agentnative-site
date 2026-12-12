@@ -14,7 +14,7 @@ import { parseStrictJson } from './strict-json';
 export { MCP_SERVER_CARD_TYPE };
 
 // Bounds the card reads one manifest can cause, whatever it lists.
-const MAX_CATALOG_CARDS = 4;
+export const MAX_CATALOG_CARDS = 4;
 
 // The extension schema's remote URL template variable: `{name}`.
 const URL_TEMPLATE_VARIABLE = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
