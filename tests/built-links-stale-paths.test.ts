@@ -3,11 +3,10 @@
 // only, and the other paths answer a redirect to the page a link should name.
 // No built page, markdown twin, or llms file links one, in the relative form
 // the source writes or the absolute form the twins carry. Anchors and <link>
-// elements both count, because a crawler follows either. Two declarations name
-// the MCP endpoint on purpose and are skipped: the <link rel="mcp"> head entry,
-// which tells MCP clients where to POST, and llms.txt, whose llmstxt.org format
-// is a list of links to every entry, not a page a crawler walks. Reads dist/,
-// so run `bun run build` first.
+// elements both count, because a crawler follows either. One declaration names
+// the MCP endpoint on purpose and is skipped: the <link rel="mcp"> head entry,
+// which tells MCP clients where to POST. Reads dist/, so run `bun run build`
+// first.
 
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -56,7 +55,6 @@ describe('built pages link no stale path', () => {
       scanned += 1;
       for (const target of linkTargets(path, readFileSync(path, 'utf8'))) {
         const local = internalPath(target);
-        if (local === '/mcp' && path.endsWith('/llms.txt')) continue;
         if (local !== null && STALE.has(local)) offenders.push(`${path.slice(DIST.length)} -> ${target}`);
       }
     }
