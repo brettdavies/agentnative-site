@@ -381,11 +381,15 @@ describe('llms.txt Programmatic access section', () => {
     expect(princIdx).toBeGreaterThan(progIdx);
   });
 
-  test('links the MCP endpoint, both server cards, the ARD manifest, and the client skill', async () => {
+  test('names the MCP endpoint beside its docs link, and links both server cards, the ARD manifest, and the client skill', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
     expect(section.match(/^- \[/gm)).toHaveLength(5);
-    expect(section).toContain('- MCP server (streamable HTTP): `https://anc.dev/mcp`');
+    expect(section.match(/^- \[.*\(https:\/\/anc\.dev\/mcp-docs\.md\)/gm)).toHaveLength(1);
+    expect(section).toContain(
+      '- [MCP server (streamable HTTP)](https://anc.dev/mcp-docs.md): `POST https://anc.dev/mcp`',
+    );
+    expect(section).not.toContain('](https://anc.dev/mcp)');
     expect(section).toContain('https://anc.dev/mcp-docs.md');
     expect(section).toContain('returns 405');
     expect(section).toContain('https://anc.dev/.well-known/mcp/server-card.json');
