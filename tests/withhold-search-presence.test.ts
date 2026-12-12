@@ -132,6 +132,7 @@ describe('withhold-search-presence.py deletions', () => {
     expect(stderr).toBe('');
     expect(stdout).toContain(`withheld the search-presence monitor (${MONITOR_FILES.length} change(s))`);
     expect(status).toBe(0);
+    for (const path of MONITOR_FILES) expect(stdout).toContain(`  deleted ${path}\n`);
     expect(present(MONITOR_FILES)).toEqual([]);
     expect(present(WALK_NAME_FILES)).toEqual(WALK_NAME_FILES);
   });
@@ -309,6 +310,19 @@ describe('withhold-search-presence.py deletion globs', () => {
     const source = readFileSync(join(REPO_ROOT, SCRIPT), 'utf8');
     const block = /^DELETE = \(\n([\s\S]*?)^\)/m.exec(source)?.[1] ?? '';
     expect([...block.matchAll(/"([^"]+)"/g)].map((match) => match[1])).toEqual(MONITOR_GLOBS);
+  });
+});
+
+describe('withhold-search-presence.py shipped docs', () => {
+  test('RELEASES.md, which ships to main, names no marker', () => {
+    const source = readFileSync(join(REPO_ROOT, SCRIPT), 'utf8');
+    const block = /^RESIDUE = \(\n([\s\S]*?)^\)/m.exec(source)?.[1] ?? '';
+    const markers = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1] as string);
+    expect(markers.length).toBeGreaterThan(0);
+    const found = readFileSync(join(REPO_ROOT, 'RELEASES.md'), 'utf8')
+      .split('\n')
+      .filter((line) => new RegExp(markers.join('|')).test(line));
+    expect(found).toEqual([]);
   });
 });
 

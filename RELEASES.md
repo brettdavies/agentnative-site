@@ -203,8 +203,8 @@ git add -A
 # 5. Verify before committing.
 #    A: staged tree equals dev's minus CHANGELOG.md, content/changelog.md, the stripped
 #       guarded paths, and whatever step 3 withheld. Anything else printed here is a
-#       mistake. The paths step 3 withheld (§ Withheld features) print here too, and
-#       the "unexpected delta" line after them is then expected.
+#       mistake. The paths step 3 withheld print here too, each listed by the script as
+#       it deleted it, and the "unexpected delta" line after them is then expected.
 git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
   | grep -Ev '^(CHANGELOG|content/changelog)\.md$' \
   && echo "unexpected delta above; investigate" || echo "(clean: only intended deltas)"
@@ -292,9 +292,9 @@ a clean tree. `--check` runs the same removals in memory and the same grep on th
 writing, exits 1 on a survivor, a test the feature does not own, or a grep that could not run, and exits 2 while
 anything is still pending. Exit 2 with a file list is the expected result before the cut and predicts a cut that passes.
 
-| Feature | Script | Removes | Held back because |
-| --- | --- | --- | --- |
-| Search-presence monitor | `scripts/release/withhold-search-presence.py` | `.github/workflows/search-presence-monitor.yml`, `docs/runbooks/search-presence-monitor.md`, `scripts/search-presence/`, `tests/fixtures/search-presence/`, `tests/search-presence-*.test.ts` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
+| Feature | Script | Held back because |
+| --- | --- | --- |
+| Search-presence monitor | `scripts/release/withhold-search-presence.py` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
 
 Delete the script, its test, its `guard-main-docs` entry, its release step 3 line and its row here in the same PR that
 clears the blocker; from the next cut the feature ships with everything else.

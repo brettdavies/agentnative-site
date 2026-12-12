@@ -180,6 +180,8 @@ def main() -> int:
             print(f"  delete {p}")
         return 2
     print(f"withheld the search-presence monitor ({len(owned)} change(s)); no references survive")
+    for p in owned:
+        print(f"  deleted {p}")
     return 0
 
 
