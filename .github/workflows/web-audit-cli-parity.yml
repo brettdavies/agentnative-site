@@ -193,11 +193,12 @@ jobs:
   comment:
     name: comment · keep one report on the PR
     needs: report
-    # Fork PRs get a read-only token, so their report stays in the job summary.
+    # Fork and Dependabot PRs get a read-only token, so their report stays in the job summary.
     if: >-
       !cancelled()
       && github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

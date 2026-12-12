@@ -763,11 +763,12 @@ describe('the workflow', () => {
     expect(sync?.run).not.toContain('--pin');
   });
 
-  test('a fork PR never reaches the comment step, and a cancelled run does not overwrite the comment', () => {
+  test('a fork or Dependabot PR never reaches the comment step, and a cancelled run does not overwrite the comment', () => {
     expect(doc.jobs.comment.if?.split(/\s+&&\s+/).map((part) => part.trim())).toEqual([
       '!cancelled()',
       "github.event_name == 'pull_request'",
       'github.event.pull_request.head.repo.full_name == github.repository',
+      "github.event.pull_request.user.login != 'dependabot[bot]'",
     ]);
   });
 
