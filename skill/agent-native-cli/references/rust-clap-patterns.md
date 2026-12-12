@@ -8,7 +8,8 @@ template files in `templates/` for concrete implementations.
 
 Use clap's derive API with the `env` attribute on every flag so agents can configure the tool entirely through
 environment variables without constructing argument strings. Place `env = "TOOL_FLAG_NAME"` on each `#[arg()]`
-attribute, using a consistent prefix derived from the binary name (e.g., `BIRD_` for bird, `XURL_` for xurl-rs).
+attribute, using a consistent prefix derived from the tool's name, not its binary name (e.g., `XURL_` for xurl-rs, whose
+binary is `xr`).
 
 For boolean flags controlled by env vars, use `FalseyValueParser::new()` in the `value_parser` attribute. Without this,
 clap treats any non-empty env var value as truthy, meaning `TOOL_QUIET=0`, `TOOL_QUIET=false`, and `TOOL_QUIET=no` all
@@ -36,9 +37,9 @@ consumption. Agents set `--output json` and parse the response with standard JSO
 
 Create an `OutputConfig` struct that bundles the output format, color preference, and quiet state. Construct it once in
 `main()` from the parsed CLI flags and thread it as a shared reference through every function that produces output. This
-is the OutputConfig pattern from bird and xurl-rs: no function ever calls `println!` or `eprintln!` directly. Instead,
-functions accept `&OutputConfig` and format their output accordingly. See `templates/output-format.rs` for the struct
-definition and constructor.
+is the OutputConfig pattern from xurl-rs: no function ever calls `println!` or `eprintln!` directly. Instead, functions
+accept `&OutputConfig` and format their output accordingly. See `templates/output-format.rs` for the struct definition
+and constructor.
 
 Use `serde` with the `Serialize` derive on all response types. When the output format is Json or Jsonl, serialize the
 response with `serde_json::to_string` or `serde_json::to_string_pretty` and write to stdout. When the format is Text,
@@ -175,9 +176,9 @@ constructor in `templates/output-format.rs` shows all three checks combined into
 
 Implement shell completion generation using `clap_complete`. Add a `Completions` subcommand (or a `--completions` flag)
 that accepts a `clap_complete::Shell` as a `ValueEnum` and writes the completion script to stdout. Use the three-tier
-dependency gating pattern from bird: completion generation is a Tier 1 meta-command that requires no config, no network,
-and no authentication. It always works, even in a broken environment. See `templates/clap-main.rs` for the three-tier
-dispatch pattern where completions are handled before config loading.
+dependency gating pattern: completion generation is a Tier 1 meta-command that requires no config, no network, and no
+authentication, as it is in xurl-rs. It always works, even in a broken environment. See `templates/clap-main.rs` for the
+three-tier dispatch pattern where completions are handled before config loading.
 
 Support piped stdin for commands that accept input. Use `std::io::stdin().is_terminal()` to detect whether input is
 being piped, and read from stdin when a file argument is absent or set to `-`. This enables agent workflows like `echo
@@ -191,10 +192,10 @@ missing. This prevents agents from waiting for a network timeout only to discove
 
 ## P7: Bounded, High-Signal Responses
 
-Implement the `diag!` macro pattern from bird to gate diagnostic output behind the `suppress_diag()` check. The macro
-wraps `eprintln!` and short-circuits when diagnostics are suppressed (quiet mode or JSON output), achieving zero
-allocation because the format string arguments are never evaluated. Use `diag!(out, "Processing {} items", count)`
-throughout the codebase instead of bare `eprintln!`. See `templates/output-format.rs` for the macro definition and the
+Implement the `diag!` macro pattern to gate diagnostic output behind the `suppress_diag()` check. The macro wraps
+`eprintln!` and short-circuits when diagnostics are suppressed (quiet mode or JSON output), achieving zero allocation
+because the format string arguments are never evaluated. Use `diag!(out, "Processing {} items", count)` throughout the
+codebase instead of bare `eprintln!`. See `templates/output-format.rs` for the macro definition and the
 `suppress_diag()` method that controls it.
 
 Add a `--quiet` flag that suppresses all non-essential output. Essential output is the primary data the command was
