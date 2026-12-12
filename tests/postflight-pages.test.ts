@@ -47,6 +47,7 @@ if [ -n "\${FAKE_CURL_REDIRECT:-}" ]; then
 fi
 case "$url" in
   */api/score) cat "$FAKE_CURL_DIR/score.json" >"$out"; printf '200 '; exit 0 ;;
+  */api/web-audit/version) printf '%s\\n200 application/json; charset=utf-8' "$(cat "$FAKE_CURL_DIR/signal.json")"; exit 0 ;;
   */sitemap.xml) cat "$FAKE_CURL_DIR/sitemap.xml" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
   */skill.json) printf '{"version":"%s","source":{"url":"https://fixture.invalid/.well-known/agent-skills/agent-native-cli/%s.tar.gz","digest":"%s"}}' "\${FAKE_SKILL_VERSION:-0.0.0}" "\${FAKE_SKILL_VERSION:-0.0.0}" "$FAKE_ARCHIVE_DIGEST" >"$out"; printf '200 '; exit "\${FAKE_CURL_EXIT:-0}" ;;
   */agent-native-cli/*.tar.gz) printf '%s' "$FAKE_ARCHIVE_BYTES" >"$out"; printf '200 '; exit 0 ;;
@@ -76,6 +77,11 @@ grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL
 PATH="$REAL_PATH" exec ${tool} "$@"
 `;
 
+const SIGNAL = JSON.stringify({
+  spec_version: '0.0.0',
+  registry_fingerprint: '0a1b2c3d4e5f',
+  web_schema_version: '0.5',
+});
 const SCORE = JSON.stringify({
   tier: 'registry',
   scorecard_url: 'https://fixture.invalid/score/ripgrep',
@@ -148,6 +154,7 @@ function postflight(
     writeFileSync(join(bin, 'home.html'), home);
     writeFileSync(join(bin, 'scorecards.html'), scorecards);
     writeFileSync(join(bin, 'score.json'), SCORE);
+    writeFileSync(join(bin, 'signal.json'), SIGNAL);
     writeFileSync(join(bin, 'sitemap.xml'), sitemap);
     writeFileSync(join(bin, 'urls.log'), '');
     writeFileSync(join(bin, 'walk.log'), '');
@@ -186,6 +193,7 @@ describe('postflight pages gate', () => {
     const { status, output } = postflight(HOME, SCORECARDS);
     expect(output).toContain('home page renders (has hero__title)');
     expect(output).toContain('/scorecards renders (has lrow)');
+    expect(output).toContain('/api/web-audit/version serves the version signal');
     expect(status).toBe(0);
   });
 
