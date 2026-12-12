@@ -3464,6 +3464,21 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
     expect(out).toContain('https://anc.dev/mcp-skill.md');
     expect(out).toContain('Full recipes');
   });
+
+  test('an unlinked Programmatic access entry names its URL as text, not as a link', () => {
+    const out = buildLlmsIndex({
+      introTitle: 'The agent-native standard',
+      summary: 'One bar for agent-readiness.',
+      principles: [{ n: 1, slug: 'p1-non-interactive-by-default', title: 'P1 — Non-Interactive by Default' }],
+      programmaticAccess: [
+        { label: 'MCP server (streamable HTTP)', path: '/mcp', linked: false },
+        { label: 'MCP endpoint docs', path: '/mcp-docs.md' },
+      ],
+    });
+    expect(out).toContain('- MCP server (streamable HTTP): `https://anc.dev/mcp`');
+    expect(out).not.toContain('](https://anc.dev/mcp)');
+    expect(out).toContain('- [MCP endpoint docs](https://anc.dev/mcp-docs.md)');
+  });
 });
 
 describe('llms.txt scorecard links', () => {

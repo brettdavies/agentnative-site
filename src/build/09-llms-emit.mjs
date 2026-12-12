@@ -84,7 +84,8 @@ export async function emitLlmsSurface({
     // reading llms.txt find the programmatic catalog before the prose pages.
     // Section title matches the convention streamsgrp uses.
     programmaticAccess: [
-      { label: 'MCP server (streamable HTTP)', path: '/mcp' },
+      // GET /mcp answers 405, so a link here would fail the llms-txt-links check.
+      { label: 'MCP server (streamable HTTP)', path: '/mcp', linked: false },
       { label: 'MCP endpoint docs', path: '/mcp-docs.md' },
       ...MCP_DISCOVERY_DOCUMENTS.map(({ label, path }) => ({ label, path })),
       { label: 'MCP client skill', path: '/mcp-skill.md' },
