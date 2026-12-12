@@ -16,9 +16,11 @@ import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { REDIRECTED_FIX_IDS } from '../shared/audit-routes.ts';
 import { PROBE_UA_TOKENS } from '../shared/user-agents.ts';
+import { CONTRACT_FINGERPRINT_ASSET_PATH, isFingerprintPrefix } from '../shared/web-audit-contract.ts';
 import { RETAINED_DOCUMENT_KEYS } from '../shared/web-audit-documents.ts';
 import { ardRequirements, readArdSchema, VENDORED_ARD_SCHEMA_PATH } from './web-audit-ard-schema.mjs';
 import { cardRequirements, readCardSchema, VENDORED_CARD_SCHEMA_PATH } from './web-audit-card-schema.mjs';
+import { CONTRACT_FINGERPRINT_PATH, REGENERATE_COMMAND } from './web-audit-contract-paths.mjs';
 
 export const KEYWORD_BY_TIER = Object.freeze({
   required: 'must',
@@ -497,6 +499,18 @@ function normalizeAlternatives(groups, checks) {
 }
 
 /**
+ * The bytes of a projection: what this stage writes to dist/_internal, before
+ * minifyDist compacts it, and what the CLI vendoring contract commits under
+ * build/. A test holds the registry and fix catalog equal in both.
+ *
+ * @param {unknown} projection
+ * @returns {string}
+ */
+export function projectionBytes(projection) {
+  return `${JSON.stringify(projection, null, 2)}\n`;
+}
+
+/**
  * Load, normalize, and emit the web-audit registry projection.
  *
  * @param {{ registryPath: string, distDir: string, cardSchemaPath?: string, ardSchemaPath?: string }} opts
@@ -514,7 +528,7 @@ export async function emitWebAuditRegistry({
     readCardSchema(cardSchemaPath),
     readArdSchema(ardSchemaPath),
   );
-  await writeFile(join(distDir, '_internal', 'web-audit-registry.json'), `${JSON.stringify(normalized, null, 2)}\n`);
+  await writeFile(join(distDir, '_internal', 'web-audit-registry.json'), projectionBytes(normalized));
   return { checks: normalized.checks.length };
 }
 
@@ -581,6 +595,21 @@ export function normalizeWebRemediation(doc, checkIds, retiredIds = []) {
 }
 
 /**
+ * The remediation catalog's projection against a normalized registry.
+ *
+ * @param {string} remediationYaml
+ * @param {{ checks: Array<{ id: string }>, retired?: object }} registry
+ * @returns {ReturnType<typeof normalizeWebRemediation>}
+ */
+export function projectWebRemediation(remediationYaml, registry) {
+  return normalizeWebRemediation(
+    yaml.load(remediationYaml),
+    registry.checks.map((c) => c.id),
+    Object.keys(registry.retired ?? {}),
+  );
+}
+
+/**
  * Load + validate the remediation catalog and emit its JSON projection.
  *
  * @param {{ remediationPath: string, registryPath: string, distDir: string }} opts
@@ -588,12 +617,24 @@ export function normalizeWebRemediation(doc, checkIds, retiredIds = []) {
  */
 export async function emitWebRemediation({ remediationPath, registryPath, distDir }) {
   const registry = normalizeWebAuditRegistry(yaml.load(await readFile(registryPath, 'utf8')));
-  const doc = yaml.load(await readFile(remediationPath, 'utf8'));
-  const normalized = normalizeWebRemediation(
-    doc,
-    registry.checks.map((c) => c.id),
-    Object.keys(registry.retired ?? {}),
-  );
-  await writeFile(join(distDir, '_internal', 'web-remediation.json'), `${JSON.stringify(normalized, null, 2)}\n`);
+  const normalized = projectWebRemediation(await readFile(remediationPath, 'utf8'), registry);
+  await writeFile(join(distDir, '_internal', 'web-remediation.json'), projectionBytes(normalized));
   return { entries: Object.keys(normalized).length };
+}
+
+/**
+ * Leave the committed contract fingerprint where the Worker reads it. Malformed
+ * bytes abort the build, because the version signal would otherwise answer 503
+ * on every request after the deploy.
+ *
+ * @param {{ distDir: string, fingerprintPath?: string }} opts
+ */
+export async function emitWebAuditContractFingerprint({ distDir, fingerprintPath = CONTRACT_FINGERPRINT_PATH }) {
+  const fingerprint = await readFile(fingerprintPath, 'utf8');
+  if (!fingerprint.endsWith('\n') || !isFingerprintPrefix(fingerprint.slice(0, -1))) {
+    throw new Error(
+      `web-audit contract: ${fingerprintPath} is not one line holding a 12-character fingerprint; run ${REGENERATE_COMMAND}`,
+    );
+  }
+  await writeFile(join(distDir, CONTRACT_FINGERPRINT_ASSET_PATH), fingerprint);
 }

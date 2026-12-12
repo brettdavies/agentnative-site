@@ -81,6 +81,7 @@ PATH="$REAL_PATH" exec ${tool} "$@"
 const SIGNAL = JSON.stringify({
   spec_version: '0.0.0',
   registry_fingerprint: '0a1b2c3d4e5f',
+  contract_fingerprint: '5f4e3d2c1b0a',
   web_schema_version: '0.5',
 });
 const SCORE = JSON.stringify({

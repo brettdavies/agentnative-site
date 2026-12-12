@@ -23,6 +23,11 @@
 //      description last changed, and every dated page carries that one date
 //      in its sitemap entry, JSON-LD, article:modified_time, and twin.
 //
+//  11. Web-audit projections: the registry and fix catalog the build ships to
+//      the Worker are what the CLI vendors from the contract, compacted by the
+//      build's last step. The contract keeps the readable form so a registry
+//      change reads as a short diff in both repos.
+//
 // Run `bun run build` before these tests (bun test does not auto-build).
 
 import { describe, expect, test } from 'bun:test';
@@ -30,6 +35,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { minifyJson } from '../src/build/12-minify-dist.mjs';
+import { CONTRACT_BUILD_DIR, CONTRACT_FINGERPRINT_PATH } from '../src/build/web-audit-contract-paths.mjs';
 import { headDayOf, sitemapEntries } from './helpers/head-record';
 
 const REPO_ROOT = join(import.meta.dir, '..');
@@ -796,5 +803,21 @@ describe('regression #10 — one content date per page', () => {
     const undated = (await sitemapEntries()).filter((e) => e.lastmod === null).map((e) => e.path);
     expect(undated.sort()).toEqual(seed.entries.map((e) => `/score/${e.domain}`).sort());
     for (const path of undated) expect(existsSync(join(DIST, `${path.slice(1)}.html`))).toBe(false);
+  });
+});
+
+describe('regression #11 — web-audit projections', () => {
+  test.each([
+    ['web-audit-registry.json', 'registry.json'],
+    ['web-remediation.json', 'remediation.json'],
+  ])('dist/_internal/%s is the contract build/%s after the JSON minify step', async (distName, contractName) => {
+    const shipped = await readFile(join(DIST, '_internal', distName), 'utf8');
+    const vendored = await readFile(join(CONTRACT_BUILD_DIR, contractName), 'utf8');
+    expect(shipped === minifyJson(vendored)).toBe(true);
+  });
+
+  test("the fingerprint the Worker serves is the contract's FINGERPRINT", async () => {
+    const shipped = await readFile(join(DIST, '_internal', 'web-audit-contract-fingerprint.txt'), 'utf8');
+    expect(shipped).toBe(await readFile(CONTRACT_FINGERPRINT_PATH, 'utf8'));
   });
 });
