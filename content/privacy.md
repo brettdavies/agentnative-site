@@ -1,0 +1,92 @@
+# Privacy
+
+What this site derives from a visit, what it never stores, and how long each kind of record is kept. This page states
+the upper bound of what the site collects.
+
+## What the site derives from a visit
+
+For every request, whoever or whatever sent it, the site derives at most:
+
+- the path requested and the surface that served it (HTML page, markdown twin, or [MCP](/mcp-docs))
+- the response status, latency, and cache state
+- a client class from a closed taxonomy: a human browser, or one of four automated classes (AI fetcher, AI crawler,
+  search crawler, CLI client)
+
+For browser visitors the site also derives the browser family, its version truncated to major.minor, the rendering
+engine, and the operating system. For automated clients it derives the product name of the tool.
+
+Requests arriving close together may share a journey key so the site can see which pages a single visit touched. The key
+exists only within that window: it is not stored in a cookie, is derived from nothing persistent, and cannot be
+reconstructed after the window closes.
+
+## What is never stored
+
+No record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent string.
+Both are read in the moment to derive the fields above, then discarded.
+
+## How long records are kept
+
+Every telemetry record the site keeps lives in one of five retention tiers, all on the site's hosting platform
+(Cloudflare), except the operator emails described under [Email to the operator](#email-to-the-operator), which stay in
+the operator's mailbox until the operator deletes them. No third-party analytics infrastructure is involved.
+
+- **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary:
+  scorecard page views per scorecard and client class; audit requests answered from an existing scorecard, per kind of
+  audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the
+  next daily summary, whichever comes first.
+- **Live tier, 7 days.** Raw operational events for day-to-day monitoring. The platform caps this window at seven days.
+- **Zone tier, 90 days.** Daily rollups: coarse aggregates, no per-request rows.
+- **Audit analytics tier, 3 months.** One row per command-line tool audit requested through the site's audit form or its
+  endpoint: the kind of input, the package manager, the tool name, whether the registry, the cache or a fresh audit
+  answered, the error code when there is one, timings, and the response status. The platform caps this window at three
+  months.
+- **Archive tier, indefinite.** Raw events in an open format, in storage the operator controls. This tier has no fixed
+  expiry; records stay until the operator deletes them.
+
+## What the operator can and cannot do
+
+The operator can query trends and shares across the retained records: which client classes visit, which surfaces they
+use, how pages perform.
+
+The operator cannot link a visit in one window to a visit in another. No persistent identifier exists in any record, and
+journey keys cannot be recovered once their window closes. Cross-window linkage is deliberately given up in the design.
+
+## Email to the operator
+
+The site emails the operator through Cloudflare's email service, to a mailbox at the operator's email provider, outside
+Cloudflare, where messages stay until the operator deletes them. An audit email goes out for each audit a visitor starts,
+up to a daily limit. It names the audited site or tool, its score, when the audit ran, whether the result was fresh or
+cached, whether it came from the site's audit form or from the MCP server, the client class and tool name the site
+derives for every request, and the MCP client's self-reported tool name when the request carries one. The site also
+emails the operator when an audit fails or a monitoring check finds a problem; those messages name what failed and, for
+an audit, its target. A daily summary counts the previous day's scorecard page views per scorecard and client class; the
+audit requests answered from an existing scorecard without a new audit, which send no email; and the scorecard requests
+made by the site's own sitemap checks, which name themselves in their User-Agent and are counted apart from views. No
+email contains an IP address, a User-Agent string, or any identifier that links one visit to another.
+
+## The performance beacon
+
+Pages served to browsers load the Cloudflare Web Analytics beacon, which measures page views and Core Web Vitals. The
+beacon is cookie-free. Through it Cloudflare collects the page URL, performance timings, and the browser type. It sets no
+cookies and does no cross-site tracking.
+
+## Who is responsible
+
+The site is operated by Brett Davies, who is the data controller for the processing described on this page; the
+[site repository](https://github.com/brettdavies/agentnative-site) is the contact channel. The lawful basis is
+legitimate interest: operating the site and measuring, in aggregate, how it is used. Cloudflare processes all traffic as
+the hosting platform under its standard data processing addendum, with its EU-approved safeguards covering international
+transfers. The operator's email provider receives and stores the operator emails described under
+[Email to the operator](#email-to-the-operator).
+
+Requests that require identifying you, such as access or erasure, cannot be honored: nothing the site retains identifies
+you, so there is no record to look up.
+
+## What gets published
+
+Any statistic the site publishes is a share or a percentage, never a raw count.
+
+This page tracks what the site actually does: when collection changes, the page changes with it, without intentional
+lag, though the posture itself may evolve. It is verifiable against the telemetry code in the site's
+[public repository](https://github.com/brettdavies/agentnative-site/tree/main/src/worker); every record the site writes
+flows through that code.

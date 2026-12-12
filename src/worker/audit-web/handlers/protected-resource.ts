@@ -11,11 +11,11 @@
 import { resourceMetadataFromChallenge } from '../reciprocity';
 import type { WebCheck } from '../registry';
 import { validatePublicUrl } from '../ssrf';
+import { cutValue, firstFew } from './evidence-cap';
 import type { EvidenceItem, HandlerContext, McpAuthRequired, ProbeOutcome } from './types';
 
 const MAX_AUTHORIZATION_SERVERS = 8;
 const MAX_URL_LENGTH = 2048;
-const MAX_SHOWN_LENGTH = 200;
 
 const BEARER_CHALLENGE = /(?:^|,)\s*bearer(?:\s|$)/i;
 
@@ -36,7 +36,7 @@ function shown(value: unknown): string {
       ? c
       : Array.from(UTF8.encode(c), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join(''),
   ).join('');
-  return encoded.length > MAX_SHOWN_LENGTH ? `${encoded.slice(0, MAX_SHOWN_LENGTH)}...` : encoded;
+  return cutValue(encoded);
 }
 
 function verdict(status: ProbeOutcome['status'], item: EvidenceItem, why: string): ProbeOutcome {
@@ -96,8 +96,11 @@ function metadataOutcome(auth: McpAuthRequired): ProbeOutcome {
     const defect = serverDefect(value, privateReachable);
     return defect === null ? [] : [`authorization server ${shown(value)} ${defect}`];
   });
-  if (defects.length === 0) return verdict('pass', item, `authorization_servers: ${read.map(shown).join(', ')}`);
-  return { status: defects.length === read.length ? 'broken' : 'noncompliant', evidence: [{ ...item, why: defects }] };
+  if (defects.length === 0) {
+    return verdict('pass', item, `authorization_servers: ${firstFew(servers.map(shown)).join(', ')}`);
+  }
+  const status = defects.length === read.length ? 'broken' : 'noncompliant';
+  return { status, evidence: [{ ...item, why: firstFew(defects) }] };
 }
 
 export async function runProtectedResource(check: WebCheck, ctx: HandlerContext): Promise<ProbeOutcome> {

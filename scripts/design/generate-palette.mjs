@@ -150,10 +150,11 @@ dark.accent = mk(78, 0.14, HUE_ACCENT);
 dark["accent-subtle"] = mk(22, 0.055, HUE_ACCENT);
 
 // Semantic RFC keyword hues, tuned per mode so contrast is reliable.
-// Light: mid-L, higher chroma so they pop against gray-50.
+// Light: mid-L, higher chroma so they pop against gray-50. SHOULD sits low
+// enough to clear AA on gray-100 too, where requirement-block labels render.
 // Dark: high-L, moderate chroma so they pop against gray-50 dark.
 light.must = mk(50, 0.17, HUE_MUST);
-light.should = mk(55, 0.13, HUE_SHOULD);
+light.should = mk(53, 0.11, HUE_SHOULD);
 light.may = mk(52, 0.1, HUE_MAY);
 
 // Tuning pass: dark.must L raised from 78 → 82 after APCA flagged the pair
@@ -170,7 +171,9 @@ dark.may = mk(80, 0.1, HUE_MAY);
 // shades. `meter-track` is the empty-meter substrate, darkened (light mode) /
 // raised (dark mode) so partial fills read against it.
 light["band-low"] = mk(52, 0.17, HUE_BAND_LOW);
-light["band-mid"] = mk(56, 0.13, HUE_BAND_MID);
+// Light band-mid also sits on a tint of itself (the warn status pill), the
+// darkest surface any band shade has to clear AA on.
+light["band-mid"] = mk(50, 0.106, HUE_BAND_MID);
 light["band-high"] = mk(50, 0.15, HUE_BAND_HIGH);
 light["band-low-bar"] = mk(50, 0.205, HUE_BAND_LOW);
 light["band-mid-bar"] = mk(62, 0.135, HUE_BAND_MID);

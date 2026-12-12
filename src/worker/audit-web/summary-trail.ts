@@ -21,7 +21,7 @@ import {
   redirectSurface,
   SURFACE_LABELS,
 } from './provenance-copy';
-import { normalizeEndpointUrl, protectedResourceMetadataUrls } from './reciprocity';
+import { type AdmittedBy, normalizeEndpointUrl, protectedResourceMetadataUrls } from './reciprocity';
 import type { Rich } from './rich-text';
 
 export type TrailEntryView = {
@@ -43,12 +43,14 @@ export type DeclaredHostsView =
   | { kind: 'line'; state: DeclaredHostsState; line: string };
 
 /** Where reciprocity looks for an artifact naming an endpoint, from the registry's discovery block. */
-type ConfirmLocations = { card_suffix: string; ai_catalog: string };
+type ConfirmLocations = { card_suffix: string; ard: string };
 
 export interface TrailInput {
   domain: string;
   follow: FollowState;
   trail: DeclaredHostEntry[] | null;
+  /** How many declared URLs the stored trail leaves out. */
+  omitted: number;
   /** The result renders in place of a page, so a follow state of off was this run's choice. */
   transient: boolean;
   /** The scorecard's stored discovery evidence, which records each card's shape by its path. */
@@ -98,9 +100,9 @@ function surfaceOf(entry: DeclaredHostEntry, discovery: unknown): Rich {
     case 'api-description':
       return SURFACE_LABELS.apiDescription;
     case 'card-document':
-      return SURFACE_LABELS.aiCatalog;
+      return SURFACE_LABELS.ard;
   }
-  if (surface.includes('#/entries/')) return SURFACE_LABELS.aiCatalog;
+  if (surface.includes('#/entries/')) return SURFACE_LABELS.ard;
   const item = discoveryItem(discovery, surface);
   if (item !== null && typeof item.redirect === 'string') return redirectSurface(surface);
   if (item?.shape === 'sep-2127') return SURFACE_LABELS.cardRemotes;
@@ -140,17 +142,23 @@ function guidanceFor(entry: DeclaredHostEntry, input: TrailInput): Rich | null {
   if (endpoint === null || host === null || input.locations === null) return null;
   return confirmGuidance(host, endpoint, {
     card: cardSuffixUrl(endpoint, input.locations.card_suffix),
-    catalog: resolveUrl(new URL(endpoint).origin, input.locations.ai_catalog),
+    manifest: resolveUrl(new URL(endpoint).origin, input.locations.ard),
     metadata: protectedResourceMetadataUrls(endpoint)[0],
   });
+}
+
+/** The artifact a stored trail entry says admitted its endpoint; a record stored before the ARD rename says `ai-catalog`. */
+function admittedByOf(value: unknown): AdmittedBy | null {
+  if (value === 'card' || value === 'ard' || value === 'metadata') return value;
+  return value === 'ai-catalog' ? 'ard' : null;
 }
 
 function whyFor(entry: DeclaredHostEntry, input: TrailInput, trail: readonly DeclaredHostEntry[]): Rich | null {
   if (entry.outcome !== 'followed') return null;
   if (entry.kind === 'mcp-endpoint') {
     const endpoint = endpointOf(entry);
-    const by = entry.admitted_by;
-    if (endpoint === null || (by !== 'card' && by !== 'ai-catalog' && by !== 'metadata')) return null;
+    const by = admittedByOf(entry.admitted_by);
+    if (endpoint === null || by === null) return null;
     if (by === 'card' && input.locations === null) return null;
     return admittedByWhy(by, cardSuffixUrl(endpoint, input.locations?.card_suffix ?? ''), hostOf(endpoint) ?? '');
   }
@@ -220,7 +228,7 @@ export function declaredHostsView(input: TrailInput): DeclaredHostsView {
   if (trail.length === 0) return line('none');
   return {
     kind: 'list',
-    lede: declaredHostsLede(input.domain),
+    lede: declaredHostsLede(input.domain, input.omitted),
     entries: trail.map((entry) => entryView(entry, input, trail)),
   };
 }

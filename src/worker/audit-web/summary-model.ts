@@ -25,9 +25,16 @@ import {
   rowHostsOf,
 } from './provenance';
 import { scoreHostsClause } from './provenance-copy';
-import type { McpLaneSpec, WebAuditDiscoveryConfig } from './registry';
+import type { McpLaneSpec, WebAuditDiscoveryConfig, WebCheckHandler } from './registry';
 import { assembleRemediation, isFixableStatus, type WebRemediationCatalog } from './remediation';
-import { type CardLocations, retiredNote, supersededNote } from './row-notes';
+import type { Rich } from './rich-text';
+import {
+  type CardLocations,
+  legacyManifestNote,
+  representativeQueriesNote,
+  retiredNote,
+  supersededNote,
+} from './row-notes';
 import type { ScorecardStatus } from './scorecard';
 import {
   blockItems,
@@ -67,6 +74,7 @@ export type WebScorecardShape = {
   mcp_discovery?: unknown;
   follow_declarations?: unknown;
   declared_hosts?: unknown;
+  declared_hosts_omitted?: unknown;
   registry_fingerprint?: unknown;
   score_pct?: number;
   score?: { relative?: number; global?: number };
@@ -74,12 +82,12 @@ export type WebScorecardShape = {
   results?: WebScorecardRow[];
 };
 
-/** The registry fields lane grouping, retired rows, and the card guidance read; a full registry satisfies it. */
+/** The registry fields lane grouping, retired rows, and the advisory guidance read; a full registry satisfies it. */
 export interface SummaryRegistry {
   mcp_lanes?: Record<string, McpLaneSpec>;
-  mcp_discovery?: Pick<WebAuditDiscoveryConfig, 'card_suffix' | 'ai_catalog'>;
+  mcp_discovery?: Pick<WebAuditDiscoveryConfig, 'card_suffix' | 'ard'>;
   retired?: RetiredIds;
-  checks: ReadonlyArray<{ id: string; lane?: string }>;
+  checks: ReadonlyArray<{ id: string; lane?: string; handler?: WebCheckHandler }>;
 }
 
 export interface WebSummaryModelInput {
@@ -117,7 +125,25 @@ function isFixable(row: WebScorecardRow, retired: boolean): boolean {
 }
 
 /** What a row's own notes read from beyond the row: the scorecard's endpoint and the live registry. */
-type RowNoteInput = { endpoint: string | null; locations: CardLocations | null; retired: RetiredIds | undefined };
+type RowNoteInput = {
+  endpoint: string | null;
+  locations: CardLocations | null;
+  retired: RetiredIds | undefined;
+  /** The handler that scores each live check, by id. */
+  handlers: ReadonlyMap<string, WebCheckHandler | undefined>;
+};
+
+/**
+ * The note a passing row's advisory carries. A superseded pass names what
+ * to move to, which depends on what the row's check scored: the ARD
+ * manifest's current location, or the SEP-2127 card location.
+ */
+function advisoryNoteOf(advisory: RowAdvisory | undefined, checkId: string, input: RowNoteInput): Rich | null {
+  if (advisory === 'representative-queries') return representativeQueriesNote();
+  if (advisory !== 'superseded') return null;
+  if (input.handlers.get(checkId) === 'ard-manifest') return legacyManifestNote(input.locations);
+  return supersededNote(input.endpoint, input.locations);
+}
 
 function notRunOf(row: WebScorecardRow, entryHost: string): NotRun | null {
   return row.status === 'n_a' && isNotRunReason(row.na_reason)
@@ -162,7 +188,7 @@ function summaryRow(
     host: rowHostsOf(row, input.entryHost).join(' '),
     recordedHosts: recordedHostsOf(row),
     hostNote: null,
-    advisoryNote: row.advisory === 'superseded' ? supersededNote(input.endpoint, input.locations) : null,
+    advisoryNote: advisoryNoteOf(row.advisory, checkId, input),
     retiredNote: successor === undefined ? null : retiredNote(successor),
     notRun,
     remedy: rowRemedy({ notRun }, input.domain),
@@ -194,6 +220,7 @@ export function webSummaryModel(input: WebSummaryModelInput): WebSummaryModel {
     endpoint: typeof sc.mcp_endpoint === 'string' ? sc.mcp_endpoint : null,
     locations: input.registry?.mcp_discovery ?? null,
     retired: input.registry?.retired,
+    handlers: new Map((input.registry?.checks ?? []).map((check) => [check.id, check.handler])),
   };
   const summaryRows = rows.map((row) =>
     summaryRow(row, catalog, { origin: input.origin, entryHost, domain: input.domain, ...notes }),
@@ -233,6 +260,7 @@ export function webSummaryModel(input: WebSummaryModelInput): WebSummaryModel {
     declaredHosts: trail,
     declaredHostsView: declaredHostsView({
       ...trailInput,
+      omitted: typeof sc.declared_hosts_omitted === 'number' ? sc.declared_hosts_omitted : 0,
       follow,
       transient: input.transient === true,
       openapiHosts: openapiHosts(rows, entryHost),

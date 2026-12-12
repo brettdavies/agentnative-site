@@ -38,7 +38,8 @@ interface NormalizedWebAuditCheck {
 interface NormalizedWebAuditRegistry {
   version: number;
   mcp_discovery: {
-    ai_catalog: string;
+    ard: string;
+    ard_legacy: string;
     card_suffix: string;
     well_known: string[];
     common_paths: string[];
@@ -84,6 +85,7 @@ describe('web-audit registry shape', () => {
         'api-hygiene',
         'protected-resource',
         'server-card',
+        'ard-manifest',
       ]).toContain(check.handler);
       expect(Array.isArray(check.site_types) && check.site_types.length > 0).toBe(true);
       for (const st of check.site_types) expect(['content', 'api', 'mcp', 'all']).toContain(st);
@@ -193,7 +195,7 @@ describe('web-audit registry shape', () => {
       'json-errors',
       'rate-limit-headers',
       'mcp-resources-list',
-      'ai-catalog',
+      'ard',
       'llms-txt-format',
       'llms-txt-links',
       'llms-txt-when-to-use',
@@ -263,9 +265,10 @@ describe('web-audit registry shape', () => {
     expect(legacyErrorOp?.with).toEqual({ op: 'error', method: 'nonexistent/method', expect_code: -32601 });
   });
 
-  test('mcp_discovery carries the SEP-2127 locations, well_known, common_paths, and the pinned protocol version', async () => {
+  test('mcp_discovery carries the ARD and SEP-2127 locations, well_known, common_paths, and the pinned protocol version', async () => {
     const registry = await loadNormalized();
-    expect(registry.mcp_discovery.ai_catalog).toBe('/.well-known/ai-catalog.json');
+    expect(registry.mcp_discovery.ard).toBe('/.well-known/ard.json');
+    expect(registry.mcp_discovery.ard_legacy).toBe('/.well-known/ai-catalog.json');
     expect(registry.mcp_discovery.card_suffix).toBe('/server-card');
     expect(registry.mcp_discovery.well_known.length).toBeGreaterThan(0);
     expect(registry.mcp_discovery.common_paths.length).toBeGreaterThan(0);
@@ -275,7 +278,8 @@ describe('web-audit registry shape', () => {
   const abortBase = {
     version: 1,
     mcp_discovery: {
-      ai_catalog: '/.well-known/ai-catalog.json',
+      ard: '/.well-known/ard.json',
+      ard_legacy: '/.well-known/ai-catalog.json',
       card_suffix: '/server-card',
       well_known: ['/x'],
       common_paths: ['/mcp'],
@@ -299,10 +303,14 @@ describe('web-audit registry shape', () => {
     with: {},
   };
 
-  test('an mcp_discovery block without ai_catalog or card_suffix aborts normalization', () => {
-    const { ai_catalog: _aiCatalog, ...noCatalog } = abortBase.mcp_discovery;
-    expect(() => normalizeWebAuditRegistry({ ...abortBase, mcp_discovery: noCatalog, checks: [abortCheck] })).toThrow(
-      /ai_catalog/,
+  test('an mcp_discovery block without ard, ard_legacy, or card_suffix aborts normalization', () => {
+    const { ard: _ard, ...noArd } = abortBase.mcp_discovery;
+    expect(() => normalizeWebAuditRegistry({ ...abortBase, mcp_discovery: noArd, checks: [abortCheck] })).toThrow(
+      /mcp_discovery\.ard /,
+    );
+    const { ard_legacy: _ardLegacy, ...noLegacy } = abortBase.mcp_discovery;
+    expect(() => normalizeWebAuditRegistry({ ...abortBase, mcp_discovery: noLegacy, checks: [abortCheck] })).toThrow(
+      /ard_legacy/,
     );
     const { card_suffix: _cardSuffix, ...noSuffix } = abortBase.mcp_discovery;
     expect(() => normalizeWebAuditRegistry({ ...abortBase, mcp_discovery: noSuffix, checks: [abortCheck] })).toThrow(

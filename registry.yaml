@@ -950,7 +950,7 @@ tools:
     install: brew install vhs
     description: Your CLI home video recorder
 
-  # Brett Davies (brettdavies) — 3 tools
+  # Brett Davies (brettdavies) — 2 tools
   - name: anc
     repo: brettdavies/agentnative-cli
     binary: anc
@@ -959,15 +959,6 @@ tools:
     creator: Brett Davies
     install: brew install brettdavies/tap/agentnative
     description: Audit CLI tools against the agent-native standard
-
-  - name: bird
-    repo: brettdavies/bird
-    binary: bird
-    language: Rust
-    tier: notable
-    creator: Brett Davies
-    install: brew install brettdavies/tap/bird
-    description: Rust CLI for the X (Twitter) API
 
   - name: xr
     repo: brettdavies/xurl-rs

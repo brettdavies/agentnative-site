@@ -3,7 +3,9 @@
 // remediation catalog (STAR: remediation.yaml is the single prose source, so
 // the skill pages and the get_web_remediation tool can never drift apart).
 // A retired check id keeps a page, which names its successor, because stored
-// rows and prompts copied from them still link it.
+// rows and prompts copied from them still link it; one REDIRECTED_FIX_IDS
+// lists has none, because the Worker answers its path with a 301 to the
+// successor's page.
 //
 // Served through the standard asset-first dispatch: /fix/<id> resolves the
 // HTML, the `.md` suffix or `Accept: text/markdown` resolves the twin, and an
@@ -14,7 +16,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import { AUDIT_PATH, fixPath } from '../shared/audit-routes';
+import { AUDIT_PATH, fixPath, REDIRECTED_FIX_IDS } from '../shared/audit-routes';
 import { escHtml } from '../shared/scorecard-format.mjs';
 import { headTitle } from '../shared/search-head';
 import { normalizeWebAuditRegistry, normalizeWebRemediation } from './13-web-audit-registry.mjs';
@@ -212,6 +214,7 @@ export async function emitWebAuditSkillPages({
         breadcrumb: check.breadcrumb,
         bodyHtml: await buildSkillHtmlBody(check, remediation[check.id], registry.categories, base),
         themeInitJs: themeInit,
+        lane: 'web',
         dateModified,
       }),
     );
@@ -227,7 +230,18 @@ export async function emitWebAuditSkillPages({
   // Retired pages answer old links only, so the agent-skills index, which
   // lists the checks an audit reports, does not carry them.
   const checkById = new Map(registry.checks.map((check) => [check.id, check]));
+  for (const [id, successor] of Object.entries(REDIRECTED_FIX_IDS)) {
+    if (retired[id]?.successor !== successor) {
+      throw new Error(
+        `web-audit fix pages: REDIRECTED_FIX_IDS sends "${id}" to "${successor}", but the registry retires it to ${JSON.stringify(retired[id]?.successor ?? null)}`,
+      );
+    }
+    // dist/ survives between builds, and the asset would otherwise outlive the redirect that replaces it.
+    await rm(join(skillDir, `${id}.md`), { force: true });
+    await rm(join(skillDir, `${id}.html`), { force: true });
+  }
   for (const [id, entry] of Object.entries(retired)) {
+    if (Object.hasOwn(REDIRECTED_FIX_IDS, id)) continue;
     const successor = checkById.get(entry.successor);
     const markdown = buildRetiredSkillMarkdown(id, entry, successor, remediation[id], registry.categories, base);
     const title = `Fix: ${remediation[id].title}`;
@@ -243,6 +257,7 @@ export async function emitWebAuditSkillPages({
         breadcrumb: `${successor.breadcrumb} (retired)`,
         bodyHtml: await renderMarkdown(markdown),
         themeInitJs: themeInit,
+        lane: 'web',
         dateModified,
       }),
     );

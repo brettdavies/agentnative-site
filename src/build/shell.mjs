@@ -17,6 +17,7 @@ import {
 } from '../shared/breadcrumb.ts';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-discovery';
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
+import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
@@ -55,10 +56,6 @@ export const NAV_LINKS = [
   { label: 'About', href: '/about', match: ['/about'] },
 ];
 
-// Published in `.well-known/security.txt` and `ai.txt`; the same address the
-// Organization node hands a crawler.
-const CONTACT_EMAIL = '97-boss-beetle@icloud.com';
-
 const navCurrent = (path, patterns) =>
   patterns.some((p) => (p instanceof RegExp ? p.test(path) : path === p || path.startsWith(`${p}/`)));
 
@@ -73,8 +70,16 @@ const renderNavLink = (entry, path) => {
 
 // Handed to a third-party LLM (ChatGPT/Claude/Perplexity), which can only
 // fetch a publicly reachable URL. Staging sits behind Cloudflare Access,
-// so this stays pinned to the canonical host on every build.
-const AI_SUMMARY_PROMPT = `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`;
+// so these stay pinned to the canonical host on every build.
+const AI_SUMMARY_PROMPTS = {
+  cli: `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`,
+  web: `Summarize the agent-readiness website audit from ${CANONICAL_SITE_URL}/llms-full.txt: what does it check and why does it matter for AI agents using websites?`,
+};
+
+const AI_SUMMARY_HEADINGS = {
+  cli: 'Ask an AI about this standard',
+  web: 'Ask an AI about this audit',
+};
 
 export const AI_PROVIDERS = [
   {
@@ -108,6 +113,32 @@ export const AI_PROVIDERS = [
     svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z"/></svg>',
   },
 ];
+
+function aiSummaryBlock(lane, attr = '') {
+  const prompt = encodeURIComponent(AI_SUMMARY_PROMPTS[lane]);
+  const links = AI_PROVIDERS.map(
+    (p) =>
+      `              <a href="${p.url(prompt)}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
+  );
+  return `          <div class="ai-summary__lane"${attr}>
+            <p class="ai-summary__heading">${AI_SUMMARY_HEADINGS[lane]}</p>
+            <div class="ai-summary__icons">
+${links.join('\n')}
+            </div>
+          </div>`;
+}
+
+// `both` ships a block per lane, and the `data-ask-lane` marker is what the
+// CSS swaps on, so a one-lane block carries none. `deferred` is the Worker's
+// template: it ships a block per lane between tokens, and `substituteShell`
+// keeps the request's.
+function aiSummaryBlocks(lane) {
+  if (lane === 'both') return ['cli', 'web'].map((l) => aiSummaryBlock(l, ` data-ask-lane="${l}"`)).join('\n');
+  if (lane === 'deferred') {
+    return ['cli', 'web'].map((l) => `{{ASK_AI_${l.toUpperCase()}}}\n${aiSummaryBlock(l)}\n{{ASK_AI_END}}`).join('\n');
+  }
+  return aiSummaryBlock(lane);
+}
 
 // Official GitHub mark (Simple Icons). currentColor + aria-hidden so the
 // SVG inherits link color and screen readers fall through to the link
@@ -226,6 +257,8 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  *     `rel="alternate"` link markup (default: the markdown-twin link alone).
  * @param {string} args.bodyHtml             — rendered principle / page HTML.
  * @param {string} args.themeInitJs          — inline head script source.
+ * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
+ *     and links ask about (default `cli`). `both` is for a page with the CLI | Website segment.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
  * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
@@ -269,7 +302,11 @@ export function emitShell({
   ogVideo = '',
   dateModified = null,
   datePublished = null,
+  lane = 'cli',
 }) {
+  if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
+    throw new Error(`emitShell: ${canonicalPath} lane "${lane}" is not cli, web, or both`);
+  }
   if (dateModified !== null && !isDay(dateModified)) {
     throw new Error(`emitShell: ${canonicalPath} dateModified "${dateModified}" is not a YYYY-MM-DD day`);
   }
@@ -337,7 +374,7 @@ export function emitShell({
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'technical support',
-          email: CONTACT_EMAIL,
+          email: OPERATOR_CONTACT_EMAIL,
           url: `${base}/.well-known/security.txt`,
         },
       },
@@ -536,13 +573,7 @@ ${bodyHtml}
     <footer class="site-footer">
       <div class="container">
         <div class="ai-summary">
-          <p class="ai-summary__heading">Ask an AI about this standard</p>
-          <div class="ai-summary__icons">
-${AI_PROVIDERS.map(
-  (p) =>
-    `            <a href="${p.url(encodeURIComponent(AI_SUMMARY_PROMPT))}" target="_blank" rel="noopener" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
-).join('\n')}
-          </div>
+${aiSummaryBlocks(deferred ? 'deferred' : lane)}
         </div>
         <p class="site-footer__source">
           <span class="site-footer__source-icon" aria-hidden="true">${GITHUB_SVG}</span>
@@ -558,6 +589,7 @@ ${SOURCE_REPOS.map(
           <a href="/methodology">Methodology</a>
           <a href="/coverage">Coverage</a>
           <a href="/contribute">Contribute</a>
+          <a href="/privacy">Privacy</a>
           <a href="/scorecard-schema">Scorecard schema</a>
           <a href="/web-scorecard-schema">Web scorecard schema</a>
           <a href="/llms.txt">llms.txt</a>

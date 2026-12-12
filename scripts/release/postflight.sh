@@ -43,7 +43,9 @@
 #              skill/agent-native-cli/VERSION at HEAD, the archive at its source.url hashes to its
 #              source.digest with no Content-Encoding, the agent-skills index entry equals the
 #              record, and the version pointer equals the version.
-#   backport   Merged PR to dev with the release slug in its title (prod only;
+#   backport   The release's backport on dev: a commit in dev's first-parent history,
+#              or a merged PR, whose subject is `chore(release): sync dev after <slug>`
+#              or `chore(release): backport <slug> artifacts to dev` (prod only;
 #              SKIPped on staging)
 #   all        Run every above sequentially.
 #
@@ -75,12 +77,15 @@
 #   - ~/.claude/skills/1password/scripts/read_field.sh (for staging CF Access token)
 
 set -euo pipefail
-{ set +x; } 2>/dev/null
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
+{ set +ax; } 2>/dev/null
 
-# Captured and unset before the first child starts, so no child's environment holds them.
-ACCESS_ID="${CF_ACCESS_CLIENT_ID:-}"
-ACCESS_SECRET="${CF_ACCESS_CLIENT_SECRET:-}"
-unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# Un-exported before the first child starts, so no child's environment holds them.
+# delegate_to_subscript --with-access-token re-exports them for the MCP smoke alone.
+export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+# A name the caller exports stays exported when assigned, and this one holds the token.
+export -n ACCESS_HEADERS
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 readonly REPO_ROOT
@@ -90,6 +95,15 @@ readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
 # Shared output helpers, gate counters, dependency checks ------------------
 
 . "$REPO_ROOT/scripts/release/_lib.sh"
+
+# An older _lib.sh takes --with-access-token for the script to delegate to, runs
+# nothing, and reports no failure.
+declare -F surface_reachable >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
+
 . "$REPO_ROOT/scripts/release/skill-hash.sh"
 
 # Argument parsing -----------------------------------------------------------
@@ -198,21 +212,21 @@ is_local_preview() {
 maybe_stage_cf_access() {
   if [[ "$ENV_AUTH_NEEDED" -ne 1 ]]; then
     # Values exported for staging must not reach a target behind no Access.
-    ACCESS_ID="" ACCESS_SECRET=""
+    unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
     return 0
   fi
-  if [[ -z "$ACCESS_ID" || -z "$ACCESS_SECRET" ]]; then
+  if [[ -z "${CF_ACCESS_CLIENT_ID:-}" || -z "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
     is_local_preview && return 0
     [[ -x "$OP_SKILL/read_field.sh" ]] || {
       echo "warn: 1Password skill not found at $OP_SKILL; staging gates that read the site through CF Access fail" >&2
       return 0
     }
-    ACCESS_ID=$("$OP_SKILL/read_field.sh" "$OP_ITEM_TOKEN" client_id 2>/dev/null) || return 0
-    ACCESS_SECRET=$("$OP_SKILL/read_field.sh" "$OP_ITEM_TOKEN" client_secret 2>/dev/null) || return 0
+    CF_ACCESS_CLIENT_ID=$("$OP_SKILL/read_field.sh" "$OP_ITEM_TOKEN" client_id 2>/dev/null) || return 0
+    CF_ACCESS_CLIENT_SECRET=$("$OP_SKILL/read_field.sh" "$OP_ITEM_TOKEN" client_secret 2>/dev/null) || return 0
   fi
-  [[ -n "$ACCESS_ID" && -n "$ACCESS_SECRET" ]] || return 0
+  [[ -n "$CF_ACCESS_CLIENT_ID" && -n "$CF_ACCESS_CLIENT_SECRET" ]] || return 0
   printf -v ACCESS_HEADERS 'header = "CF-Access-Client-Id: %s"\nheader = "CF-Access-Client-Secret: %s"\n' \
-    "$ACCESS_ID" "$ACCESS_SECRET"
+    "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET"
 }
 
 # Curl wrapper that attaches CF Access headers when staging. -q comes first so curl reads
@@ -442,6 +456,11 @@ RETIRED_REDIRECTS=(
   "/web-audit.md|/audit.md"
   "/mcp.md|/mcp-docs.md"
   "/mcp.html|/mcp-docs"
+  "/.well-known/ai-catalog.json|/.well-known/ard.json"
+  "/fix/ai-catalog|/fix/ard"
+  "/fix/ai-catalog.md|/fix/ard.md"
+  "/fix/well-known-mcp-card|/fix/mcp-server-card"
+  "/fix/well-known-mcp-card.md|/fix/mcp-server-card.md"
   "/web/anc.dev|/score/anc.dev"
   "/web-audit/skill/openapi|/fix/openapi"
 )
@@ -510,7 +529,9 @@ gate_sitemap() {
     path=${loc#*://}
     if [[ "$path" == */* ]]; then path=/${path#*/}; else path=/; fi
     walk_status=0
+    # The view tally reads this name and counts the walk apart from visitor views.
     code=$(ecurl -sS -m 15 --retry 2 --retry-all-errors --retry-max-time 29 -o /dev/null -w '%{http_code}' \
+      -A 'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)' \
       -H 'Accept: text/html' "${ENV_URL}${path}" 2>/dev/null) || walk_status=$?
     code=${code:-000}
     if [[ "$walk_status" -ne 0 || "$code" != "200" ]]; then
@@ -525,13 +546,6 @@ gate_sitemap() {
 
 # Gate: mcp -----------------------------------------------------------------
 # Thin wrapper around scripts/release/mcp-smoke.sh.
-
-# A prefix on delegate_to_subscript itself would reach its mktemp and rm as well. Both
-# values are empty on a target behind no Access, which mcp-smoke.sh reads as no token.
-mcp_smoke_with_access() {
-  CF_ACCESS_CLIENT_ID="$ACCESS_ID" CF_ACCESS_CLIENT_SECRET="$ACCESS_SECRET" \
-    "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$@"
-}
 
 gate_mcp() {
   require_access mcp || return 0
@@ -549,7 +563,9 @@ gate_mcp() {
   if [[ "$ENV" == "staging" ]]; then
     extra+=(--full-cache-coverage)
   fi
-  delegate_to_subscript mcp_smoke_with_access "$ENV_URL" --mcp-binary "$MCP_BINARY" "${extra[@]}"
+  # Both values are unset on a target behind no Access, which mcp-smoke.sh reads as no token.
+  delegate_to_subscript --with-access-token "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$ENV_URL" \
+    --mcp-binary "$MCP_BINARY" "${extra[@]}"
 }
 
 # Gate: purge ----------------------------------------------------------------
@@ -648,13 +664,32 @@ gate_backport() {
     return
   fi
 
+  # The backport is recognized by the subject sync-dev-after-release.sh gives it. A
+  # version anywhere else in a title proves nothing: a feature PR that mentions the
+  # release would pass. Dev's first-parent history answers whether or not the backport
+  # came through a PR; the PR query covers a checkout whose origin/dev is not fetched.
+  local slug_re subject_re hit
+  # shellcheck disable=SC2016  # a sed bracket expression; `$` is a literal to escape
+  slug_re=$(printf '%s' "$slug" | sed 's/[][\\.*^$()+?{}|]/\\&/g')
+  subject_re="^chore\\(release\\): (sync dev after ${slug_re}([[:space:]]|\$)|backport ${slug_re} artifacts to dev)"
+  hit=""
+  if git -C "$REPO_ROOT" rev-parse --verify --quiet origin/dev >/dev/null; then
+    hit=$(grep -E -m 1 -- "$subject_re" \
+      < <(git -C "$REPO_ROOT" log --first-parent --format='%s%x09%h' origin/dev) || true)
+  fi
+  if [[ -n "$hit" ]]; then
+    gate_pass "backport of $slug on dev: ${hit%$'\t'*} (${hit##*$'\t'})"
+    return
+  fi
+
   local pr
   pr=$(gh pr list --repo "$repo" --base dev --state merged --limit 20 \
     --search "$slug" \
-    --json number,title,mergedAt,headRefName \
-    --jq "[.[] | select(.title | test(\"$slug\"))] | sort_by(.mergedAt) | reverse | .[0]" \
-    2>/dev/null || true)
-  [[ "$pr" == "null" ]] && pr=""
+    --json number,title,mergedAt,headRefName 2>/dev/null || true)
+  # shellcheck disable=SC2016  # a jaq program; `$re` is a jaq variable
+  pr=$(jaq -c --arg re "$subject_re" \
+    '[.[] | select(.title | test($re))] | sort_by(.mergedAt) | reverse | .[0] // empty' \
+    <<<"${pr:-[]}" 2>/dev/null || true)
 
   if [[ -n "$pr" ]]; then
     local pr_num pr_title pr_head
@@ -664,7 +699,7 @@ gate_backport() {
     gate_pass "backport PR #$pr_num merged to dev from $pr_head: $pr_title"
   else
     gate_skip "main -> dev backport" \
-      "no PR titled '*$slug*' merged to dev (see RELEASES-POSTFLIGHT.md § backport)"
+      "no backport of $slug on dev; run scripts/sync-dev-after-release.sh $slug (RELEASES-POSTFLIGHT.md § backport)"
   fi
 }
 

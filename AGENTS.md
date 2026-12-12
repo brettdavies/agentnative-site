@@ -54,16 +54,16 @@ anchors, and semantic HTML. Keep this framing in every decision.
 - `/install`: human-facing install page for the `agentnative` CLI itself (HTML + markdown twin only, no JSON manifest;
   `brew`, `cargo`, and platform archives, sourced from `content/install.md`)
 - `/about`: attribution, versioning, credits (subtle: the site does not lead with Brett's name)
-- `/skill`: human-facing install page for the `agent-native-cli` skill (rendered HTML; mixed-register prose + `anc skill
-  install <host>`, a manual download-and-verify install, and the `npx skills add` line)
+- `/skill`: human-facing install page for the `agent-native-cli` skill (rendered HTML; mixed-register prose +
+  `anc skill install <host>`, a manual download-and-verify install, and the `npx skills add` line)
 - `/skill.json`: canonical machine-primary skill record. Same data, agent-readable. `Content-Type: application/json`,
   `X-Robots-Tag: noindex`. `/skill`, `/skill.json`, the agent-skills index entry, and the archive derive from one
   record, built from `skill/agent-native-cli/` (the skill's files, in this repo) and `src/data/skill/skill.json` (its
   stable fields); full surface contract in `DESIGN.md` §3.9
-- `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and `/.well-known/agent-skills/agent-native-cli/VERSION`:
-  the hosted package (a deterministic archive, its digest in the record) and the one-line version pointer the skill's
-  `bin/check-update` reads. A PR that changes the package bumps `skill/agent-native-cli/VERSION`;
-  `RELEASES.md` § Skill releases holds the contract
+- `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and
+  `/.well-known/agent-skills/agent-native-cli/VERSION`: the hosted package (a deterministic archive, its digest in the
+  record) and the one-line version pointer the skill's `bin/check-update` reads. A PR that changes the package bumps
+  `skill/agent-native-cli/VERSION`; `RELEASES.md` § Skill releases holds the contract
 - `content/*.md`: markdown source of truth for every page (principle files, check, about, index)
 - Cloudflare Worker: routes requests. `.md` suffix OR `Accept: text/markdown` returns raw markdown source; otherwise
   returns HTML rendered from the same markdown via CommonMark
@@ -75,9 +75,9 @@ anchors, and semantic HTML. Keep this framing in every decision.
   `tests/content-no-form-widgets.test.ts` and the `scripts/hooks/pre-commit` widget guard.
 - `/llms.txt`, `/llms-full.txt`: llmstxt.org convention (summary index + full concatenated spec)
 - `/mcp`: streamable HTTP Model Context Protocol server. Client skill in [`content/mcp-skill.md`](content/mcp-skill.md);
-  SEP-2127 server card at `/mcp/server-card`, listed in `/.well-known/ai-catalog.json`; superseded SEP-1649 card at
-  `/.well-known/mcp/server-card.json` (legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`); HTML +
-  `.md` twin at `/mcp-skill`
+  SEP-2127 server card at `/mcp/server-card`, listed in the ARD manifest at `/.well-known/ard.json`; superseded SEP-1649
+  card at `/.well-known/mcp/server-card.json` (legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`);
+  HTML + `.md` twin at `/mcp-skill`
 - `/sitemap.xml`, `/robots.txt`: hygiene
 - `public/og-image.png`: 1200x630 designed social preview
 
@@ -99,26 +99,31 @@ per-lane error-code table with the producing layer and delivery for each code, t
 envelope, cache-hint scope, and the GET posture. Read it before changing anything on the wire or bumping the revision.
 
 **Discovery siblings.** `/mcp/server-card` (SEP-2127 server card, the card of record, served as
-`application/mcp-server-card+json`), `/.well-known/ai-catalog.json` (AI catalog with one entry of type
-`application/mcp-server-card+json` pointing at that card), `/.well-known/mcp/server-card.json` (SEP-1649 card,
-superseded by the SEP-2127 card and still served with the `protocolVersion` and `mcp_endpoint` the MCP smoke reads;
-legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`), `/.well-known/ai.txt` (`Programmatic-API`
-declaration), `/.well-known/security.txt` (RFC 9116 contact), `/llms.txt` (Programmatic access section). The SEP-2127
-card's `websiteUrl` is the client-skill page; the SEP-1649 card's `documentation` field is the client skill's
-server-cards section; `initialize.instructions` carries the client-skill pointer plus a session-time summary.
-`server/discover` carries the same instructions; the instructions and every tool description stay within the limits
-recorded in `src/worker/mcp/client-limits.ts`, which `tests/mcp-client-limits.test.ts` enforces, and those records are
-refreshed on each `SPEC_REVISION` bump. The handshake's `serverInfo` (the legacy `initialize` result, and every modern
-result's `_meta["io.modelcontextprotocol/serverInfo"]`) and the SEP-2127 card take `title`, `description`, `websiteUrl`,
-and `icons` from `mcpServerMetadata` in `src/shared/mcp-discovery.ts`, so the two never disagree; the card schema caps
-`title` and `description` at 100 characters. The card, the catalog, and the SEP-1649 card are built from seeds and
-origin-rewritten at serve time, so staging hands out staging URLs; the card's `name` (`dev.anc/anc`) and the catalog
-entry's `identifier` (`urn:air:anc.dev:mcp:anc`) name the server, not the deployment, and stay fixed. The root `Link`
-header, the `<head>` of every page the shell renders, the `<noscript>` entry list, `/llms.txt`, the
-`/.well-known/api-catalog` linkset, `/auth.md`, and the WebMCP `get_mcp_endpoint` answer all render the three documents
-from one list, `MCP_DISCOVERY_DOCUMENTS` in `src/shared/mcp-discovery.ts`, SEP-1649 card first. Both cards carry RFC
-8631 `rel="service-desc"`, since neither card spec defines a relation; the catalog carries `rel="ai-catalog"`, the
-relation the AI Catalog spec defines. A new discovery document goes into that list, not into each surface.
+`application/mcp-server-card+json`), `/.well-known/ard.json` (ARD v0.91 manifest, served as
+`application/ai-catalog+json`, the media type ARD names for a manifest of entries, with one entry of type
+`application/mcp-server-card+json` pointing at that card, a `displayName`, and the `representativeQueries` a registry
+indexes; ARD's predecessor path `/.well-known/ai-catalog.json` 301s to it), `/.well-known/mcp/server-card.json`
+(SEP-1649 card, superseded by the SEP-2127 card and still served with the `protocolVersion` and `mcp_endpoint` the MCP
+smoke reads; legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`), `/.well-known/ai.txt`
+(`Programmatic-API` declaration), `/.well-known/security.txt` (RFC 9116 contact), `/llms.txt` (Programmatic access
+section). The SEP-2127 card's `websiteUrl` is the client-skill page; the SEP-1649 card's `documentation` field is the
+client skill's server-cards section; `initialize.instructions` carries the client-skill pointer plus a session-time
+summary. `server/discover` carries the same instructions; the instructions and every tool description stay within the
+limits recorded in `src/worker/mcp/client-limits.ts`, which `tests/mcp-client-limits.test.ts` enforces, and those
+records are refreshed on each `SPEC_REVISION` bump. The handshake's `serverInfo` (the legacy `initialize` result, and
+every modern result's `_meta["io.modelcontextprotocol/serverInfo"]`) and the SEP-2127 card take `title`, `description`,
+`websiteUrl`, and `icons` from `mcpServerMetadata` in `src/shared/mcp-discovery.ts`, so the two never disagree; the card
+schema caps `title` and `description` at 100 characters. The ARD entry's `displayName` and `description` are the same
+title and description, and its `representativeQueries` are `MCP_SERVER_REPRESENTATIVE_QUERIES` in that module; the
+manifest validates against the vendored ARD schema (`src/data/web-audit/ard-entry.schema.json`, synced by
+`scripts/sync-ard-schema.sh`). The card, the manifest, and the SEP-1649 card are built from seeds and origin-rewritten
+at serve time, so staging hands out staging URLs; the card's `name` (`dev.anc/anc`) and the ARD entry's `identifier`
+(`urn:air:anc.dev:mcp:anc`) name the server, not the deployment, and stay fixed. The root `Link` header, the `<head>` of
+every page the shell renders, the `<noscript>` entry list, `/llms.txt`, the `/.well-known/api-catalog` linkset,
+`/auth.md`, and the WebMCP `get_mcp_endpoint` answer all render the three documents from one list,
+`MCP_DISCOVERY_DOCUMENTS` in `src/shared/mcp-discovery.ts`, SEP-1649 card first. Both cards carry RFC 8631
+`rel="service-desc"`, since neither card spec defines a relation; the manifest carries `rel="ard"`, the relation ARD
+v0.91 §5.1 defines. A new discovery document goes into that list, not into each surface.
 
 **Fourteen tools, five resources.** Tools cover five surfaces:
 
@@ -498,13 +503,13 @@ engine against a public URL) and for operating the web-board rescore (weekly cro
 - **Live e2e runs carry the Access cookie, never the service token.** A Playwright run against a deployed Worker
   authenticates once in global setup (`tests/e2e/access-session.ts`): one request that refuses redirects spends the
   service token, and every context starts from the `CF_Authorization` cookie Access answers with. A header reaches every
-  third-party script a page loads and every host a redirect names; a cookie stays on the host that set it. Setup
-  sends the token only to the staging Worker over https, or to loopback for a fixture. No spec or
-  config may set `extraHTTPHeaders` or name the service-token headers (`tests/e2e-credential-guard.test.ts`). A run
-  holding the token records no traces and writes no HTML or JSON report, because Playwright writes request headers into
-  all of them and this repo's Actions artifacts are public; a local debug run can pass `--trace on`. Access issues the
-  cookie only while strict service token authentication is off for the Zero Trust organization: turning it on stops
-  every live run at setup with `access-cookie-not-issued`, so change the session module in the same step.
+  third-party script a page loads and every host a redirect names; a cookie stays on the host that set it. Setup sends
+  the token only to the staging Worker over https, or to loopback for a fixture. No spec or config may set
+  `extraHTTPHeaders` or name the service-token headers (`tests/e2e-credential-guard.test.ts`). A run holding the token
+  records no traces and writes no HTML or JSON report, because Playwright writes request headers into all of them and
+  this repo's Actions artifacts are public; a local debug run can pass `--trace on`. Access issues the cookie only while
+  strict service token authentication is off for the Zero Trust organization: turning it on stops every live run at
+  setup with `access-cookie-not-issued`, so change the session module in the same step.
 - `deploy.yml`: publishes to the `*.workers.dev` staging on every push to `main`.
 - `guard-main-docs.yml`: blocks `docs/plans/`, `docs/solutions/`, `docs/brainstorms/` from reaching main.
 - `guard-release-branch.yml`: rejects PRs to main whose head isn't `release/*`.

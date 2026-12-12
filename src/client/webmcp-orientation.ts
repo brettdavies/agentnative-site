@@ -76,7 +76,7 @@ export function orientationTools(origin: string): WebMcpTool[] {
     {
       name: 'get_mcp_endpoint',
       description:
-        'Return the streamable-HTTP MCP endpoint, its client integration guide, its server cards, and the AI catalog that lists them.',
+        'Return the streamable-HTTP MCP endpoint, its client integration guide, its server cards, and the ARD manifest that lists them.',
       inputSchema: emptyObjectSchema(),
       annotations: { readOnlyHint: true },
       execute() {

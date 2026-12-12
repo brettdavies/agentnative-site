@@ -75,6 +75,7 @@ import {
 import { webEnvelope } from '../audit-web/core';
 import { normalizeScorecardCategories } from '../audit-web/display';
 import { loadWebAuditRegistry } from '../audit-web/registry';
+import { registryCurrency } from '../audit-web/registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from '../audit-web/remediation';
 import { richMarkdown } from '../audit-web/rich-text';
 import { loadWebSeed, type WebSeedEntry } from '../audit-web/seed';
@@ -82,7 +83,7 @@ import { freshnessHtml, freshnessState } from '../audit-web/summary-freshness';
 import type { WebSummaryInput } from '../audit-web/summary-input';
 import { buildWebSummaryMarkdown } from '../audit-web/summary-markdown';
 import { scoresOf, type WebScorecardShape } from '../audit-web/summary-model';
-import { buildWebSummaryBody } from '../audit-web/summary-render';
+import { buildWebSummaryBody, clearsWebIndexableFloor } from '../audit-web/summary-render';
 import { resolveWebTarget, targetOfHost, type WebResolution } from '../audit-web/web-target';
 import { applyHeaders, type CacheClassSpec, resultCacheClass } from '../headers';
 import { curatedCardOf, pageClip, withOgVideo } from '../og/page-clip';
@@ -308,6 +309,9 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     linked: true,
     control,
   };
+  const currentRegistry = envelope.current_registry_fingerprint;
+  const recordedRegistry = (record.scorecard as { registry_fingerprint?: unknown } | null)?.registry_fingerprint;
+  const currency = currentRegistry === undefined ? undefined : registryCurrency(recordedRegistry, currentRegistry);
   // A seeded host's page is indexable; an on-demand host's page is once its
   // headline score reaches the floor. The same seed entry names the page.
   const seedEntry = await seedEntryFor(ctx.env, host);
@@ -330,6 +334,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       scorecard: normalized as WebSummaryInput['scorecard'],
       domain: host,
       name: seedEntry?.name,
+      seeded: seedEntry !== undefined,
       targetUrl,
       remediation,
       registry: registryLoad.status === 'fulfilled' ? registryLoad.value : undefined,
@@ -338,6 +343,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       now,
       spine,
       links: { scorecard: envelope.scorecard_url, markdown: envelope.markdown_url, json: envelope.json_url },
+      registryCurrency: currency,
     };
   };
   return respond(ctx, {
@@ -350,9 +356,6 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
   });
 }
 
-// Lowest headline score at which an on-demand website scorecard is offered to search engines.
-const WEB_INDEXABLE_MIN_SCORE_PCT = 70;
-
 /**
  * Reads the headline through the function the page prints it with, so a page
  * showing 70 is indexable and one showing 69 is not. A score that is not a
@@ -362,7 +365,7 @@ function webPageNoindex(seeded: boolean, scorecard: unknown): boolean {
   if (seeded) return false;
   const headline =
     typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
-  return !(typeof headline === 'number' && headline >= WEB_INDEXABLE_MIN_SCORE_PCT);
+  return !clearsWebIndexableFloor(headline);
 }
 
 async function serveBranch(ctx: RenderContext, target: string, branch: string): Promise<Response> {
@@ -638,6 +641,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogImageAlt: scoreOgAlt({ name: identity.name, lane, scorePct, specVersion: rendered.envelope.spec_version }),
     ogVideoHtml: clip.metaHtml,
     dateModified,
+    lane,
   });
   return finish(
     ctx,
@@ -820,6 +824,7 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
     markdownTwinPath: input.legacy ? undefined : `${pathname}/md`,
     body,
     alternatesHtml: '',
+    lane: input.lane,
   });
   return applyHeaders(
     new Response(html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } }),

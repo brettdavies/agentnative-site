@@ -14,7 +14,8 @@ import addFormats from 'ajv-formats';
 import * as yaml from 'js-yaml';
 import { emitWebAuditRegistry, normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
 import { cardRequirements, readCardSchema, VENDORED_CARD_SCHEMA_PATH } from '../src/build/web-audit-card-schema.mjs';
-import { type CardFieldRule, sep2127Problems } from '../src/worker/audit-web/handlers/server-card';
+import type { FieldRule } from '../src/worker/audit-web/handlers/json-fields';
+import { sep2127Problems } from '../src/worker/audit-web/handlers/server-card';
 
 const REGISTRY_PATH = join(new URL('..', import.meta.url).pathname, 'src', 'data', 'web-audit', 'registry.yaml');
 
@@ -46,7 +47,7 @@ async function builtCardCheck(cardSchemaPath: string) {
   await mkdir(join(distDir, '_internal'));
   await emitWebAuditRegistry({ registryPath: REGISTRY_PATH, distDir, cardSchemaPath });
   const built = JSON.parse(await readFile(join(distDir, '_internal', 'web-audit-registry.json'), 'utf8')) as {
-    checks: Array<{ id: string; with: { required: CardFieldRule[]; remote_required: CardFieldRule[] } }>;
+    checks: Array<{ id: string; with: { required: FieldRule[]; remote_required: FieldRule[] } }>;
   };
   const check = built.checks.find((c) => c.id === 'mcp-server-card');
   if (check === undefined) throw new Error('no mcp-server-card in the built registry');

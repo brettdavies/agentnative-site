@@ -335,6 +335,7 @@ export async function emitHomepage({
       bodyHtml: indexBody,
       themeInitJs: themeInit,
       isIndex: true,
+      lane: 'both',
       // Homepage carries the audit entry form; /js/audit-entry.js loads
       // Turnstile on the first interaction and takes the submit click.
       extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT],

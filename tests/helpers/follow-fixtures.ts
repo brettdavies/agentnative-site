@@ -12,7 +12,8 @@ export const TARGET = 'https://example.com/';
 export const CARD_TYPE = 'application/mcp-server-card+json';
 
 export const DISCOVERY = {
-  ai_catalog: '/.well-known/ai-catalog.json',
+  ard: '/.well-known/ard.json',
+  ard_legacy: '/.well-known/ai-catalog.json',
   card_suffix: '/server-card',
   well_known: ['/.well-known/mcp.json', '/.well-known/mcp/server-card.json'],
   common_paths: ['/mcp'],
@@ -82,12 +83,12 @@ export function cardDocument(card: unknown): Response {
   return new Response(JSON.stringify(card), { status: 200, headers: { 'content-type': CARD_TYPE } });
 }
 
-export function aiCatalog(...entries: unknown[]): Response {
-  return json({ specVersion: '1.0', entries });
+export function ardManifest(...entries: unknown[]): Response {
+  return json({ entries });
 }
 
 export function cardEntry(fields: Record<string, unknown>) {
-  return { identifier: 'urn:air:example:mcp', type: CARD_TYPE, ...fields };
+  return { identifier: 'urn:air:example:mcp', displayName: 'Example MCP', type: CARD_TYPE, ...fields };
 }
 
 export function initializeResult(): Response {

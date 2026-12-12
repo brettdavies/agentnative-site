@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797042921-g579791a] - 2026-12-12
+
+### Added
+
+- Add the `/privacy` page, which states what anc.dev derives from a visit, what it never stores, and how long each kind of record is kept, linked from every page footer. by @brettdavies in [#630](https://github.com/brettdavies/agentnative-site/pull/630)
+- Add operator email alerts, each naming its environment, when a website audit task fails or the telemetry lake stops receiving events.
+- Add an email to the operator for each audit a visitor starts through the audit form, `score_cli`, or `audit_website`, capped at 100 a day, with no IP address or User-Agent in it by @brettdavies in [#632](https://github.com/brettdavies/agentnative-site/pull/632)
+- Add the `notify.audit-run` log record, one for each started run, naming whether its email was sent and why not
+- Add an ARD v0.91 manifest at `/.well-known/ard.json` that lists the MCP server card with a display name, a description and five representative queries, advertised with `rel="ard"` on every discovery surface. by @brettdavies in [#635](https://github.com/brettdavies/agentnative-site/pull/635)
+- Add the `representative-queries` advisory: an ARD manifest entry without 2 to 5 `representativeQueries` passes with a note naming what to add. by @brettdavies in [#636](https://github.com/brettdavies/agentnative-site/pull/636)
+- Add a daily email to the operator with the previous day's scorecard page views per scorecard and client class, the audit emails sent and held back, the audit requests answered without a new audit, and the site's own sitemap walks by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Add the `notify.views-digest` and `views.tally` log records
+- Add `declared_hosts_omitted` to the web scorecard: how many declared URLs the stored `declared_hosts` trail leaves out. The result page and its markdown twin show the number. by @brettdavies in [#639](https://github.com/brettdavies/agentnative-site/pull/639)
+- Add a "scored under older check rules" notice to website scorecards scored under an earlier check registry, with a re-run step: a notice on `/score/<target>`, a line in its markdown twin, an "older rules" mark on website board rows, and additive `registry_outdated`, `current_registry_fingerprint`, and `next_step` fields on web result JSON and on `get_website_audit` (which also returns `next_tool: "audit_website"`). `list_website_audits` rows carry `registry_outdated`. by @brettdavies in [#641](https://github.com/brettdavies/agentnative-site/pull/641)
+
+### Changed
+
+- Change the release preflight and postflight to fail a delegated check that ends without reporting a result, instead of passing it. by @brettdavies in [#634](https://github.com/brettdavies/agentnative-site/pull/634)
+- Change both scripts to exit 2 when `scripts/release/_lib.sh` is older than they are.
+- Change `/.well-known/ai-catalog.json` to a 301 redirect to `/.well-known/ard.json`, ARD's current manifest location. by @brettdavies in [#635](https://github.com/brettdavies/agentnative-site/pull/635)
+- Change the website audit's `ai-catalog` check to `ard`: it reads `/.well-known/ard.json` first and the legacy `/.well-known/ai-catalog.json` second, and holds the manifest to the ARD v0.91 entry schema (required fields, URN identifier, exactly one of `url` or `data`). A manifest found only at the legacy location passes with the `superseded` advisory; a broken manifest at `/.well-known/ard.json` reads `broken` even when the legacy location holds a valid one. by @brettdavies in [#636](https://github.com/brettdavies/agentnative-site/pull/636)
+- Change the fix page `/fix/ai-catalog` to a 301 redirect to `/fix/ard`, and `get_web_remediation` to answer `ai-catalog` with the `ard` remediation.
+- Change how audit emails are counted so audits that finish together are each counted and emailed, up to the daily cap by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Change the release postflight's sitemap walk to identify itself as `anc-sitemap-walk/1.0`
+- Change the link from a website scorecard to the audited site to carry `rel="nofollow"` unless the site is curated and its headline score is 70 or more. by @brettdavies in [#643](https://github.com/brettdavies/agentnative-site/pull/643)
+- Change the link from a CLI scorecard to the tool's repository, homepage or package page to carry `rel="nofollow"`.
+- Change the ask-an-AI links in the page footer to carry `rel="nofollow"`.
+- Expand the `/fix/robots`, `/fix/sitemap` and `/fix/content-signals` pages with the failure each file prevents, a working example, and how to verify it. by @brettdavies in [#647](https://github.com/brettdavies/agentnative-site/pull/647)
+- Change the `robots` web check so a site that answers `/robots.txt` with an HTML page, such as a single-page app shell, fails it and scores lower. by @brettdavies in [#648](https://github.com/brettdavies/agentnative-site/pull/648)
+- Change the `sitemap` web check so `/sitemap.xml` no longer passes on any `200`: it needs an XML sitemap, an RSS or Atom feed, or a line that is a URL, and an HTML page never passes. Sites that fail it score lower.
+- Remove `bird` from the CLI leaderboard and registry, as it is retired in favor of `xr`. `/score/bird` and `/badge/bird.svg` answer 404, like any binary with no audit. by @brettdavies in [#653](https://github.com/brettdavies/agentnative-site/pull/653)
+
+### Fixed
+
+- Fix the release preflight and postflight exporting the Cloudflare Access token to child processes when run under `bash -a`. by @brettdavies in [#634](https://github.com/brettdavies/agentnative-site/pull/634)
+- Fix the postflight `backport` gate passing on a merged PR whose title only mentions the release version.
+- Fix the web scorecard storing a `declared_hosts` entry for every URL a server card lists, with no limit: it keeps every entry anc requested or a result row names, plus the first five others. by @brettdavies in [#639](https://github.com/brettdavies/agentnative-site/pull/639)
+- Fix web-audit rows storing unbounded evidence when an audited site sends a very long list: the MCP server card, `server/discover` and authorization server rows now name the first five items and count the rest, and values an MCP server sends in its handshake are cut at 200 characters.
+- Fix `HEAD` on the MCP server cards, the API catalog, the ARD manifest and their alias paths returning 405 when the request reaches the Worker; it now gets the same status and headers as `GET`. by @brettdavies in [#640](https://github.com/brettdavies/agentnative-site/pull/640)
+- Fix the `Allow` header on those paths' 405 to list `HEAD`: `Allow: GET, HEAD`.
+- Fix `/favicon.ico` answering 404. It now serves the site icon at 16, 32 and 48 px, with the same cache headers as `/favicon.svg`. by @brettdavies in [#642](https://github.com/brettdavies/agentnative-site/pull/642)
+- Fix low-contrast text in light mode on the SHOULD requirement labels and on amber score text, including the `warn` and `partial` scorecard badges. by @brettdavies in [#646](https://github.com/brettdavies/agentnative-site/pull/646)
+- Fix low-contrast comment lines in code blocks.
+- Redirect the retired `/fix/well-known-mcp-card` page to `/fix/mcp-server-card`, and answer `get_web_remediation` for `well-known-mcp-card` with the `mcp-server-card` remediation. by @brettdavies in [#647](https://github.com/brettdavies/agentnative-site/pull/647)
+- Fix the `content-signals` web check to accept a `Content-Signal` line limited to a path, such as `Content-Signal: /blog/ ai-train=no`. Sites that use only that form score higher. by @brettdavies in [#648](https://github.com/brettdavies/agentnative-site/pull/648)
+- Fix the footer's "Ask an AI" links on website scorecards, fix pages, and the web scorecard schema page so they ask about the website audit instead of the CLI standard. by @brettdavies in [#651](https://github.com/brettdavies/agentnative-site/pull/651)
+- Fix the same links on the homepage, the leaderboards page, and the audit page so they follow the CLI/Website toggle.
+- Fix the heading above those links to read "Ask an AI about this audit" on website pages.
+
+### Documentation
+
+- Change the privacy page to describe the operator emails and to list the three-month audit analytics tier by @brettdavies in [#632](https://github.com/brettdavies/agentnative-site/pull/632)
+- Change the privacy page to list the two-day view tally and to describe the daily summary email by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Document the served-only registry fields in the web scorecard schema and in the MCP client guide. by @brettdavies in [#641](https://github.com/brettdavies/agentnative-site/pull/641)
+
+**Full Changelog**: [v0.0.1796878535-g600d31f...v0.0.1797042921-g579791a](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796878535-g600d31f...v0.0.1797042921-g579791a)
+
 ## [0.0.1796878535-g600d31f] - 2026-12-10
 
 ### Changed

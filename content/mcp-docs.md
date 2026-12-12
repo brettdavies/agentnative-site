@@ -9,8 +9,8 @@ Allowed` with `Allow: POST`. This page describes the endpoint. It is not the end
 - JSON server card (SEP-1649): [/.well-known/mcp/server-card.json](/.well-known/mcp/server-card.json). Pointer aliases:
   `/.well-known/mcp`, `/mcp.json`.
 - JSON server card (SEP-2127): [/mcp/server-card](/mcp/server-card), served as `application/mcp-server-card+json`.
-- AI catalog listing the SEP-2127 card: [/.well-known/ai-catalog.json](/.well-known/ai-catalog.json), served as
-  `application/ai-catalog+json`.
+- ARD manifest listing the SEP-2127 card: [/.well-known/ard.json](/.well-known/ard.json), served as
+  `application/ai-catalog+json`. The predecessor path `/.well-known/ai-catalog.json` redirects to it.
 - Markdown twin of this page: [/mcp-docs.md](/mcp-docs.md)
 - The standard itself: [the homepage](/)
 

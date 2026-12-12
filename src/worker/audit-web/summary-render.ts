@@ -23,6 +23,7 @@ import { richHtml } from './rich-text';
 import { freshnessHtml, registrySentence } from './summary-freshness';
 import { type WebSummaryInput, webSummaryView } from './summary-input';
 import { RELATIVE_LABEL, RELATIVE_SUBLABEL, STATUS_ORDER } from './summary-labels';
+import { registryNoticeHtml } from './summary-registry';
 import { renderItems, renderLane } from './summary-render-checks';
 import { declaredHostsHtml } from './summary-render-hosts';
 import { transientReasonHtml } from './summary-transient';
@@ -63,11 +64,22 @@ function categoryPill(category: SummaryCategory): CategoryPill {
   return { cls: 'warn', text: 'partial' };
 }
 
-function scoreNoteHtml(model: WebSummaryModel): string {
+// Lowest headline score at which an on-demand website scorecard is offered to
+// search engines, and at which a curated site's scorecard follows its link to the site.
+const WEB_INDEXABLE_MIN_SCORE_PCT = 70;
+
+/** A headline that is not a number does not clear the floor. */
+export function clearsWebIndexableFloor(headline: unknown): boolean {
+  return typeof headline === 'number' && headline >= WEB_INDEXABLE_MIN_SCORE_PCT;
+}
+
+function scoreNoteHtml(model: WebSummaryModel, seeded: boolean): string {
   const clause = model.hostsClause === null ? '' : richHtml(model.hostsClause);
   const notRun = model.notRunNote === null ? '' : ` ${richHtml(model.notRunNote)}`;
   const auditedAt = model.auditedAt === null ? '' : ` (audited at ${escHtml(model.auditedAt)})`;
-  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}" referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
+  // Anyone can request an audit of any site, so a score alone earns no followed link.
+  const rel = seeded && clearsWebIndexableFloor(model.relative) ? '' : ' rel="nofollow"';
+  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}"${rel} referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
 }
 
 function categoryHtml(category: SummaryCategory, index: number): string {
@@ -122,13 +134,13 @@ export function buildWebSummaryBody(input: WebSummaryInput): string {
         control: null,
       });
 
-  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${renderBigScore(
+  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${registryNoticeHtml(input.registryCurrency, input.domain)}${renderBigScore(
     {
       pct: model.relative,
       label: RELATIVE_LABEL,
       secondary: { value: String(model.global), label: 'global-ready' },
     },
-  )}${scoreNoteHtml(model)}
+  )}${scoreNoteHtml(model, input.seeded === true)}
 ${auditContextEl(model, freshness)}
 ${declaredHostsHtml(model.declaredHostsView)}<section class="pscore scorecard-audits" aria-labelledby="pscore-heading">
   <h2 id="pscore-heading">Checks by category</h2>

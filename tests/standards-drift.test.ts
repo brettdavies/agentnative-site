@@ -303,12 +303,12 @@ describe('the committed manifest', () => {
     expect(() => parseManifest(MANIFEST.replace('type: url-status', 'type: url-body'))).toThrow(/type/);
   });
 
-  test('the server-card schema pin is the vendored schema, so an upstream shape change reads as drift', () => {
-    const entry = parseManifest(readFileSync(MANIFEST_PATH, 'utf8')).find((e) => e.id === 'mcp-server-card-schema');
-    const vendored = readFileSync(
-      join(import.meta.dir, '..', 'src', 'data', 'web-audit', 'server-card.schema.json'),
-      'utf8',
-    );
+  test.each([
+    ['mcp-server-card-schema', 'server-card.schema.json'],
+    ['ard-entry-schema', 'ard-entry.schema.json'],
+  ])('the %s pin is the vendored %s, so an upstream shape change reads as drift', (id, file) => {
+    const entry = parseManifest(readFileSync(MANIFEST_PATH, 'utf8')).find((e) => e.id === id);
+    const vendored = readFileSync(join(import.meta.dir, '..', 'src', 'data', 'web-audit', file), 'utf8');
     expect(sha256(canonicalJson(JSON.parse(vendored)))).toBe(String(entry?.pinned));
   });
 });

@@ -68,6 +68,11 @@ const shikiConfig = {
     dark: 'github-dark-dimmed',
   },
   defaultColor: false,
+  // The theme's comment grey (#768390) is 3.9:1 on its own background, under
+  // the 4.5:1 AA floor.
+  colorReplacements: {
+    'github-dark-dimmed': { '#768390': '#909dab' },
+  },
 };
 
 /**

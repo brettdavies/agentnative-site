@@ -48,6 +48,13 @@
     "enabled": true,
     "head_sampling_rate": 1.0
   },
+  // Script-level Logpush opt-in. Without it the workers-trace-events
+  // dataset receives nothing from this script and the telemetry-lake
+  // export chain (Logpush → Pipelines → Iceberg on R2) has no input, with
+  // no error anywhere. Inheritable key — env.staging restates it
+  // explicitly per this repo's convention (see RELEASES-RATIONALE.md §
+  // Wrangler env inheritance traps).
+  "logpush": true,
   // Live-scoring stateful bindings: DO + Container + R2 + rate-limit.
   // The migrations entry below is a one-way gate: `new_sqlite_classes`
   // MUST be used (not `new_classes`) so the DO is created with SQLite-
@@ -72,9 +79,11 @@
     }
   ],
   // AUDIT_JOB is the audit job object keyed by lane and input: it fans one
-  // running audit out to every reader of that input. `v4-audit-job` names the
-  // same migration in both environments; staging's list also carries its
-  // rollback rehearsal tags, and neither list may ever drop an applied tag.
+  // running audit out to every reader of that input. VIEW_TALLY is the one
+  // object per environment holding two days of the counts the daily views
+  // digest mails. `v4-audit-job` and `v5-view-tally` name the same migrations
+  // in both environments; staging's list also carries its rollback rehearsal
+  // tags, and neither list may ever drop an applied tag.
   "durable_objects": {
     "bindings": [
       {
@@ -84,6 +93,10 @@
       {
         "class_name": "AuditJob",
         "name": "AUDIT_JOB"
+      },
+      {
+        "class_name": "ViewTally",
+        "name": "VIEW_TALLY"
       }
     ]
   },
@@ -95,20 +108,37 @@
     {
       "tag": "v4-audit-job",
       "new_sqlite_classes": ["AuditJob"]
+    },
+    {
+      "tag": "v5-view-tally",
+      "new_sqlite_classes": ["ViewTally"]
     }
   ],
   "r2_buckets": [
     {
       "binding": "SCORE_CACHE",
       "bucket_name": "anc-score-cache"
+    },
+    // TELEMETRY_LAKE — permanent Iceberg telemetry lake (the Logpush →
+    // Pipelines sink target). Dedicated bucket pair so the lake's
+    // lifecycle and credentials stay isolated from anc-score-cache, whose
+    // prefix-scoped expiry rules must never touch lake data. Catalog +
+    // Logpush setup: RELEASES.md § R2 telemetry-lake catalog and
+    // docs/runbooks/sitewide-analytics.md.
+    {
+      "binding": "TELEMETRY_LAKE",
+      "bucket_name": "anc-telemetry-lake"
     }
   ],
-  // Weekly web-board rescore. The scheduled() handler starts the
-  // web-rescore Workflow through a single-flight helper, so a tick that
-  // lands during an in-flight batch coalesces instead of running a second
-  // one. Freshness between ticks comes from the post-deploy hook
-  // (POST /api/web-rescore) and on-demand audits.
-  "triggers": { "crons": ["0 9 * * SUN"] },
+  // Two schedules, dispatched in scheduled() on the controller's cron
+  // string. Weekly: the web-board rescore, started through a single-flight
+  // helper so a tick that lands during an in-flight batch coalesces
+  // instead of running a second one (freshness between ticks comes from
+  // the post-deploy hook POST /api/web-rescore and on-demand audits).
+  // Daily at 06:00 UTC: the telemetry-lake freshness check, which lists
+  // the lake bucket and alerts through the KV-deduped email path when the
+  // newest ingest-written object is older than a day.
+  "triggers": { "crons": ["0 9 * * SUN", "0 6 * * *"] },
   // og:video: the render Worker (src/og-render/wrangler.jsonc) draws every
   // card and clip; it deploys before this Worker, or this binding fails the
   // deploy. It reports each stored clip on og-rendered, which this Worker
@@ -244,6 +274,10 @@
       "dataset": "anc_live_score_prod"
     }
   ],
+  // Operator failure alerts (src/worker/notify.ts), sent from and to the
+  // addresses in src/shared/operator-contact.ts; setup steps in
+  // docs/runbooks/web-audit-operations.md § Failure notifications.
+  "send_email": [{ "name": "EMAIL" }],
   // Production Turnstile sitekey. The homepage form template reads
   // TURNSTILE_SITEKEY from this env var to render the invisible widget;
   // an empty value disables the form with a "not yet live" message. The
@@ -282,7 +316,12 @@
   // tests/wrangler-config.test.ts.
   "vars": {
     "TURNSTILE_SITEKEY": "0x4AAAAAADQFMBoVm56-OPuQ",
-    "MCP_LEGACY_ENABLED": "true"
+    "MCP_LEGACY_ENABLED": "true",
+    // TELEMETRY_ENVIRONMENT names the deploy environment for the daily
+    // lake-freshness check: the stall alert emails the operator only when
+    // it reads "production"; every other value is log-only. Plain var,
+    // not a secret — the value is just the environment's name.
+    "TELEMETRY_ENVIRONMENT": "production"
   },
   // Production (top-level): anc.dev + www.anc.dev custom domains, no
   // .workers.dev URL. www.anc.dev is bound only so the Worker can redirect it
@@ -311,6 +350,10 @@
       // `agentnative-site-sandbox`.
       "name": "agentnative-site-staging",
       "workers_dev": true,
+      // Explicit restatement: `logpush` is an inheritable key, and without
+      // the opt-in the workers-trace-events dataset receives nothing from
+      // the staging script — the lake export chain goes dark silently.
+      "logpush": true,
       // Staging is the skip-Worker proof surface (KTD6). `cache` / `exports`
       // inherit like `routes`; state the map explicitly so a top-level edit
       // cannot silently leave staging uncached.
@@ -328,11 +371,12 @@
       // inheritance traps.
       "routes": [],
       // Explicit override: `triggers` is an inheritable key, so staging
-      // states its cron deliberately rather than silently inheriting the
-      // top-level one. Staging runs the same weekly rescore so its board
-      // exercises the exact production path during soak. See
+      // states its crons deliberately rather than silently inheriting the
+      // top-level ones. Staging runs the same weekly rescore so its board
+      // exercises the exact production path during soak, and the same
+      // daily lake-freshness check, which is log-only off production. See
       // RELEASES-RATIONALE.md § Wrangler env inheritance traps.
-      "triggers": { "crons": ["0 9 * * SUN"] },
+      "triggers": { "crons": ["0 9 * * SUN", "0 6 * * *"] },
       "services": [{ "binding": "RENDER", "service": "anc-og-render-staging" }],
       "queues": {
         "consumers": [
@@ -373,6 +417,10 @@
           {
             "class_name": "AuditJob",
             "name": "AUDIT_JOB"
+          },
+          {
+            "class_name": "ViewTally",
+            "name": "VIEW_TALLY"
           }
         ]
       },
@@ -398,12 +446,20 @@
         {
           "tag": "v4-audit-job",
           "new_sqlite_classes": ["AuditJob"]
+        },
+        {
+          "tag": "v5-view-tally",
+          "new_sqlite_classes": ["ViewTally"]
         }
       ],
       "r2_buckets": [
         {
           "binding": "SCORE_CACHE",
           "bucket_name": "anc-score-cache-staging"
+        },
+        {
+          "binding": "TELEMETRY_LAKE",
+          "bucket_name": "anc-telemetry-lake-staging"
         }
       ],
       "ratelimits": [
@@ -455,6 +511,8 @@
           "dataset": "anc_live_score_staging"
         }
       ],
+      // send_email is non-inheritable; mirrors the top-level binding.
+      "send_email": [{ "name": "EMAIL" }],
       // Cloudflare's "always passes" test sitekey (public, documented at
       // https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
       // Pairs with the corresponding always-pass test SECRET on the
@@ -506,7 +564,12 @@
         // in Workers Logs) is always on for staging. Production stays at
         // summary-only; flip transiently with `wrangler deploy --var` per
         // docs/runbooks/web-audit-operations.md § Debug logging.
-        "WEB_AUDIT_DEBUG": "true"
+        "WEB_AUDIT_DEBUG": "true",
+        // TELEMETRY_ENVIRONMENT: any value other than "production" makes
+        // the daily lake-freshness check log-only — the staging lake is
+        // legitimately quiet most days, and routine staging alerts would
+        // train the operator to ignore the production key.
+        "TELEMETRY_ENVIRONMENT": "staging"
       }
     }
   }

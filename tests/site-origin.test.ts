@@ -576,11 +576,11 @@ describe('discovery documents name the origin they were served from', () => {
     expectServedOnOwnOrigin(body);
   });
 
-  test('the AI catalog entry points at the server card on the serving origin', async () => {
-    const { status, body } = await serve('/.well-known/ai-catalog.json');
+  test('the ARD manifest entry points at the server card on the serving origin', async () => {
+    const { status, body } = await serve('/.well-known/ard.json');
     expect(status).toBe(200);
-    const catalog = JSON.parse(body) as { entries: Array<{ url: string }> };
-    expect(catalog.entries[0].url).toBe(`${NON_CANONICAL_ORIGIN}/mcp/server-card`);
+    const manifest = JSON.parse(body) as { entries: Array<{ url: string }> };
+    expect(manifest.entries[0].url).toBe(`${NON_CANONICAL_ORIGIN}/mcp/server-card`);
     expectServedOnOwnOrigin(body);
   });
 
@@ -592,9 +592,7 @@ describe('discovery documents name the origin they were served from', () => {
       `${NON_CANONICAL_ORIGIN}/.well-known/mcp/server-card.json`,
       `${NON_CANONICAL_ORIGIN}/mcp/server-card`,
     ]);
-    expect(catalog.linkset[0]['ai-catalog'].map((link) => link.href)).toEqual([
-      `${NON_CANONICAL_ORIGIN}/.well-known/ai-catalog.json`,
-    ]);
+    expect(catalog.linkset[0].ard.map((link) => link.href)).toEqual([`${NON_CANONICAL_ORIGIN}/.well-known/ard.json`]);
     expectServedOnOwnOrigin(body);
   });
 

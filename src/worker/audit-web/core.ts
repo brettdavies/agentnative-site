@@ -51,7 +51,14 @@ import {
   standingPublicListing,
   storedPublicListing,
 } from './public-listing';
-import { loadWebAuditRegistry, type WebAuditRegistry, type WebSiteType, withRegistryFingerprint } from './registry';
+import {
+  loadWebAuditRegistry,
+  registryFingerprintPrefix,
+  type WebAuditRegistry,
+  type WebSiteType,
+  withRegistryFingerprint,
+} from './registry';
+import { type RerunSwitchEnv, registryCurrency, registryCurrencyFields } from './registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from './remediation';
 import type { EngineResult, WebScorecard } from './scorecard';
 import type { PairReport } from './site-pair';
@@ -61,10 +68,18 @@ import { buildWebSummaryBody } from './summary-render';
 import type { TransientReason } from './summary-transient';
 import type { WebTarget } from './web-target';
 
-export interface WebCoreEnv extends AuditLogEnv, NotifyEnv, FollowSwitchEnv, DomainBudgetEnv, OgVideoEnv {
+export interface WebCoreEnv
+  extends AuditLogEnv,
+    NotifyEnv,
+    FollowSwitchEnv,
+    DomainBudgetEnv,
+    OgVideoEnv,
+    RerunSwitchEnv {
   ASSETS: Fetcher;
   SCORE_CACHE: R2Bucket;
   SCORE_KV?: KVNamespace;
+  /** Names the environment in failure-alert subjects, since every environment alerts one inbox. */
+  TELEMETRY_ENVIRONMENT?: string;
 }
 
 export { prepareWebTarget, type WebTarget } from './web-target';
@@ -160,12 +175,20 @@ export async function webEnvelope(
     catalog,
     origin: input.origin,
   });
-  const envelope = buildWebEnvelope({
-    tier: input.tier,
-    target: input.host,
-    record: { ...input.record, scorecard },
-    origin: input.origin,
-  });
+  // An unreadable registry leaves the fields out: currency is not evaluated, never assumed.
+  const current = registry === null ? null : await registryFingerprintPrefix(registry);
+  const recorded = (input.record.scorecard as { registry_fingerprint?: unknown } | null)?.registry_fingerprint;
+  const envelope: AuditEnvelope = {
+    ...buildWebEnvelope({
+      tier: input.tier,
+      target: input.host,
+      record: { ...input.record, scorecard },
+      origin: input.origin,
+    }),
+    ...(current === null
+      ? {}
+      : registryCurrencyFields(registryCurrency(recorded, current), input.host, input.origin, env)),
+  };
   if (!input.transient) return envelope;
   const summaryHtml = buildWebSummaryBody({
     scorecard: scorecard as WebScorecardShape,
@@ -362,7 +385,7 @@ export async function* runWebAuditStream(input: RunWebAuditInput): AsyncGenerato
     yield { type: 'error', error: { code: 'unreachable', message, cta: CTA_RETRY } };
     await notifyFailure(env, {
       key: `web-audit-${input.surface}`,
-      subject: `web-audit ${input.surface} task failed`,
+      subject: `web-audit ${input.surface} task failed (${env.TELEMETRY_ENVIRONMENT ?? 'unset'})`,
       text: `The ${input.surface} audit task threw for ${requested.canonical}: ${message}`,
     });
   }
