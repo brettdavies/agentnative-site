@@ -1,6 +1,6 @@
 // A row's evidence is stored in the scorecard and served on every surface,
-// and some rows build it from a list the audited site writes. Each case
-// hands one such row a list as long as its read cap allows and holds the
+// and some rows build it from a list the audited site writes. Each case that
+// runs a row hands it a list as long as its read cap allows and holds the
 // evidence under a fixed size, without moving the row's status.
 
 import { describe, expect, test } from 'bun:test';
