@@ -2,7 +2,7 @@
 // skill script and outside API: what gets sent, when the baseline moves, and
 // which exit code the run ends with.
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { join } from 'node:path';
 import {
   baselineJson,
@@ -14,6 +14,10 @@ import {
   sitemap,
   submitReply,
 } from './fixtures/search-presence/world';
+
+// Each run spawns the stand-in `uv` and `gh` processes. The slowest test took 9.3 s at load average 39 to 52 on 16
+// cores, and 14.7 s with the run and six busy loops sharing two cores. 30 s is about twice that, so a hang still fails.
+setDefaultTimeout(30_000);
 
 const DEPLOYED = ['release', '--deploy-run', DEPLOY_RUN, '--apply'];
 /** Every page was dated before the send that wrote this, except p1, which moved after it. */
