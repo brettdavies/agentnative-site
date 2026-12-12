@@ -201,13 +201,6 @@ function suppressionCategory(check) {
   return check.evidence.slice(AUDIT_PROFILE_SUPPRESSION_PREFIX.length);
 }
 
-/**
- * Render an array of checks as `<tr>` rows for an audit table. Same
- * markup the static `/score/<tool>` page emits.
- *
- * @param {Array<{ status: string, label: string, evidence: string | null }>} checks
- * @returns {string}
- */
 // Hidden from view, not from the accessibility tree: each cell keeps a
 // column header a screen reader can announce.
 const AUDIT_TABLE_HEAD = `      <thead class="visually-hidden">
@@ -218,6 +211,13 @@ const AUDIT_TABLE_HEAD = `      <thead class="visually-hidden">
         </tr>
       </thead>`;
 
+/**
+ * Render an array of checks as `<tr>` rows for an audit table. Same
+ * markup the static `/score/<tool>` page emits.
+ *
+ * @param {Array<{ status: string, label: string, evidence: string | null }>} checks
+ * @returns {string}
+ */
 export function renderAuditRows(checks) {
   return checks
     .map((check) => {
