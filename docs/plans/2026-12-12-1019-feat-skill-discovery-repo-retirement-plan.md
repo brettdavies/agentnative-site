@@ -406,3 +406,4 @@ Compared on 2026-12-12 between the skill repo's `main` (`v0.7.1`) and site `dev`
 ## Review log
 
 - 2026-12-12: plan written.
+- 2026-12-12: `/plan-devex-review` round 1 started on 67f497b, in its own `claude -p` process (Opus) from a clone of the pushed branch.
