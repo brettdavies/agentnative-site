@@ -218,11 +218,16 @@ describe('the gateway answers conditional requests', () => {
     expect(await again.text()).toBe('');
   });
 
-  test.each(['/index.md', '/scorecards.md'])('a HEAD for %s carries the GET tag and is answered 304', async (path) => {
-    const etag = (await send('GET', path, { accept: '*/*' })).headers.get('etag');
+  test.each([
+    ['/index.md', '*/*'],
+    ['/scorecards.md', '*/*'],
+    ['/', 'text/markdown'],
+    ['/scorecards', 'text/markdown'],
+  ])('a HEAD for %s (Accept: %s) carries the GET tag and is answered 304', async (path, accept) => {
+    const etag = (await send('GET', path, { accept })).headers.get('etag');
     expect(etag).toMatch(TAG);
-    expect((await send('HEAD', path, { accept: '*/*' })).headers.get('etag')).toBe(etag);
-    expect((await send('HEAD', path, { accept: '*/*', 'if-none-match': etag ?? '' })).status).toBe(304);
+    expect((await send('HEAD', path, { accept })).headers.get('etag')).toBe(etag);
+    expect((await send('HEAD', path, { accept, 'if-none-match': etag ?? '' })).status).toBe(304);
   });
 
   test('the HTML result page carries no tag', async () => {
