@@ -5,8 +5,7 @@ Models the web-audit scoring algorithm so we can tune it against real audit
 data before locking numbers into the engine. Not shipped: this directory is
 blocked from `main` by the guard-main-docs workflow.
 
-Design (from docs/plans/2026-07-09-002 and the "Fairness before public
-scoring" vault reflection):
+Design:
 
   - Two scores. RELATIVE ("for sites like yours") is the headline: earned
     points over the max achievable for THIS site's applicable set, so a
@@ -18,8 +17,8 @@ scoring" vault reflection):
     surface and gets the outcome it asked for, but a spec detail is
     violated); broken = -BROKEN_FACTOR * value (a present-but-invalid
     surface misleads agents, so it is worse than absent).
-  - Difficulty weights per tier are deliberately UNLOCKED pending real
-    anc100 data (n=1 today). Override with --weights must,should,may.
+  - Difficulty weights per tier are deliberately UNLOCKED, uncalibrated
+    against web-audit data. Override with --weights must,should,may.
 
 Usage:
     score_model.py                      # run the built-in scenarios
