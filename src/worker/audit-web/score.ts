@@ -1,6 +1,6 @@
-// Two-score web-audit scorer (plan-003 U4, KTD-3). Mirrors the
-// scripts/scoring/score_model.py formula exactly; a committed fixture +
-// parity test (tests/web-audit-two-score.test.ts) fails on divergence.
+// Two-score web-audit scorer. Mirrors the scripts/scoring/score_model.py
+// formula exactly; a committed fixture + parity test
+// (tests/web-audit-two-score.test.ts) fails on divergence.
 //
 // RELATIVE ("for sites like yours") is the headline: earned points over
 // the max achievable for THIS site's applicable set. GLOBAL is context:
@@ -14,9 +14,9 @@
 // absent arrives as n_a and is excluded from RELATIVE. Both scores floor
 // at 0, and GLOBAL caps at 100.
 //
-// Per-tier point values are deliberately UNLOCKED config pending real
-// anc100 audit data (n=1 today); the registry's per-check `weight` field
-// is not consulted here.
+// Per-tier point values are deliberately UNLOCKED config, uncalibrated
+// against web-audit data; the registry's per-check `weight` field is not
+// consulted here.
 
 import { NA_REASON_ONLY_WHEN_APPLICABLE } from '../../shared/web-audit-findings';
 import type { WebAlternativeGroup, WebCheck } from './registry';

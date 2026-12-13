@@ -535,10 +535,9 @@ export async function emitWebAuditRegistry({
 /**
  * Validate + normalize the remediation catalog against the set of check
  * ids. Pure. Asserts 1:1 coverage (every check has remediation, no
- * orphan remediation). A retired check id keeps its entry too, because its
- * fix page stays live for the stored rows that still link it, unless
- * REDIRECTED_FIX_IDS sends that page to its successor's, and then it has
- * none. Each entry
+ * orphan remediation). A retired check id keeps its entry too, because the
+ * build renders its fix page from it, unless REDIRECTED_FIX_IDS sends that
+ * page to its successor's, and then it has none. Each entry
  * carries title/goal/fix plus optional resources[] doc links; the run's
  * evidence becomes the uniform Issue line at assembly time
  * (src/worker/audit-web/remediation.ts), so no entry carries an evidence

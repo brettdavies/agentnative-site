@@ -233,9 +233,11 @@ declaration.
 
 ### Tri-state outcome
 
-The web audit's distinction for a probed surface: absent (not there), broken (present but invalid), or not applicable.
-Broken is priced worse than absent because a malformed surface actively misleads agents; an optional surface that is
-absent counts as not applicable, never as a miss.
+The web audit's distinction for a probed surface that does not pass: absent (not there), broken (present but invalid),
+noncompliant (usable by an agent but violating a spec detail), or not applicable. Noncompliant earns a quarter of a
+pass's credit, so showing an imperfect surface beats withdrawing it. Broken is priced worse than absent because a
+malformed surface actively misleads agents; an optional surface that is absent counts as not applicable, never as a
+miss.
 
 ### Relative score / Global score
 

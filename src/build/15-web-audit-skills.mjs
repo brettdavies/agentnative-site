@@ -2,10 +2,12 @@
 // at dist/fix/<id>.html plus its markdown twin, generated from the registry +
 // remediation catalog (STAR: remediation.yaml is the single prose source, so
 // the skill pages and the get_web_remediation tool can never drift apart).
-// A retired check id keeps a page, which names its successor, because stored
-// rows and prompts copied from them still link it; one REDIRECTED_FIX_IDS
-// lists has none, because the Worker answers its path with a 301 to the
-// successor's page.
+// A retired check id keeps a page, which names its successor, because its
+// URL is still reachable: from outside the site (bookmarks, search results,
+// prompts copied while the check was live) and from a result page rendered
+// while the registry fails to load, which links each row's own id. One
+// REDIRECTED_FIX_IDS lists has none, because the Worker answers its path
+// with a 301 to the successor's page.
 //
 // Served through the standard asset-first dispatch: /fix/<id> resolves the
 // HTML, the `.md` suffix or `Accept: text/markdown` resolves the twin, and an
