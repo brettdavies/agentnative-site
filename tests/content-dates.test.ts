@@ -1,7 +1,7 @@
 // Page content dates: the git walk behind every page's date, and the build's
 // refusal to run on a clone without history.
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -12,6 +12,11 @@ import { loadFileDates, newestDate, scorecardDate, utcDay } from '../src/build/c
 import { emitShell } from '../src/build/shell.mjs';
 
 const REPO_ROOT = join(import.meta.dir, '..');
+
+// Each test that spawns git takes 15 to 47 ms on a CI runner, and two ran past 5 s on one whose disk writes stalled.
+// At nice 19 against three busy loops on one core the slowest took 6.9 s. 30 s is about four times that, and a hang
+// still fails well inside the job's 5-minute limit.
+setDefaultTimeout(30_000);
 
 // Git's repository variables outrank `-C` and `cwd`. A run that inherits them
 // would commit the fixtures, and write a shallow marker, into that repository,
