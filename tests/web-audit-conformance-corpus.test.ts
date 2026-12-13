@@ -157,6 +157,8 @@ describe('web-audit conformance corpus', () => {
   // the record answers for.
   test('each pair golden records the site name, the origin audited, and the folded hosts', () => {
     const APEX = ['example.com', 'www.example.com'];
+    const OVERLONG_LABEL_HOST = `${'a'.repeat(64)}.example.com`;
+    const OVERLONG_NAME_HOST = `${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
     const expected: Record<string, { name: string; target_url: string; site_hosts: string[] | null } | 'unreachable'> =
       {
         'pair-apex-folds-to-www': { name: 'example.com', target_url: 'https://www.example.com/', site_hosts: APEX },
@@ -179,6 +181,34 @@ describe('web-audit conformance corpus', () => {
           site_hosts: null,
         },
         'pair-apex-unreachable-www-answers': 'unreachable',
+        'pair-ipv4-literal-no-pair': { name: '1.2.3.4', target_url: 'https://1.2.3.4/', site_hosts: null },
+        'pair-ipv6-literal-no-pair': { name: '[2600::1]', target_url: 'https://[2600::1]/', site_hosts: null },
+        'pair-port-kept-on-both-hosts': {
+          name: 'example.com:8443',
+          target_url: 'https://example.com:8443/',
+          site_hosts: ['example.com:8443', 'www.example.com:8443'],
+        },
+        'pair-overlong-label-no-pair': {
+          name: OVERLONG_LABEL_HOST,
+          target_url: `https://${OVERLONG_LABEL_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-overlong-name-no-pair': {
+          name: OVERLONG_NAME_HOST,
+          target_url: `https://${OVERLONG_NAME_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-underscore-label-no-pair': {
+          name: 'a_b.example.com',
+          target_url: 'https://a_b.example.com/',
+          site_hosts: null,
+        },
+        'pair-single-label-no-pair': { name: 'example', target_url: 'https://example/', site_hosts: null },
+        'pair-www-single-label-pairs-as-is': {
+          name: 'www.example',
+          target_url: 'https://www.example/',
+          site_hosts: null,
+        },
       };
     expect(
       Object.keys(SCENARIOS)

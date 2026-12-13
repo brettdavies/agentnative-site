@@ -46,6 +46,17 @@ const SIBLING_ROOT = 'https://www.example.com/';
 const sibling404 = (): Exchange => ({ request: { method: 'GET', url: SIBLING_ROOT }, response: NOT_FOUND });
 
 const WWW_ORIGIN = 'https://www.example.com';
+// Public literals: the SSRF guard refuses the documentation ranges, so a target there would never reach the stub.
+const IPV4_ORIGIN = 'https://1.2.3.4';
+const IPV6_ORIGIN = 'https://[2600::1]';
+const PORT_ORIGIN = 'https://example.com:8443';
+const PORT_WWW_ORIGIN = 'https://www.example.com:8443';
+const OVERLONG_LABEL_ORIGIN = `https://${'a'.repeat(64)}.example.com`;
+const OVERLONG_NAME_ORIGIN = `https://${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
+const UNDERSCORE_LABEL_ORIGIN = 'https://a_b.example.com';
+const SINGLE_LABEL_ORIGIN = 'https://example';
+const WWW_SINGLE_LABEL_ORIGIN = 'https://www.example';
+const WWW_SINGLE_LABEL_SIBLING = 'https://www.www.example';
 const getAt = (url: string, response: ExchangeResponse): Exchange => ({ request: { method: 'GET', url }, response });
 const postAt = (url: string, response: ExchangeResponse, match: PostMatch = {}): Exchange => ({
   request: { method: 'POST', url, ...match },
@@ -808,6 +819,70 @@ export const SCENARIOS: Record<string, Scenario> = {
         ...dualStackMcp({ cors: 'full' }),
       ],
     ),
+  },
+  'pair-ipv4-literal-no-pair': {
+    ...scenario(
+      'the target is an IPv4 literal, which is not a dotted domain name, so it has no www/bare pair: the run requests no sibling root, and the audit covers the literal alone',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(IPV4_ORIGIN, baseline()),
+    ),
+    target: `${IPV4_ORIGIN}/`,
+  },
+  'pair-ipv6-literal-no-pair': {
+    ...scenario(
+      'the target is a bracketed IPv6 literal, which has no www/bare pair: the run requests no sibling root, and the audit covers the literal alone',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(IPV6_ORIGIN, baseline()),
+    ),
+    target: `${IPV6_ORIGIN}/`,
+  },
+  'pair-port-kept-on-both-hosts': {
+    ...scenario(
+      'the target carries a port, which the pair keeps on both hosts: the sibling root is requested at `www.example.com:8443`, and its redirect to the audited host folds the pair, so `site_hosts` lists both hosts with the port',
+      ['agent-ua-reachable', 'root-meta-description'],
+      [getAt(`${PORT_WWW_ORIGIN}/`, redirect(`${PORT_ORIGIN}/`)), ...movedTo(PORT_ORIGIN, baseline())],
+    ),
+    target: `${PORT_ORIGIN}/`,
+  },
+  'pair-overlong-label-no-pair': {
+    ...scenario(
+      'the target\'s first label is 64 characters, one past the most a domain name label allows, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(OVERLONG_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${OVERLONG_LABEL_ORIGIN}/`,
+  },
+  'pair-overlong-name-no-pair': {
+    ...scenario(
+      'the target is 267 characters, four 63-character labels under `example.com`, past the 253 a domain name allows, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(OVERLONG_NAME_ORIGIN, baseline()),
+    ),
+    target: `${OVERLONG_NAME_ORIGIN}/`,
+  },
+  'pair-underscore-label-no-pair': {
+    ...scenario(
+      'the target\'s first label holds an underscore, which a domain name label does not allow, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(UNDERSCORE_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${UNDERSCORE_LABEL_ORIGIN}/`,
+  },
+  'pair-single-label-no-pair': {
+    ...scenario(
+      'the target is one label with no dot, which is not a dotted domain name, so it has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(SINGLE_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${SINGLE_LABEL_ORIGIN}/`,
+  },
+  'pair-www-single-label-pairs-as-is': {
+    ...scenario(
+      'the target is `www.` before one label: what follows `www.` is not a dotted domain name, so the host is the bare host of its own pair and the run requests the sibling root at `www.www.example`',
+      ['agent-ua-reachable', 'root-meta-description'],
+      [getAt(`${WWW_SINGLE_LABEL_SIBLING}/`, NOT_FOUND), ...movedTo(WWW_SINGLE_LABEL_ORIGIN, baseline())],
+    ),
+    target: `${WWW_SINGLE_LABEL_ORIGIN}/`,
   },
 
   // ---- http handler ----------------------------------------------------------
