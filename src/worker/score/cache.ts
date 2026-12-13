@@ -55,20 +55,16 @@ export function keyFor(target: string, specVersion: string): string {
 }
 
 export async function get(env: CacheEnv, key: string): Promise<CachedScorecard | null> {
-  // R2's `get(key)` returns an `R2ObjectBody | null`; the body is
-  // consumed via `.json()` / `.text()` / etc. This differs from KV's
-  // `get(key, "json")` shape — historically a footgun when porting
-  // helpers between the two binding types.
-  let obj: R2ObjectBody | null;
+  let body: StoredBody;
   try {
-    obj = await env.SCORE_CACHE.get(key);
+    body = await readStoredBody(env, key);
   } catch (err) {
     // R2 read failure: treat as miss + log. Never throw — the live path
     // can still produce a result for the user.
     emitLog({ scope: 'cache.get' }, { key, error: errMsg(err) });
     return null;
   }
-  return recordOf(env, key, obj);
+  return recordOf(env, key, body);
 }
 
 /**
@@ -86,8 +82,9 @@ export class CliCacheUnavailableError extends Error {
   }
 }
 
-// R2 answers an internal error with "please try again". Only the fetch
-// retries; a parse or shape failure is conclusive.
+// R2 answers an internal error with "please try again". The fetch and the
+// body read retry; only a body read in full that fails to parse or fails the
+// shape check is conclusive.
 const GET_BACKOFF_MS = [50, 200] as const;
 
 /**
@@ -98,36 +95,54 @@ const GET_BACKOFF_MS = [50, 200] as const;
 export async function getForRequest(env: CacheEnv, key: string): Promise<CachedScorecard | null> {
   let last: unknown;
   for (let attempt = 0; attempt <= GET_BACKOFF_MS.length; attempt++) {
-    let obj: R2ObjectBody | null;
+    let body: StoredBody;
     try {
-      obj = await env.SCORE_CACHE.get(key);
+      body = await readStoredBody(env, key);
     } catch (err) {
       last = err;
       const backoff = GET_BACKOFF_MS[attempt];
       if (backoff !== undefined) await new Promise((r) => setTimeout(r, backoff));
       continue;
     }
-    return recordOf(env, key, obj);
+    return recordOf(env, key, body);
   }
   emitLog({ scope: 'cache.get' }, { key, error: errMsg(last), attempts: GET_BACKOFF_MS.length + 1 });
   throw new CliCacheUnavailableError(key, last);
 }
 
-async function recordOf(env: CacheEnv, key: string, obj: R2ObjectBody | null): Promise<CachedScorecard | null> {
-  if (obj === null) return null;
+/** One stored object: its parsed body, a body read in full that is not JSON, or null for an absent key. */
+export type StoredBody = { parsed: unknown } | { malformed: SyntaxError } | null;
 
-  let raw: unknown;
+/**
+ * Read and parse one object. Throws when R2 cannot be read, a body stream
+ * that fails partway through included: that record is unread, not corrupt.
+ */
+export async function readStoredBody(env: { SCORE_CACHE: R2Bucket }, key: string): Promise<StoredBody> {
+  const obj = await env.SCORE_CACHE.get(key);
+  if (obj === null) return null;
   try {
-    raw = await obj.json();
+    return { parsed: await obj.json() };
   } catch (err) {
+    // workerd rejects a body read in full that is not JSON with a SyntaxError
+    // and a failed body read with a TypeError.
+    if (err instanceof SyntaxError) return { malformed: err };
+    throw err;
+  }
+}
+
+function recordOf(env: CacheEnv, key: string, body: StoredBody): CachedScorecard | null {
+  if (body === null) return null;
+
+  if ('malformed' in body) {
     // Malformed JSON body: treat as corrupted + best-effort delete.
-    emitLog({ scope: 'cache.get' }, { key, error: `json_parse: ${errMsg(err)}` });
+    emitLog({ scope: 'cache.get' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {
       // delete failed — entry will age out via the 7-day R2 lifecycle.
     });
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedScorecard(raw)) {
     // Schema-corrupted entry: log, best-effort delete, treat as miss. A
     // future request will recompute and overwrite.

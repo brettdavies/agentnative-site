@@ -189,6 +189,10 @@ one exception is the operator's disabled answer (see [When things fail](#when-th
 `score_cli` returns `audited: false` for every input, and a `get_scorecard` miss after it means no scorecard exists yet.
 Do not call `score_cli` again for that input until live scoring is back.
 
+When a stored scorecard cannot be read right now, both tools return `isError: true` with plain text that starts with
+`cache_unavailable:`, not JSON, and `score_cli` runs no audit. Retry in 30 seconds, because the scorecard has not been
+removed.
+
 ## Audit a website
 
 Four tools score a website and its MCP server against the same eight principles as a CLI, mirroring the scorecard
@@ -444,7 +448,7 @@ Two error layers. The discriminator is whether the JSON-RPC envelope itself succ
 
 | Symptom                                                | Layer        | Recovery                                                                                                                       |
 | ------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `CallToolResult` with `isError: true`                  | Tool-level   | Read the text content; the message names the failure (validator rejection, infrastructure, rate-limit).                        |
+| `CallToolResult` with `isError: true`                  | Tool-level   | Read the text content; the message names the failure (validator rejection, infrastructure, rate-limit, `cache_unavailable`).   |
 | `error.code: -32700` at HTTP 400                       | Transport    | Malformed JSON body; the envelope's `id` is `null` because the request never parsed. Fix the request and resend.               |
 | JSON-RPC envelope with `error.code: -32099`            | Transport    | Rate limit. Back off per the policy below; either limiter can trip this.                                                       |
 | `error.code: -32022` at HTTP 200, no `data.requested`  | Transport    | The legacy lane is disabled. `error.data.supported` lists the served revision (`2026-07-28`); resend as a modern request.      |

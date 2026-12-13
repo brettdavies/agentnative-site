@@ -84,10 +84,12 @@ import {
 import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge';
 import type { WebSiteType } from '../audit-web/registry';
 import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
+import { CliCacheUnavailableError } from '../score/cache';
 import {
   branchResultTarget,
   type CliCoreEnv,
   type CliIndexes,
+  type CliTier,
   type CliValidated,
   isBranchScoped,
   loadCliIndexes,
@@ -143,6 +145,9 @@ export function isAuditApiPath(pathname: string): boolean {
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
 const CTA_INPUT = 'Enter a CLI tool, a GitHub repository, or a website.';
+// Kept equal by hand to the result route's Retry-After and the MCP tools'
+// "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
+const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
 
 type ParsedBody = {
   target: string;
@@ -619,7 +624,20 @@ async function handleCli(
   // is always consulted, so a curated tool never runs the sandbox.
   const skipCache = common.skipCache || parsed.refresh;
   cli.cache_pre_attempted = !branch && !skipCache;
-  const tier = await readCliTier(env, validated, indexes, { origin, skipCache });
+  let tier: CliTier;
+  try {
+    tier = await readCliTier(env, validated, indexes, { origin, skipCache });
+  } catch (err) {
+    if (!(err instanceof CliCacheUnavailableError)) throw err;
+    // A stored record that could not be read is answered as unreadable, never
+    // as a miss: a miss would go on to a metered audit of a tool already stored.
+    row.outcome = 'error_cache_unavailable';
+    cli.tier = row.outcome;
+    return errorResponse(
+      statusForCode('cache_unavailable'),
+      auditErrorFor('cache_unavailable', { cta: CTA_RETRY, retry_after: CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS }),
+    );
+  }
 
   if (tier.kind === 'registry') {
     row.tier = 'registry';
@@ -1011,6 +1029,7 @@ function statusForCode(code: string): number {
     case 'web_audit_disabled':
     case 'sandbox_unavailable':
     case 'sandbox_busy':
+    case 'cache_unavailable':
       return 503;
     case 'chain_no_resolve':
     case 'github_repo_not_accessible':

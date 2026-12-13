@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CliCacheUnavailableError } from '../src/worker/score/cache';
 import type { DiscoveryHintsIndex, RegistryIndex } from '../src/worker/score/registry-lookup';
 import {
   deriveShareBinary,
@@ -246,5 +247,45 @@ describe('cache-tier keys never alias a branch record', () => {
       },
     );
     expect(result.kind).toBe('miss');
+  });
+});
+
+// A record R2 could not read is not a record that does not exist: a miss here
+// sends get_scorecard to `found: false` and score_cli to a metered re-audit.
+describe('an unreadable cache-tier record', () => {
+  test('is unavailable, never a miss, and the record is left in place', async () => {
+    const key = `scores/somelib/${SPEC_VERSION}.json`;
+    const stored = new Map<string, string>([
+      [key, JSON.stringify({ spec_version: SPEC_VERSION, anc_version: '0.9.0', tool_version: '1.0.0', scorecard: {} })],
+    ]);
+    const env = {
+      ASSETS: { fetch: async () => new Response('{}', { status: 200 }) } as unknown as Fetcher,
+      SCORE_CACHE: {
+        async get(k: string) {
+          if (!stored.has(k)) return null;
+          return {
+            json: async () => {
+              throw new TypeError('Network connection lost.');
+            },
+          };
+        },
+        async delete(k: string) {
+          stored.delete(k);
+        },
+      } as unknown as R2Bucket,
+    };
+    const input: ValidatedInput = {
+      kind: 'install-command',
+      spec: { pm: 'npm', package: 'somelib', binary: 'somelib' },
+    };
+    const lookup = lookupScorecard(
+      input,
+      env,
+      { by_slug: {}, by_owner_repo: {} },
+      { by_owner_repo: {} },
+      { specVersion: SPEC_VERSION },
+    );
+    await expect(lookup).rejects.toBeInstanceOf(CliCacheUnavailableError);
+    expect(stored.has(key)).toBe(true);
   });
 });
