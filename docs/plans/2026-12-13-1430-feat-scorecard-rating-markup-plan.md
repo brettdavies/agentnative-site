@@ -19,7 +19,7 @@ topic: scorecard-rating-markup
   - CLI tool links stay `rel="nofollow"`;
   - no field in the markup states something the page or its data does not.
 - **Stop conditions:**
-  - an existing floor consumer changes behavior: U1's `dist/` comparison is not identical, or an existing boundary test needs its expectation edited;
+  - an existing floor consumer changes behavior: U1's `dist/` comparison shows a difference beyond the two clock-stamped lines U1 names, or an existing boundary test needs its expectation edited;
   - U3's Rich Results Test gate reports the CLI Review snippet invalid and only an invented field would clear it (OQ2);
   - OQ1 is unanswered when U5 is otherwise ready, in which case U5 waits and the rest merges.
 - **Execution profile:** one PR from a `feat/` branch cut from `dev`, squash-merged to `dev`, released to `main` through the `release/*` overlay in `RELEASES.md`. Reviews on that PR: `ce-code-review`, plus `/cso`, because CLI tool names written by the audited tool's author reach a `<script>` element.
@@ -52,7 +52,7 @@ The floor that decides who is indexed, followed, and badge-eligible is written t
 - R4. A scorecard page carries exactly one `Review` node when it is indexable, its printed headline is a number at or above the floor, and its target is not anc's own (KTD6). Every other page carries none.
 - R5. `reviewRating.ratingValue` is the headline the page prints, read through the function the page prints it with. `bestRating` is 100 and `worstRating` is 0.
 - R6. `author` and `publisher` are the existing anc Organization node, referenced by `@id`.
-- R7. `datePublished` is the audit day the page already states as its TechArticle `dateModified`. A page whose audit day is unknown gets no `datePublished`, never the render date.
+- R7. `datePublished` is the audit day: the UTC day of the scorecard's `run.started_at` on a curated page (`scorecardDate`), and the day of the record's `scored_at` on a Worker page, which that page also states as its TechArticle `dateModified`. A page whose audit day is unknown gets no `datePublished`, never the render date.
 - R8. On a CLI scorecard, `itemReviewed` is the audited tool as a nested `SoftwareApplication` (KTD7).
 - R9. On a website scorecard, `itemReviewed` is the audited site as a nested `WebApplication` (KTD7). Its merge waits on OQ1.
 
@@ -87,8 +87,8 @@ The floor that decides who is indexed, followed, and badge-eligible is written t
 ### Success Criteria
 
 - On production, the Rich Results Test in URL mode detects a valid Review snippet on a curated CLI scorecard at 70 or more, and none on a curated CLI scorecard below 70, on `/score/anc`, or on `/scorecards`.
-- After Google recrawls a marked page, Search Console URL Inspection lists a Review snippet item for it whose own `issues` list is empty.
-- `dist/` built at U1's commit is byte-identical to `dist/` built at its parent.
+- After Google recrawls a marked page, Search Console URL Inspection lists a Review snippet item for it with no error-severity issue. Warnings for the optional fields the item leaves out on purpose (KTD7) are expected.
+- `dist/` built at U1's commit matches `dist/` built at its parent, except the two clock-stamped lines U1 names.
 
 ### Scope Boundaries
 
@@ -117,7 +117,7 @@ The floor that decides who is indexed, followed, and badge-eligible is written t
   - **B. CLI scorecards only (recommended).** Website scorecards stay unmarked and U5 is dropped. Nothing is misdescribed, and the CLI stars carry no risk from the website lane.
   - **C. `Organization`.** Ruled out by Google's rule for organization reviews: "Ratings must be sourced directly from users". The score comes from an automated audit.
   - **D. `WebSite`.** Accurate Schema.org, but an invalid `itemReviewed` type to Google: no stars, and an error row in Search Console's Review snippet report.
-- OQ2. **What if the Rich Results Test rejects the CLI item?** Asked only if U3's gate fails. The test applies a two-of-four rule to SoftwareApplication (`offers`, `aggregateRating`, `applicationCategory`, `operatingSystem`), and the item can truthfully state only `applicationCategory`. The options would be to ship without stars on CLI pages, or to source a supported-system or price field per tool (a `registry.yaml` field, outside this plan).
+- OQ2. **What if the Rich Results Test rejects the CLI item?** Asked only if U3's gate fails. The test applies a two-of-four rule to SoftwareApplication (`offers`, `aggregateRating`, `applicationCategory`, `operatingSystem`), and the item can truthfully state only `applicationCategory`. The options would be to ship without stars on CLI pages, or to source a supported-system or price field per tool (a `registry.yaml` field, outside this plan), which reaches curated pages only, since an on-demand CLI record has no registry row.
 
 ---
 
@@ -174,7 +174,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 
 ### System-Wide Impact
 
-- **Crawlers:** marked pages gain one node. No header, sitemap entry, canonical, or link changes.
+- **Crawlers:** marked pages gain one node. No header, canonical, or link changes, and no sitemap entry is added or removed; the `lastmod` of `/scorecards` and `/coverage` moves with the content date below.
 - **Caching:** the node rides in the same cached HTML as the `noindex` header, so the purge that follows a rescore across the floor updates both together.
 - **Content dates:** editing `src/build/08-scorecards-emit.mjs` moves the content date of `/scorecards` and `/coverage`, whose dated inputs include it. Scorecard pages keep their audit-day dates.
 - **Other surfaces:** markdown twins, JSON, `llms-full.txt`, and MCP carry no JSON-LD and are unchanged; `src/build/shell.mjs` is the only emitter.
@@ -214,7 +214,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
   - modify `src/shared/scorecard-format.mjs`, `src/worker/audit-web/summary-render.ts`, `src/worker/audit/result.ts`, `src/worker/sitemap.ts`;
   - test `tests/score-floor.test.ts`, which catches a changed value, a predicate that admits a string, and drift between the constant, the vendored spec, and committed scorecards; it misses records scored live.
 - **Approach:** KTD1 and KTD3. U1 lands as its own commit, before any markup.
-- **Execution note:** build `dist/` at the parent commit and at U1's commit and compare the trees with `diff -r`; any difference stops the work. The build has no clock or commit-hash input, and no page dates from a file U1 changes. `dist/` holds the build-side consumers (badge copy, band color, leaderboard callout, curated pages); the Worker-side consumers (`webPageNoindex`, `scoreNoteHtml`, the sitemap) are proven by their boundary tests passing unedited. Then set the constant to 71, write down beforehand which tests should stay green (the CLI on-demand `noindex` tests in `tests/audit-result-route.test.ts`, which read the stored `badge.eligible`), run the suite, record which went red and which stayed green against that prediction, and revert.
+- **Execution note:** build `dist/` at the parent commit and at U1's commit, each from a clean checkout on the same UTC day, and compare the trees with `diff -r`. Two lines differ on every build and are expected: the `Expires:` line of `.well-known/security.txt` (`expiresInOneYearIso` in `src/build/util.mjs` reads the clock) and the `generated_at` field of `_internal/mcp-catalog.json` (`emitMcpCatalog` in `src/build/11-mcp-catalog.mjs`). Any other difference stops the work. No page dates from a file U1 changes, and the head record's "today" is the same for two builds on one UTC day. `dist/` holds the build-side consumers (badge copy, band color, leaderboard callout, curated pages); the Worker-side consumers (`webPageNoindex`, `scoreNoteHtml`, the sitemap) are proven by their boundary tests passing unedited. Then set the constant to 71, write down beforehand which tests should stay green (the CLI on-demand `noindex` tests in `tests/audit-result-route.test.ts`, which read the stored `badge.eligible`), run the suite, record which went red and which stayed green against that prediction, and revert.
 - **Patterns to follow:** `src/shared/breadcrumb.ts` (a pure module three module graphs import); `src/build/badge.mjs` re-exporting the shared constant.
 - **Test scenarios:**
   - the constant is 70;
@@ -224,7 +224,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
   - the vendored scoring spec's eligibility sentence names the constant's value;
   - every committed `scorecards/*.json` has `badge.eligible` equal to "clears the floor and has a `scorecard_url`";
   - the existing boundary tests pass with their expectations unedited: badge floor at 0.70 in `tests/build.test.ts`, the web headline table and numeric-string case in `tests/audit-result-route.test.ts`, the seeded 69/70 followed-link cases there and in `tests/web-audit-provenance-render.test.ts`, and the 70/69 sitemap case in `tests/sitemap-served-dates.test.ts`.
-- **Verification:** the two `dist/` trees match, and the degrade run matches its prediction.
+- **Verification:** the two `dist/` trees differ only in the two clock-stamped lines, and the degrade run matches its prediction.
 
 ### U2. Review builder and own-entry rule
 
@@ -255,12 +255,12 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
   - modify `src/build/shell.mjs` (`emitShell` takes an optional review node and appends it after the breadcrumb node), `src/build/08-scorecards-emit.mjs`;
   - test `tests/structured-data.test.ts`: its unit cases catch the shell's handling of the node; its sweep of every built page catches a wrong gate or value on curated pages and misses every Worker-rendered page.
 - **Approach:**
-  1. `08-scorecards-emit.mjs` calls the builder with indexable true, the headline from `scorePctOf(scorecard)`, own from the registry `repo`, the item per KTD7, and the audit day from `scorecardDate(scorecard)`, the same day the page's `dated()` call uses.
+  1. `08-scorecards-emit.mjs` calls the builder with indexable true, the headline from `scorePctOf(scorecard)`, own from the registry `repo`, the item per KTD7, and the audit day from `scorecardDate(scorecard)`. The page's TechArticle `dateModified` is never earlier than that day and can be later: `dated()` returns the newer of the audit day and the day the page's title or description last changed (`loadHeadDates` in `src/build/head-dates.mjs`).
   2. `emitShell` places the node only when given one; the deferred token is U4's.
 - **Test scenarios:**
   - `emitShell` given a node emits exactly one `Review` naming the Organization as publisher; without one it emits none;
   - Covers AE1, AE2. In the sweep, a `/score/<name>` page carries one `Review` when its committed `badge.score_pct` is 70 or more and it is not own, and none otherwise;
-  - in the sweep, `ratingValue` equals the number in the page's `bigscore__n` element, and `datePublished` equals its TechArticle `dateModified`;
+  - in the sweep, `ratingValue` equals the number in the page's `bigscore__n` element, and `datePublished` equals the UTC day of the committed scorecard's `run.started_at` and is no later than the page's TechArticle `dateModified`;
   - Covers AE3. `/score/anc` and `/score/xr` carry none;
   - Covers AE13. Every built page outside `/score/` carries none, including `/scorecards` and `/`;
   - the sweep skips `dist/_internal/score-live-shell.html` by name and requires a minimum number of score pages, so an empty `dist/` cannot pass;
@@ -313,7 +313,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 
 - **Goal:** the repository's design record states the rating rule and the shared floor.
 - **Requirements:** R1, R4.
-- **Dependencies:** U4, and U5 when it is built.
+- **Dependencies:** U4, and U5 when it merges in the same PR.
 - **Files:** modify `DESIGN.md` (§4.14 Schema.org / SEO surface: the Review rule; the website result-page indexing bullet: name the shared floor), `CONCEPTS.md` (a "score floor" entry naming the constant and its readers).
 - **Approach:** present-state prose; cite R4 and KTD6's rule, not the code.
 - **Test expectation:** none, documentation only.
@@ -327,7 +327,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 | ---- | --- | ---- |
 | Local suite | `bun run lint`, `bun run typecheck`, `bun run build`, then `bun test`, in that order (`tests/regression.test.ts` reads `dist/`) | every unit |
 | New tests prove something | each new test run against the code before its change and its failure output quoted in the PR | every unit with tests |
-| Floor unchanged | `dist/` at U1 byte-identical to `dist/` at its parent; the degrade-to-71 run matches its written prediction | U1 |
+| Floor unchanged | `dist/` at U1 matches `dist/` at its parent, built from clean checkouts on the same UTC day, except the `security.txt` `Expires:` line and the MCP catalog's `generated_at` (U1 execution note); the degrade-to-71 run matches its written prediction | U1 |
 | Rich Results Test, code mode | paste the HTML into https://search.google.com/test/rich-results (code tab), then read every detected item and each item's issues, not the verdict. Pages: a built `dist/score/<name>.html` at 70 or more and one below; a page served by `bun run dev` from a record seeded into local R2 (`wrangler r2 object put --local`, keyed by `keyFor` in `src/worker/score/cache.ts` for a CLI record or in `src/worker/audit-web/cache.ts` for a website record), fetched with `Accept: text/html,application/xhtml+xml`. Screenshots stay out of the repository | U3, U4, U5 |
 | Staging served HTML | after the `dev` merge deploys, fetch one marked and one unmarked staging scorecard through Cloudflare Access with `Accept: text/html,application/xhtml+xml` and read the graph. The Rich Results Test cannot reach staging | after merge, prime |
 | Production | Rich Results Test in URL mode on a curated CLI page at 70 or more, one below, `/score/anc`, and `/scorecards`; after recrawl, URL Inspection through the search-presence skill, reading `richResultsResult.detectedItems[].items[].issues[]` | after release, prime |
@@ -336,7 +336,7 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 
 ## Definition of Done
 
-- U1 to U4 and U6 are merged to `dev`. U5 is merged when OQ1 answers A, and dropped when it answers B.
+- U1 to U4 and U6 are merged to `dev`. U5 is merged when OQ1 answers A, and dropped when it answers B. If OQ1 is unanswered when the rest is ready, the PR merges without U5: U5 stays on its own `feat/` branch and lands in a later PR if OQ1 answers A, carrying its own `DESIGN.md` sentence for website scorecards, and U6 states the Review rule for CLI scorecards only.
 - Every new test was observed failing before its change, and the output is quoted in the PR.
 - U1's `dist/` comparison and degrade run are recorded in the PR.
 - The Rich Results Test gate passed on a built CLI page and a Worker-rendered page, or OQ2 went to Brett and was answered.
@@ -348,3 +348,4 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 ## Review log
 
 - 2026-12-13: plan written.
+- 2026-12-13: ce-plan document review (ce-doc-review, non-interactive, Opus, from a clone of 4f2ba1b's content). Applied: U1's `dist/` comparison allows the two clock-stamped build lines; U3's date test checks `datePublished` against the audit day, since a curated page's `dateModified` can be later; the Success Criteria, stop condition and R7 follow both; the sitemap `lastmod` move and the expected Search Console warnings are stated; OQ2 notes a registry field reaches curated pages only. Dismissed: asking OQ2 before U3's gate, and asking whether to exclude anc's own entries, both settled by Brett through the coordinating session (OQ2 stays conditional; the exclusion stands).
