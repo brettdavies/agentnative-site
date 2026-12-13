@@ -627,10 +627,12 @@ guarded planning paths as leaked.
 
   ```bash
   # Resolved from .github/workflows/guard-main-docs.yml, so it cannot drift from
-  # what CI enforces. Never restate the pattern inline.
+  # what CI enforces. Never restate the pattern inline. An empty pattern matches
+  # every path, so each check that reads GUARDED stops on `: "${GUARDED:?}"` when
+  # it is empty.
   GUARDED="$(scripts/release/guarded-paths.sh)"
 
-  git diff origin/main..HEAD --name-only \
+  : "${GUARDED:?}" && git diff origin/main..HEAD --name-only \
     | grep -E "$GUARDED" \
     && echo "LEAKED: reset and redo" || echo "(clean)"
   ```
@@ -640,7 +642,7 @@ guarded planning paths as leaked.
   anywhere, so a root-level glossary shows up) and read them:
 
   ```bash
-  git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+  : "${GUARDED:?}" && git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
   ```
 
   An entry that should not ship needs both: registering in the workflow's `extra_paths`, and removing from the release
@@ -653,7 +655,7 @@ guarded planning paths as leaked.
 
   ```bash
   git diff origin/main..HEAD --stat                                              # A: ship surface
-  git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
+  : "${GUARDED:?}" && git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
     | grep -Ev '^CHANGELOG\.md$' || echo "(none)"                                  # B: no missed picks
   git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
   ```

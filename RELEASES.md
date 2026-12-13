@@ -162,10 +162,13 @@ scripts/release/withhold-search-presence.py
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
 #     among them. The set resolves from the workflow; never restate it inline,
-#     because every hand-kept copy drifted from what CI enforces.
+#     because every hand-kept copy drifted from what CI enforces. An empty
+#     pattern matches every path, so each command that reads GUARDED checks it
+#     with `: "${GUARDED:?}"` before its pipeline starts, which stops the whole
+#     command when the helper printed nothing.
 GUARDED="$(scripts/release/guarded-paths.sh)"
-git ls-files | grep -E "$GUARDED" | xargs -r trash
-git add -A                                                      # stages adds, mods, AND deletions
+: "${GUARDED:?}" && git ls-files | grep -E "$GUARDED" | xargs -r trash \
+  && git add -A                                                 # stages adds, mods, AND deletions
 
 # 4. Build this release's CHANGELOG.md section from the PRs merged into dev since the
 #    previous release synced back. The overlay commit carries no per-PR history, so the
@@ -205,11 +208,11 @@ git add -A
 #       guarded paths, and whatever step 3 withheld. Anything else printed here is a
 #       mistake. The paths step 3 withheld print here too, each listed by the script as
 #       it deleted it, and the "unexpected delta" line after them is then expected.
-git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
+: "${GUARDED:?}" && git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
   | grep -Ev '^(CHANGELOG|content/changelog)\.md$' \
   && echo "unexpected delta above; investigate" || echo "(clean: only intended deltas)"
 #    B: no guarded path in the release tree.
-git diff --cached --name-only origin/main | grep -E "$GUARDED" \
+: "${GUARDED:?}" && git diff --cached --name-only origin/main | grep -E "$GUARDED" \
   && echo "LEAKED a guarded path: reset and redo" || echo "(no guarded paths)"
 #    D: what this release ADDS to main. The leak check screens against the registered
 #       set, so it is blind to a category nobody registered yet; that blind spot is how
@@ -218,7 +221,7 @@ git diff --cached --name-only origin/main | grep -E "$GUARDED" \
 #       needs registering in the workflow's extra_paths and removing from the branch.
 #       `--no-renames` lists a doc moved from one main carries as added; rename detection
 #       would report it as R, and the A filter would drop it.
-git diff --cached --no-renames --diff-filter=A --name-only origin/main | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?}" && git diff --cached --no-renames --diff-filter=A --name-only origin/main | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # 6. Commit the overlay as one commit sitting directly on top of main.
 git commit
@@ -316,22 +319,23 @@ git log --oneline dev --not origin/main
 # 3. Cherry-pick the ones to ship. Docs commits stay on dev.
 git cherry-pick <sha1> <sha2> ...
 
-# 4. Triple-diff verification.
+# 4. Triple-diff verification. An empty pattern matches every path, so each
+#    check that reads GUARDED stops on `: "${GUARDED:?}"` when it is empty.
 GUARDED="$(scripts/release/guarded-paths.sh)"
 
 git diff origin/main..HEAD --stat                                              # A: ship surface
-git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
+: "${GUARDED:?}" && git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
 git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
 
 # Re-confirm no guarded paths leaked.
-git diff origin/main..HEAD --name-only \
+: "${GUARDED:?}" && git diff origin/main..HEAD --name-only \
   | grep -E "$GUARDED" \
   && echo "LEAKED: reset and redo" || echo "(clean)"
 
 # D: what this release ADDS to main (see step 5 above for why).
 # `--no-renames` lists a doc moved from one main carries as added; rename detection
 # would report it as R, and the A filter would drop it.
-git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?}" && git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # Patch-id cherry check (noisy in squash-merge workflow; triage per-line).
 git cherry HEAD origin/dev | grep '^+' || echo "(none)"
