@@ -158,6 +158,7 @@ describe('web-audit conformance corpus', () => {
   test('each pair golden records the site name, the origin audited, and the folded hosts', () => {
     const APEX = ['example.com', 'www.example.com'];
     const OVERLONG_LABEL_HOST = `${'a'.repeat(64)}.example.com`;
+    const OVERLONG_NAME_HOST = `${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
     const expected: Record<string, { name: string; target_url: string; site_hosts: string[] | null } | 'unreachable'> =
       {
         'pair-apex-folds-to-www': { name: 'example.com', target_url: 'https://www.example.com/', site_hosts: APEX },
@@ -190,6 +191,16 @@ describe('web-audit conformance corpus', () => {
         'pair-overlong-label-no-pair': {
           name: OVERLONG_LABEL_HOST,
           target_url: `https://${OVERLONG_LABEL_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-overlong-name-no-pair': {
+          name: OVERLONG_NAME_HOST,
+          target_url: `https://${OVERLONG_NAME_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-underscore-label-no-pair': {
+          name: 'a_b.example.com',
+          target_url: 'https://a_b.example.com/',
           site_hosts: null,
         },
         'pair-single-label-no-pair': { name: 'example', target_url: 'https://example/', site_hosts: null },

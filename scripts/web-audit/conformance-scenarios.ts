@@ -52,6 +52,8 @@ const IPV6_ORIGIN = 'https://[2600::1]';
 const PORT_ORIGIN = 'https://example.com:8443';
 const PORT_WWW_ORIGIN = 'https://www.example.com:8443';
 const OVERLONG_LABEL_ORIGIN = `https://${'a'.repeat(64)}.example.com`;
+const OVERLONG_NAME_ORIGIN = `https://${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
+const UNDERSCORE_LABEL_ORIGIN = 'https://a_b.example.com';
 const SINGLE_LABEL_ORIGIN = 'https://example';
 const WWW_SINGLE_LABEL_ORIGIN = 'https://www.example';
 const WWW_SINGLE_LABEL_SIBLING = 'https://www.www.example';
@@ -849,6 +851,22 @@ export const SCENARIOS: Record<string, Scenario> = {
       movedTo(OVERLONG_LABEL_ORIGIN, baseline()),
     ),
     target: `${OVERLONG_LABEL_ORIGIN}/`,
+  },
+  'pair-overlong-name-no-pair': {
+    ...scenario(
+      'the target is 267 characters, four 63-character labels under `example.com`, past the 253 a domain name allows, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(OVERLONG_NAME_ORIGIN, baseline()),
+    ),
+    target: `${OVERLONG_NAME_ORIGIN}/`,
+  },
+  'pair-underscore-label-no-pair': {
+    ...scenario(
+      'the target\'s first label holds an underscore, which a domain name label does not allow, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(UNDERSCORE_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${UNDERSCORE_LABEL_ORIGIN}/`,
   },
   'pair-single-label-no-pair': {
     ...scenario(
