@@ -21,16 +21,28 @@
 // the work the job already has in hand.
 //
 // isError: true is reserved for genuine tool-execution failures: validator
-// rejection (security gate) or an infrastructure error loading the indexes.
+// rejection (security gate), an infrastructure error loading the indexes, or
+// a stored record R2 could not read (`cache_unavailable`), which is never
+// answered as a miss.
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { normalizeTarget } from '../../../shared/audit-routes';
 import { readInFlight } from '../../audit/inflight';
-import { type CliCoreEnv, loadCliIndexes, readCliTier, readCuratedEnvelope, validateCliInput } from '../../score/core';
+import { CliCacheUnavailableError } from '../../score/cache';
+import {
+  type CliCoreEnv,
+  type CliTier,
+  loadCliIndexes,
+  readCliTier,
+  readCuratedEnvelope,
+  validateCliInput,
+} from '../../score/core';
+import { deriveShareBinary } from '../../score/registry-lookup';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import type { Catalog } from '../catalog';
 import { siteOrigin } from '../site-origin';
+import { unreadableRecord } from './web-tool-results';
 
 export interface ScorecardReadEnv extends CliCoreEnv {
   SCORE_KV?: KVNamespace;
@@ -107,7 +119,13 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
         };
       }
 
-      const tier = await readCliTier(env, validated, indexes, { origin, skipCache: false });
+      let tier: CliTier;
+      try {
+        tier = await readCliTier(env, validated, indexes, { origin, skipCache: false });
+      } catch (err) {
+        if (!(err instanceof CliCacheUnavailableError)) throw err;
+        return unreadableRecord(deriveShareBinary(validated, indexes.hintsIndex) ?? choice.raw, 'get_scorecard');
+      }
 
       if (tier.kind === 'registry') {
         // The committed scorecard rides along when the build emitted it; a

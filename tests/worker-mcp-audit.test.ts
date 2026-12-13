@@ -106,6 +106,8 @@ interface MakeEnvOpts {
   scoreBinding?: boolean;
   doResponse?: Response;
   cacheContent?: Record<string, unknown>;
+  /** Every stored record's body fails partway through the read, as a broken stream does. */
+  cacheBodyFails?: boolean;
   // Bind MCP_CACHE_BYPASS_ALLOWED on the synthetic env. Pass "true" to enable
   // the score_cli `bypass_cache` arg; pass undefined / a different string to
   // verify the silent-ignore behavior that protects prod (where the binding is
@@ -198,12 +200,15 @@ function makeEnv(opts: MakeEnvOpts = {}): {
         if (!value) return null;
         return {
           async json() {
+            if (opts.cacheBodyFails) throw new TypeError('Network connection lost.');
             return JSON.parse(value);
           },
         };
       },
       async put() {},
-      async delete() {},
+      async delete(key: string) {
+        cacheStore.delete(key);
+      },
     } as unknown as R2Bucket,
     SCORE: scoreBinding,
     AUDIT_JOB: opts.jobs,
@@ -364,6 +369,23 @@ describe('get_scorecard: the shared envelope', () => {
     expect(body).not.toHaveProperty('next_tool');
   });
 
+  test('a stored record that cannot be read is cache_unavailable, not a miss, and stays stored', async () => {
+    const key = `scores/somelib/${SPEC_VERSION}.json`;
+    const { env, cache } = makeEnv({
+      cacheBodyFails: true,
+      cacheContent: {
+        [key]: { spec_version: SPEC_VERSION, scorecard: {}, anc_version: ANC_VERSION, tool_version: '1.0.0' },
+      },
+    });
+    const result = await callGetScorecard(env, { install: 'npm install -g somelib' });
+    expect(result.result?.isError).toBe(true);
+    const text = result.result?.content?.[0]?.text ?? '';
+    expect(text).toStartWith('cache_unavailable: the stored scorecard for somelib could not be read right now;');
+    expect(text).toContain('Retry get_scorecard in 30 seconds.');
+    expect(text).not.toContain('found');
+    expect(cache.store.has(key)).toBe(true);
+  });
+
   test('a miss with nothing in flight still points at score_cli', async () => {
     const { env } = makeEnv();
     const body = getJsonContent(await callGetScorecard(env, { install: 'npm install -g somelib' })) as Record<
@@ -458,6 +480,30 @@ describe('score_cli: lookupOnly cache-state outcomes', () => {
     expect(body.source).toBe('live-cache');
     expect(body.next_tool).toBe('get_scorecard');
     expect(doSpy.calls.length).toBe(0);
+  });
+});
+
+describe('score_cli: a stored record that cannot be read', () => {
+  test('is cache_unavailable and runs no audit, spends no budget, and stays stored', async () => {
+    const key = `scores/somelib/${SPEC_VERSION}.json`;
+    const audit: RateStub = { calls: 0, shouldSucceed: true };
+    const { env, doSpy, kv, cache } = makeEnv({
+      auditLimiter: audit,
+      cacheBodyFails: true,
+      cacheContent: {
+        [key]: { spec_version: SPEC_VERSION, scorecard: {}, anc_version: SPEC_VERSION, tool_version: '1.0.0' },
+      },
+    });
+    const result = await callScoreCli(env, { install: 'npm install -g somelib' }, '198.51.100.7');
+    expect(result.result?.isError).toBe(true);
+    expect(result.result?.content?.[0]?.text).toStartWith(
+      'cache_unavailable: the stored scorecard for somelib could not be read right now;',
+    );
+    expect(result.result?.content?.[0]?.text).toContain('Retry score_cli in 30 seconds.');
+    expect(doSpy.calls.length).toBe(0);
+    expect(audit.calls).toBe(0);
+    expect(kv.putCalls).toBe(0);
+    expect(cache.store.has(key)).toBe(true);
   });
 });
 

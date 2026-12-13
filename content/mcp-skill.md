@@ -189,6 +189,9 @@ one exception is the operator's disabled answer (see [When things fail](#when-th
 `score_cli` returns `audited: false` for every input, and a `get_scorecard` miss after it means no scorecard exists yet.
 Do not call `score_cli` again for that input until live scoring is back.
 
+When a stored scorecard cannot be read right now, both tools return `isError: true` with `cache_unavailable`, and
+`score_cli` runs no audit. Retry in 30 seconds, because the scorecard has not been removed.
+
 ## Audit a website
 
 Four tools score a website and its MCP server against the same eight principles as a CLI, mirroring the scorecard

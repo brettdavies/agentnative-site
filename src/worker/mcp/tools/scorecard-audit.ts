@@ -17,6 +17,8 @@
 //   3. readCliTier first. Curated and cached hits return isError: false
 //      with audited: false + next_tool: get_scorecard beside the envelope
 //      — cache state is data, not failure. Miss continues to the audit path.
+//      A stored record R2 could not read returns isError: true with
+//      cache_unavailable and runs nothing, since the record still exists.
 //   4. cf-connecting-ip presence check. Missing IP returns isError: true
 //      with the -32099 envelope. No anon fallback at the audit tier:
 //      container-run cost is non-trivial and a shared anon bucket would
@@ -59,9 +61,11 @@ import {
 } from '../../audit/inflight';
 import { type AuditNoticeEnv, queueAuditNotice } from '../../audit/notice';
 import { consumeHourlyBucketBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
+import { CliCacheUnavailableError } from '../../score/cache';
 import {
   branchResultTarget,
   type CliCoreEnv,
+  type CliTier,
   cliRunEnvelope,
   outcomeOf,
   readCliTier,
@@ -69,7 +73,12 @@ import {
 } from '../../score/core';
 import { isScoringDisabled } from '../../score/kill-switch';
 import { loadHintsIndex, type OrchestrateEnv, type RunFreshResult, runFreshOnly } from '../../score/orchestrate';
-import { type DiscoveryHintsIndex, loadRegistryIndex, type RegistryIndex } from '../../score/registry-lookup';
+import {
+  type DiscoveryHintsIndex,
+  deriveShareBinary,
+  loadRegistryIndex,
+  type RegistryIndex,
+} from '../../score/registry-lookup';
 import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer } from '../../telemetry/view-tally';
@@ -77,6 +86,7 @@ import type { Catalog } from '../catalog';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
+import { unreadableRecord } from './web-tool-results';
 
 export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
@@ -251,7 +261,13 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
         return attachedResult(terminal);
       };
       const indexes = { registryIndex, hintsIndex };
-      const tier = await readCliTier(env, validated, indexes, { origin: siteUrl, skipCache: bypassCache });
+      let tier: CliTier;
+      try {
+        tier = await readCliTier(env, validated, indexes, { origin: siteUrl, skipCache: bypassCache });
+      } catch (err) {
+        if (!(err instanceof CliCacheUnavailableError)) throw err;
+        return unreadableRecord(deriveShareBinary(validated, hintsIndex) ?? choice.raw, 'score_cli');
+      }
 
       if (tier.kind === 'registry') {
         countAnswer();
