@@ -1,0 +1,350 @@
+---
+artifact_contract: ce-unified-plan/v1
+execution: code
+product_contract_source: brief
+title: "Star-rating markup on scorecards that score 70 or more, from one shared 70-point floor - Plan"
+type: feat
+date: 2026-12-13
+topic: scorecard-rating-markup
+---
+
+# Star-rating markup on scorecards that score 70 or more, from one shared 70-point floor - Plan
+
+## Goal Capsule
+
+- **Objective:** a search result for an anc.dev scorecard that scores 70 or more can show a star rating taken from the score the page prints. No scorecard below 70, no leaderboard, and no anc-owned entry ever carries one. Which pages are indexed and which links are followed stays exactly as it is today.
+- **Means:** a Schema.org `Review` node in the page's JSON-LD graph, built by one shared function (KTD4) behind one shared floor (KTD1). The build emits it on curated CLI pages; Worker-rendered pages get it through a deferred template slot (KTD5).
+- **Authority:** Brett's decision of 2026-12-13 (§ Key Decisions) outranks his answers to § Decisions for Brett, which outrank the KTDs, which outrank the units. Standing rules for every unit:
+  - the floor stays 70, and the sets of indexed pages, followed links, and badge-eligible tools do not change;
+  - CLI tool links stay `rel="nofollow"`;
+  - no field in the markup states something the page or its data does not.
+- **Stop conditions:**
+  - an existing floor consumer changes behavior: U1's `dist/` comparison is not identical, or an existing boundary test needs its expectation edited;
+  - U3's Rich Results Test gate reports the CLI Review snippet invalid and only an invented field would clear it (OQ2);
+  - OQ1 is unanswered when U5 is otherwise ready, in which case U5 waits and the rest merges.
+- **Execution profile:** one PR from a `feat/` branch cut from `dev`, squash-merged to `dev`, released to `main` through the `release/*` overlay in `RELEASES.md`. Reviews on that PR: `ce-code-review`, plus `/cso`, because CLI tool names written by the audited tool's author reach a `<script>` element.
+- **Who finishes:** an implementing slot builds U1 to U6 and reports to agentnative-site-prime. The prime merges and releases, then runs the post-release checks in § Verification Contract.
+
+---
+
+## Product Contract
+
+### Summary
+
+Scorecard pages whose headline score is 70 or more gain a `Review` node that rates the audited CLI (and, once OQ1 settles it, the audited website) out of 100. The node names the anc Organization as author and publisher and is dated with the audit day. The 70-point floor moves into one shared constant and predicate that every floor decision in this repository reads, and every existing decision keeps its current outcome.
+
+### Problem Frame
+
+Google can show a rating line under a result when the page carries `Review` markup; saastr.ai/apireport/zapier shows "77% ★★★★☆ · Review by SaaStr.ai". anc.dev scorecard pages print a score as their headline, yet their graph (`src/build/shell.mjs`, `emitShell`) has Organization, WebSite, TechArticle, BreadcrumbList, two SoftwareApplication nodes for anc itself, and no `Review`, so their results show no rating.
+
+The floor that decides who is indexed, followed, and badge-eligible is written three times: `BADGE_ELIGIBILITY_FLOOR_PCT` in `src/shared/scorecard-format.mjs`, `WEB_INDEXABLE_MIN_SCORE_PCT` in `src/worker/audit-web/summary-render.ts`, and the CLI's own `BADGE_ELIGIBILITY_FLOOR_PCT` in agentnative-cli `src/scorecard/mod.rs`, which writes the stored `badge.eligible` that CLI on-demand indexing reads. No test in this repository ties them together. A fourth reader for the rating would widen that gap, so Brett asked for the rating to read the same single source.
+
+### Requirements
+
+**One floor**
+
+- R1. One exported constant holds the 70-point floor, beside one predicate that accepts only a number at or above it. Every floor decision this repository computes reads them: badge copy and band color, the leaderboard callout, on-demand website `noindex`, a curated site's followed link, website sitemap entries, and the rating markup.
+- R2. Every existing floor consumer keeps its outcome: the same indexed pages, followed links, sitemap entries, badge copy, badge colors, and embed gating.
+- R3. CLI on-demand indexing keeps reading the stored `badge.eligible`, and a test in this repository holds that field, the vendored spec's floor, and the shared constant to one value.
+
+**The markup**
+
+- R4. A scorecard page carries exactly one `Review` node when it is indexable, its printed headline is a number at or above the floor, and its target is not anc's own (KTD6). Every other page carries none.
+- R5. `reviewRating.ratingValue` is the headline the page prints, read through the function the page prints it with. `bestRating` is 100 and `worstRating` is 0.
+- R6. `author` and `publisher` are the existing anc Organization node, referenced by `@id`.
+- R7. `datePublished` is the audit day the page already states as its TechArticle `dateModified`. A page whose audit day is unknown gets no `datePublished`, never the render date.
+- R8. On a CLI scorecard, `itemReviewed` is the audited tool as a nested `SoftwareApplication` (KTD7).
+- R9. On a website scorecard, `itemReviewed` is the audited site as a nested `WebApplication` (KTD7). Its merge waits on OQ1.
+
+**Where it appears**
+
+- R10. Both render paths carry it: the build-time curated CLI pages (`dist/score/<name>.html`) and the Worker-rendered result pages (seeded and on-demand websites, on-demand CLI pages, CLI branch pages).
+- R11. Never marked: the leaderboards (`/scorecards`, `/`), the 404 pointer page, `/scoring`, every markdown twin and JSON representation, and anc's own entries on every route that reaches them (KTD6).
+
+### Key Decisions
+
+- **Rating markup only at 70 or more, on website and CLI scorecards, from the floor that drives indexing and followed links.** (session-settled: user-directed; chosen over marking every scorecard: Brett, 2026-12-13, "websites and cli's 70+, no low scores. Link this to the same central SoT on 70+ for indexing, dofollow, etc".) Governs R1, R4, R9, R10.
+- **On-demand scorecards are marked on the same terms as curated ones.** Brett's rule is score-based, and an on-demand page at 70 or more is already indexable. Governs R4.
+
+### Acceptance Examples
+
+| ID   | Page                                                          | Indexable | Headline | Own | Review                  |
+| ---- | ------------------------------------------------------------- | --------- | -------- | --- | ----------------------- |
+| AE1  | curated CLI page                                              | yes       | 70       | no  | one, `ratingValue` 70   |
+| AE2  | curated CLI page                                              | yes       | 69       | no  | none                    |
+| AE3  | `/score/anc`, `/score/xr`                                     | yes       | 100, 96  | yes | none                    |
+| AE4  | on-demand CLI, `badge.eligible` true                          | yes       | 71       | no  | one, `ratingValue` 71   |
+| AE5  | on-demand CLI, `badge.eligible` true, score below the floor   | yes       | 60       | no  | none                    |
+| AE6  | on-demand CLI, score stored as the string `"85"`              | yes       | `"85"`   | no  | none                    |
+| AE7  | `o/r@feature`, not the default branch                         | no        | 90       | no  | none                    |
+| AE8  | `brettdavies/xurl-rs@main`, default branch                    | yes       | 96       | yes | none                    |
+| AE9  | seeded website                                                | yes       | 70       | no  | one (U5)                |
+| AE10 | seeded website                                                | yes       | 69       | no  | none                    |
+| AE11 | on-demand website                                             | yes       | 70       | no  | one (U5)                |
+| AE12 | `anc.dev`, and `www.anc.dev` rendered as its own page         | yes       | 100      | yes | none                    |
+| AE13 | `/scorecards`, `/`, 404 page, `/scoring`, twins, JSON         | n/a       | n/a      | n/a | none                    |
+
+### Success Criteria
+
+- On production, the Rich Results Test in URL mode detects a valid Review snippet on a curated CLI scorecard at 70 or more, and none on a curated CLI scorecard below 70, on `/score/anc`, or on `/scorecards`.
+- After Google recrawls a marked page, Search Console URL Inspection lists a Review snippet item for it whose own `issues` list is empty.
+- `dist/` built at U1's commit is byte-identical to `dist/` built at its parent.
+
+### Scope Boundaries
+
+**Not in scope, for Brett** (each changes who is indexed or followed, or the badge floor):
+
+- Switching CLI on-demand `noindex` from `badge.eligible` to the shared predicate. It would index a record the CLI marked ineligible because no tool slug was derivable.
+- Applying the floor to curated CLI pages and seeded website pages. Both are indexed and listed in the sitemap at every score today (`src/build/build.mjs` sitemap step; `webPageNoindex` returns false for a seeded host).
+- Removing the CLI's own constant. The CLI is another repository and cannot import this one; R3's test holds the two together.
+
+**Considered and not built:**
+
+- An `operatingSystem`, `offers`, or `aggregateRating` field on the reviewed item. No source states a tool's supported systems or price (`run.platform` is the audit sandbox), and Google's policies bar markup the page does not show. OQ2 reopens this if the Rich Results Test rejects the item.
+- An "ours" flag on rows of `registry.yaml` and `seed.yaml`. A row flag misses `owner/repo@branch` records and an unfolded `www.anc.dev`; the owner and zone rule (KTD6) covers every route. A new operator-owned GitHub account or domain would change this.
+- Escaping `<` in the build-time JSON-LD serializer in `src/build/shell.mjs`. Build-time names come from `registry.yaml`, which this repository controls; a build page that carried visitor text would change this.
+- An `AggregateRating`. A scorecard is one audit, so there is nothing to aggregate.
+- Resubmitting URLs after the release. The search-presence change detector ignores structured data by design, and Google reads the markup on its next crawl.
+
+**Deferred to Follow-Up Work:**
+
+- The site's own `#mcp-server` node in `src/build/shell.mjs` declares `applicationCategory: 'WebApplication'`, which is not one of Google's supported values.
+
+### Decisions for Brett
+
+- OQ1. **Which item type do website scorecards use?** Blocks U5's merge, not its build. No type on Google's list truly describes what a website scorecard rates. The audit rates a site's agent-facing surface (discovery, content for agents, crawl policy, API, MCP, agent auth). Google accepts `itemReviewed` of type Book, Course, CreativeWorkSeason, CreativeWorkSeries, Episode, Event, Game, HowTo, LocalBusiness, MediaObject, Movie, MusicPlaylist, MusicRecording, Organization, Product, Recipe, SoftwareApplication, and their subtypes; `WebSite` is not one of them.
+  - **A. `WebApplication`** (the SoftwareApplication subtype Google names for web apps). It fits the API, MCP, and auth surfaces the audit exercises and misdescribes documentation and content sites on the seed list, such as `developers.cloudflare.com` and `docs.gitbook.com`. Google's quality guidelines bar misleading markup. A structured-data manual action removes rich-result eligibility from the pages it covers without changing ranking, and one that covered the whole site would also remove the CLI stars. The two-of-four rule applies to this item as to the CLI one (OQ2).
+  - **B. CLI scorecards only (recommended).** Website scorecards stay unmarked and U5 is dropped. Nothing is misdescribed, and the CLI stars carry no risk from the website lane.
+  - **C. `Organization`.** Ruled out by Google's rule for organization reviews: "Ratings must be sourced directly from users". The score comes from an automated audit.
+  - **D. `WebSite`.** Accurate Schema.org, but an invalid `itemReviewed` type to Google: no stars, and an error row in Search Console's Review snippet report.
+- OQ2. **What if the Rich Results Test rejects the CLI item?** Asked only if U3's gate fails. The test applies a two-of-four rule to SoftwareApplication (`offers`, `aggregateRating`, `applicationCategory`, `operatingSystem`), and the item can truthfully state only `applicationCategory`. The options would be to ship without stars on CLI pages, or to source a supported-system or price field per tool (a `registry.yaml` field, outside this plan).
+
+---
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- KTD1. **The floor lives in a new pure module, `src/shared/score-floor.ts`.** It exports `SCORE_FLOOR_PCT` (70) and `clearsScoreFloor(value)`, true only for a `number` at or above the floor, so a stored `"95"` or `NaN` fails closed. `src/shared/` is imported by both the build and the Worker. The module uses no Bun or Workers globals, because `tsconfig.client.json` reaches `scorecard-format.mjs` through `src/shared/audit-envelope.ts`. `scorecard-format.mjs` keeps exporting `BADGE_ELIGIBILITY_FLOOR_PCT`, bound to the shared constant, so `src/build/badge.mjs` and `src/build/scorecards-render.mjs` keep their imports. `WEB_INDEXABLE_MIN_SCORE_PCT` and `clearsWebIndexableFloor` are deleted, and their three callers (`scoreNoteHtml` in `summary-render.ts`, `webPageNoindex` in `src/worker/audit/result.ts`, `src/worker/sitemap.ts`) call `clearsScoreFloor`. Leaving a second definition beside the shared one is how a test ends up pinning the wrong copy (`docs/solutions/best-practices/a-dist-guard-reaches-only-build-time-search-head-limits-worker-and-client-titles-need-their-own-tests.md`).
+- KTD2. **Consumers share the number, not one predicate.** Indexing is "seeded, or clears the floor"; a followed link is "seeded, and clears the floor"; the rating is R4's rule. Collapsing any two into one function gets one of them wrong (`docs/solutions/design-patterns/a-followed-link-on-a-page-anyone-can-create-needs-a-condition-the-owner-controls.md`).
+- KTD3. **CLI indexing stays on `badge.eligible`, held to the shared constant by a pairing test** (R3). The test asserts that the constant is 70, that the vendored `src/data/spec/principles/scoring.md` states badge eligibility at that value, and that every committed `scorecards/*.json` has `badge.eligible` equal to "clears the floor and has a `scorecard_url`" (the CLI's slug condition). A record scored live comes from the CLI pinned in the sandbox image, which this repository cannot test (§ Risks). Pattern: `docs/solutions/design-patterns/single-capability-predicate-gates-every-advertising-and-serving-layer.md`.
+- KTD4. **One builder makes the node for both paths.** `src/shared/scorecard-review.ts` exports a pure function that takes the page's indexability, its printed headline, whether the target is own, the reviewed item, and the audit day, and returns the node or nothing. It also exports the CLI owner rule (KTD6) and the deferred slot's token. The Organization `@id` comes from `CANONICAL_SITE_URL`, the base `emitShell` uses for `orgId`; the dist sweep's dangling-`@id` check proves the two agree.
+- KTD5. **Worker pages fill a deferred slot copied from the breadcrumb slot.** `emitShellTemplate` puts a quoted token after the breadcrumb slot in `@graph`. `substituteShell` takes an optional typed `review` field and, in its existing one-pass replacement, writes the comma plus `jsonForScript(node)` or removes comma and token together. Removal is the default, so the 404 page and `/scoring` keep a clean graph. `jsonForScript` escapes `<`, which matters because an on-demand CLI page's tool name comes from the audited tool.
+- KTD6. **Own entries are decided by a rule.** A CLI target is own when its GitHub owner is `brettdavies`, compared case-insensitively: the registry `repo` on a curated page, the owner segment of an `owner/repo` or `owner/repo@branch` target on a Worker page. A website host is own when `inSelfZone` in `src/worker/audit-web/follow-trail.ts` holds, which covers `anc.dev` and every subdomain. The owner constant sits beside the rule with a one-line reason. Evidence: `registry.yaml` lists `anc` (`brettdavies/agentnative-cli`) and `xr` (`brettdavies/xurl-rs`) under "Brett Davies (brettdavies)"; `/score/brettdavies/xurl-rs@main` can be an indexable on-demand page; `www.anc.dev` renders its own page when the stored `anc.dev` record does not fold it.
+- KTD7. **The reviewed item states only what the page shows.**
+  - CLI: `SoftwareApplication` with `name`, `applicationCategory` `DeveloperApplication`, and `url`, omitted when there is none. The `url` is the one link `buildScorecardBody` prints for the same `tool` object: `repo`, else `url`, else `packagePageUrl(packageRef)`. That precedence is inline in `buildScorecardBody` today; it moves into one exported function in `src/shared/scorecard-format.mjs` that the page and the builder both call.
+  - Website: `WebApplication` with `name` (the seed name, else the host) and `url` (the audited URL).
+  - The item is nested inside the Review, so each page keeps exactly two top-level SoftwareApplication nodes (`tests/structured-data.test.ts`) and nothing competes with the site's own `#anc-cli` node.
+- KTD8. **Each lane reads the headline the way its page prints it.** CLI reads `scorePctOf` (`src/shared/audit-envelope.ts`), the badge score the hero prints. Website reads `scoresOf(scorecard).relative` (`src/worker/audit-web/summary-model.ts`), the reader `webPageNoindex` and the hero use, never `envelope.score_pct`, which test fixtures hold apart from `relative` (82 against 64 in `WEB_RECORD`). Engine scores are integers (`roundHalfUp` in `src/worker/audit-web/score.ts`), so the hero's `Math.round` prints the same number the node states.
+- KTD9. **Indexability comes from the decision each path already makes.** Curated CLI build pages are indexable. A Worker page passes the negation of the `noindex` value `respond()` already holds. A page at 70 or more that is `noindex`, such as a non-default branch or a CLI record the CLI marked ineligible, carries no Review: the marked set stays inside the indexed set, and drift between a live record's `badge.eligible` and its score can only remove a star, never add one below the floor.
+
+### Assumptions
+
+- The author name Google shows is the Organization's `name`, `agentnative` (`BRAND` in `src/shared/search-head.ts`), well under Google's 100-character limit.
+- Google resolves `author` and `publisher` given as `{"@id": ...}` references inside the same graph. U3's gate checks it; if the test reports a missing author name, the reference also carries `@type` and `name`.
+- A single editorial `Review` of a SoftwareApplication qualifies for the review snippet without an `AggregateRating`, as the guide's "simple review" example shows.
+
+### High-Level Technical Design
+
+```mermaid
+flowchart TB
+  floor["score-floor.ts: SCORE_FLOOR_PCT, clearsScoreFloor"]
+  badge["scorecard-format.mjs: BADGE_ELIGIBILITY_FLOOR_PCT, then badge copy, band, callout"]
+  webgates["webPageNoindex, scoreNoteHtml, sitemap"]
+  builder["scorecard-review.ts: Review node or nothing"]
+  emit["08-scorecards-emit.mjs: curated CLI pages"]
+  shell["shell.mjs emitShell"]
+  dist["dist/score/name.html"]
+  tmpl["emitShellTemplate: deferred review slot"]
+  respond["result.ts respond: website, on-demand CLI, branch pages"]
+  sub["shell-template.ts substituteShell"]
+  eligible["stored badge.eligible, from the CLI's own 70"]
+  floor --> badge
+  floor --> webgates
+  floor --> builder
+  emit --> builder
+  emit --> shell --> dist
+  tmpl --> sub
+  respond --> builder
+  respond --> sub
+  eligible --> respond
+```
+
+The Acceptance Examples table is the gate's decision matrix: three inputs (indexable, headline at or above the floor, own) and one output.
+
+### System-Wide Impact
+
+- **Crawlers:** marked pages gain one node. No header, sitemap entry, canonical, or link changes.
+- **Caching:** the node rides in the same cached HTML as the `noindex` header, so the purge that follows a rescore across the floor updates both together.
+- **Content dates:** editing `src/build/08-scorecards-emit.mjs` moves the content date of `/scorecards` and `/coverage`, whose dated inputs include it. Scorecard pages keep their audit-day dates.
+- **Other surfaces:** markdown twins, JSON, `llms-full.txt`, and MCP carry no JSON-LD and are unchanged; `src/build/shell.mjs` is the only emitter.
+
+### Risks and Dependencies
+
+| Risk | Mitigation |
+| ---- | ---------- |
+| Google treats an automated audit score as not a genuine review; its policies note that "reviews or ratings not by actual users may result in manual action". | The author is the publishing Organization, as for an editorial review. The audit runs the tool or fetches the site, so it rests on direct use of the item, and the page shows the rating. A structured-data action costs rich results, not ranking. Brett's decision accepts this. |
+| A `WebApplication` item misdescribes content sites. | OQ1; the recommended answer drops the website lane. |
+| The Rich Results Test rejects a SoftwareApplication item without a second two-of-four field. | U3's gate runs before the Worker units; OQ2. |
+| Anyone whose site or repository scores 70 or more can get a starred anc.dev result by requesting an audit. | Follows from Brett's score-based rule; those pages are already indexable. |
+| A live CLI record's `badge.eligible` drifts from its score if the sandbox CLI changes its floor. | KTD9: a star needs both, so drift removes stars and never adds one below 70. KTD3 guards the committed set. |
+| An on-demand audit of an operator-owned tool by bare binary name names no owner, so KTD6 cannot exclude it. | Both operator tools are in the registry, where the binary alias redirects to the excluded curated page. |
+
+### Sources
+
+- Google, review snippet guide: https://developers.google.com/search/docs/appearance/structured-data/review-snippet (valid `itemReviewed` types, organization rules, required and recommended properties, "specific item, not a category or a list of items").
+- Google, general structured data guidelines: https://developers.google.com/search/docs/appearance/structured-data/sd-policies (visible content, misleading markup, manual actions).
+- Google, software app guide: https://developers.google.com/search/docs/appearance/structured-data/software-app (`offers.price`, rating or review, `WebApplication` subtype).
+- `docs/solutions/best-practices/rich-result-and-page-speed-checks-read-the-items-not-the-verdict.md`: read each detected item's `issues`, fetch with `Accept: text/html`, the two-of-four rule the test applies.
+- `docs/solutions/best-practices/verify-a-per-route-robots-header-on-the-production-mode-preview-not-staging.md`: fail closed on a stored numeric string; seed local R2 to check Worker pages.
+- `docs/solutions/best-practices/prove-a-freshly-authored-guards-tests-are-non-vacuous-by-temporarily-degrading-the-guard.md`: the degrade check in U1.
+- `docs/solutions/design-patterns/change-driven-search-submission-keys-on-a-content-fingerprint-and-a-cdn-indexnow-follows-its-cache.md`: structured data alone triggers no resubmission.
+
+---
+
+## Implementation Units
+
+### U1. One shared floor
+
+- **Goal:** one constant and predicate decide the floor for every decision this repository computes, with no outcome changed.
+- **Requirements:** R1, R2, R3.
+- **Dependencies:** none.
+- **Files:**
+  - create `src/shared/score-floor.ts`;
+  - modify `src/shared/scorecard-format.mjs`, `src/worker/audit-web/summary-render.ts`, `src/worker/audit/result.ts`, `src/worker/sitemap.ts`;
+  - test `tests/score-floor.test.ts`, which catches a changed value, a predicate that admits a string, and drift between the constant, the vendored spec, and committed scorecards; it misses records scored live.
+- **Approach:** KTD1 and KTD3. U1 lands as its own commit, before any markup.
+- **Execution note:** build `dist/` at the parent commit and at U1's commit and compare the trees with `diff -r`; any difference stops the work. The build has no clock or commit-hash input, and no page dates from a file U1 changes. `dist/` holds the build-side consumers (badge copy, band color, leaderboard callout, curated pages); the Worker-side consumers (`webPageNoindex`, `scoreNoteHtml`, the sitemap) are proven by their boundary tests passing unedited. Then set the constant to 71, write down beforehand which tests should stay green (the CLI on-demand `noindex` tests in `tests/audit-result-route.test.ts`, which read the stored `badge.eligible`), run the suite, record which went red and which stayed green against that prediction, and revert.
+- **Patterns to follow:** `src/shared/breadcrumb.ts` (a pure module three module graphs import); `src/build/badge.mjs` re-exporting the shared constant.
+- **Test scenarios:**
+  - the constant is 70;
+  - the predicate is true for 70 and 100 and false for 69;
+  - the predicate is false for `"95"`, `NaN`, `null`, and `undefined`;
+  - `BADGE_ELIGIBILITY_FLOOR_PCT` equals the shared constant;
+  - the vendored scoring spec's eligibility sentence names the constant's value;
+  - every committed `scorecards/*.json` has `badge.eligible` equal to "clears the floor and has a `scorecard_url`";
+  - the existing boundary tests pass with their expectations unedited: badge floor at 0.70 in `tests/build.test.ts`, the web headline table and numeric-string case in `tests/audit-result-route.test.ts`, the seeded 69/70 followed-link cases there and in `tests/web-audit-provenance-render.test.ts`, and the 70/69 sitemap case in `tests/sitemap-served-dates.test.ts`.
+- **Verification:** the two `dist/` trees match, and the degrade run matches its prediction.
+
+### U2. Review builder and own-entry rule
+
+- **Goal:** one pure function returns the node or nothing, and one rule says whether a CLI target is anc's own.
+- **Requirements:** R4, R5, R6, R7, R8, R11.
+- **Dependencies:** U1.
+- **Files:** create `src/shared/scorecard-review.ts`; modify `src/shared/scorecard-format.mjs` (export the link function, KTD7); test `tests/scorecard-review.test.ts`, which catches gate and field mistakes on plain inputs and misses how each page computes those inputs (U3 to U5).
+- **Approach:** KTD4, KTD6, KTD7, KTD9. The function reads the floor only through `clearsScoreFloor`.
+- **Patterns to follow:** `breadcrumbJsonLd` in `src/shared/breadcrumb.ts` (a node builder shared by the build and the Worker).
+- **Test scenarios:**
+  - Covers AE1. Indexable, headline 70, not own: a node whose `reviewRating` is 70 out of 100 with `worstRating` 0, and whose `author` and `publisher` are the Organization `@id`;
+  - Covers AE2. Headline 69: nothing;
+  - Covers AE6. Headline `"85"`, and headline `NaN`: nothing;
+  - Covers AE7. Not indexable at 90: nothing;
+  - Covers AE3. Own at 100: nothing;
+  - an audit day yields `datePublished` equal to it; no audit day yields no `datePublished` key;
+  - an item with no link yields no `url` key;
+  - the link function returns the repository, else the homepage, else the package page, and nothing for a tool with none, matching the link `buildScorecardBody` prints for the same object;
+  - the owner rule: `brettdavies/agentnative-cli`, `BrettDavies/xurl-rs@main`, and registry repo `brettdavies/xurl-rs` are own; `o/r@main`, a bare `ripgrep`, and registry repo `BurntSushi/ripgrep` are not.
+- **Verification:** the tests pass, having failed before the module existed.
+
+### U3. Curated CLI pages at build time
+
+- **Goal:** each curated CLI page at 70 or more carries its node in `dist/`.
+- **Requirements:** R4, R5, R7, R8, R10, R11.
+- **Dependencies:** U2.
+- **Files:**
+  - modify `src/build/shell.mjs` (`emitShell` takes an optional review node and appends it after the breadcrumb node), `src/build/08-scorecards-emit.mjs`;
+  - test `tests/structured-data.test.ts`: its unit cases catch the shell's handling of the node; its sweep of every built page catches a wrong gate or value on curated pages and misses every Worker-rendered page.
+- **Approach:**
+  1. `08-scorecards-emit.mjs` calls the builder with indexable true, the headline from `scorePctOf(scorecard)`, own from the registry `repo`, the item per KTD7, and the audit day from `scorecardDate(scorecard)`, the same day the page's `dated()` call uses.
+  2. `emitShell` places the node only when given one; the deferred token is U4's.
+- **Test scenarios:**
+  - `emitShell` given a node emits exactly one `Review` naming the Organization as publisher; without one it emits none;
+  - Covers AE1, AE2. In the sweep, a `/score/<name>` page carries one `Review` when its committed `badge.score_pct` is 70 or more and it is not own, and none otherwise;
+  - in the sweep, `ratingValue` equals the number in the page's `bigscore__n` element, and `datePublished` equals its TechArticle `dateModified`;
+  - Covers AE3. `/score/anc` and `/score/xr` carry none;
+  - Covers AE13. Every built page outside `/score/` carries none, including `/scorecards` and `/`;
+  - the sweep skips `dist/_internal/score-live-shell.html` by name and requires a minimum number of score pages, so an empty `dist/` cannot pass;
+  - the existing per-page counts still hold, including two top-level SoftwareApplication nodes.
+- **Verification:** the Rich Results Test gate in § Verification Contract passes on a built page at 70 or more and finds no Review snippet on one below 70. A failure that only an invented field would clear stops the work for OQ2.
+
+### U4. Worker slot and CLI result pages
+
+- **Goal:** on-demand CLI and branch pages at 70 or more carry the node, and no other Worker page carries the slot.
+- **Requirements:** R4, R5, R7, R8, R10, R11.
+- **Dependencies:** U3.
+- **Files:**
+  - modify `src/build/shell.mjs` (the template's deferred token), `src/worker/shell-template.ts` (slot, typed `review` field), `src/worker/audit/result.ts` (`respondCli` builds the inputs, `respond` passes the node);
+  - tests:
+    - `tests/audit-result-route.test.ts`, serving the real `emitShellTemplate()` as the `realShell` cases do; catches the gate on served Worker HTML and misses the curated build path;
+    - `tests/shell-template-literal.test.ts`, `tests/breadcrumb-agreement.test.ts`, `tests/structured-data.test.ts` (template graph), and the `emitShellTemplate` placeholder list in `tests/build.test.ts`.
+- **Approach:**
+  1. The slot follows KTD5.
+  2. `serveCli` and `serveBranch` supply the headline from `scorePctOf(record.scorecard)` and own from the target's owner segment. The item name and link come from the `tool` object `respondCli` already builds, through KTD7's link function. That object has no `repo` or `url`, so the link is the package page from `record.install`, or none.
+  3. `respond` passes indexable as the negation of its `noindex` and the audit day as the `dateModified` it already computes.
+- **Test scenarios:**
+  - Covers AE4. `ouch` with `badge.eligible` true at 71: one `Review`, `ratingValue` 71, `datePublished` equal to the TechArticle `dateModified`;
+  - an `eligible` false record at 60: none;
+  - Covers AE5. `eligible` true with `score_pct` 60: none;
+  - Covers AE6. `eligible` true with `score_pct` stored as `"85"`: none;
+  - `o/r@main` as the default branch at 90: one; Covers AE7. `o/r@feature` at 90: none;
+  - Covers AE8. `brettdavies/xurl-rs@main` at 96: none;
+  - a tool name containing `</script>`: the served HTML has no raw `</script` inside the JSON-LD block, the block parses, and the name reads back unchanged;
+  - a tool name containing `$&` is written literally;
+  - Covers AE13. The 404 page and `/scoring` have no `Review` and no `{{` left; the `/md` twin and `/json` contain no `"Review"`.
+- **Verification:** tests pass. A locally served on-demand CLI page, from a record seeded into local R2 and fetched with `Accept: text/html`, carries the node, and its HTML passes the Rich Results Test gate.
+
+### U5. Website result pages
+
+- **Goal:** seeded and on-demand website pages at 70 or more carry the node. Its merge waits on OQ1, and under OQ1's answer B it is not built.
+- **Requirements:** R4, R5, R7, R9, R10, R11.
+- **Dependencies:** U4.
+- **Files:** modify `src/worker/audit/result.ts` (`serveWeb`), `src/worker/audit-web/follow-trail.ts` (export `inSelfZone`); test `tests/audit-result-route.test.ts`, using `onDemandEnv` with hosts other than `anc.dev`, because the shared `WEB_RECORD` is keyed to `anc.dev`.
+- **Approach:** `serveWeb` supplies the headline from `scoresOf(record.scorecard).relative` (KTD8), own from `inSelfZone(host)` (KTD6), and the item per KTD7.
+- **Test scenarios:**
+  - Covers AE11. An on-demand host at 70: one `Review`, `ratingValue` 70; at 69 the page is `noindex` and carries none;
+  - Covers AE9. A seeded host at 70: one;
+  - Covers AE10. A seeded host at 69, indexable: none;
+  - Covers AE12. `anc.dev` at 100: none; `www.anc.dev` rendered as its own page at 96: none;
+  - a record whose `score.relative` is 82 and `score_pct` 64: `ratingValue` 82, the number the page prints;
+  - `score.relative` stored as `"95"`: none.
+- **Verification:** tests pass, and a locally served website page at 70 or more passes the Rich Results Test gate.
+
+### U6. Design record and glossary
+
+- **Goal:** the repository's design record states the rating rule and the shared floor.
+- **Requirements:** R1, R4.
+- **Dependencies:** U4, and U5 when it is built.
+- **Files:** modify `DESIGN.md` (§4.14 Schema.org / SEO surface: the Review rule; the website result-page indexing bullet: name the shared floor), `CONCEPTS.md` (a "score floor" entry naming the constant and its readers).
+- **Approach:** present-state prose; cite R4 and KTD6's rule, not the code.
+- **Test expectation:** none, documentation only.
+- **Verification:** `bun run lint` passes on the changed markdown.
+
+---
+
+## Verification Contract
+
+| Gate | How | When |
+| ---- | --- | ---- |
+| Local suite | `bun run lint`, `bun run typecheck`, `bun run build`, then `bun test`, in that order (`tests/regression.test.ts` reads `dist/`) | every unit |
+| New tests prove something | each new test run against the code before its change and its failure output quoted in the PR | every unit with tests |
+| Floor unchanged | `dist/` at U1 byte-identical to `dist/` at its parent; the degrade-to-71 run matches its written prediction | U1 |
+| Rich Results Test, code mode | paste the HTML into https://search.google.com/test/rich-results (code tab), then read every detected item and each item's issues, not the verdict. Pages: a built `dist/score/<name>.html` at 70 or more and one below; a page served by `bun run dev` from a record seeded into local R2 (`wrangler r2 object put --local`, keyed by `keyFor` in `src/worker/score/cache.ts` for a CLI record or in `src/worker/audit-web/cache.ts` for a website record), fetched with `Accept: text/html,application/xhtml+xml`. Screenshots stay out of the repository | U3, U4, U5 |
+| Staging served HTML | after the `dev` merge deploys, fetch one marked and one unmarked staging scorecard through Cloudflare Access with `Accept: text/html,application/xhtml+xml` and read the graph. The Rich Results Test cannot reach staging | after merge, prime |
+| Production | Rich Results Test in URL mode on a curated CLI page at 70 or more, one below, `/score/anc`, and `/scorecards`; after recrawl, URL Inspection through the search-presence skill, reading `richResultsResult.detectedItems[].items[].issues[]` | after release, prime |
+
+---
+
+## Definition of Done
+
+- U1 to U4 and U6 are merged to `dev`. U5 is merged when OQ1 answers A, and dropped when it answers B.
+- Every new test was observed failing before its change, and the output is quoted in the PR.
+- U1's `dist/` comparison and degrade run are recorded in the PR.
+- The Rich Results Test gate passed on a built CLI page and a Worker-rendered page, or OQ2 went to Brett and was answered.
+- The `ce-code-review` and `/cso` verdicts are posted as PR comments, with every in-scope finding applied.
+- No `any` in any form, no leftover experimental code, and no floor literal outside `src/shared/score-floor.ts` in this repository's source.
+
+---
+
+## Review log
+
+- 2026-12-13: plan written.
