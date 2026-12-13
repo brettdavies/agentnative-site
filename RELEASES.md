@@ -341,23 +341,26 @@ git diff origin/dev..origin/main --stat | tail -5                              #
 git cherry HEAD origin/dev | grep '^+' || echo "(none)"
 ```
 
-Cherry-picks of PRs that touched guarded paths hit modify/delete or rename/delete conflicts, since those paths live on
-`dev` but are blocked from `main`. Trash each unmerged guarded path's worktree file first, then mark it deleted in the
-index:
+Cherry-picks of PRs that touched guarded paths hit modify/delete, rename/delete, or rename/rename conflicts, since those
+paths live on `dev` but are blocked from `main`. Trash each unmerged guarded path's worktree file first, if one is on
+disk, then mark it deleted in the index:
 
 ```bash
 # An empty pattern matches every path, so `:?` stops the listing if the helper printed nothing.
 GUARDED="$(scripts/release/guarded-paths.sh)"
 git diff --name-only --diff-filter=U | grep -E "${GUARDED:?}" | while IFS= read -r p; do
-  trash "$p" && git update-index --remove "$p"
+  { [ ! -e "$p" ] && [ ! -L "$p" ] || trash "$p"; } && git update-index --remove "$p"
 done
 git cherry-pick --continue --no-edit
 ```
 
 The order matters: while a file is still on disk, `git update-index --remove` stages its content as an addition, and the
-guarded path ships in the release commit. A conflict on any path outside the guarded set stays unmerged, and
-`--continue` stops on it for a person to resolve. Steps 4 to 9 of the overlay recipe then apply unchanged, including the
-staging deploy of the release commit.
+guarded path ships in the release commit. A path both sides renamed away (`DD` in `git status`) has no file on disk, so
+it goes straight to the index; the `-L` test still trashes a dangling symlink, which `-e` alone would leave on disk to
+be staged. A conflict on any path outside the guarded set stays unmerged, and `--continue` stops on it for a person to
+resolve. If `--continue` still lists a guarded path, trash its file if one is on disk, run `git update-index --remove`
+on the path, and run `--continue` again. Steps 4 to 9 of the overlay recipe then apply unchanged, including the staging
+deploy of the release commit.
 
 → Triple-diff false-positive triage:
 [`RELEASES-RATIONALE.md` § Triple-diff verification](./RELEASES-RATIONALE.md#triple-diff-verification).
