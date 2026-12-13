@@ -145,7 +145,8 @@ export function isAuditApiPath(pathname: string): boolean {
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
 const CTA_INPUT = 'Enter a CLI tool, a GitHub repository, or a website.';
-// The wait the result route's 503 and the MCP read tools name for an unreadable record.
+// Kept equal by hand to the result route's Retry-After and the MCP tools'
+// "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
 const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
 
 type ParsedBody = {
