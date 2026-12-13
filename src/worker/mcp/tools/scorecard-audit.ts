@@ -171,7 +171,9 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       description:
         'Run a fresh container audit for a CLI when no cached scorecard exists. Provide ONE of: slug, binary, install, ' +
         'github_url (same validator as get_scorecard). On registry or R2-cache hit, returns isError: false with ' +
-        'next_tool: get_scorecard — cache state is data, not failure. On cache miss, runs a metered container audit ' +
+        'next_tool: get_scorecard — cache state is data, not failure. A stored scorecard that cannot be read right ' +
+        'now returns isError: true with cache_unavailable and runs no audit; retry in 30 seconds. On cache miss, ' +
+        'runs a metered container audit ' +
         'gated by MCP_AUDIT_LIMITER (5 per 60-second burst) AND a KV-backed per-hour window (5 audits per 60 minutes ' +
         'per IP — the plan ceiling that the CF binding alone cannot express). No anon fallback at the audit tier: a ' +
         'request without cf-connecting-ip returns -32099 immediately. Disabled when MCP_LIVE_SCORING_ENABLED is not ' +

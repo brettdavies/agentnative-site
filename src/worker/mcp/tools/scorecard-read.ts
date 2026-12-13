@@ -80,8 +80,9 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
         'outcomes: a hit returns { found: true, kind, tier, target, scorecard_url, markdown_url, json_url, freshness, ' +
         'spec_version, scorecard }; a target already being audited returns { found: false, in_progress: true, ' +
         'started_at }; a miss returns { found: false, next_tool: "score_cli" }. isError: true is reserved for ' +
-        'validator rejection or an infrastructure error. The companion tool score_cli runs a fresh container audit on ' +
-        'a miss.',
+        'validator rejection, an infrastructure error, or cache_unavailable when a stored scorecard cannot be read ' +
+        'right now; it has not been removed, so retry in 30 seconds. The companion tool score_cli runs a fresh ' +
+        'container audit on a miss.',
       inputSchema: z.strictObject({
         slug: z.string().optional().describe('Registry slug, e.g. "ripgrep".'),
         binary: z.string().optional().describe('CLI binary name. Treated as a slug for the registry lookup.'),
