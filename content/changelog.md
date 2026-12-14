@@ -24,8 +24,9 @@ date is the UTC day the release shipped.
 
 ### Changed
 
-- Live CLI scoring and every CLI scorecard on [/scorecards](/scorecards) run on anc 0.9.0. The gh scorecard rises
-  from 69 to 71 and earns the badge, and anc's own new `web` command takes anc from 100 to 99.
+- Live CLI scoring and every CLI scorecard on [/scorecards](/scorecards) run on anc 0.9.1. The gh scorecard rises
+  from 69 to 71 and earns the badge, and anc's own new `web` command takes anc from 100 to 99. When anc audits a
+  GitHub branch's source, it no longer flags code inside an inline `#[cfg(test)]` item.
 
 ### Fixed
 
@@ -39,6 +40,8 @@ date is the UTC day the release shipped.
   check, and its pages no longer raise the flagged structured-data and Lighthouse warnings.
 - Links in the audit failure panel are legible in dark mode, and a fragment link lands its heading below the sticky
   header.
+- The `agent-native-cli` skill at [/skill](/skill) is at 0.7.4, and its version table names anc 0.9.1 as the current
+  release.
 
 ## 2026-12-12
 
