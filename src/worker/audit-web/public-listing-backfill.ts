@@ -148,8 +148,9 @@ export async function runWebPublicListingBackfill(
         // prior scored_at forward through the preserving writer.
         const cached = await cacheGet(env, obj.key);
         if (!cached) {
-          // Unreadable or corrupt body (cacheGet logged and deleted it):
-          // count as failed so the run does not report a false zero.
+          // A body cacheGet could not read (left in place) or a corrupt one
+          // (logged and deleted): count as failed so the run does not report a
+          // false zero.
           result.failed++;
           emitLog({ scope: BACKFILL_SCOPE }, { action: 'unreadable', key: obj.key });
           continue;

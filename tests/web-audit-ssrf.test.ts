@@ -84,6 +84,30 @@ describe('validatePublicUrl', () => {
   });
 });
 
+describe('single-label hostnames', () => {
+  test.each(['example', 'example.', 'EXAMPLE..'])('refuses %s by name', (host) => {
+    expect(blockedHostReason(host)).toBe('single-label hostname is not a public host');
+  });
+
+  test('refuses a single-label target URL before any request', () => {
+    expect(validatePublicUrl('https://example/')).toEqual({
+      ok: false,
+      reason: 'blocked: single-label hostname is not a public host',
+      refused: 'host',
+    });
+  });
+
+  test.each([
+    ['www.example', null],
+    ['[2606:4700:4700::1111]', null],
+    ['[::1]', 'ipv6 loopback (::1)'],
+    ['134744072', null],
+    ['2130706433', 'ipv4 127.0.0.1 is in blocked range 127.0.0.0/8'],
+  ])('judges %s by its dotted name or its address', (host, reason) => {
+    expect(blockedHostReason(host)).toBe(reason);
+  });
+});
+
 describe('IPv4 ranges that hold no public audit target', () => {
   test.each([
     ['224.0.0.1', '224.0.0.0/4'],

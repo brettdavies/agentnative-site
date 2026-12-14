@@ -20,6 +20,7 @@ import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
 import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
+import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
 import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { loadInstallCommands } from './install-commands.mjs';
@@ -243,6 +244,8 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
   });
 }
 
+const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
+
 /**
  * @param {object} args
  * @param {string} args.title                — og:title, twitter:title, and the JSON-LD headline.
@@ -277,6 +280,8 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  *     source first appeared at its path (content-dates.mjs `published`), emitted
  *     as the TechArticle `datePublished`. Omitted on pages with no single
  *     authored source; never later than `dateModified`.
+ * @param {Record<string, unknown> | null=} args.review — the page's Review node
+ *     (`scorecardReviewJsonLd`), placed after the breadcrumb; omitted pages carry none.
  * @returns {string} full HTML document.
  */
 export function emitShell({
@@ -303,6 +308,7 @@ export function emitShell({
   dateModified = null,
   datePublished = null,
   lane = 'cli',
+  review = null,
 }) {
   if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
     throw new Error(`emitShell: ${canonicalPath} lane "${lane}" is not cli, web, or both`);
@@ -352,6 +358,8 @@ export function emitShell({
   const trail = deferred ? [] : breadcrumbTrail(canonicalPath, breadcrumb);
   const crumbNav = deferred ? '{{BREADCRUMB_NAV}}' : renderBreadcrumbNav(trail);
   const crumbNode = deferred ? BREADCRUMB_JSONLD_TOKEN : breadcrumbJsonLd(trail, base);
+  // A result page's rating depends on its record, so the template defers it too.
+  const reviewNode = deferred ? REVIEW_JSONLD_TOKEN : review;
   // The template's page is dated from the record the Worker serves, so the
   // day is deferred the same way.
   const jsonLdDate = deferred ? DATE_MODIFIED_TOKEN : dateModified;
@@ -408,6 +416,7 @@ export function emitShell({
         publisher: { '@id': orgId },
       },
       ...(crumbNode ? [crumbNode] : []),
+      ...(reviewNode ? [reviewNode] : []),
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#anc-cli`,
@@ -425,7 +434,7 @@ export function emitShell({
         documentation: 'https://docs.rs/agentnative',
         softwareVersion: ANC_VERSION,
         url: `${base}${AUDIT_PATH}`,
-        offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+        offers: FREE_OFFER,
         publisher: { '@id': orgId },
       },
       {
@@ -439,6 +448,7 @@ export function emitShell({
         url: `${base}/mcp`,
         documentation: `${base}/mcp-skill`,
         softwareVersion: SITE_SPEC_VERSION,
+        offers: FREE_OFFER,
         potentialAction: {
           '@type': 'ConsumeAction',
           name: 'Invoke MCP',

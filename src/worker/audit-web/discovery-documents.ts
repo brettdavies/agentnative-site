@@ -9,11 +9,12 @@ import type { ProbeResponse } from './assert';
 import { resolveUrl } from './handlers/shared';
 import type { EvidenceItem } from './handlers/types';
 import { onSite } from './site-origins';
+import { parseStrictJson } from './strict-json';
 
 export { MCP_SERVER_CARD_TYPE };
 
 // Bounds the card reads one manifest can cause, whatever it lists.
-const MAX_CATALOG_CARDS = 4;
+export const MAX_CATALOG_CARDS = 4;
 
 // The extension schema's remote URL template variable: `{name}`.
 const URL_TEMPLATE_VARIABLE = /\{[A-Za-z_][A-Za-z0-9_]*\}/;
@@ -33,7 +34,7 @@ export function isJsonObject(value: unknown): value is JsonObject {
 export function parseJsonObject(resp: ProbeResponse): JsonObject | null {
   if (resp.truncated) return null;
   try {
-    const parsed: unknown = JSON.parse(resp.body);
+    const parsed: unknown = parseStrictJson(resp.body);
     return isJsonObject(parsed) ? parsed : null;
   } catch {
     return null;

@@ -381,11 +381,15 @@ describe('llms.txt Programmatic access section', () => {
     expect(princIdx).toBeGreaterThan(progIdx);
   });
 
-  test('links the MCP endpoint, both server cards, the ARD manifest, and the client skill', async () => {
+  test('names the MCP endpoint beside its docs link, and links both server cards, the ARD manifest, and the client skill', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
-    expect(section.match(/^- \[/gm)).toHaveLength(6);
-    expect(section).toContain('https://anc.dev/mcp');
+    expect(section.match(/^- \[/gm)).toHaveLength(5);
+    expect(section.match(/^- \[.*\(https:\/\/anc\.dev\/mcp-docs\.md\)/gm)).toHaveLength(1);
+    expect(section).toContain(
+      '- [MCP server (streamable HTTP)](https://anc.dev/mcp-docs.md): `POST https://anc.dev/mcp`',
+    );
+    expect(section).not.toContain('](https://anc.dev/mcp)');
     expect(section).toContain('https://anc.dev/mcp-docs.md');
     expect(section).toContain('returns 405');
     expect(section).toContain('https://anc.dev/.well-known/mcp/server-card.json');
@@ -396,6 +400,14 @@ describe('llms.txt Programmatic access section', () => {
     expect(section).toContain('No authentication');
     expect(section).toContain('initialize');
     expect(section).toContain('Full recipes');
+  });
+
+  // The web audit reads any /api/ path in llms.txt as the site declaring a REST
+  // API (src/worker/audit-web/antecedents/api.ts), which turns on its OpenAPI,
+  // error-format, and rate-limit checks for this site's own public score.
+  test('names no /api/ path, so a listing cannot change what the audit asks of this site', async () => {
+    const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
+    expect(llms.split('\n').filter((line) => /\/api\//i.test(line))).toEqual([]);
   });
 
   test('only one Programmatic access section exists in llms.txt', async () => {

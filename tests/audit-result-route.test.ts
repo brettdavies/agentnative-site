@@ -414,6 +414,37 @@ describe('curated slugs (registry first)', () => {
   });
 });
 
+// Crawlers request `/score/<cli>.md` for a curated CLI's markdown twin. The
+// path parses as the website `<cli>.md`, so only a website miss redirects.
+describe('the .md form of a curated CLI scorecard', () => {
+  test.each([
+    ['/score/ripgrep.md', '/score/ripgrep/md'],
+    ['/score/rg.md', '/score/ripgrep/md'],
+  ])('%s answers 301 to %s', async (path, target) => {
+    const res = await route(path, await seededEnv());
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe(target);
+  });
+
+  test('a stored website scorecard for the .md host keeps its page', async () => {
+    const env = await seededEnv({
+      cache: {
+        [await webKeyFor('https://ripgrep.md/', SPEC_VERSION)]: { ...WEB_RECORD, target_url: 'https://ripgrep.md/' },
+      },
+    });
+    const res = await route('/score/ripgrep.md', env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+  });
+
+  test.each(['/score/not-curated.md', '/score/ripgrep.md/md', '/score/ripgrep.md/json'])(
+    '%s keeps the not-audited 404',
+    async (path) => {
+      expect((await route(path, await seededEnv())).status).toBe(404);
+    },
+  );
+});
+
 describe('live and branch records', () => {
   test('/score/ouch with an R2 record renders HTML, the twin, and JSON whose scorecard equals the record', async () => {
     const env = await seededEnv();
@@ -1804,5 +1835,286 @@ describe('a Worker-rendered page takes its ask-an-AI heading and prompt from its
     const res = await route(path, env, { accept: 'text/html' });
     expect(res.status).toBe(status);
     expect(await askAiFooter(await res.text())).toEqual(laneFooter(lane));
+  });
+});
+
+const REVIEW_SHELL = { '/_internal/score-live-shell.html': emitShellTemplate() };
+type GraphNode = Record<string, unknown>;
+
+/** A result page's JSON-LD block as served for an HTML request, and its parsed graph. */
+async function servedGraph(path: string, env: TestEnv) {
+  const res = await route(path, env, { accept: 'text/html,application/xhtml+xml' });
+  const html = await res.text();
+  const block = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+  const graph = (JSON.parse(block) as { '@graph': GraphNode[] })['@graph'];
+  return { res, html, block, graph, reviews: graph.filter((node) => node['@type'] === 'Review') };
+}
+
+describe('star-rating markup on a Worker-rendered CLI result page', () => {
+  const realShell = REVIEW_SHELL;
+  const HTML = { accept: 'text/html,application/xhtml+xml' };
+
+  const cliRecord = (badge: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ...CLI_RECORD,
+    ...extra,
+    scorecard: { ...CLI_RECORD.scorecard, badge, ...((extra.scorecard as object | undefined) ?? {}) },
+  });
+  const envWith = (target: string, record: unknown) =>
+    makeEnv({ cache: { [cliKeyFor(target, SPEC_VERSION)]: record }, assets: realShell });
+
+  test('an on-demand page that earned the badge at 71 rates the tool 71, dated its scoring day', async () => {
+    const { res, graph, reviews } = await servedGraph('/score/ouch', await envWith('ouch', CLI_RECORD));
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    expect(reviews).toHaveLength(1);
+    const article = graph.find((node) => node['@type'] === 'TechArticle');
+    expect(reviews[0]).toEqual({
+      '@type': 'Review',
+      itemReviewed: { '@type': 'SoftwareApplication', name: 'ouch', applicationCategory: 'DeveloperApplication' },
+      reviewRating: { '@type': 'Rating', ratingValue: 71, bestRating: 100, worstRating: 0 },
+      author: { '@id': 'https://anc.dev/#organization' },
+      publisher: { '@id': 'https://anc.dev/#organization' },
+      datePublished: article?.dateModified,
+    });
+    expect(article?.dateModified).toBe('2026-09-10');
+  });
+
+  test("the reviewed tool's url is the package page the page prints", async () => {
+    const record = { ...CLI_RECORD, install: { pm: 'npm', package: 'ouch' } };
+    const { html, reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(html).toContain('<a href="https://www.npmjs.com/package/ouch" rel="nofollow">');
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).url).toBe('https://www.npmjs.com/package/ouch');
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ['a record that did not earn the badge, at 60', { score_pct: 60, eligible: false }],
+    ['a record marked eligible with a score below the floor', { score_pct: 60, eligible: true }],
+    ['a record marked eligible with its score stored as a string', { score_pct: '85', eligible: true }],
+  ])('%s carries no Review', async (_label, badge) => {
+    const { reviews } = await servedGraph('/score/ouch', await envWith('ouch', cliRecord(badge)));
+    expect(reviews).toEqual([]);
+  });
+
+  test("a repo's default-branch page at 90 carries one Review; the same score on another branch carries none", async () => {
+    const badge = { score_pct: 90, eligible: true };
+    const branchRecord = { ...BRANCH_RECORD, default_branch: 'main', scorecard: { ...BRANCH_RECORD.scorecard, badge } };
+    const env = await makeEnv({
+      cache: {
+        [cliKeyFor('o/r@main', SPEC_VERSION)]: branchRecord,
+        [cliKeyFor('o/r@feature', SPEC_VERSION)]: branchRecord,
+      },
+      assets: realShell,
+    });
+    const main = await servedGraph('/score/o/r@main', env);
+    expect(main.reviews).toHaveLength(1);
+    expect((main.reviews[0].reviewRating as GraphNode).ratingValue).toBe(90);
+    const feature = await servedGraph('/score/o/r@feature', env);
+    expect(feature.res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(feature.reviews).toEqual([]);
+  });
+
+  test("anc's own tools carry no Review on indexable pages: an owner/repo branch target and a tap-installed binary", async () => {
+    const badge = { score_pct: 96, eligible: true };
+    const xurl = await servedGraph(
+      '/score/brettdavies/xurl-rs@main',
+      await envWith('brettdavies/xurl-rs@main', {
+        ...BRANCH_RECORD,
+        default_branch: 'main',
+        scorecard: { ...BRANCH_RECORD.scorecard, badge },
+      }),
+    );
+    expect(xurl.res.headers.get('x-robots-tag')).toBeNull();
+    expect(xurl.reviews).toEqual([]);
+    const bird = await servedGraph(
+      '/score/bird',
+      await envWith('bird', {
+        ...cliRecord({ score_pct: 90, eligible: true }),
+        install: { pm: 'brew', package: 'brettdavies/tap/bird' },
+      }),
+    );
+    expect(bird.res.headers.get('x-robots-tag')).toBeNull();
+    expect(bird.reviews).toEqual([]);
+  });
+
+  test('a tool name that spells a closing script tag cannot end the JSON-LD block, and reads back unchanged', async () => {
+    const name = 'ouch</script><script>alert(1)</script>';
+    const record = {
+      ...CLI_RECORD,
+      scorecard: { ...CLI_RECORD.scorecard, tool: { ...CLI_RECORD.scorecard.tool, name } },
+    };
+    const { block, reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(block.toLowerCase()).not.toContain('</script');
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).name).toBe(name);
+  });
+
+  test('a tool name holding a dollar sequence is written literally', async () => {
+    const name = 'ouch$&tool';
+    const record = {
+      ...CLI_RECORD,
+      scorecard: { ...CLI_RECORD.scorecard, tool: { ...CLI_RECORD.scorecard.tool, name } },
+    };
+    const { reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).name).toBe(name);
+  });
+
+  test('the not-audited page carries no Review and no placeholder; the twin and JSON carry no Review', async () => {
+    const env = await envWith('ouch', CLI_RECORD);
+    const missing = await route('/score/nosuchtool', env, HTML);
+    expect(missing.status).toBe(404);
+    const missingHtml = await missing.text();
+    expect(missingHtml).not.toContain('"Review"');
+    expect(missingHtml).not.toContain('{{');
+    for (const pinned of ['md', 'json']) {
+      expect(await (await route(`/score/ouch/${pinned}`, env)).text()).not.toContain('"Review"');
+    }
+    expect((await servedGraph('/score/ouch', env)).html).not.toContain('{{');
+  });
+});
+
+describe('star-rating markup on a Worker-rendered website result page', () => {
+  const row = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    status,
+    label: id,
+    result: status,
+    evidence: status,
+    ...extra,
+  });
+  const OPENAPI_PASSED = [row('llms-txt', 'pass'), row('openapi', 'pass')];
+  const MCP_PASSED = [row('llms-txt', 'pass'), row('mcp-initialize', 'pass')];
+
+  async function webEnv(entries: Array<[string, Record<string, unknown>]>, overrides: Overrides = {}) {
+    const cache: Record<string, unknown> = {};
+    for (const [host, scorecard] of entries) {
+      cache[await webKeyFor(`https://${host}/`, SPEC_VERSION)] = {
+        ...WEB_RECORD,
+        target_url: `https://${host}/`,
+        scorecard: { target_url: `https://${host}/`, ...scorecard },
+      };
+    }
+    return makeEnv({ ...overrides, cache, assets: { ...REVIEW_SHELL, ...(overrides.assets ?? {}) } });
+  }
+  const scored = (relative: unknown, results: unknown[]) => ({ score: { relative, global: 30 }, results });
+
+  test('an on-demand site at 70 whose OpenAPI row passed is rated 70 as a WebApplication; at 69 it is noindex and unrated', async () => {
+    const env = await webEnv([
+      ['app.example', scored(70, OPENAPI_PASSED)],
+      ['low.example', scored(69, OPENAPI_PASSED)],
+    ]);
+    const at70 = await servedGraph('/score/app.example', env);
+    expect(at70.res.headers.get('x-robots-tag')).toBeNull();
+    const article = at70.graph.find((node) => node['@type'] === 'TechArticle');
+    expect(at70.reviews).toEqual([
+      {
+        '@type': 'Review',
+        itemReviewed: { '@type': 'WebApplication', name: 'app.example', url: 'https://app.example/' },
+        reviewRating: { '@type': 'Rating', ratingValue: 70, bestRating: 100, worstRating: 0 },
+        author: { '@id': 'https://anc.dev/#organization' },
+        publisher: { '@id': 'https://anc.dev/#organization' },
+        datePublished: article?.dateModified,
+      },
+    ]);
+    const at69 = await servedGraph('/score/low.example', env);
+    expect(at69.res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(at69.reviews).toEqual([]);
+  });
+
+  test('a seeded site at 70 whose MCP handshake passed is rated under its seed name; at 69 it stays indexable and unrated', async () => {
+    const at70 = await servedGraph('/score/seeded.dev', await webEnv([['seeded.dev', scored(70, MCP_PASSED)]]));
+    expect(at70.reviews).toHaveLength(1);
+    expect(at70.reviews[0].itemReviewed).toEqual({
+      '@type': 'WebApplication',
+      name: 'Seeded',
+      url: 'https://seeded.dev/',
+    });
+    const at69 = await servedGraph('/score/seeded.dev', await webEnv([['seeded.dev', scored(69, MCP_PASSED)]]));
+    expect(at69.res.headers.get('x-robots-tag')).toBeNull();
+    expect(at69.reviews).toEqual([]);
+  });
+
+  test('a seeded site at 85 with no API, MCP server, or sign-in found carries no Review', async () => {
+    const unmet = { na_reason: 'antecedent-unmet' };
+    const results = [
+      row('llms-txt', 'pass'),
+      row('openapi', 'n_a', unmet),
+      row('mcp-initialize', 'n_a', unmet),
+      row('oauth-discovery', 'n_a', unmet),
+    ];
+    const page = await servedGraph('/score/seeded.dev', await webEnv([['seeded.dev', scored(85, results)]]));
+    expect(page.res.headers.get('x-robots-tag')).toBeNull();
+    expect(page.reviews).toEqual([]);
+  });
+
+  test('a site at 90 whose only applied MCP-category row is webmcp carries no Review', async () => {
+    const results = [row('webmcp', 'pass'), row('mcp-initialize', 'n_a', { na_reason: 'antecedent-unmet' })];
+    const page = await servedGraph('/score/content.example', await webEnv([['content.example', scored(90, results)]]));
+    expect(page.res.headers.get('x-robots-tag')).toBeNull();
+    expect(page.reviews).toEqual([]);
+  });
+
+  test('when the registry fails to load, an app-surface site at 90 still renders and carries no Review', async () => {
+    const env = await webEnv([['app.example', scored(90, OPENAPI_PASSED)]], {
+      assets: { '/_internal/web-audit-registry.json': undefined as unknown as string },
+    });
+    const page = await servedGraph('/score/app.example', env);
+    expect(page.res.status).toBe(200);
+    expect(page.reviews).toEqual([]);
+  });
+
+  test('a site at 80 whose MCP endpoint requires sign-in is rated through its auth rows', async () => {
+    const results = [row('mcp-initialize', 'n_a', { na_reason: 'auth-required' }), row('oauth-discovery', 'pass')];
+    const page = await servedGraph('/score/signin.example', await webEnv([['signin.example', scored(80, results)]]));
+    expect(page.reviews).toHaveLength(1);
+  });
+
+  test('a site at 80 whose only app-surface row has an id the live registry no longer carries carries no Review', async () => {
+    const results = [row('llms-txt', 'pass'), row('openapi-retired', 'pass')];
+    const page = await servedGraph('/score/old.example', await webEnv([['old.example', scored(80, results)]]));
+    expect(page.res.headers.get('x-robots-tag')).toBeNull();
+    expect(page.reviews).toEqual([]);
+  });
+
+  test("anc's own zone carries no Review: anc.dev at 100, and www.anc.dev rendered as its own page at 96", async () => {
+    const env = await webEnv([
+      ['anc.dev', scored(100, OPENAPI_PASSED)],
+      ['www.anc.dev', scored(96, OPENAPI_PASSED)],
+    ]);
+    for (const host of ['anc.dev', 'www.anc.dev']) {
+      const page = await servedGraph(`/score/${host}`, env);
+      expect({ host, status: page.res.status, robots: page.res.headers.get('x-robots-tag') }).toEqual({
+        host,
+        status: 200,
+        robots: null,
+      });
+      expect(page.reviews).toEqual([]);
+    }
+  });
+
+  test("anc's own zone on a non-default port carries no Review on its indexable page", async () => {
+    const env = await webEnv([['anc.dev:8443', scored(100, OPENAPI_PASSED)]]);
+    const page = await servedGraph('/score/anc.dev:8443', env);
+    expect({ status: page.res.status, robots: page.res.headers.get('x-robots-tag') }).toEqual({
+      status: 200,
+      robots: null,
+    });
+    expect(page.reviews).toEqual([]);
+  });
+
+  test('the rating is the relative score the page prints, never score_pct; a relative stored as a string rates nothing', async () => {
+    const env = await webEnv([
+      ['rel.example', { score: { relative: 82, global: 64 }, score_pct: 64, results: OPENAPI_PASSED }],
+      ['str.example', { score: { relative: '95', global: 64 }, score_pct: 95, results: OPENAPI_PASSED }],
+    ]);
+    const rel = await servedGraph('/score/rel.example', env);
+    expect(rel.html).toContain('data-site-score="82"');
+    expect((rel.reviews[0]?.reviewRating as GraphNode | undefined)?.ratingValue).toBe(82);
+    expect((await servedGraph('/score/str.example', env)).reviews).toEqual([]);
+  });
+
+  test('the twin and the JSON of a rated site carry no Review', async () => {
+    const env = await webEnv([['app.example', scored(90, OPENAPI_PASSED)]]);
+    expect((await servedGraph('/score/app.example', env)).reviews).toHaveLength(1);
+    for (const pinned of ['md', 'json']) {
+      expect(await (await route(`/score/app.example/${pinned}`, env)).text()).not.toContain('"Review"');
+    }
   });
 });

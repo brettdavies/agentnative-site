@@ -42,6 +42,8 @@ type StubOpts = {
   throwOnGet?: boolean;
   /** Fail this many gets, then serve normally, to exercise the retry. */
   failGetTimes?: number;
+  /** The first N body reads fail partway through, as a broken stream does, then bodies read in full. */
+  failBodyTimes?: number;
   throwOnPut?: boolean;
   throwOnList?: boolean;
   prefill?: Record<string, unknown>;
@@ -63,6 +65,7 @@ function makeR2Stub(opts: StubOpts = {}): {
   const getCalls: string[] = [];
   const putOptions = new Map<string, PutOptions | undefined>();
   const listCalls: Array<{ cursor?: string }> = [];
+  let bodyReads = 0;
   if (opts.prefill) {
     for (const [k, v] of Object.entries(opts.prefill)) {
       store.set(k, typeof v === 'string' ? v : JSON.stringify(v));
@@ -80,6 +83,8 @@ function makeR2Stub(opts: StubOpts = {}): {
         if (raw === undefined) return null;
         return {
           async json() {
+            bodyReads++;
+            if (bodyReads <= (opts.failBodyTimes ?? 0)) throw new TypeError('Network connection lost.');
             return JSON.parse(raw);
           },
           async text() {
@@ -237,6 +242,35 @@ describe('cache.put / get', () => {
       const key = await keyFor(url, SPEC_VERSION);
       const { env } = makeR2Stub({ prefill: prefill(key), throwOnGet: true });
       expect(await get(env, key)).toBeNull();
+    });
+
+    test('a body that fails partway through is retried and the record comes back', async () => {
+      const key = await keyFor(url, SPEC_VERSION);
+      const { env, getCalls, deletedKeys } = makeR2Stub({ prefill: prefill(key), failBodyTimes: 2 });
+      expect(await getForRequest(env, key)).toMatchObject({ target_url: url });
+      expect(getCalls.length).toBe(3);
+      expect(deletedKeys).toEqual([]);
+    });
+
+    test('a body that never reads in full is unavailable to the strict read, a miss to the tolerant one, and stays', async () => {
+      const key = await keyFor(url, SPEC_VERSION);
+      const { env, deletedKeys, store } = makeR2Stub({ prefill: prefill(key), failBodyTimes: 99 });
+      await expect(getForRequest(env, key)).rejects.toBeInstanceOf(WebCacheUnavailableError);
+      expect(await get(env, key)).toBeNull();
+      expect(deletedKeys).toEqual([]);
+      expect(store.has(key)).toBe(true);
+    });
+
+    test('malformed JSON and a shape failure are corrupt: a miss, deleted, read once', async () => {
+      const bad = await keyFor('https://bad.example/', SPEC_VERSION);
+      const shapeless = await keyFor('https://shapeless.example/', SPEC_VERSION);
+      const { env, deletedKeys, getCalls } = makeR2Stub({
+        prefill: { [bad]: '{not json', [shapeless]: { spec_version: SPEC_VERSION, target_url: url } },
+      });
+      expect(await getForRequest(env, bad)).toBeNull();
+      expect(await getForRequest(env, shapeless)).toBeNull();
+      expect(deletedKeys).toEqual([bad, shapeless]);
+      expect(getCalls).toEqual([bad, shapeless]);
     });
 
     test('a key that genuinely holds nothing is still a miss, with no retry', async () => {
@@ -402,6 +436,21 @@ describe('aggregate cache', () => {
     const { env, deletedKeys } = makeR2Stub({ prefill: { [key]: { spec_version: SPEC_VERSION, entries: 'nope' } } });
     expect(await getAggregate(env, 'leaderboard', SPEC_VERSION)).toBeNull();
     expect(deletedKeys).toContain(key);
+  });
+
+  test('a malformed-JSON aggregate is deleted and returns null', async () => {
+    const key = aggregateKeyFor('leaderboard', SPEC_VERSION);
+    const { env, deletedKeys } = makeR2Stub({ prefill: { [key]: '{"entries": [' } });
+    expect(await getAggregate(env, 'leaderboard', SPEC_VERSION)).toBeNull();
+    expect(deletedKeys).toEqual([key]);
+  });
+
+  test('an aggregate body that fails partway through returns null, and the board is left in place', async () => {
+    const { env, deletedKeys, store } = makeR2Stub({ failBodyTimes: 1 });
+    await putAggregate(env, 'leaderboard', ENTRIES, SPEC_VERSION);
+    expect(await getAggregate(env, 'leaderboard', SPEC_VERSION)).toBeNull();
+    expect(deletedKeys).toEqual([]);
+    expect(store.has(aggregateKeyFor('leaderboard', SPEC_VERSION))).toBe(true);
   });
 
   test('putAggregate refuses an empty spec version', async () => {

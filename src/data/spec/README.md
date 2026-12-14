@@ -40,7 +40,7 @@ Why three sources, not one:
   prose to the new spec. The lag is honest — the footer correctly tells visitors that the prose hasn't caught up yet.
 - **Per-scorecard `spec_version`** moves at the scoring-pipeline cadence, which is independent of both the vendoring
   cadence (here) and the site-prose reconciliation cadence (`content/principles/`). The `anc` binary that scored
-  `bird-v0.1.3.json` last week may have been compiled against an older spec than the one we just vendored.
+  `xr-v4.10.0.json` last week may have been compiled against an older spec than the one we just vendored.
 
 This separation prevents a single misleading scenario: vendoring a new spec snapshot and immediately bumping the footer
 to claim the site is current to it, when the prose hasn't been touched. The footer's job is to tell the truth about

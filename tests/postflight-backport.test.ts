@@ -160,14 +160,15 @@ describe('postflight backport gate', () => {
     expect(output).toContain('no backport of v0.0.1700000000-g0000000 on dev');
   });
 
-  test.each([`chore(release): sync dev after ${STAMP} (#511)`, `chore(release): backport ${STAMP} artifacts to dev`])(
-    "passes from dev's history, with no PR to find: %s",
-    (subject) => {
-      const { status, output } = backportWith(standIn('gh-none-', MAIN_PRS, []), repoWithDev(subject));
-      expect(output).toContain(`✓ backport of ${STAMP} on dev: ${subject}`);
-      expect(status).toBe(0);
-    },
-  );
+  test.each([
+    `chore(release): sync dev after ${STAMP} (#511)`,
+    `chore(release): backport ${STAMP} artifacts to dev`,
+    `chore(release): backport ${STAMP} artifacts to dev (#512)`,
+  ])("passes from dev's history, with no PR to find: %s", (subject) => {
+    const { status, output } = backportWith(standIn('gh-none-', MAIN_PRS, []), repoWithDev(subject));
+    expect(output).toContain(`✓ backport of ${STAMP} on dev: ${subject}`);
+    expect(status).toBe(0);
+  });
 
   test.each([
     ['a title that only contains the version', `docs: record what ${STAMP} shipped`],
@@ -177,6 +178,10 @@ describe('postflight backport gate', () => {
       `docs: why chore(release): sync dev after ${STAMP} landed late`,
     ],
     ['a longer version that starts with this one', `chore(release): sync dev after ${STAMP}5`],
+    [
+      "a subject that runs on from the artifacts form's last word",
+      `chore(release): backport ${STAMP} artifacts to devices`,
+    ],
   ])('does not pass %s, as a merged PR or as a dev commit', (_name, title) => {
     const pr = { number: 512, title, headRefName: 'docs/notes', mergedAt: '2026-11-05T20:00:00Z' };
     const { output } = backportWith(standIn('gh-stray-', MAIN_PRS, [pr]), repoWithDev(title));

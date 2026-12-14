@@ -163,8 +163,11 @@ describe('agent-readiness cross-surface drift (built dist/)', () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     expect(section).toContain('- [MCP server card (SEP-2127)](https://anc.dev/mcp/server-card)');
     expect(section).toContain('- [ARD manifest](https://anc.dev/.well-known/ard.json)');
-    expect(section).toContain('- [MCP server (streamable HTTP)](https://anc.dev/mcp)');
-    expect(section).toContain('- [MCP endpoint docs](https://anc.dev/mcp-docs.md)');
+    expect(section).toContain(
+      '- [MCP server (streamable HTTP)](https://anc.dev/mcp-docs.md): `POST https://anc.dev/mcp`',
+    );
+    expect(section).not.toContain('](https://anc.dev/mcp)');
+    expect(section).toContain('Endpoint description: [MCP endpoint docs](https://anc.dev/mcp-docs.md)');
   });
 
   test('auth.md lists every discovery document, in list order', async () => {

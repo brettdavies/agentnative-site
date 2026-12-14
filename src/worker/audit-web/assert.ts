@@ -5,6 +5,8 @@
 // insensitive; body_regex case-insensitive AND multiline so `^`/`$`
 // anchor per line). No I/O in this module.
 
+import { parseStrictJson } from './strict-json';
+
 /** Uniform probe-response shape every handler and the SSRF guard produce. */
 export type ProbeResponse = {
   /** HTTP status of the last response the target sent, or null when none arrived. */
@@ -194,7 +196,7 @@ export function parseJsonRpc(resp: ProbeResponse): Record<string, unknown> | nul
 
 function tryParseObject(text: string): Record<string, unknown> | null {
   try {
-    const parsed: unknown = JSON.parse(text);
+    const parsed: unknown = parseStrictJson(text);
     if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }

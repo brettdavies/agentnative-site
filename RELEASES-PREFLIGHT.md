@@ -391,8 +391,10 @@ service token from 1Password and delegates to
 it skips the auth staging and delegates to `scripts/release/mcp-smoke.sh http://localhost:8787` after a reachability
 check. The same `mcp-smoke.sh` is invoked by `scripts/release/postflight.sh --env staging mcp` (staging Worker, CF
 Access service-token headers also auto-staged from 1Password) and by `scripts/release/postflight.sh --env prod mcp`
-(`anc.dev`, no auth). The only differences between callers are the base URL and the env-driven auth headers when
-targeting staging.
+(`anc.dev`, no auth). The only differences between callers are the base URL and, against staging, the service token,
+which the orchestrator hands `mcp-smoke.sh` on a pipe rather than in its environment. A token exported to
+`preflight.sh` is not read: the script restarts without it in its environment, with one notice line on stderr, before
+it starts anything.
 
 The curl recipes below show the **staging** shape (with CF Access headers). For the **local** shape, drop the two
 `CF-Access-Client-*` header lines and replace the staging URL with `http://localhost:8787`.
@@ -627,10 +629,12 @@ guarded planning paths as leaked.
 
   ```bash
   # Resolved from .github/workflows/guard-main-docs.yml, so it cannot drift from
-  # what CI enforces. Never restate the pattern inline.
+  # what CI enforces. Never restate the pattern inline. An empty pattern matches
+  # every path, so each check that reads GUARDED stops on `: "${GUARDED:?}"` when
+  # it is empty.
   GUARDED="$(scripts/release/guarded-paths.sh)"
 
-  git diff origin/main..HEAD --name-only \
+  : "${GUARDED:?}" && git diff origin/main..HEAD --name-only \
     | grep -E "$GUARDED" \
     && echo "LEAKED: reset and redo" || echo "(clean)"
   ```
@@ -640,7 +644,7 @@ guarded planning paths as leaked.
   anywhere, so a root-level glossary shows up) and read them:
 
   ```bash
-  git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+  : "${GUARDED:?}" && git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
   ```
 
   An entry that should not ship needs both: registering in the workflow's `extra_paths`, and removing from the release
@@ -653,7 +657,7 @@ guarded planning paths as leaked.
 
   ```bash
   git diff origin/main..HEAD --stat                                              # A: ship surface
-  git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
+  : "${GUARDED:?}" && git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
     | grep -Ev '^CHANGELOG\.md$' || echo "(none)"                                  # B: no missed picks
   git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
   ```

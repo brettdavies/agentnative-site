@@ -42,9 +42,9 @@ Two gates sit in front of the audit and shape how you reach it per environment:
 
 - **Turnstile.** Production verifies a real Turnstile token, which you cannot mint from a script. Staging uses the
   Cloudflare always-passes test secret, so any string works (`"turnstile_token": "x"`).
-- **SSRF.** `src/worker/audit-web/ssrf.ts` blocks loopback, RFC1918, link-local, and `localhost`/`*.internal`. You
-  **cannot** audit a local `bun run dev` server (`http://localhost:8787`) through the endpoint; the root fetch is
-  rejected. The target must be a public host.
+- **SSRF.** `src/worker/audit-web/ssrf.ts` blocks loopback, RFC1918, link-local, `localhost`/`*.internal`, and
+  single-label hostnames (no dot). You **cannot** audit a local `bun run dev` server (`http://localhost:8787`) through
+  the endpoint; the root fetch is rejected. The target must be a public host.
 
 ### Quick check: the working-tree engine (`scripts/web-audit/run.sh`)
 

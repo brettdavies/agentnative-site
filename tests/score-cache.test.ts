@@ -33,6 +33,8 @@ type StubOpts = {
   throwOnDelete?: boolean;
   /** The first N reads throw, then reads succeed. */
   failGetTimes?: number;
+  /** The first N body reads fail partway through, as a broken stream does, then bodies read in full. */
+  failBodyTimes?: number;
   // Override get() to return a raw value (used to inject corrupted
   // payloads that wouldn't go through put()'s validation).
   prefill?: Record<string, unknown>;
@@ -47,6 +49,7 @@ function makeR2Stub(opts: StubOpts = {}): {
   const store = new Map<string, string>();
   const deletedKeys: string[] = [];
   const getCalls: string[] = [];
+  let bodyReads = 0;
   if (opts.prefill) {
     for (const [k, v] of Object.entries(opts.prefill)) {
       store.set(k, typeof v === 'string' ? v : JSON.stringify(v));
@@ -63,6 +66,8 @@ function makeR2Stub(opts: StubOpts = {}): {
         // our cache helper uses is `.json()` — that's what we mock.
         return {
           async json() {
+            bodyReads++;
+            if (bodyReads <= (opts.failBodyTimes ?? 0)) throw new TypeError('Network connection lost.');
             return JSON.parse(raw);
           },
           async text() {
@@ -154,6 +159,22 @@ describe('cache.get', () => {
     expect(await get(env, key)).toBeNull();
   });
 
+  test('malformed JSON → miss + best-effort delete', async () => {
+    const key = keyFor('rg', SPEC_VERSION);
+    const { env, deletedKeys } = makeR2Stub({ prefill: { [key]: '{"spec_version": "0.8' } });
+    expect(await get(env, key)).toBeNull();
+    expect(deletedKeys).toEqual([key]);
+  });
+
+  test('a body that fails partway through is a miss, and the record is left in place', async () => {
+    const record = { spec_version: SPEC_VERSION, anc_version: ANC_VERSION, tool_version: '1.0.0', scorecard: {} };
+    const key = keyFor('rg', SPEC_VERSION);
+    const { env, deletedKeys, store } = makeR2Stub({ prefill: { [key]: record }, failBodyTimes: 1 });
+    expect(await get(env, key)).toBeNull();
+    expect(deletedKeys).toEqual([]);
+    expect(store.has(key)).toBe(true);
+  });
+
   test('R2 throws on read → treated as miss (best-effort)', async () => {
     const { env } = makeR2Stub({ throwOnGet: true });
     expect(await get(env, keyFor('rg', SPEC_VERSION))).toBeNull();
@@ -191,6 +212,34 @@ describe('cache.getForRequest', () => {
     const { env, getCalls } = makeR2Stub();
     expect(await getForRequest(env, keyFor('rg', SPEC_VERSION))).toBeNull();
     expect(getCalls.length).toBe(1);
+  });
+
+  test('a body that fails partway through is retried and the record comes back', async () => {
+    const key = keyFor('rg', SPEC_VERSION);
+    const { env, getCalls, deletedKeys } = makeR2Stub({ prefill: { [key]: record }, failBodyTimes: 2 });
+    expect(await getForRequest(env, key)).toMatchObject({ tool_version: '1.0.0' });
+    expect(getCalls.length).toBe(3);
+    expect(deletedKeys).toEqual([]);
+  });
+
+  test('a body that never reads in full is reported as unavailable, and the record is left in place', async () => {
+    const key = keyFor('rg', SPEC_VERSION);
+    const { env, deletedKeys, store } = makeR2Stub({ prefill: { [key]: record }, failBodyTimes: 99 });
+    await expect(getForRequest(env, key)).rejects.toBeInstanceOf(CliCacheUnavailableError);
+    expect(deletedKeys).toEqual([]);
+    expect(store.has(key)).toBe(true);
+  });
+
+  test('malformed JSON and a shape failure are corrupt: a miss, deleted, read once', async () => {
+    const bad = keyFor('bad', SPEC_VERSION);
+    const shapeless = keyFor('shapeless', SPEC_VERSION);
+    const { env, deletedKeys, getCalls } = makeR2Stub({
+      prefill: { [bad]: '{"spec_version": "0.8', [shapeless]: { spec_version: SPEC_VERSION, scorecard: {} } },
+    });
+    expect(await getForRequest(env, bad)).toBeNull();
+    expect(await getForRequest(env, shapeless)).toBeNull();
+    expect(deletedKeys).toEqual([bad, shapeless]);
+    expect(getCalls).toEqual([bad, shapeless]);
   });
 });
 

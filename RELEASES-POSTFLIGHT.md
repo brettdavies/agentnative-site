@@ -15,7 +15,8 @@ Same gates run against both environments. Differences the script handles transpa
 - Branch the deploy gate watches: `dev` (staging deploy) vs `main` (prod deploy).
 - Container app name: `agentnative-site-staging-sandbox` vs `agentnative-site-sandbox`.
 - Auth: staging is gated by CF Access (service token from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` when both
-  are exported, otherwise auto-staged from 1Password); prod is unauthenticated.
+  are exported, otherwise auto-staged from 1Password); prod is unauthenticated. Exported, the two variables make the
+  script restart without them in its environment, with one notice line on stderr, so no child it starts can read them.
 - Backport: the `main → dev` backport concept applies only to prod (the release branch can land edits on `main` that did
   not round-trip to `dev`); staging deploys from `dev` directly so the gate SKIPs there.
 
@@ -49,7 +50,7 @@ Sub-commands let you re-run one verification in isolation. Each is parameterized
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | `deploy`    | `deploy.yml` on the env's branch (`dev` for staging, `main` for prod): conclusion=success                                                            | `gh run view`                          |
 | `container` | Env container app (`agentnative-site[-staging]-sandbox`) state is `ready`                                                                            | `bunx wrangler containers list`        |
-| `pages`     | `<env-url>/`, `/scorecards`, and `/api/score` registry-hit all return expected                                                                       | `curl`                                 |
+| `pages`     | `<env-url>/`, `/scorecards`, `/api/score` registry-hit, and `/api/web-audit/version` all return expected                                             | `curl`                                 |
 | `retired`   | Retired paths answer 404 with no redirect, and the published inbound links 301 to a pinned destination; run after the zone purge                     | `curl`                                 |
 | `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                                                 | `curl`                                 |
 | `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                                                | `scripts/release/mcp-smoke.sh`         |
@@ -129,6 +130,7 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
   ```bash
   ENV_URL=https://anc.dev   # or https://agentnative-site-staging.brettdavies.workers.dev for staging
   # When staging, also: -H "CF-Access-Client-Id: $CFID" -H "CF-Access-Client-Secret: $CFSEC" (from 1Password)
+  # and, for the version smoke, which reads no flags: export CF_ACCESS_CLIENT_ID="$CFID" CF_ACCESS_CLIENT_SECRET="$CFSEC"
 
   # Accept: text/html is required — curl's default Accept negotiates markdown on
   # extensionless URLs (same as the scripted gate_pages() in postflight.sh). Each
@@ -140,9 +142,11 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
     -d '{"target":"ripgrep","turnstile_token":"x"}' \
     | jq '.kind, .tier, .anc_version, .spec_version'
   # expect: "cli", "registry", <anc_version>, <spec_version>
+  scripts/smoke-web-audit-version.sh "$ENV_URL"
+  # expect: PASS and the signal's four fields
   ```
 
-  All three must succeed. The registry-hit `/api/score` POST confirms the read tier composes `lookupOnly`'s curated
+  All four must succeed. The registry-hit `/api/score` POST confirms the read tier composes `lookupOnly`'s curated
   branch correctly through the env's bindings.
 
 - [ ] **Cache-purge after deploys that change the skill package.** Cloudflare's edge cache holds the five mutable skill
@@ -229,8 +233,9 @@ closed. The committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the 
 Runs against both envs:
 
 - Staging (`https://agentnative-site-staging.brettdavies.workers.dev/mcp`) — gated by CF Access. The orchestrator
-  auto-stages the service-token headers from 1Password; `scripts/release/mcp-smoke.sh` reads `CF_ACCESS_CLIENT_ID` /
-  `CF_ACCESS_CLIENT_SECRET` from the env when present and attaches them to every curl invocation.
+  auto-stages the service token from 1Password and hands it to `scripts/release/mcp-smoke.sh` on a pipe. Run on its
+  own, the smoke takes `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` from the environment, restarting itself to
+  move them onto a pipe, and attaches them to every curl invocation.
 - Prod (`https://anc.dev/mcp`) — unauthenticated (no CF Access on the custom domain).
 
 Driven by `scripts/release/postflight.sh --env <staging|prod> mcp`, which delegates to `scripts/release/mcp-smoke.sh
