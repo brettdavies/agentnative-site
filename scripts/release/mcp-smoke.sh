@@ -221,12 +221,17 @@ fi
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+# The site leaves `anc-release-smoke/` requests out of its agent-resource counts. curl's own
+# token stays first, because the Worker answers markdown to a `curl/` User-Agent.
+read -r _ curl_version _ < <(curl -q --version)
+SMOKE_UA="curl/${curl_version} anc-release-smoke/1.0"
+
 # Handed to curl through a process substitution, because an EXIT trap cannot clean up a
 # file after a SIGKILL, and config lines never reach argv. An empty config is a no-op. -q
 # comes first so curl reads no .curlrc, whose options can turn redirect following back
 # on.
 ecurl() {
-  curl -q -K <(printf '%s' "$ACCESS_HEADERS") "$@"
+  curl -q -A "$SMOKE_UA" -K <(printf '%s' "$ACCESS_HEADERS") "$@"
 }
 
 emit_summary_or_result() {
