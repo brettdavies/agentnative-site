@@ -10,14 +10,14 @@ export const STORAGE_KEY = 'anc-install-pm';
 
 export const INSTALL_PMS: readonly InstallPm[] = ['brew', 'cargo', 'binstall'];
 
-const PM_LABEL: Record<InstallPm, string> = {
+export const PM_LABEL: Record<InstallPm, string> = {
   brew: 'brew',
   cargo: 'cargo',
   binstall: 'binstall',
 };
 
 const PM_ARIA: Record<InstallPm, string> = {
-  brew: 'Homebrew',
+  brew: 'brew (Homebrew)',
   cargo: 'cargo install',
   binstall: 'cargo binstall',
 };
@@ -41,6 +41,11 @@ export function resolvePm(stored: string | null, random: () => number = Math.ran
 export function nextPm(current: InstallPm): InstallPm {
   const i = INSTALL_PMS.indexOf(current);
   return INSTALL_PMS[(i + 1) % INSTALL_PMS.length];
+}
+
+/** The package-manager switch's spoken name while `pm` is shown. */
+export function pmSwitchLabel(pm: InstallPm): string {
+  return `Install via ${PM_ARIA[pm]}. Click to switch to ${PM_ARIA[nextPm(pm)]}.`;
 }
 
 export function readStoredPm(): string | null {
@@ -115,11 +120,10 @@ function paint(root: HTMLElement, pm: InstallPm) {
     copyBtn.title = cmd;
   }
   if (pmBtn) {
-    const upcoming = nextPm(pm);
     const label = pmBtn.querySelector<HTMLElement>('[data-install-pm-label]');
     if (label) label.textContent = PM_LABEL[pm];
     else pmBtn.textContent = PM_LABEL[pm];
-    pmBtn.setAttribute('aria-label', `Install via ${PM_ARIA[pm]}. Click to switch to ${PM_ARIA[upcoming]}.`);
+    pmBtn.setAttribute('aria-label', pmSwitchLabel(pm));
     // Native hover tip; aria-label stays the fuller SR string above.
     pmBtn.title = 'Click to change PM';
     pmBtn.dataset.pm = pm;

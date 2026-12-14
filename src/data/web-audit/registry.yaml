@@ -1071,7 +1071,7 @@ checks:
     handler: http
     with:
       path: /robots.txt
-      expect: { body_regex: "^\\s*User-agent:\\s*(\\*|GPTBot|OAI-SearchBot|ChatGPT-User|Claude|ClaudeBot|Anthropic|Google-Extended|PerplexityBot|CCBot|Bytespider)" }
+      expect: { body_regex: "^[ \\t]*User-agent:\\s*(\\*|GPTBot|OAI-SearchBot|ChatGPT-User|Claude|ClaudeBot|Anthropic|Google-Extended|PerplexityBot|CCBot|Bytespider)" }
     hint: Add explicit User-agent rules for AI crawlers (GPTBot, ClaudeBot, Google-Extended, ...) or a wildcard policy.
 
   - id: content-signals
@@ -1087,7 +1087,7 @@ checks:
     with:
       path: /robots.txt
       # contentsignals.org lets a line apply to one path, written before the signals: `Content-Signal: /blog/ ai-train=no`.
-      expect: { body_regex: "^\\s*Content-Signal:\\s*(/\\S*[ \\t]+)?(ai-train|search|ai-input)" }
+      expect: { body_regex: "^[ \\t]*Content-Signal:\\s*(/\\S*[ \\t]+)?(ai-train|search|ai-input)" }
     hint: 'Add Content-Signal directives to robots.txt: ai-train / search / ai-input = yes|no (contentsignals.org).'
 
   - id: web-bot-auth

@@ -228,7 +228,10 @@ export async function lookupScorecard(
   const binary = deriveCacheBinary(input, registry);
   if (!binary) return { kind: 'miss' };
 
-  const cached = await cache.get(env, cache.keyFor(binary, opts.specVersion));
+  // The strict read: a record R2 cannot read throws CliCacheUnavailableError
+  // rather than reading as a miss, which would send the caller on to a
+  // metered audit of a tool already stored.
+  const cached = await cache.getForRequest(env, cache.keyFor(binary, opts.specVersion));
   if (cached) {
     return {
       kind: 'cached',

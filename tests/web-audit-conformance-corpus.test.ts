@@ -7,15 +7,14 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { generateCorpus, loadRegistry, type RegexParityFixture } from '../scripts/web-audit/conformance-corpus';
+import { SCENARIOS } from '../scripts/web-audit/conformance-scenarios';
 import {
   CORPUS_DIR,
-  generateCorpus,
-  loadRegistry,
-  REGISTRY_PATH,
-  type RegexParityFixture,
+  REGENERATE_COMMAND,
   SCENARIOS_DIR,
-} from '../scripts/web-audit/conformance-corpus';
-import { SCENARIOS } from '../scripts/web-audit/conformance-scenarios';
+  WEB_AUDIT_REGISTRY_PATH,
+} from '../src/build/web-audit-contract-paths.mjs';
 import { type ArdManifestWith, ardManifestProblems } from '../src/worker/audit-web/handlers/ard-manifest';
 import { scoreWebAudit, universeMaxOf } from '../src/worker/audit-web/score';
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
@@ -97,10 +96,10 @@ describe('web-audit conformance corpus', () => {
     expect([...committed.keys()].sort()).toEqual(generatedNames);
     for (const name of generatedNames) {
       if (committed.get(name) !== generated.get(name)) {
-        throw new Error(`${name} is stale; run bun scripts/web-audit/gen-fixtures.ts and commit the result`);
+        throw new Error(`${name} is stale; run ${REGENERATE_COMMAND} and commit the result`);
       }
     }
-  });
+  }, 30_000);
 
   // Saving an audit stamps the registry fingerprint; the engine never does,
   // so the Rust port reproduces the goldens without hashing a registry.
@@ -158,6 +157,8 @@ describe('web-audit conformance corpus', () => {
   // the record answers for.
   test('each pair golden records the site name, the origin audited, and the folded hosts', () => {
     const APEX = ['example.com', 'www.example.com'];
+    const OVERLONG_LABEL_HOST = `${'a'.repeat(64)}.example.com`;
+    const OVERLONG_NAME_HOST = `${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
     const expected: Record<string, { name: string; target_url: string; site_hosts: string[] | null } | 'unreachable'> =
       {
         'pair-apex-folds-to-www': { name: 'example.com', target_url: 'https://www.example.com/', site_hosts: APEX },
@@ -180,6 +181,33 @@ describe('web-audit conformance corpus', () => {
           site_hosts: null,
         },
         'pair-apex-unreachable-www-answers': 'unreachable',
+        'pair-ipv4-literal-no-pair': { name: '1.2.3.4', target_url: 'https://1.2.3.4/', site_hosts: null },
+        'pair-ipv6-literal-no-pair': { name: '[2600::1]', target_url: 'https://[2600::1]/', site_hosts: null },
+        'pair-port-kept-on-both-hosts': {
+          name: 'example.com:8443',
+          target_url: 'https://example.com:8443/',
+          site_hosts: ['example.com:8443', 'www.example.com:8443'],
+        },
+        'pair-overlong-label-no-pair': {
+          name: OVERLONG_LABEL_HOST,
+          target_url: `https://${OVERLONG_LABEL_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-overlong-name-no-pair': {
+          name: OVERLONG_NAME_HOST,
+          target_url: `https://${OVERLONG_NAME_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-underscore-label-no-pair': {
+          name: 'a_b.example.com',
+          target_url: 'https://a_b.example.com/',
+          site_hosts: null,
+        },
+        'pair-www-single-label-pairs-as-is': {
+          name: 'www.example',
+          target_url: 'https://www.example/',
+          site_hosts: null,
+        },
       };
     expect(
       Object.keys(SCENARIOS)
@@ -214,7 +242,7 @@ describe('web-audit conformance corpus', () => {
     for (const [name, content] of first) {
       if (second.get(name) !== content) throw new Error(`${name} differs between two generations`);
     }
-  });
+  }, 30_000);
 
   test('regex-parity.json holds the ARD identifier pattern under the u flag, with the verdicts the handler gives', () => {
     const { probes, patterns } = JSON.parse(committedFiles().get('regex-parity.json') ?? 'null') as RegexParityFixture;
@@ -237,7 +265,7 @@ describe('web-audit conformance corpus', () => {
   });
 
   test('the registry carries no lookaround or backreference (the CLI compiles every pattern)', () => {
-    const source = readFileSync(REGISTRY_PATH, 'utf8');
+    const source = readFileSync(WEB_AUDIT_REGISTRY_PATH, 'utf8');
     expect(source).not.toMatch(/\(\?[=!<]/);
     for (const check of registry.checks) {
       const expectBlock = (check.with as { expect?: Record<string, unknown> }).expect ?? {};

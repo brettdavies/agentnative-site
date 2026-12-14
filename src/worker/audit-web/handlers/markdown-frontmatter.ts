@@ -4,7 +4,8 @@
 // frontmatter opener requires scanning from the first byte, which needs a
 // dedicated handler. Detection is structural only (fence pair + at least one
 // key line): the audit reads "is there a well-formed block", not the parsed
-// values, so pulling a YAML parser into the Worker bundle buys nothing.
+// values, and the body is untrusted input from the audited site, so it never
+// goes through a YAML parser.
 
 import type { WebCheck } from '../registry';
 import { guardedFetch } from '../ssrf';

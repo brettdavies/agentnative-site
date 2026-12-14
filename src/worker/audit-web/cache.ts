@@ -17,6 +17,7 @@
 // new `audits/web/` prefix, which defaults to no expiry.
 
 import { type AuditFreshness, freshnessFor, WEB_AUDIT_STALE_AFTER_MS } from '../../shared/audit-envelope';
+import { readStoredBody, type StoredBody } from '../score/cache';
 import { emitLog, type LogScope } from '../telemetry/log';
 import { readSiteHosts } from './provenance';
 import { isRegistryFingerprintPrefix } from './registry';
@@ -206,14 +207,15 @@ export class WebCacheUnavailableError extends Error {
 
 // R2 answers an internal error with "please try again", and it means it: the
 // four that produced a 404 on a live scorecard were spread over 38 seconds on
-// one key. Only the fetch retries; a parse or shape failure is conclusive.
+// one key. The fetch and the body read retry; only a body read in full that
+// fails to parse or fails the shape check is conclusive.
 const GET_BACKOFF_MS = [50, 200] as const;
 
-async function getObject(env: WebCacheEnv, key: string): Promise<R2ObjectBody | null> {
+async function getBody(env: WebCacheEnv, key: string): Promise<StoredBody> {
   let last: unknown;
   for (let attempt = 0; attempt <= GET_BACKOFF_MS.length; attempt++) {
     try {
-      return await env.SCORE_CACHE.get(key);
+      return await readStoredBody(env, key);
     } catch (err) {
       last = err;
       const backoff = GET_BACKOFF_MS[attempt];
@@ -225,10 +227,10 @@ async function getObject(env: WebCacheEnv, key: string): Promise<R2ObjectBody | 
 }
 
 /**
- * The tolerant read, for the batch and background paths: a cache it cannot
- * read is one they re-derive anyway, so an unreadable key degrades to a miss
- * rather than failing a rescore cycle or an aggregate rebuild. A path that
- * answers a reader wants `getForRequest` instead.
+ * The tolerant read, for a path that re-derives a record it cannot read, such
+ * as a rescore cycle: an unreadable key degrades to a miss rather than failing
+ * the cycle. A path that answers a reader, or writes a snapshot built from its
+ * reads, wants `getForRequest` instead.
  */
 export async function get(env: WebCacheEnv, key: string): Promise<CachedWebAudit | null> {
   try {
@@ -245,18 +247,16 @@ export async function get(env: WebCacheEnv, key: string): Promise<CachedWebAudit
  * instead of claiming the audit does not exist.
  */
 export async function getForRequest(env: WebCacheEnv, key: string): Promise<CachedWebAudit | null> {
-  const obj = await getObject(env, key);
-  if (obj === null) return null;
+  const body = await getBody(env, key);
+  if (body === null) return null;
 
-  let raw: unknown;
-  try {
-    raw = await obj.json();
-  } catch (err) {
-    emitLog({ scope: 'web-cache.get' }, { key, error: `json_parse: ${errMsg(err)}` });
+  if ('malformed' in body) {
+    emitLog({ scope: 'web-cache.get' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {});
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedWebAudit(raw)) {
     emitLog({ scope: 'web-cache.get' }, { key, error: 'corrupted_payload' });
     env.SCORE_CACHE.delete(key).catch(() => {});
@@ -568,24 +568,22 @@ export async function getAggregate(
   specVersion: string,
 ): Promise<CachedWebAggregate | null> {
   const key = aggregateKeyFor(kind, specVersion);
-  let obj: R2ObjectBody | null;
+  let body: StoredBody;
   try {
-    obj = await env.SCORE_CACHE.get(key);
+    body = await readStoredBody(env, key);
   } catch (err) {
     emitLog({ scope: 'web-cache.getAggregate' }, { key, error: errMsg(err) });
     return null;
   }
-  if (obj === null) return null;
+  if (body === null) return null;
 
-  let raw: unknown;
-  try {
-    raw = await obj.json();
-  } catch (err) {
-    emitLog({ scope: 'web-cache.getAggregate' }, { key, error: `json_parse: ${errMsg(err)}` });
+  if ('malformed' in body) {
+    emitLog({ scope: 'web-cache.getAggregate' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {});
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedWebAggregate(raw)) {
     emitLog({ scope: 'web-cache.getAggregate' }, { key, error: 'corrupted_payload' });
     env.SCORE_CACHE.delete(key).catch(() => {});

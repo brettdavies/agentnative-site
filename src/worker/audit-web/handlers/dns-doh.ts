@@ -11,10 +11,13 @@
 
 import type { WebCheck } from '../registry';
 import { guardedFetch } from '../ssrf';
+import { parseStrictJson } from '../strict-json';
 import { substituteHost, timeoutMsFor } from './shared';
 import type { EvidenceItem, HandlerContext, ProbeOutcome } from './types';
 
 const DEFAULT_RESOLVERS = ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'];
+
+type DohReply = { Status?: number; Answer?: unknown[] };
 
 export async function runDnsDoh(check: WebCheck, ctx: HandlerContext): Promise<ProbeOutcome> {
   if (!ctx.host) {
@@ -35,9 +38,9 @@ export async function runDnsDoh(check: WebCheck, ctx: HandlerContext): Promise<P
         { headers: { Accept: 'application/dns-json' } },
         { ...ctx.fetchOptions, timeoutMs },
       );
-      let data: { Status?: number; Answer?: unknown[] } | null = null;
+      let data: DohReply | null = null;
       try {
-        data = JSON.parse(resp.body);
+        data = parseStrictJson(resp.body) as DohReply | null;
       } catch {
         data = null;
       }

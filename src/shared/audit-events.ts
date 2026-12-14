@@ -64,6 +64,8 @@ export type AuditErrorCode =
   | 'incomplete_response_contract'
   | 'unreachable'
   | 'patch_failed'
+  // A stored result that storage could not read; it has not been removed.
+  | 'cache_unavailable'
   // A result page or read tool for a target with no stored result.
   | 'not_found';
 
@@ -120,6 +122,7 @@ export const AUDIT_ERROR_MESSAGES: Readonly<Record<AuditErrorCode, string>> = {
   incomplete_response_contract: 'The scoring service returned an incomplete response.',
   unreachable: 'The site could not be reached.',
   patch_failed: 'The listing change did not save.',
+  cache_unavailable: 'The stored scorecard could not be read right now. It has not been removed.',
   not_found: 'No audit exists for that target yet.',
 };
 

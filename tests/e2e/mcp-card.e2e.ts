@@ -114,15 +114,15 @@ test.describe('MCP endpoint — GET is protocol-only', () => {
     expect(await res.text()).toMatch(/405 Method Not\s+Allowed/);
   });
 
-  test('llms.txt links the endpoint and the docs page, and the docs link resolves', async ({ request, baseURL }) => {
+  test('llms.txt names the endpoint beside its docs link, and the docs link resolves', async ({ request, baseURL }) => {
     const res = await request.get('/llms.txt');
     expect(res.status()).toBe(200);
     const text = await res.text();
     // The file is written at build time, and only the staging deploy sets
     // PUBLIC_BASE_URL, so any other build lists the canonical host.
-    const origin = text.match(/\((https?:\/\/[^)]+)\/mcp\)/)?.[1];
+    const origin = text.match(/\]\((https?:\/\/[^)]+)\/mcp-docs\.md\): `POST \1\/mcp`/)?.[1];
     expect([baseURL, CANONICAL_SITE_URL]).toContain(origin);
-    expect(text).toContain(`${origin}/mcp-docs.md`);
+    expect(text).not.toContain(`](${origin}/mcp)`);
     const docs = await request.get('/mcp-docs.md');
     expect(docs.status()).toBe(200);
   });

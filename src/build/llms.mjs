@@ -43,8 +43,9 @@ import { resolveBaseUrl } from './util.mjs';
  * @param {Array<{ name: string, path: string }>=} args.scorecardLinks
  * @param {Array<{ name: string, path: string }>=} args.websiteScorecardLinks
  * @param {Array<{ name: string, path: string, note?: string }>=} args.skillLinks
- * @param {Array<{ label: string, path: string }>=} args.programmaticAccess
- *        Optional Programmatic access section.
+ * @param {Array<{ label: string, path: string, postEndpoint?: string }>=} args.programmaticAccess
+ *        Optional Programmatic access section. An entry with `postEndpoint`
+ *        links the document at `path` and names that endpoint in its notes.
  *        When provided, renders between the summary and Principles.
  * @param {string=} args.baseUrl
  */
@@ -70,7 +71,8 @@ export function buildLlmsIndex({
     lines.push('## Programmatic access');
     lines.push('');
     for (const entry of programmaticAccess) {
-      lines.push(`- [${entry.label}](${base}${entry.path})`);
+      const notes = entry.postEndpoint ? `: \`POST ${base}${entry.postEndpoint}\`` : '';
+      lines.push(`- [${entry.label}](${base}${entry.path})${notes}`);
     }
     lines.push('');
     lines.push(

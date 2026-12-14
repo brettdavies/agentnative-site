@@ -295,6 +295,11 @@ done < <(changelog_paths | sort -u)
 GUARDED='^$'
 if [[ -x scripts/release/guarded-paths.sh ]]; then
   GUARDED="$(scripts/release/guarded-paths.sh)"
+  # An empty pattern matches every path, so the sync would adopt nothing and report success.
+  if [[ -z "$GUARDED" ]]; then
+    echo "error: scripts/release/guarded-paths.sh printed no pattern -- run it by hand and fix it, then re-run" >&2
+    exit 1
+  fi
 fi
 
 # The previous release tag is the last commit where the branches agreed, which

@@ -1,6 +1,7 @@
 // The conformance scenarios: each names the exchanges a stub fetch answers
 // and the checks it is the subject of. The generator turns each into a
-// scenario.json / scorecard.json pair under tests/fixtures/web-audit-conformance.
+// scenario.json, scorecard.json and requests.json under the contract's
+// test/conformance.
 // Bodies and headers here are contract bytes: a change regenerates goldens
 // on both sides of the CLI port.
 
@@ -45,6 +46,16 @@ const SIBLING_ROOT = 'https://www.example.com/';
 const sibling404 = (): Exchange => ({ request: { method: 'GET', url: SIBLING_ROOT }, response: NOT_FOUND });
 
 const WWW_ORIGIN = 'https://www.example.com';
+// Public literals: the SSRF guard refuses the documentation ranges, so a target there would never reach the stub.
+const IPV4_ORIGIN = 'https://1.2.3.4';
+const IPV6_ORIGIN = 'https://[2600::1]';
+const PORT_ORIGIN = 'https://example.com:8443';
+const PORT_WWW_ORIGIN = 'https://www.example.com:8443';
+const OVERLONG_LABEL_ORIGIN = `https://${'a'.repeat(64)}.example.com`;
+const OVERLONG_NAME_ORIGIN = `https://${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
+const UNDERSCORE_LABEL_ORIGIN = 'https://a_b.example.com';
+const WWW_SINGLE_LABEL_ORIGIN = 'https://www.example';
+const WWW_SINGLE_LABEL_SIBLING = 'https://www.www.example';
 const getAt = (url: string, response: ExchangeResponse): Exchange => ({ request: { method: 'GET', url }, response });
 const postAt = (url: string, response: ExchangeResponse, match: PostMatch = {}): Exchange => ({
   request: { method: 'POST', url, ...match },
@@ -619,6 +630,23 @@ const ALL_IDS = [
 
 const HUGE_TOOLS = { tools: Array.from({ length: 1200 }, (_, i) => ({ name: `tool-${i}`, description: 'x'.repeat(48), inputSchema: {} })) };
 
+// Lists longer than a row names and values longer than it prints. The cut keeps at most 200 UTF-16 code units and
+// never half a surrogate pair. In the server name the early character outside the Basic Multilingual Plane makes a
+// count of bytes or code points end somewhere else, and the second takes the 200th and 201st units, so a cut that
+// keeps the first half prints a different value.
+const LONG_SERVER_NAME = `example \u{1D538} ${'n'.repeat(188)}\u{1D538}${'n'.repeat(20)}`;
+const MANY_VERSIONS_DISCOVER_RESULT = {
+  ...DISCOVER_RESULT,
+  supportedVersions: [MODERN_PROTOCOL, `2025-11-25-${'v'.repeat(220)}`, LEGACY_PROTOCOL, UNSUPPORTED_PROTOCOL, '2025-11-25', '2024-11-05', '2024-10-07'],
+  _meta: { 'io.modelcontextprotocol/serverInfo': { name: LONG_SERVER_NAME, version: '1.0.0' } },
+};
+const MANY_AUTH_SERVERS = [AUTH_SERVER, `${AUTH_SERVER}/${'p'.repeat(220)}`, ...[1, 2, 3, 4, 5].map((n) => `${AUTH_SERVER}/tenant-${n}`)];
+// The remotes after the first name no `type`, so the card falls short once for each of them.
+const MANY_REMOTES_CARD = {
+  ...SEP_2127_CARD,
+  remotes: [...SEP_2127_CARD.remotes, ...[1, 2, 3, 4, 5, 6, 7].map((n) => ({ url: `https://h${n}.example.net/mcp` }))],
+};
+
 export const SCENARIOS: Record<string, Scenario> = {
   // ---- whole runs -----------------------------------------------------------
   'run-all-pass': scenario('every surface answers as the registry wants it to', ALL_IDS, [...fullSite(), sibling404()], {
@@ -790,6 +818,62 @@ export const SCENARIOS: Record<string, Scenario> = {
         ...dualStackMcp({ cors: 'full' }),
       ],
     ),
+  },
+  'pair-ipv4-literal-no-pair': {
+    ...scenario(
+      'the target is an IPv4 literal, which is not a dotted domain name, so it has no www/bare pair: the run requests no sibling root, and the audit covers the literal alone',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(IPV4_ORIGIN, baseline()),
+    ),
+    target: `${IPV4_ORIGIN}/`,
+  },
+  'pair-ipv6-literal-no-pair': {
+    ...scenario(
+      'the target is a bracketed IPv6 literal, which has no www/bare pair: the run requests no sibling root, and the audit covers the literal alone',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(IPV6_ORIGIN, baseline()),
+    ),
+    target: `${IPV6_ORIGIN}/`,
+  },
+  'pair-port-kept-on-both-hosts': {
+    ...scenario(
+      'the target carries a port, which the pair keeps on both hosts: the sibling root is requested at `www.example.com:8443`, and its redirect to the audited host folds the pair, so `site_hosts` lists both hosts with the port',
+      ['agent-ua-reachable', 'root-meta-description'],
+      [getAt(`${PORT_WWW_ORIGIN}/`, redirect(`${PORT_ORIGIN}/`)), ...movedTo(PORT_ORIGIN, baseline())],
+    ),
+    target: `${PORT_ORIGIN}/`,
+  },
+  'pair-overlong-label-no-pair': {
+    ...scenario(
+      'the target\'s first label is 64 characters, one past the most a domain name label allows, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(OVERLONG_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${OVERLONG_LABEL_ORIGIN}/`,
+  },
+  'pair-overlong-name-no-pair': {
+    ...scenario(
+      'the target is 267 characters, four 63-character labels under `example.com`, past the 253 a domain name allows, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(OVERLONG_NAME_ORIGIN, baseline()),
+    ),
+    target: `${OVERLONG_NAME_ORIGIN}/`,
+  },
+  'pair-underscore-label-no-pair': {
+    ...scenario(
+      'the target\'s first label holds an underscore, which a domain name label does not allow, so the host is not a dotted domain name and has no www/bare pair: the run requests no sibling root',
+      ['agent-ua-reachable', 'root-meta-description'],
+      movedTo(UNDERSCORE_LABEL_ORIGIN, baseline()),
+    ),
+    target: `${UNDERSCORE_LABEL_ORIGIN}/`,
+  },
+  'pair-www-single-label-pairs-as-is': {
+    ...scenario(
+      'the target is `www.` before one label: what follows `www.` is not a dotted domain name, so the host is the bare host of its own pair and the run requests the sibling root at `www.www.example`',
+      ['agent-ua-reachable', 'root-meta-description'],
+      [getAt(`${WWW_SINGLE_LABEL_SIBLING}/`, NOT_FOUND), ...movedTo(WWW_SINGLE_LABEL_ORIGIN, baseline())],
+    ),
+    target: `${WWW_SINGLE_LABEL_ORIGIN}/`,
   },
 
   // ---- http handler ----------------------------------------------------------
@@ -1106,6 +1190,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     ...noModernLane(),
     ...legacyMcp({ toolsFraming: 'sse' }),
   ]),
+  'mcp-unpaired-surrogate': scenario(
+    "the card names the endpoint, and its `initialize` answer escapes an unpaired surrogate in `serverInfo.name`: the body reads as invalid JSON (RFC 7493 §2.1), so the rows that read the handshake are broken and the name never reaches the scorecard",
+    ['mcp-initialize', 'mcp-capabilities'],
+    [
+      ...baseline(),
+      ...cardSurface(),
+      ...legacyOnlyMcp({
+        initializeResult: { ...INITIALIZE_RESULT, serverInfo: { name: 'example \ud800', version: '1.0.0' } },
+      }),
+    ],
+  ),
   'mcp-open-stream': scenario(
     'a server that answers initialize on a stream it never closes: the seam records the per-check timeout, exactly as a live run does',
     ['mcp-initialize', 'mcp-capabilities'],
@@ -1851,5 +1946,23 @@ export const SCENARIOS: Record<string, Scenario> = {
       get('https://api.example.net/openapi.json', res(200, { 'content-type': 'application/json' }, OPENAPI_PAST_THE_CAP)),
       get(`https://api.example.net${API_FALLBACK_PATH}`, json(API_ERROR, 404)),
     ],
+  ),
+
+  // ---- what a row and the trail keep of a long list --------------------------
+  'evidence-caps': scenario(
+    'the server card, `server/discover` and authorization server rows each read a list longer than a row names and end with `and <n> more`; the `serverInfo` name and one version that `server/discover` reports, and one authorization server, run past the length a row prints and are cut; and the card lists more remotes that are never requested than the declared-hosts trail keeps, so `declared_hosts_omitted` counts the rest',
+    ['mcp-server-card', 'mcp-server-discover', 'mcp-auth-servers'],
+    [
+      get(ARD_PATH, ardManifest(AGENT_CARD_ENTRY, cardEntry({ data: MANY_REMOTES_CARD }))),
+      post(MCP_PATH, rpcResult(MANY_VERSIONS_DISCOVER_RESULT), {
+        headers: { 'mcp-protocol-version': MODERN_PROTOCOL, 'mcp-method': 'server/discover' },
+      }),
+      post(MCP_PATH, challenge401(u(PROTECTED_RESOURCE_PATH)), { body_json_method: 'initialize' }),
+      get(PROTECTED_RESOURCE_PATH, json({ resource: u(MCP_PATH), authorization_servers: MANY_AUTH_SERVERS })),
+      get(`${PROTECTED_RESOURCE_PATH}/anc-web-audit-no-such-resource`, NOT_FOUND),
+      ...fullSite(),
+      sibling404(),
+    ],
+    { allow_unmatched: false },
   ),
 };

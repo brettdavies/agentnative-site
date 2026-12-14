@@ -151,6 +151,31 @@ describe('POST /api/score: unmetered tiers', () => {
     expect(tracker.doCalls).toBe(0);
   });
 
+  test('a stored CLI record that cannot be read is a 503 cache_unavailable with retry-after, runs nothing, and stays stored', async () => {
+    const tracker = newTracker();
+    const key = cliKeyFor('ouch', SPEC_VERSION);
+    const env = makeEnv({ tracker, cacheContent: { [key]: CLI_RECORD } });
+    const read = env.SCORE_CACHE.get.bind(env.SCORE_CACHE);
+    env.SCORE_CACHE.get = (async (k: string) => {
+      const object = await read(k);
+      return (
+        object && {
+          json: async () => {
+            throw new TypeError('Network connection lost.');
+          },
+        }
+      );
+    }) as unknown as R2Bucket['get'];
+    const { res } = await call(post({ target: 'cargo binstall ouch', turnstile_token: 'x' }), env);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('30');
+    expect(await errorOf(res)).toMatchObject({ code: 'cache_unavailable', retry_after: 30 });
+    expect(tracker.siteverifyCalls).toBe(0);
+    expect(tracker.limiterCalls).toEqual([]);
+    expect(tracker.doCalls).toBe(0);
+    expect(await (await read(key))?.json<unknown>()).toEqual(CLI_RECORD);
+  });
+
   test('a website target the SSRF gate refuses returns 400 with no R2 read and no probe', async () => {
     for (const target of ['10.0.0.1', 'localhost', '[::1]', '0x7f000001']) {
       const tracker = newTracker();

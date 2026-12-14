@@ -92,8 +92,8 @@ export type GuardedFetchOptions = {
 /** The fetch options an audit hands every probe: the caller's transport plus the audit's request memo. */
 export type AuditFetchOptions = Pick<GuardedFetchOptions, 'fetchImpl' | 'maxRedirects' | 'memo' | 'siteOrigins'>;
 
-const DEFAULT_TIMEOUT_MS = 8_000;
-const DEFAULT_MAX_REDIRECTS = 4;
+export const DEFAULT_TIMEOUT_MS = 8_000;
+export const DEFAULT_MAX_REDIRECTS = 4;
 
 // AUDIT_USER_AGENT is sent on every probe that does not set its own
 // User-Agent. A request with no UA at all is the strongest bot-block signal
@@ -333,6 +333,9 @@ export function blockedHostReason(rawHostname: string): string | null {
   if (v6) return blockedIpv6Reason(v6);
   const v4 = parseIpv4Literal(hostname);
   if (v4 !== null) return blockedIpv4Reason(v4);
+  // A dotless name is an intranet name to a resolver's search list; anc web
+  // classes it local without resolving it, and the site refuses it the same way.
+  if (!hostname.includes('.')) return 'single-label hostname is not a public host';
   return null;
 }
 
