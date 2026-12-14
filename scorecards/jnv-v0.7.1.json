@@ -520,11 +520,11 @@
     "version": "jnv 0.7.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command jnv --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:52:55.915774248Z",
+    "started_at": "2026-12-14T16:15:18.276955277Z",
     "duration_ms": 64,
     "platform": {
       "os": "linux",

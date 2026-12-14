@@ -549,12 +549,12 @@
     "version": "llm, version 0.38"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command llm --output json",
-    "started_at": "2026-12-14T07:52:18.810120364Z",
-    "duration_ms": 7913,
+    "started_at": "2026-12-14T16:14:41.002873676Z",
+    "duration_ms": 7471,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

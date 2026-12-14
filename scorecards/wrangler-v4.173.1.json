@@ -536,12 +536,12 @@
     "version": "4.173.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command wrangler --output json",
-    "started_at": "2026-12-14T07:50:51.244176136Z",
-    "duration_ms": 5104,
+    "started_at": "2026-12-14T16:13:14.023800492Z",
+    "duration_ms": 5246,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

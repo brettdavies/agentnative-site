@@ -520,12 +520,12 @@
     "version": "broot 1.63.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command broot --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:52:07.164366035Z",
-    "duration_ms": 60,
+    "started_at": "2026-12-14T16:14:29.702286347Z",
+    "duration_ms": 54,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

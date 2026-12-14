@@ -548,12 +548,12 @@
     "version": "gum version 2.0.2"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command gum --output json",
-    "started_at": "2026-12-14T07:52:48.143237234Z",
-    "duration_ms": 749,
+    "started_at": "2026-12-14T16:15:10.862846733Z",
+    "duration_ms": 728,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

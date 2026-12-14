@@ -519,12 +519,12 @@
     "version": "1.30.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command cargo-binstall --output json",
-    "started_at": "2026-12-14T07:52:00.712628616Z",
-    "duration_ms": 87,
+    "started_at": "2026-12-14T16:14:24.471136611Z",
+    "duration_ms": 86,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

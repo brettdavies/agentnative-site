@@ -520,11 +520,11 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command tmux --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:50:11.912120603Z",
+    "started_at": "2026-12-14T16:12:32.843727252Z",
     "duration_ms": 53,
     "platform": {
       "os": "linux",

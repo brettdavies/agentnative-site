@@ -540,12 +540,12 @@
     "version": "ruff 0.17.7"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command ruff --output json",
-    "started_at": "2026-12-14T07:51:54.915628941Z",
-    "duration_ms": 234,
+    "started_at": "2026-12-14T16:14:19.120664306Z",
+    "duration_ms": 233,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

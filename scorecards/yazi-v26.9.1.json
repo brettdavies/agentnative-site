@@ -520,12 +520,12 @@
     "version": "Yazi"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command yazi --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:52:05.67334512Z",
-    "duration_ms": 56,
+    "started_at": "2026-12-14T16:14:28.534728748Z",
+    "duration_ms": 54,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

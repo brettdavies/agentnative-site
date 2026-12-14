@@ -519,11 +519,11 @@
     "version": "tealdeer 1.9.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command tldr --output json",
-    "started_at": "2026-12-14T07:52:54.487425369Z",
+    "started_at": "2026-12-14T16:15:16.918758609Z",
     "duration_ms": 84,
     "platform": {
       "os": "linux",

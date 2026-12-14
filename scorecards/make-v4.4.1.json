@@ -519,12 +519,12 @@
     "version": "GNU Make 4.4.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command make --output json",
-    "started_at": "2026-12-14T07:50:09.037298732Z",
-    "duration_ms": 87,
+    "started_at": "2026-12-14T16:12:30.170577666Z",
+    "duration_ms": 78,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
