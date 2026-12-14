@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797228641-g7ae48a6] - 2026-12-14
+
+### Added
+
+- Add `GET /api/web-audit/version`, a public JSON signal carrying `spec_version`, `registry_fingerprint`, and `web_schema_version` for the deployed web audit. by @brettdavies in [#503](https://github.com/brettdavies/agentnative-site/pull/503)
+- Add `contract_fingerprint` to `/api/web-audit/version`, a value that moves when the data the `anc` CLI mirrors from this site changes, including a handler or scoring change that moves a conformance scorecard. by @brettdavies in [#504](https://github.com/brettdavies/agentnative-site/pull/504)
+- Add `Strict-Transport-Security: max-age=31536000` to every https response. by @brettdavies in [#662](https://github.com/brettdavies/agentnative-site/pull/662)
+- Add star-rating markup to scorecard pages. A CLI scorecard at 70 or above, and a website scorecard at 70 or above whose audit found an API, an MCP server, or a sign-in surface, now carries a Schema.org Review that rates the tool or site out of 100 with the score the page prints. Search results can show stars for these pages. Scorecards below 70, documentation and content sites, leaderboards, and anc's own entries carry no rating. by @brettdavies in [#672](https://github.com/brettdavies/agentnative-site/pull/672)
+
+### Fixed
+
+- Fix website scorecard evidence so cutting a long value to 200 characters never splits a character pair, which strict JSON parsers refuse to read. by @brettdavies in [#658](https://github.com/brettdavies/agentnative-site/pull/658)
+- Fix the website audit so it reads a JSON response holding an unpaired surrogate as invalid JSON, so no value it reads from JSON carries one into a stored scorecard. by @brettdavies in [#659](https://github.com/brettdavies/agentnative-site/pull/659)
+- Fix the `agent-native-cli` skill's Rust references to name xr as the example tool; a pattern xr does not use names no tool. by @brettdavies in [#660](https://github.com/brettdavies/agentnative-site/pull/660)
+- Fix `/llms.txt` so its MCP item links the endpoint's description and names `POST https://anc.dev/mcp` in its notes, and stop `/changelog` linking a redirected path, so anc.dev passes its own `llms-txt-links` check. by @brettdavies in [#662](https://github.com/brettdavies/agentnative-site/pull/662)
+- Fix revalidation: markdown twins and result-page JSON carry an `ETag` and answer a matching `If-None-Match` with 304.
+- Fix crawler 404s: `/sitemap.xml.gz` and `/sitemaps.xml` redirect to `/sitemap.xml`, `/score/<cli>.md` redirects to the scorecard's markdown twin, and the sitemap lists publicly listed website results that search may index.
+- Fix the flagged structured-data and Lighthouse warnings: the MCP server states its free offer, the brew install switch's spoken name contains its visible label, audit tables name their columns, and the badge preview states its size.
+- Fix a stored scorecard being deleted or reported as missing when storage briefly could not read it. The record stays stored. `POST /api/score` answers 503 `cache_unavailable` with `retry-after`. `get_scorecard` and `score_cli` return `isError: true` with `cache_unavailable` instead of `found: false` or a fresh, metered audit. by @brettdavies in [#671](https://github.com/brettdavies/agentnative-site/pull/671)
+- Fix the MCP website tools (`audit_website`, `get_website_audit`, `set_website_public_listing`) so a single-label target (a hostname with no dot, such as `https://intranet/`) is refused by name before any request, with the tool error `blocked: single-label hostname is not a public host`, the way `localhost` and `*.internal` are refused. A single-label host that a site declares or redirects to during an audit is recorded `blocked` and never requested. `anc web` classes the same names local. by @brettdavies in [#674](https://github.com/brettdavies/agentnative-site/pull/674)
+
+### Documentation
+
+- Document the `cache_unavailable` answer from `get_scorecard` and `score_cli` in the MCP client skill. by @brettdavies in [#671](https://github.com/brettdavies/agentnative-site/pull/671)
+
+**Full Changelog**: [v0.0.1797042921-g579791a...v0.0.1797228641-g7ae48a6](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797042921-g579791a...v0.0.1797228641-g7ae48a6)
+
 ## [0.0.1797042921-g579791a] - 2026-12-12
 
 ### Added

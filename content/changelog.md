@@ -8,6 +8,29 @@ The standard's own version history lives in the
 the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
 date is the UTC day the release shipped.
 
+## 2026-12-14
+
+### Added
+
+- Scorecards at 70 or above carry a star rating that search results can show: CLI scorecards, and website scorecards
+  whose audit found an API, an MCP server, or a sign-in. Pages below 70, documentation and content sites, leaderboards,
+  and anc's own entries carry none.
+- `/api/web-audit/version` answers with the deployed web audit's spec version, registry and contract fingerprints, and
+  schema version, so a client holding a copy of the audit's rules can tell whether that copy is current.
+
+### Fixed
+
+- The website audit refuses a hostname with no dot, such as `https://intranet/`, before any request, as it refuses
+  `localhost`, and records one that a site declares or redirects to as blocked.
+- A stored scorecard stays stored when storage briefly cannot read it: the audit form and the MCP scorecard tools answer
+  `cache_unavailable` with a retry time instead of reporting it missing or starting a new audit. Website evidence cut
+  to 200 characters never splits a character pair.
+- Crawlers hit fewer dead ends: markdown twins and result JSON answer `If-None-Match` with 304, `/sitemap.xml.gz`,
+  `/sitemaps.xml` and `/score/<cli>.md` redirect to the right page, the sitemap lists publicly listed website results,
+  and every https response carries `Strict-Transport-Security`.
+- The MCP item in [/llms.txt](/llms.txt) links the endpoint's description, so anc.dev passes its own `llms-txt-links`
+  check, and its pages no longer raise the flagged structured-data and Lighthouse warnings.
+
 ## 2026-12-12
 
 ### Added
