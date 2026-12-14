@@ -536,11 +536,11 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command anc --output json",
-    "started_at": "2026-12-14T07:52:49.831491499Z",
+    "started_at": "2026-12-14T16:15:12.442801622Z",
     "duration_ms": 159,
     "platform": {
       "os": "linux",

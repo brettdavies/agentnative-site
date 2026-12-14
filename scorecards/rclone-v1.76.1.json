@@ -582,12 +582,12 @@
     "version": "rclone v1.76.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command rclone --output json",
-    "started_at": "2026-12-14T07:52:02.296820159Z",
-    "duration_ms": 2733,
+    "started_at": "2026-12-14T16:14:25.910581344Z",
+    "duration_ms": 2152,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

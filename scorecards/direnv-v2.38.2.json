@@ -543,12 +543,12 @@
     "version": "2.38.2"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command direnv --output json",
-    "started_at": "2026-12-14T07:51:52.576310866Z",
-    "duration_ms": 218,
+    "started_at": "2026-12-14T16:14:16.970921545Z",
+    "duration_ms": 214,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

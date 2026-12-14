@@ -568,12 +568,12 @@
     "version": "Docker version 29.10.2, build 57d3ebd50e"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command docker --output json",
-    "started_at": "2026-12-14T07:50:35.416261522Z",
-    "duration_ms": 987,
+    "started_at": "2026-12-14T16:12:57.655376969Z",
+    "duration_ms": 1099,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

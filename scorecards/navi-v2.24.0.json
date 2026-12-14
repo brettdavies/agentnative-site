@@ -538,12 +538,12 @@
     "version": "navi 2.24.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command navi --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:52:53.870371101Z",
-    "duration_ms": 138,
+    "started_at": "2026-12-14T16:15:16.336314328Z",
+    "duration_ms": 137,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

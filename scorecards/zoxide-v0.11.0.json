@@ -537,12 +537,12 @@
     "version": "zoxide 0.11.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command zoxide --output json",
-    "started_at": "2026-12-14T07:52:06.331036871Z",
-    "duration_ms": 203,
+    "started_at": "2026-12-14T16:14:29.043745638Z",
+    "duration_ms": 201,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

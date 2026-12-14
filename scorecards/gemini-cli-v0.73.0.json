@@ -540,12 +540,12 @@
     "version": "0.73.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command gemini --output json",
-    "started_at": "2026-12-14T07:52:58.112734672Z",
-    "duration_ms": 21131,
+    "started_at": "2026-12-14T16:15:23.119019066Z",
+    "duration_ms": 20166,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

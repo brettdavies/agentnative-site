@@ -519,12 +519,12 @@
     "version": "sd 1.0.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command sd --output json",
-    "started_at": "2026-12-14T07:50:20.155526292Z",
-    "duration_ms": 85,
+    "started_at": "2026-12-14T16:12:43.258673996Z",
+    "duration_ms": 84,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

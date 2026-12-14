@@ -519,12 +519,12 @@
     "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command ffmpeg --output json",
-    "started_at": "2026-12-14T07:50:09.716366302Z",
-    "duration_ms": 166,
+    "started_at": "2026-12-14T16:12:30.856031972Z",
+    "duration_ms": 95,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

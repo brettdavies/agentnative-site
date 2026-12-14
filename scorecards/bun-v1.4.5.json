@@ -538,12 +538,12 @@
     "version": "1.4.5"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command bun --output json",
-    "started_at": "2026-12-14T07:51:56.534451353Z",
-    "duration_ms": 163,
+    "started_at": "2026-12-14T16:14:20.543465079Z",
+    "duration_ms": 162,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

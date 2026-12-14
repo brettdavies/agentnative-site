@@ -520,11 +520,11 @@
     "version": "atuin 18.28.0 (NO_GIT)"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command atuin --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:52:53.323004194Z",
+    "started_at": "2026-12-14T16:15:15.814018551Z",
     "duration_ms": 74,
     "platform": {
       "os": "linux",

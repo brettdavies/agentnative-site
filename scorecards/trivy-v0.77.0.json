@@ -548,12 +548,12 @@
     "version": "Version: 0.77.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command trivy --output json",
-    "started_at": "2026-12-14T07:52:09.384534644Z",
-    "duration_ms": 1401,
+    "started_at": "2026-12-14T16:14:31.662836911Z",
+    "duration_ms": 1399,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

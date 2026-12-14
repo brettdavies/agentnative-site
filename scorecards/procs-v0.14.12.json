@@ -519,12 +519,12 @@
     "version": "procs 0.14.12"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command procs --output json",
-    "started_at": "2026-12-14T07:50:17.179892513Z",
-    "duration_ms": 217,
+    "started_at": "2026-12-14T16:12:40.128197356Z",
+    "duration_ms": 230,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

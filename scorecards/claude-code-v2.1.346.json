@@ -545,12 +545,12 @@
     "version": "2.1.346 (Claude Code)"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command claude --output json",
-    "started_at": "2026-12-14T07:52:11.186074521Z",
-    "duration_ms": 1135,
+    "started_at": "2026-12-14T16:14:33.483069236Z",
+    "duration_ms": 1113,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

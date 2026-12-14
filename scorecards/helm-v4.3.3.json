@@ -544,12 +544,12 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command helm --output json",
-    "started_at": "2026-12-14T07:50:39.149908966Z",
-    "duration_ms": 1109,
+    "started_at": "2026-12-14T16:13:01.655794883Z",
+    "duration_ms": 1154,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

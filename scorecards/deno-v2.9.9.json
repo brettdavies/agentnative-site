@@ -562,12 +562,12 @@
     "version": "deno 2.9.9 (stable, release, x86_64-unknown-linux-gnu)"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command deno --output json",
-    "started_at": "2026-12-14T07:51:57.230280974Z",
-    "duration_ms": 2982,
+    "started_at": "2026-12-14T16:14:21.159814966Z",
+    "duration_ms": 2865,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

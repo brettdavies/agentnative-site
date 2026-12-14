@@ -519,12 +519,12 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command cosign --output json",
-    "started_at": "2026-12-14T07:52:08.555565164Z",
-    "duration_ms": 216,
+    "started_at": "2026-12-14T16:14:30.868820144Z",
+    "duration_ms": 164,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

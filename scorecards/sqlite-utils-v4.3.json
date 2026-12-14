@@ -578,12 +578,12 @@
     "version": "sqlite-utils, version 4.3"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command sqlite-utils --output json",
-    "started_at": "2026-12-14T07:52:37.987792455Z",
-    "duration_ms": 8867,
+    "started_at": "2026-12-14T16:14:59.421544873Z",
+    "duration_ms": 10143,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
