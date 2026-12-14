@@ -244,8 +244,9 @@ maybe_stage_cf_access() {
 }
 
 # The site leaves `anc-release-smoke/` requests out of its agent-resource counts. curl's own
-# token stays first, because the Worker answers markdown to a `curl/` User-Agent.
-read -r _ curl_version _ < <(curl -q --version)
+# token stays first, because the Worker answers markdown to a `curl/` User-Agent. A failed
+# read must not end the run here: each gate that needs curl reports a missing one itself.
+read -r _ curl_version _ < <(curl -q --version 2>/dev/null) || true
 SMOKE_UA="curl/${curl_version} anc-release-smoke/1.0"
 
 # Curl wrapper that attaches CF Access headers when staging. -q comes first so curl reads

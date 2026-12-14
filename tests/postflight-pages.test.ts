@@ -60,7 +60,7 @@ function envWithoutAccess(): Record<string, string> {
 const FAKE_CURL = `#!/usr/bin/env bash
 ${RECORD_CHILD}
 url="" html="" out=/dev/stdout format="" agent="" method=GET secret_config=""
-case "$*" in '-q --version') echo 'curl 8.0.0 (fixture)'; exit 0 ;; esac
+case "$*" in '-q --version') [ -z "\${FAKE_CURL_NO_VERSION:-}" ] || exit 127; echo 'curl 8.0.0 (fixture)'; exit 0 ;; esac
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 while [ $# -gt 0 ]; do
@@ -367,6 +367,13 @@ describe('postflight gates that read staging through CF Access', () => {
     const { agents } = postflight(HOME, SCORECARDS, { script, gate, args });
     expect(agents.length).toBeGreaterThan(0);
     expect([...new Set(agents)]).toEqual(['curl/8.0.0 anc-release-smoke/1.0']);
+  });
+
+  // A gate that needs curl reports it through its own dependency check.
+  test('postflight.sh reaches its gate when curl reports no version', () => {
+    const { status, output } = postflight(HOME, SCORECARDS, { env: { FAKE_CURL_NO_VERSION: '1' } });
+    expect(output).toContain('home page renders (has hero__title)');
+    expect(status).toBe(0);
   });
 
   test('sitemap sends every entry as a GET whose User-Agent names the walk', () => {
