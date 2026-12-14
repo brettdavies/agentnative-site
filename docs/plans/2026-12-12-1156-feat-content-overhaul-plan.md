@@ -16,7 +16,7 @@ execution: code
 - **Objective:** A web or API developer who asks a search or answer engine how to make a site work for agents finds anc.dev cited, leaves with the fix for their own site, and sees a re-audit confirm it worked. A CLI maintainer still finds the CLI standard on a track of its own.
 - **Means:** an answer-first rewrite of every page at its current URL, topic guides over the web-audit checks, and two data pages built from what only anc.dev measures (Key Decisions: the shape, the data add-on).
 - **Product authority:** Brett. The principle requirements (MUST/SHOULD/MAY) belong to the spec `AGENTS.md` names and are not changed here.
-- **Execution profile:** one release, built as a stack of four PRs (PR1 to PR4 under Implementation Units) that lands on `dev` together, then ships to `main` through a `release/*` branch per `RELEASES.md`. Site agent slots execute the units with `ce-work` and report to agentnative-site-prime, which coordinates the stack and links it with `gh stack link --base dev`, since `ci.yml` runs only on PRs based on `dev` or `main` and an unlinked upper PR shows no checks; Brett approves each merge and the release.
+- **Execution profile:** two releases. PR1 (agent-traffic counting, #677) ships first in a release of its own. PR2 to PR4 under Implementation Units are built as a stack that lands on `dev` together, then ships to `main` through a `release/*` branch per `RELEASES.md`. Site agent slots execute the units with `ce-work` and report to agentnative-site-prime, which coordinates the stack and links it with `gh stack link --base dev`, since `ci.yml` runs only on PRs based on `dev` or `main` and an unlinked upper PR shows no checks; Brett approves each merge and the release.
 - **Stop conditions:** stop and report when a rewrite would need a `registry.yaml` edit (it reflows the whole board), would change a principle's requirement line, cannot fit the copy-paste prompt budget without dropping fix content, or when PR2 would start before the spec fold's U3 has landed.
 - **Open blockers:** PR2 waits on the spec fold's U3 (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`, not yet landed); PR1 does not. The re-audit success measure needs the scorecard-retention plan, which is not written yet.
 
@@ -60,7 +60,7 @@ Google indexes about 10 requested pages a day and little else. 165 of 241 sitema
 - **The agent-traffic page launches with whatever complete days exist, the date range on the page, and becomes a rolling 30 days once 30 exist.** (session-settled: user-directed, Brett picked option 1 on 2026-12-12, chosen over leaving the page out until 30 days exist and a "collecting since" note with no figures.) The floor per resource kind is 15 requests (session-settled: user-directed, Brett's answer on 2026-12-13, relayed by agentnative-site-prime, chosen over the planner's default of 30). In his words: "start with 15". Governs R18–R20.
 - **The CLI guide is the principles' home.** (session-settled: user-directed, Brett picked option 1 on 2026-12-13, chosen over keeping the full list on the homepage.) In his words: "1; my inclination is more prose on the guide page with links to the spec if we're going to do that at all. I don't want humans reading the spec more than they should. it's boring. it is probably good to have as backing for agents." The nav link becomes "CLI standard" and points at the guide, P1's "prev" link points there, and the homepage keeps a short CLI section at `#principles` that links to the guide. Reading (the planner's, not his words): the guide is prose for people, and the principle pages and spec are linked as the backing agents read, so the guide does not restate MUST/SHOULD text. Governs R5, R13.
 - **Every page's header leads with auditing a site: its primary action is "Audit your site", linking `/audit?lane=web`, in place of "Install".** (session-settled: user-directed, Brett's answer on 2026-12-13, relayed by agentnative-site-prime: "Yes, Audit your site (Recommended)".) Where the install pill sits is settled in the `/impeccable` pass; install stays reachable from the Install nav entry and the CLI guide. Governs R5.
-- **The overhaul ships as one release, built as a stack of PRs.** (session-settled: user-directed, Brett picked option 2 on 2026-12-13 among agentnative-site-prime's three: three releases, one release, or the brainstorm shown first.) In his words: "2; always stacked prs." Reading (agentnative-site-prime's, not his words): the stack is built with `gh stack`, each PR is one reviewable slice, and the stack lands together. The order is the planner's, which the prime endorsed: traffic counting with `/privacy`; the voice, the 68 `/fix/` pages and the one fix-text source; the guides, the CLI guide and the web-first site; the two data pages. The indexing queue and the baseline re-run follow the release. Brett then confirmed the scoping synthesis as written on 2026-12-13, choosing it over shipping the counting PR first, so the traffic page launches with no complete days. Governs R19, R25, R26 and the unit order.
+- **PR1 ships first in a release of its own; the rest of the overhaul ships as one release, built as a stack of PRs.** (session-settled: user-directed, Brett picked option 2 on 2026-12-13 among agentnative-site-prime's three: three releases, one release, or the brainstorm shown first. On 2026-12-14 he chose to ship #677 ahead of the stack, over landing it with the stack, so counting runs before the traffic page launches.) In his words: "2; always stacked prs." Reading (agentnative-site-prime's, not his words): the stack is built with `gh stack`, each PR is one reviewable slice, and PR2 to PR4 land together. The order is the planner's, which the prime endorsed: traffic counting with `/privacy`; the voice, the 68 `/fix/` pages and the one fix-text source; the guides, the CLI guide and the web-first site; the two data pages. The indexing queue and the baseline re-run follow the release. Governs R19, R25, R26 and the unit order.
 
 ### Actors
 
@@ -358,7 +358,7 @@ flowchart TB
 | The vendored brand rules (`brand.HedgeWords`, `brand.MarketingRegister`) reject the second-person answer voice | the brand-pack change waits on the spec fold's U3 with `BRAND.md` (Dependencies) |
 | The MCP guide's checks apply to few curated sites | R21's under-10 rule shows "too few sites to report" |
 | A question H1 runs over 56 characters | the build validators fail it with the length and the limit, before `headTitle` runs |
-| The traffic page opens with no complete days | accepted by Brett; the page says counting has recorded nothing yet |
+| The traffic page opens with no complete days | PR1 ships ahead of the stack, so counting runs before the page launches; with no complete day the page says counting has recorded nothing yet |
 
 ---
 
@@ -385,7 +385,7 @@ flowchart TB
 
 ### PR1: Agent-traffic counting
 
-Waits on: nothing; the stack's base, cut from `dev`.
+Waits on: nothing; cut from `dev` and shipped in a release of its own (#677). PR2 is the stack's base.
 
 ### U1. Count agent-resource requests per day
 
@@ -842,7 +842,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 
 **Global**
 
-- PR1 to PR4 have landed on `dev` as one stack and shipped to `main` in one release.
+- PR1 has shipped to `main` in its own release, and PR2 to PR4 have landed on `dev` as one stack and shipped to `main` in one release.
 - R1 to R24 hold in the built and served output; R25 and R26 have run or have an owner and a date (KTD16).
 - The URL inventory test, the prompt-fit test, the contract check and the head guard are green.
 - `registryFingerprint` is unchanged by the stack.
