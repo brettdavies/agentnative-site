@@ -76,7 +76,8 @@ export interface UniverseRegistry {
 /** The row fields the global universe reads; a stored scorecard row carries every one. */
 export type UniverseRow = Pick<EngineResult, 'id' | 'status' | 'na_reason'>;
 
-function rowApplied(row: UniverseRow): boolean {
+/** True when a check applied to the site: any status but n_a, or n_a with a reason only an applicable check carries. */
+export function rowApplied(row: UniverseRow): boolean {
   return row.status !== 'n_a' || (row.na_reason !== undefined && NA_REASON_ONLY_WHEN_APPLICABLE[row.na_reason]);
 }
 

@@ -74,7 +74,8 @@ function isIpLiteral(hostname: string): boolean {
   return hostname.startsWith('[') || parseIpv4Literal(hostname) !== null;
 }
 
-function inSelfZone(rawHostname: string): boolean {
+/** True for anc's own zone, `anc.dev`, and every host under it. */
+export function inSelfZone(rawHostname: string): boolean {
   // WHATWG URL keeps trailing dots as written, and `anc.dev.` and
   // `anc.dev..` name the same zone.
   const hostname = rawHostname.toLowerCase().replace(/\.+$/, '');

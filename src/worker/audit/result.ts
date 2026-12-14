@@ -69,6 +69,7 @@ import { fitDescription, headTitle } from '../../shared/search-head';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
 import type { TwinMeta } from '../../shared/twin-frontmatter';
 import { detectResultPreference } from '../accept';
+import { presentsAppSurface } from '../audit-web/app-surface';
 import {
   getAggregate,
   WebCacheUnavailableError,
@@ -77,6 +78,7 @@ import {
 } from '../audit-web/cache';
 import { webEnvelope } from '../audit-web/core';
 import { normalizeScorecardCategories } from '../audit-web/display';
+import { inSelfZone } from '../audit-web/follow-trail';
 import { loadWebAuditRegistry } from '../audit-web/registry';
 import { registryCurrency } from '../audit-web/registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from '../audit-web/remediation';
@@ -322,6 +324,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
   // A seeded host's page is indexable; an on-demand host's page is once its
   // headline score reaches the floor. The same seed entry names the page.
   const seedEntry = await seedEntryFor(ctx.env, host);
+  const targetUrl = (record.scorecard as { tool?: { url?: string } } | null)?.tool?.url ?? record.target_url;
   const summaryInput = async (): Promise<WebSummaryInput> => {
     const [remediationLoad, registryLoad] = await Promise.allSettled([
       loadWebRemediationCatalog(ctx.env),
@@ -336,7 +339,6 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
         normalized = record.scorecard;
       }
     }
-    const targetUrl = (normalized as { tool?: { url?: string } }).tool?.url ?? record.target_url;
     return {
       scorecard: normalized as WebSummaryInput['scorecard'],
       domain: host,
@@ -358,21 +360,33 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     tier: 'cache',
     spine,
     noindex: webPageNoindex(seedEntry !== undefined, record.scorecard),
+    // Rated as a WebApplication only where the audit found an API, an MCP server, or a sign-in surface.
+    reviewSubject: async () => {
+      const registry = await loadWebAuditRegistry(ctx.env).catch(() => null);
+      if (!presentsAppSurface(record.scorecard, registry)) return null;
+      return {
+        headline: webHeadline(record.scorecard),
+        own: inSelfZone(host),
+        item: { lane: 'web', name: seedEntry?.name ?? host, url: targetUrl },
+      };
+    },
     html: async () => buildWebSummaryBody(await summaryInput()),
     markdown: async (page) => buildWebSummaryMarkdown({ ...(await summaryInput()), page }),
   });
 }
 
+/** A website page's headline, read through the function the page prints it with. */
+function webHeadline(scorecard: unknown): unknown {
+  return typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
+}
+
 /**
- * Reads the headline through the function the page prints it with, so a page
- * showing 70 is indexable and one showing 69 is not. A score that is not a
- * number fails closed.
+ * A page showing 70 is indexable and one showing 69 is not. A score that is
+ * not a number fails closed.
  */
 function webPageNoindex(seeded: boolean, scorecard: unknown): boolean {
   if (seeded) return false;
-  const headline =
-    typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
-  return !clearsScoreFloor(headline);
+  return !clearsScoreFloor(webHeadline(scorecard));
 }
 
 async function serveBranch(ctx: RenderContext, target: string, branch: string): Promise<Response> {
