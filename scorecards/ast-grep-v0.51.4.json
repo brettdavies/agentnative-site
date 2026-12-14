@@ -538,12 +538,12 @@
     "version": "ast-grep 0.51.4"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command sg --output json",
-    "started_at": "2026-12-14T07:50:14.230074127Z",
-    "duration_ms": 193,
+    "started_at": "2026-12-14T16:12:35.817637297Z",
+    "duration_ms": 213,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

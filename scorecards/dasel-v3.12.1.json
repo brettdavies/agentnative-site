@@ -538,11 +538,11 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command dasel --output json",
-    "started_at": "2026-12-14T07:50:21.524955883Z",
+    "started_at": "2026-12-14T16:12:44.382340028Z",
     "duration_ms": 116,
     "platform": {
       "os": "linux",

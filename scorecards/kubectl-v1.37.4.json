@@ -561,12 +561,12 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command kubectl --output json",
-    "started_at": "2026-12-14T07:50:36.944464466Z",
-    "duration_ms": 1660,
+    "started_at": "2026-12-14T16:12:59.288715112Z",
+    "duration_ms": 1741,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

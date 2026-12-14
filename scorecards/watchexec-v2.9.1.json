@@ -519,12 +519,12 @@
     "version": "watchexec 2.9.1 (2026-12-10) +pid1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command watchexec --output json",
-    "started_at": "2026-12-14T07:51:47.846536581Z",
-    "duration_ms": 87,
+    "started_at": "2026-12-14T16:14:13.259818874Z",
+    "duration_ms": 86,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

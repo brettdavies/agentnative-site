@@ -519,12 +519,12 @@
     "version": "ripgrep 16.0.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command rg --output json",
-    "started_at": "2026-12-14T07:50:12.434930687Z",
-    "duration_ms": 123,
+    "started_at": "2026-12-14T16:12:33.357416088Z",
+    "duration_ms": 120,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

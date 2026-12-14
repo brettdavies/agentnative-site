@@ -519,12 +519,12 @@
     "version": "files-to-prompt, version 0.6"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command files-to-prompt --output json",
-    "started_at": "2026-12-14T07:52:47.086528089Z",
-    "duration_ms": 539,
+    "started_at": "2026-12-14T16:15:09.832965308Z",
+    "duration_ms": 560,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

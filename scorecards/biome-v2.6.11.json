@@ -541,12 +541,12 @@
     "version": "Version: 2.6.11"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command biome --output json",
-    "started_at": "2026-12-14T07:51:55.705553662Z",
-    "duration_ms": 327,
+    "started_at": "2026-12-14T16:14:19.791647226Z",
+    "duration_ms": 325,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

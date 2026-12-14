@@ -519,12 +519,12 @@
     "version": "cmake version 4.5.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command cmake --output json",
-    "started_at": "2026-12-14T07:50:10.735131623Z",
-    "duration_ms": 85,
+    "started_at": "2026-12-14T16:12:31.701690327Z",
+    "duration_ms": 86,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

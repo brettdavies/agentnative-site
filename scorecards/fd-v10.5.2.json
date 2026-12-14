@@ -519,12 +519,12 @@
     "version": "fd 10.5.2"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command fd --audit-profile file-traversal --output json",
-    "started_at": "2026-12-14T07:50:13.032818348Z",
-    "duration_ms": 86,
+    "started_at": "2026-12-14T16:12:34.189651761Z",
+    "duration_ms": 93,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
