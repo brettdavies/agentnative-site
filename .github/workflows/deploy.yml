@@ -440,7 +440,9 @@ jobs:
       # smokes below report that state.
       - name: Await route propagation
         run: |
+          read -r _ curl_version _ < <(curl --version)
           curl -sSf --retry 5 --retry-delay 10 --retry-all-errors -o /dev/null \
+            -A "curl/${curl_version} anc-release-smoke/1.0" \
             https://anc.dev/.well-known/mcp/server-card.json || true
 
       # Core checks only (1–7): the symmetry and live-audit gates each

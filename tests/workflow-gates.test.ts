@@ -100,6 +100,15 @@ describe('deploy.yml production smoke is a governed burn-in gate', () => {
   });
 });
 
+describe("deploy.yml's production requests stay out of the agent-resource counts", () => {
+  test('the route-propagation wait names itself after the curl token markdown routing reads', () => {
+    expect(
+      jobBlock(deployYml, 'production-smoke'),
+      'the production-smoke route-propagation curl must send `curl/<version> anc-release-smoke/1.0`; without it every deploy adds to the server-card count',
+    ).toMatch(/-A "curl\/\$\{curl_version\} anc-release-smoke\/1\.0"/);
+  });
+});
+
 describe('mcp-sweep.yml probes the live surfaces daily, ungated and hard-failing', () => {
   test('fires on a daily cron and on manual dispatch', () => {
     expect(sweepYml, 'mcp-sweep.yml must keep its daily `schedule:` cron trigger').toMatch(
