@@ -9,7 +9,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AgentName, type ClientClass, classifyClient } from '../src/worker/telemetry/client-class';
+import { AI_USER_FETCHER_PROBE_UA } from '../src/shared/user-agents';
+import { type AgentName, type ClientClass, classifyClient, isSelfTraffic } from '../src/worker/telemetry/client-class';
 import { REPO_ROOT } from './helpers/workflows';
 
 function classify(userAgent: string | null) {
@@ -130,6 +131,13 @@ const TABLE: ReadonlyArray<readonly [string, Expected]> = [
     'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)',
     { clientClass: 'cli-client', agentName: 'anc-sitemap-walk' },
   ],
+  [
+    'agent-web-audit/1.0 (+https://github.com/brettdavies/agent-skills)',
+    { clientClass: 'cli-client', agentName: 'agent-web-audit' },
+  ],
+  ['curl/8.7.1 anc-release-smoke/1.0', { clientClass: 'cli-client', agentName: 'anc-release-smoke' }],
+  ['anc-url-inventory/1.0', { clientClass: 'cli-client', agentName: 'anc-url-inventory' }],
+  ['anc-pass-rates/1.0', { clientClass: 'cli-client', agentName: 'anc-pass-rates' }],
   [CHROME_UA, { clientClass: 'browser', agentName: null }],
   [FIREFOX_UA, { clientClass: 'browser', agentName: null }],
   [SAFARI_UA, { clientClass: 'browser', agentName: null }],
@@ -191,6 +199,34 @@ describe('classifyClient', () => {
     const sent = gate.slice(0, gate.indexOf('\n}')).match(/ -A '([^']+)'/)?.[1];
     expect(sent).toStartWith('anc-sitemap-walk/');
     expect(classify(sent ?? null)).toEqual({ clientClass: 'cli-client', agentName: 'anc-sitemap-walk' });
+  });
+});
+
+describe('isSelfTraffic', () => {
+  const self = (userAgent: string | null) => isSelfTraffic(classify(userAgent), userAgent);
+
+  test.each([
+    'anc-web-audit/1.0 (+https://anc.dev/web-audit)',
+    'anc-sitemap-walk/1.0 (+https://github.com/brettdavies/agentnative-site)',
+    'search-presence/1.0',
+    'agent-web-audit/1.0',
+    'curl/8.7.1 anc-release-smoke/1.0',
+    'anc-url-inventory/1.0',
+    'anc-pass-rates/1.0',
+    AI_USER_FETCHER_PROBE_UA,
+  ])("%s is the site's own", (userAgent) => {
+    expect(self(userAgent)).toBe(true);
+  });
+
+  test.each([
+    'curl/8.7.1',
+    'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+    `${AI_USER_FETCHER_PROBE_UA} extra/1.0`,
+    'anc-release-smoke',
+    CHROME_UA,
+    null,
+  ])("%s is not the site's own", (userAgent) => {
+    expect(self(userAgent)).toBe(false);
   });
 });
 

@@ -1,20 +1,29 @@
-// ViewTally: the counts the daily digest mails, one object per deployment.
-// A row is a UTC day, a kind, and that kind's labels:
+// ViewTally: the daily counts, in two tables, each written to its own instance
+// of this class. The instances keep heavy reading of the agent-facing resources
+// away from the object that holds the digest's counts and the audit-email cap.
+//
+// `tally` holds what the daily digest mails. A row is a UTC day, a kind, and
+// that kind's labels:
 //
 //   view ...... a scorecard target and the client class that read it
 //   walk ...... one of the site's own sitemap walks
 //   answer .... an audit request answered without a new run, by lane and surface
 //   notice .... the audit emails claimed that day, which the daily cap counts
 //
+// `agent_resource` holds how often the agent-facing resources were requested.
+// A row is a UTC day, a resource kind, a client class, and an agent name from
+// the classifier's tables, and holds no path.
+//
 // No row holds an address, a User-Agent, or anything else that links one
-// visit to another. Every call also deletes the rows older than the previous
-// UTC day, so the object never holds more than two days.
+// visit to another. Every call also deletes the instance's rows past their
+// retention: two UTC days for `tally`, 90 for `agent_resource`.
 //
 // A count runs behind the response it counts. A failed one writes a
 // `views.tally` record and changes nothing else.
 
 import { DurableObject } from 'cloudflare:workers';
 import { type Lane, splitRepresentation } from '../../shared/audit-routes';
+import type { ResourceKind } from './agent-resource';
 import type { AgentName, ClientClass } from './client-class';
 import { emitLog } from './log';
 import type { PageRequestFields } from './page-request';
@@ -35,11 +44,27 @@ export type DayTally = {
 
 export type TallyEnv = { VIEW_TALLY?: DurableObjectNamespace<ViewTally> };
 
+export type ResourceCount = {
+  day: string;
+  kind: ResourceKind;
+  clientClass: ClientClass;
+  agent: AgentName | null;
+  count: number;
+};
+
 type Kind = 'view' | 'walk' | 'answer' | 'notice';
+
+/** What a failed count's record says was lost. */
+type LostCount = Kind | 'resource';
 
 type Row = { kind: Kind; subject: string; detail: string; n: number };
 
+type ResourceRow = { day: string; kind: ResourceKind; client_class: ClientClass; agent: AgentName | ''; n: number };
+
 const DAY_MS = 86_400_000;
+
+/** How many UTC days of agent-resource rows are kept, today included. */
+const RESOURCE_RETENTION_DAYS = 90;
 
 /** The `YYYY-MM-DD` UTC date of a moment in epoch milliseconds. */
 export function utcDay(at: number): string {
@@ -79,6 +104,30 @@ export class ViewTally extends DurableObject {
     };
   }
 
+  async addResource(kind: ResourceKind, clientClass: ClientClass, agent: AgentName | null, now: number): Promise<void> {
+    this.pruned(now).exec(
+      'INSERT INTO agent_resource (day, kind, client_class, agent, n) VALUES (?, ?, ?, ?, 1) ' +
+        'ON CONFLICT (day, kind, client_class, agent) DO UPDATE SET n = n + 1',
+      utcDay(now),
+      kind,
+      clientClass,
+      agent ?? '',
+    );
+  }
+
+  /** The agent-resource counts for the UTC days `from` through `to`, both included. */
+  async readResources(from: string, to: string, now: number): Promise<ResourceCount[]> {
+    return this.pruned(now)
+      .exec<ResourceRow>(
+        'SELECT day, kind, client_class, agent, n FROM agent_resource WHERE day BETWEEN ? AND ? ' +
+          'ORDER BY day, kind, client_class, agent',
+        from,
+        to,
+      )
+      .toArray()
+      .map((r) => ({ day: r.day, kind: r.kind, clientClass: r.client_class, agent: r.agent || null, count: r.n }));
+  }
+
   // Nothing is awaited between the delete and the write, so the two land in
   // one storage transaction and no two calls can read the same count.
   private add(now: number, kind: Kind, subject: string, detail: string): number {
@@ -94,7 +143,7 @@ export class ViewTally extends DurableObject {
       .one().n;
   }
 
-  /** The database with its table in place and nothing older than yesterday in it. */
+  /** The database with its tables in place and no row past its retention. */
   private pruned(now: number): SqlStorage {
     const sql = this.ctx.storage.sql;
     if (!this.schemaReady) {
@@ -102,20 +151,35 @@ export class ViewTally extends DurableObject {
         'CREATE TABLE IF NOT EXISTS tally (day TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL, ' +
           'detail TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind, subject, detail))',
       );
+      sql.exec(
+        'CREATE TABLE IF NOT EXISTS agent_resource (day TEXT NOT NULL, kind TEXT NOT NULL, ' +
+          'client_class TEXT NOT NULL, agent TEXT NOT NULL, n INTEGER NOT NULL, ' +
+          'PRIMARY KEY (day, kind, client_class, agent))',
+      );
       this.schemaReady = true;
     }
     sql.exec('DELETE FROM tally WHERE day < ?', utcDay(now - DAY_MS));
+    sql.exec('DELETE FROM agent_resource WHERE day <= ?', utcDay(now - RESOURCE_RETENTION_DAYS * DAY_MS));
     return sql;
   }
 }
 
-/** This deployment's tally, or null where the binding is absent. */
-export function viewTally(env: TallyEnv): DurableObjectStub<ViewTally> | null {
+function instance(env: TallyEnv, name: string): DurableObjectStub<ViewTally> | null {
   const namespace = env.VIEW_TALLY;
-  return namespace ? namespace.get(namespace.idFromName('tally')) : null;
+  return namespace ? namespace.get(namespace.idFromName(name)) : null;
 }
 
-export function reportLostCount(count: Kind, err: unknown): void {
+/** This deployment's tally, or null where the binding is absent. */
+export function viewTally(env: TallyEnv): DurableObjectStub<ViewTally> | null {
+  return instance(env, 'tally');
+}
+
+/** This deployment's agent-resource counts, or null where the binding is absent. */
+export function resourceTally(env: TallyEnv): DurableObjectStub<ViewTally> | null {
+  return instance(env, 'agent-resource');
+}
+
+export function reportLostCount(count: LostCount, err: unknown): void {
   emitLog(
     { scope: 'views.tally' },
     { count, error: err instanceof Error ? err.message : String(err) },
@@ -128,11 +192,12 @@ type Background = { waitUntil(task: Promise<unknown>): void };
 function countBehind(
   env: TallyEnv,
   caller: Background | undefined,
-  kind: Kind,
+  kind: LostCount,
   count: (tally: DurableObjectStub<ViewTally>) => Promise<unknown>,
+  countsIn: (env: TallyEnv) => DurableObjectStub<ViewTally> | null = viewTally,
 ): void {
   try {
-    const tally = viewTally(env);
+    const tally = countsIn(env);
     if (!tally || !caller) return;
     caller.waitUntil(
       (async () => {
@@ -172,4 +237,21 @@ export function countCachedAnswer(
   surface: AnswerSurface,
 ): void {
   countBehind(env, caller, 'answer', (tally) => tally.addCachedAnswer(lane, surface, Date.now()));
+}
+
+/** Count one request for an agent-facing resource. */
+export function countResource(
+  env: TallyEnv,
+  caller: Background,
+  kind: ResourceKind,
+  clientClass: ClientClass,
+  agent: AgentName | null,
+): void {
+  countBehind(
+    env,
+    caller,
+    'resource',
+    (counts) => counts.addResource(kind, clientClass, agent, Date.now()),
+    resourceTally,
+  );
 }

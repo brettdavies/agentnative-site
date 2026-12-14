@@ -60,6 +60,7 @@ function envWithoutAccess(): Record<string, string> {
 const FAKE_CURL = `#!/usr/bin/env bash
 ${RECORD_CHILD}
 url="" html="" out=/dev/stdout format="" agent="" method=GET secret_config=""
+case "$*" in '-q --version') [ -z "\${FAKE_CURL_NO_VERSION:-}" ] || exit 127; echo 'curl 8.0.0 (fixture)'; exit 0 ;; esac
 case " $* " in *" fixture-secret "*) echo 'secret in argv' >>"$FAKE_CURL_DIR/credentials.log" ;; esac
 grep -q fixture-secret <<<"$(env)" && echo 'secret in environment' >>"$FAKE_CURL_DIR/credentials.log"
 while [ $# -gt 0 ]; do
@@ -80,6 +81,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 printf '%s\\n' "$url" >>"$FAKE_CURL_DIR/urls.log"
+printf '%s\\n' "$agent" >>"$FAKE_CURL_DIR/agents.log"
 [ -z "$secret_config" ] || printf 'secret sent to %s\\n' "$url" >>"$FAKE_CURL_DIR/credentials.log"
 if [ -n "\${FAKE_CURL_REDIRECT:-}" ]; then
   : >"$out"
@@ -191,7 +193,15 @@ function postflight(
     token = false,
     bashFlags = [],
   }: Run = {},
-): { status: number; output: string; urls: string[]; walk: string[]; credentials: string; children: string[] } {
+): {
+  status: number;
+  output: string;
+  urls: string[];
+  agents: string[];
+  walk: string[];
+  credentials: string;
+  children: string[];
+} {
   const bin = mkdtempSync(join(tmpdir(), 'postflight-pages-'));
   try {
     writeFileSync(join(bin, 'curl'), FAKE_CURL);
@@ -208,6 +218,7 @@ function postflight(
     writeFileSync(join(bin, 'signal.json'), SIGNAL);
     writeFileSync(join(bin, 'sitemap.xml'), sitemap);
     writeFileSync(join(bin, 'urls.log'), '');
+    writeFileSync(join(bin, 'agents.log'), '');
     writeFileSync(join(bin, 'walk.log'), '');
     writeFileSync(join(bin, 'credentials.log'), '');
     writeFileSync(join(bin, 'children.log'), '');
@@ -228,6 +239,7 @@ function postflight(
       status: proc.exitCode,
       output: proc.stdout.toString() + proc.stderr.toString(),
       urls: readFileSync(join(bin, 'urls.log'), 'utf8').split('\n').filter(Boolean),
+      agents: readFileSync(join(bin, 'agents.log'), 'utf8').split('\n').filter(Boolean),
       walk: readFileSync(join(bin, 'walk.log'), 'utf8').split('\n').filter(Boolean),
       credentials: readFileSync(join(bin, 'credentials.log'), 'utf8'),
       children: [...new Set(readFileSync(join(bin, 'children.log'), 'utf8').split('\n').filter(Boolean))],
@@ -345,6 +357,23 @@ describe('postflight gates that read staging through CF Access', () => {
     expect(output).toContain('names a host other than');
     expect(urls).not.toContain(elsewhere);
     expect(status).toBe(1);
+  });
+
+  // Outside this token a release run adds to the site's agent-resource counts.
+  test.each([
+    ['postflight.sh', 'pages', PROD],
+    ['mcp-smoke.sh', '--core-only', ['https://fixture.invalid']],
+  ])("%s names itself after curl's own User-Agent on every request", (script, gate, args) => {
+    const { agents } = postflight(HOME, SCORECARDS, { script, gate, args });
+    expect(agents.length).toBeGreaterThan(0);
+    expect([...new Set(agents)]).toEqual(['curl/8.0.0 anc-release-smoke/1.0']);
+  });
+
+  // A gate that needs curl reports it through its own dependency check.
+  test('postflight.sh reaches its gate when curl reports no version', () => {
+    const { status, output } = postflight(HOME, SCORECARDS, { env: { FAKE_CURL_NO_VERSION: '1' } });
+    expect(output).toContain('home page renders (has hero__title)');
+    expect(status).toBe(0);
   });
 
   test('sitemap sends every entry as a GET whose User-Agent names the walk', () => {
