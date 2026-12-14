@@ -1,6 +1,7 @@
 ---
 title: anc.dev Content Overhaul - Plan
 type: feat
+status: proposed
 date: 2026-12-12
 topic: content-overhaul
 artifact_contract: ce-unified-plan/v1
