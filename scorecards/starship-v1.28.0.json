@@ -543,12 +543,12 @@
     "version": "starship 1.28.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command starship --output json",
-    "started_at": "2026-12-10T04:13:18.578862902Z",
-    "duration_ms": 252,
+    "started_at": "2026-12-14T07:51:53.293847893Z",
+    "duration_ms": 254,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

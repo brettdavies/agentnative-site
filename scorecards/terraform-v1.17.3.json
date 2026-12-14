@@ -553,12 +553,12 @@
     "version": "Terraform v1.17.3"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command terraform --output json",
-    "started_at": "2026-12-10T04:12:08.762412043Z",
-    "duration_ms": 5771,
+    "started_at": "2026-12-14T07:50:42.810581657Z",
+    "duration_ms": 5818,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

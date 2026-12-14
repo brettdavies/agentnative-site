@@ -28,8 +28,8 @@
       "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "`--format` is declared in `project close --help`, but no safe probe printed JSON (--help overrides output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -61,8 +61,8 @@
       "label": "Quiet mode available",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no option definition in --help declares --quiet or -q; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p7-quiet"
@@ -105,8 +105,8 @@
       "label": "Flags advertise env-var bindings in --help",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "2 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--format` is declared in `project close --help`, but no safe probe printed JSON (--help overrides output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -160,8 +160,8 @@
       "label": "--json / --jsonl short aliases for --output",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no --json or --jsonl short alias found. Agents and pipelines benefit from short forms alongside the canonical `--output` enum.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p2-json-aliases"
@@ -171,11 +171,55 @@
       "label": "Subcommand verbs follow community-standard names",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "6/35 subcommand(s) follow standard verb names. Non-standard: browse, codespace, discussion, gist, issue, org, pr, project, release, repo, cache, workflow, co, agent-task, alias, api, attestation, completion, copilot, event, extension, gpg-key, label, licenses, preview, ruleset, secret, ssh-key, variable. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
-      "audit_id": "p6-standard-names"
+      "audit_id": "p6-standard-names",
+      "config_hint": {
+        "files": [
+          {
+            "file": ".anc.toml",
+            "scope": "tool-repository"
+          },
+          {
+            "file": "~/.anc.toml",
+            "scope": "user"
+          }
+        ],
+        "domain_verbs": [
+          "browse",
+          "codespace",
+          "discussion",
+          "gist",
+          "issue",
+          "org",
+          "pr",
+          "project",
+          "release",
+          "repo",
+          "cache",
+          "workflow",
+          "co",
+          "agent-task",
+          "alias",
+          "api",
+          "attestation",
+          "completion",
+          "copilot",
+          "event",
+          "extension",
+          "gpg-key",
+          "label",
+          "licenses",
+          "preview",
+          "ruleset",
+          "secret",
+          "ssh-key",
+          "variable"
+        ],
+        "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
+      }
     },
     {
       "id": "p8-must-bundle-install",
@@ -215,8 +259,8 @@
       "label": "`--raw` flag for pipe-safe unformatted output",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--raw` flag advertised. MAY-tier — useful for pipelines that want to strip formatting before piping to other tools.",
       "confidence": "high",
       "tier": "may",
       "audit_id": "p2-raw-flag"
@@ -237,8 +281,8 @@
       "label": "`examples` subcommand or `--examples` flag for curated usage patterns",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `examples` subcommand or `--examples` flag found. MAY-tier — a curated usage block keeps agents from hunting through long help text.",
       "confidence": "high",
       "tier": "may",
       "audit_id": "p3-examples-subcommand"
@@ -248,8 +292,8 @@
       "label": "`--color` flag for explicit color control",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--color` flag advertised. MAY-tier — `auto|always|never` lets agents and pipelines override the TTY-based default.",
       "confidence": "high",
       "tier": "may",
       "audit_id": "p6-color-flag"
@@ -259,8 +303,8 @@
       "label": "`--verbose` flag for diagnostic escalation",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -270,8 +314,8 @@
       "label": "`--limit` / `--max-results` flag for list operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only SHOULD.",
+      "status": "warn",
+      "evidence": "list-style subcommand(s) with no limit flag in their --help: search (looked for --limit, --max-results, a --max or --top whose description names a count of returned items, or a -n that bounds a count, the options P7 accepts). SHOULD-tier: callers should be able to bound response size directly rather than scrape-then-truncate.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -281,8 +325,8 @@
       "label": "Cursor-based pagination flags for list traversal",
       "group": "P7",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only MAY.",
+      "status": "warn",
+      "evidence": "no list-style subcommand advertises a cursor flag in its --help: search (looked for --after, --before, --cursor, the names P7 accepts). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p7-cursor-pagination"
@@ -292,8 +336,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -303,8 +347,8 @@
       "label": "Rich-TUI affordance for TTY contexts",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no rich-TUI affordance detected (no `--tui`/`--interactive`/`--ui` flag, no spinner/progress/tui mention in --help). MAY-tier — rich TUI in TTY contexts is a nice-to-have, not required.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p1-rich-tui"
@@ -314,8 +358,8 @@
       "label": "Short `-h` summary differs from `--help` long form",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "`-h` and `--help` produce byte-identical output. SHOULD-tier — clap renders the short summary on `-h` and the full description on `--help` when `long_about` is set; collapsing them gives agents no concise list-level grep target.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-about-long-about"
@@ -325,8 +369,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": "every input-accepting subcommand's --help mentions stdin: audit (stdin).",
+      "status": "skip",
+      "evidence": "no input-accepting subcommand detected (process/parse/convert/transform/analyze/validate/format/lint/audit); vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -336,8 +380,8 @@
       "label": "Subcommand naming follows a consistent verb/noun convention",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "subcommand naming is inconsistent: 15 non-verb subcommand(s) (auth, codespace, discussion, gist, issue, pr, project, release, repo, skill, workflow, config, extension, label, ruleset) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -358,8 +402,8 @@
       "label": "Bad invocation exits with structured usage-error code (2)",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "bad invocation exited with code 1. The 0/1/2/77/78 convention reserves code 2 for usage errors; using a different non-zero code (often 1) blurs the distinction between usage errors and general failure.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-structured-exit-codes"
@@ -380,8 +424,8 @@
       "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; MUST applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -391,8 +435,8 @@
       "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; SHOULD applies only to CLIs that opt into the JSON contract.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -402,8 +446,8 @@
       "label": "JSON success and error envelopes share their non-payload key set",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; envelope-consistency only applies to CLIs that opt into the JSON contract.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -424,8 +468,8 @@
       "label": "Help text pairs human and `--output json` example invocations",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no paired text + `--output json` example found within 5 lines in top-level or any subcommand `--help`. Pairing keeps agents from reverse-engineering the JSON invocation from the text one.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-paired-examples"
@@ -468,8 +512,8 @@
       "label": "Read and write surfaces are both visible in subcommand list",
       "group": "P5",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no recognizable read or write subcommand verbs; the read/write distinction is unobservable from the help surface alone.",
+      "status": "warn",
+      "evidence": "read-pattern subcommand(s) present (search) but no write-pattern surface detected. If the CLI is read-only by design the MUST is satisfied vacuously; otherwise the write surface needs an agent-recognizable verb (create/add/update/set/delete/…).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -479,8 +523,8 @@
       "label": "Help text advertises TTY-aware verbosity behavior",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no TTY-aware language found in `--help`. MAY-tier — automatic verbosity reduction when stdout is piped or redirected lets agents skip the explicit `--quiet` flag. Behavioral probes cannot simulate a real TTY without a pty crate, so this audit relies on documented intent.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p7-auto-verbosity"
@@ -488,12 +532,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 36,
-    "warn": 0,
+    "pass": 14,
+    "warn": 19,
     "fail": 0,
     "opt_out": 0,
     "n_a": 0,
-    "skip": 8,
+    "skip": 11,
     "error": 0
   },
   "coverage_summary": {
@@ -514,17 +558,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "anc",
-    "binary": "anc",
-    "version": null
+    "name": "gh",
+    "binary": "gh",
+    "version": "gh version 2.107.0 (2026-12-10)"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command anc --output json",
-    "started_at": "2026-12-10T04:14:13.065898311Z",
-    "duration_ms": 148,
+    "invocation": "anc audit --command gh --output json",
+    "started_at": "2026-12-14T07:50:24.112702521Z",
+    "duration_ms": 3012,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -533,14 +577,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "anc"
+    "command": "gh"
   },
   "badge": {
     "eligible": true,
-    "score_pct": 100,
-    "embed_markdown": "[![agent-native](https://anc.dev/badge/anc.svg)](https://anc.dev/score/anc)",
-    "scorecard_url": "https://anc.dev/score/anc",
-    "badge_url": "https://anc.dev/badge/anc.svg",
+    "score_pct": 71,
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/gh.svg)](https://anc.dev/score/gh)",
+    "scorecard_url": "https://anc.dev/score/gh",
+    "badge_url": "https://anc.dev/badge/gh.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

@@ -519,12 +519,12 @@
     "version": "git version 2.56.1"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command git --output json",
-    "started_at": "2026-12-10T04:11:37.691830886Z",
-    "duration_ms": 74,
+    "started_at": "2026-12-14T07:50:08.359534928Z",
+    "duration_ms": 76,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

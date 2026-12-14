@@ -538,12 +538,12 @@
     "version": "gitleaks version 8.30.1"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command gitleaks --output json",
-    "started_at": "2026-12-10T04:11:56.322396043Z",
-    "duration_ms": 119,
+    "started_at": "2026-12-14T07:50:29.316767181Z",
+    "duration_ms": 117,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "`--output` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "`--output-format` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -106,7 +106,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "14 flag(s) found in --help but no `[env: NAME]` bindings advertised",
+      "evidence": "51 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--output` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output-format` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -171,11 +171,29 @@
       "label": "Subcommand verbs follow community-standard names",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no command block found in --help output, so no subcommands were parsed",
+      "status": "warn",
+      "evidence": "1/4 subcommand(s) follow standard verb names. Non-standard: completion, eval, eval-all. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
-      "audit_id": "p6-standard-names"
+      "audit_id": "p6-standard-names",
+      "config_hint": {
+        "files": [
+          {
+            "file": ".anc.toml",
+            "scope": "tool-repository"
+          },
+          {
+            "file": "~/.anc.toml",
+            "scope": "user"
+          }
+        ],
+        "domain_verbs": [
+          "completion",
+          "eval",
+          "eval-all"
+        ],
+        "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
+      }
     },
     {
       "id": "p8-must-bundle-install",
@@ -226,8 +244,8 @@
       "label": "`--output` advertises additional formats beyond text/json",
       "group": "P2",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`--output` / `--format` flag found but no extra format tokens detected (looked for csv, tsv, yaml, yml, toml, xml, ndjson). MAY-tier — additional formats let downstream agents pick the shape that matches their pipeline.",
+      "status": "skip",
+      "evidence": "no `--output` or `--format` flag advertised; vacuous skip for MAY-tier extra formats.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p2-more-formats"
@@ -336,8 +354,8 @@
       "label": "Subcommand naming follows a consistent verb/noun convention",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "fewer than 2 user-defined subcommands; vacuous skip for the conditional SHOULD.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -358,8 +376,8 @@
       "label": "Bad invocation exits with structured usage-error code (2)",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "bad invocation exited with code 1. The 0/1/2/77/78 convention reserves code 2 for usage errors; using a different non-zero code (often 1) blurs the distinction between usage errors and general failure.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-structured-exit-codes"
@@ -380,8 +398,8 @@
       "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; MUST applies only to CLIs that opt into the JSON contract.",
+      "status": "fail",
+      "evidence": "bad invocation under `--output-format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -391,8 +409,8 @@
       "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; SHOULD applies only to CLIs that opt into the JSON contract.",
+      "status": "warn",
+      "evidence": "errors under `--output-format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -403,7 +421,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "success-mode probe (`--help` under `--output-format json`) produced no parseable JSON; cannot compare envelope shapes.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -413,8 +431,8 @@
       "label": "Each subcommand that takes arguments ships an invocation example in its `--help`",
       "group": "P3",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no command block found in --help output, so no subcommands were parsed; the MUST applies conditionally to CLIs that use subcommands.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -435,8 +453,8 @@
       "label": "Command-list entries name the command without repeating the binary name",
       "group": "P3",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "no command block found in --help output, so no subcommands were parsed; the SHOULD applies to CLIs that list subcommands.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-unprefixed-command-list"
@@ -479,8 +497,8 @@
       "label": "Help text advertises TTY-aware verbosity behavior",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no TTY-aware language found in `--help`. MAY-tier — automatic verbosity reduction when stdout is piped or redirected lets agents skip the explicit `--quiet` flag. Behavioral probes cannot simulate a real TTY without a pty crate, so this audit relies on documented intent.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "low",
       "tier": "may",
       "audit_id": "p7-auto-verbosity"
@@ -488,12 +506,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 12,
-    "warn": 12,
-    "fail": 0,
+    "pass": 15,
+    "warn": 13,
+    "fail": 1,
     "opt_out": 0,
-    "n_a": 4,
-    "skip": 16,
+    "n_a": 3,
+    "skip": 12,
     "error": 0
   },
   "coverage_summary": {
@@ -514,17 +532,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "curl",
-    "binary": "curl",
-    "version": "curl 8.23.0 (x86_64-pc-linux-gnu) libcurl/8.23.0 OpenSSL/4.1.1 zlib/1.3.1.zlib-ng brotli/1.2.1 zstd/1.6.0 libidn2/2.3.8 libpsl/0.23.3 libssh2/1.11.1 nghttp2/1.71.0 ngtcp2/1.26.0 nghttp3/1.19.0 mit-krb5/1.22.2 OpenLDAP/2.7.2"
+    "name": "yq",
+    "binary": "yq",
+    "version": "yq (https://github.com/mikefarah/yq/) version v4.55.1"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command curl --output json",
-    "started_at": "2026-12-10T04:11:37.113278511Z",
-    "duration_ms": 127,
+    "invocation": "anc audit --command yq --output json",
+    "started_at": "2026-12-14T07:50:22.141329582Z",
+    "duration_ms": 159,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -533,14 +551,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "curl"
+    "command": "yq"
   },
   "badge": {
     "eligible": true,
-    "score_pct": 75,
-    "embed_markdown": "[![agent-native](https://anc.dev/badge/curl.svg)](https://anc.dev/score/curl)",
-    "scorecard_url": "https://anc.dev/score/curl",
-    "badge_url": "https://anc.dev/badge/curl.svg",
+    "score_pct": 74,
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/yq.svg)](https://anc.dev/score/yq)",
+    "scorecard_url": "https://anc.dev/score/yq",
+    "badge_url": "https://anc.dev/badge/yq.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

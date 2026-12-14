@@ -28,8 +28,8 @@
       "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "opt_out",
-      "evidence": "no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "`--output` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -72,8 +72,8 @@
       "label": "Handles SIGPIPE gracefully",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p6-sigpipe"
@@ -83,8 +83,8 @@
       "label": "Non-interactive by default",
       "group": "P1",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p1-non-interactive"
@@ -95,7 +95,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "evidence": "target satisfies P1 via alternative gate (help-on-bare or stdin-primary)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p1-flag-existence"
@@ -106,7 +106,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "46 flag(s) found in --help but no `[env: NAME]` bindings advertised",
+      "evidence": "14 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -127,8 +127,8 @@
       "label": "Respects NO_COLOR",
       "group": "P6",
       "layer": "behavioral",
-      "status": "fail",
-      "evidence": "output contains ANSI escape sequences despite NO_COLOR=1",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p6-no-color-behavioral"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -226,8 +226,8 @@
       "label": "`--output` advertises additional formats beyond text/json",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no `--output` or `--format` flag advertised; vacuous skip for MAY-tier extra formats.",
+      "status": "warn",
+      "evidence": "`--output` / `--format` flag found but no extra format tokens detected (looked for csv, tsv, yaml, yml, toml, xml, ndjson). MAY-tier — additional formats let downstream agents pick the shape that matches their pipeline.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p2-more-formats"
@@ -248,8 +248,8 @@
       "label": "`--color` flag for explicit color control",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--color` flag advertised. MAY-tier — `auto|always|never` lets agents and pipelines override the TTY-based default.",
       "confidence": "high",
       "tier": "may",
       "audit_id": "p6-color-flag"
@@ -259,8 +259,8 @@
       "label": "`--verbose` flag for diagnostic escalation",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -292,8 +292,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -303,8 +303,8 @@
       "label": "Rich-TUI affordance for TTY contexts",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no rich-TUI affordance detected (no `--tui`/`--interactive`/`--ui` flag, no spinner/progress/tui mention in --help). MAY-tier — rich TUI in TTY contexts is a nice-to-have, not required.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p1-rich-tui"
@@ -314,8 +314,8 @@
       "label": "Short `-h` summary differs from `--help` long form",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "`-h` and `--help` produce byte-identical output. SHOULD-tier — clap renders the short summary on `-h` and the full description on `--help` when `long_about` is set; collapsing them gives agents no concise list-level grep target.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-about-long-about"
@@ -446,8 +446,8 @@
       "label": "Operations are subcommands, not verb-shaped flags",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "top-level verb-shaped flag(s) found: --install. Operations belong under the `Commands:` block (`tool search \"q\"`), not on the flag namespace where they fight the `--help` filtering agents rely on.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-subcommand-operations"
@@ -488,18 +488,18 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 10,
-    "warn": 10,
-    "fail": 1,
-    "opt_out": 1,
-    "n_a": 5,
-    "skip": 17,
+    "pass": 12,
+    "warn": 12,
+    "fail": 0,
+    "opt_out": 0,
+    "n_a": 4,
+    "skip": 16,
     "error": 0
   },
   "coverage_summary": {
     "must": {
       "total": 28,
-      "verified": 17
+      "verified": 19
     },
     "should": {
       "total": 22,
@@ -510,22 +510,21 @@
       "verified": 10
     }
   },
-  "audience": null,
-  "audience_reason": "suppressed",
-  "audit_profile": "human-tui",
+  "audience": "agent-optimized",
+  "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "broot",
-    "binary": "broot",
-    "version": "broot 1.62.0"
+    "name": "curl",
+    "binary": "curl",
+    "version": "curl 8.24.0 (x86_64-pc-linux-gnu) libcurl/8.24.0 OpenSSL/4.1.1 zlib/1.3.1.zlib-ng brotli/1.2.1 zstd/1.6.0 libidn2/2.3.8 libpsl/0.23.3 libssh2/1.11.1 nghttp2/1.71.0 ngtcp2/1.26.0 nghttp3/1.19.0 mit-krb5/1.22.3 OpenLDAP/2.7.2"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command broot --audit-profile human-tui --output json",
-    "started_at": "2026-12-10T04:13:30.377936805Z",
-    "duration_ms": 53,
+    "invocation": "anc audit --command curl --output json",
+    "started_at": "2026-12-14T07:50:07.559782643Z",
+    "duration_ms": 143,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -534,14 +533,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "broot"
+    "command": "curl"
   },
   "badge": {
-    "eligible": false,
-    "score_pct": 68,
-    "embed_markdown": null,
-    "scorecard_url": "https://anc.dev/score/broot",
-    "badge_url": "https://anc.dev/badge/broot.svg",
+    "eligible": true,
+    "score_pct": 75,
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/curl.svg)](https://anc.dev/score/curl)",
+    "scorecard_url": "https://anc.dev/score/curl",
+    "badge_url": "https://anc.dev/badge/curl.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }
