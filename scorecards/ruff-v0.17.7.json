@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "opt_out",
-      "evidence": "no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "`--output-format` is declared in `check --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -61,8 +61,8 @@
       "label": "Quiet mode available",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no option definition in --help declares --quiet or -q; a flag named only in a usage line does not count.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p7-quiet"
@@ -72,8 +72,8 @@
       "label": "Handles SIGPIPE gracefully",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p6-sigpipe"
@@ -83,8 +83,8 @@
       "label": "Non-interactive by default",
       "group": "P1",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p1-non-interactive"
@@ -95,7 +95,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "suppressed by audit_profile: human-tui",
+      "evidence": "target satisfies P1 via alternative gate (help-on-bare or stdin-primary)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p1-flag-existence"
@@ -105,8 +105,8 @@
       "label": "Flags advertise env-var bindings in --help",
       "group": "P1",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "8 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output-format` is declared in `check --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "0/1 subcommand(s) follow standard verb names. Non-standard: completion. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "4/10 subcommand(s) follow standard verb names. Non-standard: check, rule, linter, format, server, analyze. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,7 +188,12 @@
           }
         ],
         "domain_verbs": [
-          "completion"
+          "check",
+          "rule",
+          "linter",
+          "format",
+          "server",
+          "analyze"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -264,8 +269,8 @@
       "label": "`--color` flag for explicit color control",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no `--color` flag advertised. MAY-tier — `auto|always|never` lets agents and pipelines override the TTY-based default.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "may",
       "audit_id": "p6-color-flag"
@@ -275,8 +280,8 @@
       "label": "`--verbose` flag for diagnostic escalation",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail. `-v` is declared, but its definition (`-v --version  Print the current version`) does not mean verbose.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -330,8 +335,8 @@
       "label": "Short `-h` summary differs from `--help` long form",
       "group": "P3",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "one or both of `-h` / `--help` produced empty output",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-about-long-about"
@@ -341,8 +346,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no input-accepting subcommand detected (process/parse/convert/transform/analyze/validate/format/lint/audit); vacuous skip for the conditional SHOULD.",
+      "status": "warn",
+      "evidence": "input-accepting subcommand(s) whose --help does not mention stdin or `-` as a path placeholder: analyze. Mentions it: format (stdin). SHOULD-tier: agents piping data into the tool expect stdin to work when no file arg is provided.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -352,8 +357,8 @@
       "label": "Subcommand naming follows a consistent verb/noun convention",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "fewer than 2 user-defined subcommands; vacuous skip for the conditional SHOULD.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -396,8 +401,8 @@
       "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; MUST applies only to CLIs that opt into the JSON contract.",
+      "status": "fail",
+      "evidence": "bad invocation under `check --output-format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `check --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -407,8 +412,8 @@
       "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; SHOULD applies only to CLIs that opt into the JSON contract.",
+      "status": "warn",
+      "evidence": "errors under `check --output-format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `check --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -419,7 +424,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help, or in the --help of a top-level subcommand, declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias), and a bad flag's error is not a JSON object on stdout or stderr, so the CLI's errors are not JSON by default; envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "success-mode probe (`--help` under `check --output-format json`) produced no parseable JSON; cannot compare envelope shapes. `check --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -429,8 +434,8 @@
       "label": "Each subcommand that takes arguments ships an invocation example in its `--help`",
       "group": "P3",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no subcommands responded to `--help`; nothing to inspect.",
+      "status": "fail",
+      "evidence": "subcommands missing example invocations in their `--help`: check, rule, config, linter, format, server, analyze, version. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: clean (take no arguments).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -473,8 +478,8 @@
       "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no destructive subcommands detected; MUST applies conditionally to CLIs with destructive operations.",
+      "status": "fail",
+      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: clean. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p5-force-yes"
@@ -484,8 +489,8 @@
       "label": "Read and write surfaces are both visible in subcommand list",
       "group": "P5",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no recognizable read or write subcommand verbs; the read/write distinction is unobservable from the help surface alone.",
+      "status": "warn",
+      "evidence": "write-pattern subcommand(s) present (clean) but no read-pattern surface detected. If the CLI is write-only by design the MUST is satisfied vacuously; otherwise expose the read surface with agent-recognizable verbs (list/get/show/query/find/search).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -504,18 +509,18 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 11,
-    "warn": 11,
-    "fail": 0,
-    "opt_out": 1,
-    "n_a": 4,
-    "skip": 17,
+    "pass": 17,
+    "warn": 12,
+    "fail": 3,
+    "opt_out": 0,
+    "n_a": 3,
+    "skip": 9,
     "error": 0
   },
   "coverage_summary": {
     "must": {
       "total": 28,
-      "verified": 17
+      "verified": 19
     },
     "should": {
       "total": 22,
@@ -526,22 +531,21 @@
       "verified": 10
     }
   },
-  "audience": null,
-  "audience_reason": "suppressed",
-  "audit_profile": "human-tui",
+  "audience": "agent-optimized",
+  "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "lazygit",
-    "binary": "lazygit",
-    "version": "commit=, build date=, build source=Homebrew, version=0.67.0, os=linux, arch=amd64, git version=2.56.1"
+    "name": "ruff",
+    "binary": "ruff",
+    "version": "ruff 0.17.7"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command lazygit --audit-profile human-tui --output json",
-    "started_at": "2026-12-10T04:11:54.582479559Z",
-    "duration_ms": 63,
+    "invocation": "anc audit --command ruff --output json",
+    "started_at": "2026-12-14T07:51:54.915628941Z",
+    "duration_ms": 234,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -550,14 +554,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "lazygit"
+    "command": "ruff"
   },
   "badge": {
     "eligible": true,
     "score_pct": 72,
-    "embed_markdown": "[![agent-native](https://anc.dev/badge/lazygit.svg)](https://anc.dev/score/lazygit)",
-    "scorecard_url": "https://anc.dev/score/lazygit",
-    "badge_url": "https://anc.dev/badge/lazygit.svg",
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/ruff.svg)](https://anc.dev/score/ruff)",
+    "scorecard_url": "https://anc.dev/score/ruff",
+    "badge_url": "https://anc.dev/badge/ruff.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

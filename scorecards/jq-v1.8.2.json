@@ -519,11 +519,11 @@
     "version": "jq-1.8.2"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command jq --output json",
-    "started_at": "2026-12-10T04:11:43.741911978Z",
+    "started_at": "2026-12-14T07:50:14.888801406Z",
     "duration_ms": 85,
     "platform": {
       "os": "linux",

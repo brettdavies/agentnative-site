@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "`--format` is declared in `ps --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "`--output-format` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -61,8 +61,8 @@
       "label": "Quiet mode available",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no option definition in --help declares --quiet or -q; a flag named only in a usage line does not count.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p7-quiet"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--format` is declared in `ps --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output-format` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "22/56 subcommand(s) follow standard verb names. Non-standard: ps, images, builder, checkpoint, container, context, image, manifest, network, plugin, system, volume, node, secret, service, stack, swarm, attach, commit, cp, export, import, kill, load, pause, port, rename, rmi, save, stats, tag, top, unpause, wait. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "11/23 subcommand(s) follow standard verb names. Non-standard: lock, export, tree, format, check, tool, python, pip, venv, workspace, cache, self. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,40 +188,18 @@
           }
         ],
         "domain_verbs": [
-          "ps",
-          "images",
-          "builder",
-          "checkpoint",
-          "container",
-          "context",
-          "image",
-          "manifest",
-          "network",
-          "plugin",
-          "system",
-          "volume",
-          "node",
-          "secret",
-          "service",
-          "stack",
-          "swarm",
-          "attach",
-          "commit",
-          "cp",
+          "lock",
           "export",
-          "import",
-          "kill",
-          "load",
-          "pause",
-          "port",
-          "rename",
-          "rmi",
-          "save",
-          "stats",
-          "tag",
-          "top",
-          "unpause",
-          "wait"
+          "tree",
+          "format",
+          "check",
+          "tool",
+          "python",
+          "pip",
+          "venv",
+          "workspace",
+          "cache",
+          "self"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -297,8 +275,8 @@
       "label": "`--color` flag for explicit color control",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no `--color` flag advertised. MAY-tier — `auto|always|never` lets agents and pipelines override the TTY-based default.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "may",
       "audit_id": "p6-color-flag"
@@ -308,8 +286,8 @@
       "label": "`--verbose` flag for diagnostic escalation",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail. `-v` is declared, but its definition (`-v, --version  Print version information and quit`) does not mean verbose.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -319,8 +297,8 @@
       "label": "`--limit` / `--max-results` flag for list operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": "every list-style subcommand advertises a limit flag: search (--limit).",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -330,8 +308,8 @@
       "label": "Cursor-based pagination flags for list traversal",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no list-style subcommand advertises a cursor flag in its --help: search (looked for --after, --before, --cursor, the names P7 accepts). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only MAY.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p7-cursor-pagination"
@@ -374,8 +352,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no input-accepting subcommand detected (process/parse/convert/transform/analyze/validate/format/lint/audit); vacuous skip for the conditional SHOULD.",
+      "status": "warn",
+      "evidence": "input-accepting subcommand(s) whose --help does not mention stdin or `-` as a path placeholder: format, audit. SHOULD-tier: agents piping data into the tool expect stdin to work when no file arg is provided.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -386,7 +364,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "subcommand naming is inconsistent: 14 non-verb subcommand(s) (builder, container, context, image, manifest, network, plugin, volume, config, node, secret, service, stack, swarm) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
+      "evidence": "subcommand naming is inconsistent: 5 non-verb subcommand(s) (tool, python, pip, workspace, self) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -407,8 +385,8 @@
       "label": "Bad invocation exits with structured usage-error code (2)",
       "group": "P2",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "bad invocation exited with code 125. The 0/1/2/77/78 convention reserves code 2 for usage errors; using a different non-zero code (often 1) blurs the distinction between usage errors and general failure.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-structured-exit-codes"
@@ -430,7 +408,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "bad invocation under `ps --format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `ps --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "bad invocation under `version --output-format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -441,7 +419,7 @@
       "group": "P4",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "errors under `ps --format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `ps --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "errors under `version --output-format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -452,7 +430,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "success-mode probe (`--help` under `ps --format json`) produced no parseable JSON; cannot compare envelope shapes. `ps --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "success-mode probe (`--help` under `version --output-format json`) produced no parseable JSON; cannot compare envelope shapes. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -463,7 +441,7 @@
       "group": "P3",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "subcommands missing example invocations in their `--help`: login, logout, search, version, builder, checkpoint, container, context, image, network, plugin, system, volume, config, node, secret, service, stack, swarm, inspect. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block.",
+      "evidence": "subcommands missing example invocations in their `--help`: auth, run, init, add, remove, version, sync, lock, export, tree, format, check, audit, tool, python, pip, venv, build, publish, workspace, cache, self. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -506,8 +484,8 @@
       "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "fail",
+      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: remove. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally. In `remove`, `-f` is declared, but its definition (`-f, --find-links <FIND_LINKS>  Locations to search for candidate distributions, in addition to those found in the registry indexes [env: UV_FIND_LINKS]`) does not mean force or yes.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p5-force-yes"
@@ -517,8 +495,8 @@
       "label": "Read and write surfaces are both visible in subcommand list",
       "group": "P5",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "write-pattern subcommand(s) present (add, remove) but no read-pattern surface detected. If the CLI is write-only by design the MUST is satisfied vacuously; otherwise expose the read surface with agent-recognizable verbs (list/get/show/query/find/search).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -537,12 +515,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 15,
-    "warn": 16,
-    "fail": 2,
+    "pass": 16,
+    "warn": 13,
+    "fail": 3,
     "opt_out": 0,
     "n_a": 3,
-    "skip": 8,
+    "skip": 9,
     "error": 0
   },
   "coverage_summary": {
@@ -563,17 +541,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "docker",
-    "binary": "docker",
-    "version": "Docker version 29.10.1, build c48360f51c"
+    "name": "uv",
+    "binary": "uv",
+    "version": "uv 0.13.15 (Homebrew 2026-12-12 x86_64-unknown-linux-gnu)"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command docker --output json",
-    "started_at": "2026-12-10T04:12:01.527788743Z",
-    "duration_ms": 1296,
+    "invocation": "anc audit --command uv --output json",
+    "started_at": "2026-12-14T07:51:54.040731727Z",
+    "duration_ms": 375,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -582,14 +560,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "docker"
+    "command": "uv"
   },
   "badge": {
     "eligible": true,
     "score_pct": 70,
-    "embed_markdown": "[![agent-native](https://anc.dev/badge/docker.svg)](https://anc.dev/score/docker)",
-    "scorecard_url": "https://anc.dev/score/docker",
-    "badge_url": "https://anc.dev/badge/docker.svg",
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/uv.svg)](https://anc.dev/score/uv)",
+    "scorecard_url": "https://anc.dev/score/uv",
+    "badge_url": "https://anc.dev/badge/uv.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

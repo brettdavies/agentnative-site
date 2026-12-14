@@ -519,11 +519,11 @@
     "version": "rsync  version 3.5.2  protocol version 33"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command rsync --output json",
-    "started_at": "2026-12-10T04:11:40.216856851Z",
+    "started_at": "2026-12-14T07:50:11.316744242Z",
     "duration_ms": 126,
     "platform": {
       "os": "linux",

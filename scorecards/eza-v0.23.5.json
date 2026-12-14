@@ -519,11 +519,11 @@
     "version": "eza eza - A modern, maintained replacement for ls"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command eza --output json",
-    "started_at": "2026-12-10T04:11:45.305485985Z",
+    "started_at": "2026-12-14T07:50:15.988980909Z",
     "duration_ms": 85,
     "platform": {
       "os": "linux",

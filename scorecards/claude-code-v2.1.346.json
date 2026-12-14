@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "`--output-format` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "`--output-format` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -61,8 +61,8 @@
       "label": "Quiet mode available",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no option definition in --help declares --quiet or -q; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p7-quiet"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--output-format` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output-format` is declared in --help, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "11/23 subcommand(s) follow standard verb names. Non-standard: lock, export, tree, format, check, tool, python, pip, venv, workspace, cache, self. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "5/16 subcommand(s) follow standard verb names. Non-standard: accept-program, agents, attach, auto-mode, gateway, import, mcp, purge, respawn, setup-token, ultrareview. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,18 +188,17 @@
           }
         ],
         "domain_verbs": [
-          "lock",
-          "export",
-          "tree",
-          "format",
-          "check",
-          "tool",
-          "python",
-          "pip",
-          "venv",
-          "workspace",
-          "cache",
-          "self"
+          "accept-program",
+          "agents",
+          "attach",
+          "auto-mode",
+          "gateway",
+          "import",
+          "mcp",
+          "purge",
+          "respawn",
+          "setup-token",
+          "ultrareview"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -275,8 +274,8 @@
       "label": "`--color` flag for explicit color control",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--color` flag advertised. MAY-tier — `auto|always|never` lets agents and pipelines override the TTY-based default.",
       "confidence": "high",
       "tier": "may",
       "audit_id": "p6-color-flag"
@@ -319,8 +318,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -330,8 +329,8 @@
       "label": "Rich-TUI affordance for TTY contexts",
       "group": "P1",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no rich-TUI affordance detected (no `--tui`/`--interactive`/`--ui` flag, no spinner/progress/tui mention in --help). MAY-tier — rich TUI in TTY contexts is a nice-to-have, not required.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p1-rich-tui"
@@ -352,8 +351,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "input-accepting subcommand(s) whose --help does not mention stdin or `-` as a path placeholder: format, audit. SHOULD-tier: agents piping data into the tool expect stdin to work when no file arg is provided.",
+      "status": "skip",
+      "evidence": "no input-accepting subcommand detected (process/parse/convert/transform/analyze/validate/format/lint/audit); vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -364,7 +363,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "subcommand naming is inconsistent: 5 non-verb subcommand(s) (tool, python, pip, workspace, self) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
+      "evidence": "subcommand naming is inconsistent: 2 non-verb subcommand(s) (auth, mcp) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -385,8 +384,8 @@
       "label": "Bad invocation exits with structured usage-error code (2)",
       "group": "P2",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "bad invocation exited with code 1. The 0/1/2/77/78 convention reserves code 2 for usage errors; using a different non-zero code (often 1) blurs the distinction between usage errors and general failure.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-structured-exit-codes"
@@ -396,8 +395,8 @@
       "label": "Error messages include a hint or remediation phrase",
       "group": "P4",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "fail",
+      "evidence": "stderr lacks a hint phrase. Looked for one of: try , use , expected , did you mean, see , run , for more, tip:, help:, hint:, suggestion:, available . Error messages must name what to do next, not just the symptom.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p4-actionable-errors"
@@ -408,7 +407,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "bad invocation under `version --output-format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "bad invocation under `--output-format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -419,7 +418,7 @@
       "group": "P4",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "errors under `version --output-format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "errors under `--output-format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -430,7 +429,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "success-mode probe (`--help` under `version --output-format json`) produced no parseable JSON; cannot compare envelope shapes. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "success-mode probe (`--help` under `--output-format json`) produced no parseable JSON; cannot compare envelope shapes.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -441,7 +440,7 @@
       "group": "P3",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "subcommands missing example invocations in their `--help`: auth, run, init, add, remove, version, sync, lock, export, tree, format, check, audit, tool, python, pip, venv, build, publish, workspace, cache, self. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block.",
+      "evidence": "subcommands missing example invocations in their `--help`: accept-program, agents, attach, auth, auto-mode, gateway, import, install, logs, mcp, purge, respawn, rm, ultrareview. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: doctor, setup-token (take no arguments).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -485,7 +484,7 @@
       "group": "P5",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: remove. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally. In `remove`, `-f` is declared, but its definition (`-f, --find-links <FIND_LINKS>  Locations to search for candidate distributions, in addition to those found in the registry indexes [env: UV_FIND_LINKS]`) does not mean force or yes.",
+      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: rm. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p5-force-yes"
@@ -496,7 +495,7 @@
       "group": "P5",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "write-pattern subcommand(s) present (add, remove) but no read-pattern surface detected. If the CLI is write-only by design the MUST is satisfied vacuously; otherwise expose the read surface with agent-recognizable verbs (list/get/show/query/find/search).",
+      "evidence": "write-pattern subcommand(s) present (purge, rm) but no read-pattern surface detected. If the CLI is write-only by design the MUST is satisfied vacuously; otherwise expose the read surface with agent-recognizable verbs (list/get/show/query/find/search).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -506,8 +505,8 @@
       "label": "Help text advertises TTY-aware verbosity behavior",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no TTY-aware language found in `--help`. MAY-tier — automatic verbosity reduction when stdout is piped or redirected lets agents skip the explicit `--quiet` flag. Behavioral probes cannot simulate a real TTY without a pty crate, so this audit relies on documented intent.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "low",
       "tier": "may",
       "audit_id": "p7-auto-verbosity"
@@ -515,12 +514,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 16,
-    "warn": 13,
-    "fail": 3,
+    "pass": 15,
+    "warn": 12,
+    "fail": 4,
     "opt_out": 0,
     "n_a": 3,
-    "skip": 9,
+    "skip": 10,
     "error": 0
   },
   "coverage_summary": {
@@ -541,17 +540,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "uv",
-    "binary": "uv",
-    "version": "uv 0.13.13 (Homebrew 2026-12-04 x86_64-unknown-linux-gnu)"
+    "name": "claude",
+    "binary": "claude",
+    "version": "2.1.346 (Claude Code)"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command uv --output json",
-    "started_at": "2026-12-10T04:13:19.269395069Z",
-    "duration_ms": 374,
+    "invocation": "anc audit --command claude --output json",
+    "started_at": "2026-12-14T07:52:11.186074521Z",
+    "duration_ms": 1135,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -560,14 +559,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "uv"
+    "command": "claude"
   },
   "badge": {
-    "eligible": true,
-    "score_pct": 70,
-    "embed_markdown": "[![agent-native](https://anc.dev/badge/uv.svg)](https://anc.dev/score/uv)",
-    "scorecard_url": "https://anc.dev/score/uv",
-    "badge_url": "https://anc.dev/badge/uv.svg",
+    "eligible": false,
+    "score_pct": 68,
+    "embed_markdown": null,
+    "scorecard_url": "https://anc.dev/score/claude",
+    "badge_url": "https://anc.dev/badge/claude.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

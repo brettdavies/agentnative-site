@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "opt_out",
-      "evidence": "no option definition in --help, or in the --help of the 6 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "no option definition in --help, in the --help of the 6 subcommands read, or in the --help of the 2 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 6 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, in the --help of the 6 subcommands read, or in the --help of the 2 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -536,12 +536,12 @@
     "version": "datasette, version 0.65.7"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command datasette --output json",
-    "started_at": "2026-12-10T04:13:51.318342159Z",
-    "duration_ms": 9031,
+    "started_at": "2026-12-14T07:52:27.761131828Z",
+    "duration_ms": 9744,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

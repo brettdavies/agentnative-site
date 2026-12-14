@@ -6,8 +6,8 @@
       "label": "Help flag produces useful output",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "--help output exists but no examples section detected",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p3-help"
@@ -28,8 +28,8 @@
       "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "opt_out",
-      "evidence": "no option definition in --help, or in the --help of the 34 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "no option definition in --help, or in the --help of the 1 subcommand read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -106,7 +106,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "2 flag(s) found in --help but no `[env: NAME]` bindings advertised",
+      "evidence": "8 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 34 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 1 subcommand read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "6/35 subcommand(s) follow standard verb names. Non-standard: browse, codespace, discussion, gist, issue, org, pr, project, release, repo, cache, workflow, co, agent-task, alias, api, attestation, completion, copilot, event, extension, gpg-key, label, licenses, preview, ruleset, secret, ssh-key, variable. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "0/2 subcommand(s) follow standard verb names. Non-standard: docs, complete. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,35 +188,8 @@
           }
         ],
         "domain_verbs": [
-          "browse",
-          "codespace",
-          "discussion",
-          "gist",
-          "issue",
-          "org",
-          "pr",
-          "project",
-          "release",
-          "repo",
-          "cache",
-          "workflow",
-          "co",
-          "agent-task",
-          "alias",
-          "api",
-          "attestation",
-          "completion",
-          "copilot",
-          "event",
-          "extension",
-          "gpg-key",
-          "label",
-          "licenses",
-          "preview",
-          "ruleset",
-          "secret",
-          "ssh-key",
-          "variable"
+          "docs",
+          "complete"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -226,9 +199,9 @@
       "label": "Skill bundle has install path (`tool skill install [<host>]`)",
       "group": "P8",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
-      "confidence": "medium",
+      "status": "n_a",
+      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
+      "confidence": "high",
       "tier": "must",
       "audit_id": "p8-bundle-install"
     },
@@ -237,8 +210,8 @@
       "label": "`skill install --all` for multi-runtime install",
       "group": "P8",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "n_a",
+      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p8-install-all"
@@ -248,8 +221,8 @@
       "label": "`skill update` / `skill upgrade` for bundle refresh",
       "group": "P8",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "n_a",
+      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p8-bundle-update"
@@ -304,7 +277,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail.",
+      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail. `-v` is declared, but its definition (`-v, --version  Show version number [boolean]`) does not mean verbose.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -314,8 +287,8 @@
       "label": "`--limit` / `--max-results` flag for list operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "list-style subcommand(s) with no limit flag in their --help: search (looked for --limit, --max-results, a --max or --top whose description names a count of returned items, or a -n that bounds a count, the options P7 accepts). SHOULD-tier: callers should be able to bound response size directly rather than scrape-then-truncate.",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -325,8 +298,8 @@
       "label": "Cursor-based pagination flags for list traversal",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no list-style subcommand advertises a cursor flag in its --help: search (looked for --after, --before, --cursor, the names P7 accepts). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only MAY.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p7-cursor-pagination"
@@ -336,8 +309,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -380,8 +353,8 @@
       "label": "Subcommand naming follows a consistent verb/noun convention",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "subcommand naming is inconsistent: 15 non-verb subcommand(s) (auth, codespace, discussion, gist, issue, pr, project, release, repo, skill, workflow, config, extension, label, ruleset) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
+      "status": "skip",
+      "evidence": "fewer than 2 user-defined subcommands; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -413,8 +386,8 @@
       "label": "Error messages include a hint or remediation phrase",
       "group": "P4",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "fail",
+      "evidence": "stderr lacks a hint phrase. Looked for one of: try , use , expected , did you mean, see , run , for more, tip:, help:, hint:, suggestion:, available . Error messages must name what to do next, not just the symptom.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p4-actionable-errors"
@@ -457,8 +430,8 @@
       "label": "Each subcommand that takes arguments ships an invocation example in its `--help`",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "fail",
+      "evidence": "subcommands missing example invocations in their `--help`: docs. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -479,8 +452,8 @@
       "label": "Command-list entries name the command without repeating the binary name",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "command-list entries repeat the binary name `wrangler`: `wrangler docs [search..]`, `wrangler complete [shell]`. Drop the prefix so a reader or agent scanning the block gets the command token directly instead of reconstructing it from a repeated binary name.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-unprefixed-command-list"
@@ -512,8 +485,8 @@
       "label": "Read and write surfaces are both visible in subcommand list",
       "group": "P5",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "read-pattern subcommand(s) present (search) but no write-pattern surface detected. If the CLI is read-only by design the MUST is satisfied vacuously; otherwise the write surface needs an agent-recognizable verb (create/add/update/set/delete/…).",
+      "status": "skip",
+      "evidence": "no recognizable read or write subcommand verbs; the read/write distinction is unobservable from the help surface alone.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -532,12 +505,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 14,
-    "warn": 19,
-    "fail": 0,
+    "pass": 9,
+    "warn": 15,
+    "fail": 2,
     "opt_out": 1,
-    "n_a": 1,
-    "skip": 9,
+    "n_a": 4,
+    "skip": 13,
     "error": 0
   },
   "coverage_summary": {
@@ -558,17 +531,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "gh",
-    "binary": "gh",
-    "version": "gh version 2.106.1 (2026-12-03)"
+    "name": "wrangler",
+    "binary": "wrangler",
+    "version": "4.173.1"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command gh --output json",
-    "started_at": "2026-12-10T04:11:52.834794268Z",
-    "duration_ms": 1292,
+    "invocation": "anc audit --command wrangler --output json",
+    "started_at": "2026-12-14T07:50:51.244176136Z",
+    "duration_ms": 5104,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -577,14 +550,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "gh"
+    "command": "wrangler"
   },
   "badge": {
     "eligible": false,
-    "score_pct": 69,
+    "score_pct": 61,
     "embed_markdown": null,
-    "scorecard_url": "https://anc.dev/score/gh",
-    "badge_url": "https://anc.dev/badge/gh.svg",
+    "scorecard_url": "https://anc.dev/score/wrangler",
+    "badge_url": "https://anc.dev/badge/wrangler.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

@@ -519,12 +519,12 @@
     "version": "mlr 6.24.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command mlr --output json",
-    "started_at": "2026-12-10T04:11:49.804853273Z",
-    "duration_ms": 144,
+    "started_at": "2026-12-14T07:50:20.76342707Z",
+    "duration_ms": 146,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

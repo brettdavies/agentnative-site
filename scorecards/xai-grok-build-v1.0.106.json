@@ -551,12 +551,12 @@
     "version": "grok 1.0.106 (f5c6f2a85b5a) [stable]"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command grok --output json",
-    "started_at": "2026-12-10T04:00:17.023518097Z",
-    "duration_ms": 1421,
+    "started_at": "2026-12-14T07:39:37.377296332Z",
+    "duration_ms": 1524,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

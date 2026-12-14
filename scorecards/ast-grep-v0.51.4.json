@@ -28,8 +28,8 @@
       "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "`--output` is declared in `convert --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "status": "opt_out",
+      "evidence": "no option definition in --help, in the --help of the 6 subcommands read, or in the --help of the 4 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count. In `scan`, `--format` is declared, but its definition does not name json, and P2 counts it as an output flag only when it does.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -106,7 +106,7 @@
       "group": "P1",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "2 flag(s) found in --help but no `[env: NAME]` bindings advertised",
+      "evidence": "4 flag(s) found in --help but no `[env: NAME]` bindings advertised",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-env-hints"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--output` is declared in `convert --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "status": "n_a",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, in the --help of the 6 subcommands read, or in the --help of the 4 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count. In `scan`, `--format` is declared, but its definition does not name json, and P2 counts it as an output flag only when it does.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "4/47 subcommand(s) follow standard verb names. Non-standard: add-column, add-foreign-key, add-foreign-keys, add-geometry-column, analyze, analyze-tables, bulk, convert, create-database, create-index, create-spatial-index, create-table, create-view, disable-fts, disable-wal, drop-index, drop-table, drop-view, dump, duplicate, enable-counts, enable-fts, enable-wal, extract, index-foreign-keys, indexes, insert, insert-files, memory, migrate, optimize, plugins, populate-fts, rebuild-fts, rename-table, reset-counts, rows, tables, transform, triggers, upsert, vacuum, views. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "4/8 subcommand(s) follow standard verb names. Non-standard: scan, new, lsp, outline. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,49 +188,10 @@
           }
         ],
         "domain_verbs": [
-          "add-column",
-          "add-foreign-key",
-          "add-foreign-keys",
-          "add-geometry-column",
-          "analyze",
-          "analyze-tables",
-          "bulk",
-          "convert",
-          "create-database",
-          "create-index",
-          "create-spatial-index",
-          "create-table",
-          "create-view",
-          "disable-fts",
-          "disable-wal",
-          "drop-index",
-          "drop-table",
-          "drop-view",
-          "dump",
-          "duplicate",
-          "enable-counts",
-          "enable-fts",
-          "enable-wal",
-          "extract",
-          "index-foreign-keys",
-          "indexes",
-          "insert",
-          "insert-files",
-          "memory",
-          "migrate",
-          "optimize",
-          "plugins",
-          "populate-fts",
-          "rebuild-fts",
-          "rename-table",
-          "reset-counts",
-          "rows",
-          "tables",
-          "transform",
-          "triggers",
-          "upsert",
-          "vacuum",
-          "views"
+          "scan",
+          "new",
+          "lsp",
+          "outline"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -328,8 +289,8 @@
       "label": "`--limit` / `--max-results` flag for list operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": "every list-style subcommand advertises a limit flag: search (--limit).",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -339,8 +300,8 @@
       "label": "Cursor-based pagination flags for list traversal",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no list-style subcommand advertises a cursor flag in its --help: search (looked for --after, --before, --cursor, the names P7 accepts). MAY-tier: cursor pagination lets agents traverse large result sets without re-scanning earlier pages.",
+      "status": "skip",
+      "evidence": "no list-style subcommand detected (list/ls/search/query/find, or a show/get whose summary describes several results); vacuous skip for the list-only MAY.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p7-cursor-pagination"
@@ -350,8 +311,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -372,8 +333,8 @@
       "label": "Short `-h` summary differs from `--help` long form",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`-h` and `--help` produce byte-identical output. SHOULD-tier — clap renders the short summary on `-h` and the full description on `--help` when `long_about` is set; collapsing them gives agents no concise list-level grep target.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-about-long-about"
@@ -383,8 +344,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "input-accepting subcommand(s) whose --help does not mention stdin or `-` as a path placeholder: analyze, transform. Mentions it: convert (standard input). SHOULD-tier: agents piping data into the tool expect stdin to work when no file arg is provided.",
+      "status": "skip",
+      "evidence": "no input-accepting subcommand detected (process/parse/convert/transform/analyze/validate/format/lint/audit); vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -472,7 +433,7 @@
       "group": "P3",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "subcommands missing example invocations in their `--help`: add-geometry-column, bulk, create-spatial-index, duplicate, install, rename-table, uninstall, upsert. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: plugins (take no arguments).",
+      "evidence": "subcommands missing example invocations in their `--help`: run, scan, test, new, outline. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: lsp (take no arguments).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -515,8 +476,8 @@
       "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
-      "status": "fail",
-      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: drop-index, drop-table, drop-view, reset-counts. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally.",
+      "status": "skip",
+      "evidence": "no destructive subcommands detected; MUST applies conditionally to CLIs with destructive operations.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p5-force-yes"
@@ -526,8 +487,8 @@
       "label": "Read and write surfaces are both visible in subcommand list",
       "group": "P5",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "skip",
+      "evidence": "no recognizable read or write subcommand verbs; the read/write distinction is unobservable from the help surface alone.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p5-read-write-distinction"
@@ -546,12 +507,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 14,
-    "warn": 16,
-    "fail": 2,
-    "opt_out": 0,
-    "n_a": 3,
-    "skip": 9,
+    "pass": 15,
+    "warn": 11,
+    "fail": 1,
+    "opt_out": 1,
+    "n_a": 4,
+    "skip": 12,
     "error": 0
   },
   "coverage_summary": {
@@ -572,17 +533,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "sqlite-utils",
-    "binary": "sqlite-utils",
-    "version": "sqlite-utils, version 4.2.2"
+    "name": "sg",
+    "binary": "sg",
+    "version": "ast-grep 0.51.4"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command sqlite-utils --output json",
-    "started_at": "2026-12-10T04:14:00.911804432Z",
-    "duration_ms": 9029,
+    "invocation": "anc audit --command sg --output json",
+    "started_at": "2026-12-14T07:50:14.230074127Z",
+    "duration_ms": 193,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -591,14 +552,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "sqlite-utils"
+    "command": "sg"
   },
   "badge": {
-    "eligible": false,
-    "score_pct": 69,
-    "embed_markdown": null,
-    "scorecard_url": "https://anc.dev/score/sqlite-utils",
-    "badge_url": "https://anc.dev/badge/sqlite-utils.svg",
+    "eligible": true,
+    "score_pct": 73,
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/sg.svg)](https://anc.dev/score/sg)",
+    "scorecard_url": "https://anc.dev/score/sg",
+    "badge_url": "https://anc.dev/badge/sg.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }
