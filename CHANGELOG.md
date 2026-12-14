@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797273852-g31df6e9] - 2026-12-14
+
+### Changed
+
+- Change `/privacy` to say that requests for agent-facing resources (`llms.txt`, `llms-full.txt`, markdown pages, MCP server cards and MCP calls) are counted per day by client class and tool name, kept 90 days, with no address, path or User-Agent text. by @brettdavies in [#677](https://github.com/brettdavies/agentnative-site/pull/677)
+
+**Full Changelog**: [v0.0.1797266070-g6978aa4...v0.0.1797273852-g31df6e9](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797266070-g6978aa4...v0.0.1797273852-g31df6e9)
+
 ## [0.0.1797266070-g6978aa4] - 2026-12-14
 
 ### Changed
