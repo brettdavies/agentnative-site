@@ -71,6 +71,10 @@
 #
 # Environment:
 #   PRODUCTION_URL       Production origin the build gate reads /skill.json from (default: https://anc.dev)
+#   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
+#                        Not read: the gates read the service token from 1Password. Exported, they make
+#                        the script restart without them in its environment, with one notice line on
+#                        stderr, so no child can read them
 #
 # Exit codes:
 #   0 = all gates passed (or skipped with reason)
@@ -91,31 +95,39 @@ set -euo pipefail
 # this script assigns it.
 { set +ax; } 2>/dev/null
 
-# Un-exported before the first child starts, so no child's environment holds them. Each
-# gate reads the token from 1Password and gives it only to the child that needs it.
-export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
 # A name the caller exports stays exported when assigned, and these hold the token.
 export -n ACCESS_HEADERS cid csec
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Shared output helpers, gate counters, dependency checks ------------------
+#
+# Each gate reads the token from 1Password and gives it only to the child that
+# needs it. _lib.sh comes first, by parameter expansion rather than dirname,
+# because sourcing it restarts this script without a token the caller exported,
+# which would otherwise stay readable in this process's /proc/<pid>/environ, and
+# no child may start before that.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
+# shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
+. "$RELEASE_DIR/_lib.sh"
+
+# An older _lib.sh takes --with-access-token for the script to delegate to, runs
+# nothing, and reports no failure, and one without take_access_token leaves the
+# Access token in the environment.
+declare -F take_access_token surface_reachable >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
+
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
 # CF Service Token - Staging CLI (agentnative-site)
 readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
 readonly DEFAULT_LOCAL_URL="http://localhost:8787"
 readonly SKILL_TREE="skill/agent-native-cli"
 PRODUCTION_URL="${PRODUCTION_URL:-https://anc.dev}"
-
-# Shared output helpers, gate counters, dependency checks ------------------
-
-. "$REPO_ROOT/scripts/release/_lib.sh"
-
-# An older _lib.sh takes --with-access-token for the script to delegate to, runs
-# nothing, and reports no failure.
-declare -F surface_reachable >/dev/null || {
-  echo "scripts/release/_lib.sh is older than this script" >&2
-  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
-  exit 2
-}
 
 . "$REPO_ROOT/scripts/release/skill-hash.sh"
 
@@ -745,8 +757,7 @@ gate_do_smoke() {
 
 # Thin wrapper around scripts/release/mcp-smoke.sh, which holds the actual
 # gate logic and is shared with postflight.sh. Target picked via $ENV.
-#   - staging: mcp-smoke.sh gets the service token from 1Password in its
-#     environment.
+#   - staging: mcp-smoke.sh gets the service token from 1Password on a pipe.
 #   - local:   no auth; we verify $ENV_URL reachability before delegating.
 gate_mcp() {
   require_bin curl
@@ -768,7 +779,7 @@ gate_mcp() {
   fi
 
   # Staging: stage CF Access from 1Password and delegate. The locals carry the names
-  # --with-access-token exports.
+  # --with-access-token hands over.
   local CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
   CF_ACCESS_CLIENT_ID=$(read_op_field "$OP_ITEM_TOKEN" client_id) || true
   CF_ACCESS_CLIENT_SECRET=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || true

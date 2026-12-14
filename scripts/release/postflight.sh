@@ -66,6 +66,13 @@
 #   --staging-url <url>      Staging URL (default: STAGING_URL_DEFAULT from release.env)
 #   --prod-url <url>         Prod URL (default: PROD_URL_DEFAULT from release.env)
 #
+# Environment:
+#   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
+#                            Access service token for staging, read from 1Password when unset.
+#                            Exported, they make the script restart without them in its
+#                            environment, with one notice line on stderr, so no child can read
+#                            them; the MCP smoke gets them on a pipe
+#
 # Exit codes:
 #   0 = all gates passed (or skipped with reason)
 #   1 = one or more gates failed
@@ -81,28 +88,35 @@ set -euo pipefail
 # this script assigns it.
 { set +ax; } 2>/dev/null
 
-# Un-exported before the first child starts, so no child's environment holds them.
-# delegate_to_subscript --with-access-token re-exports them for the MCP smoke alone.
-export -n CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
 # A name the caller exports stays exported when assigned, and this one holds the token.
 export -n ACCESS_HEADERS
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-readonly REPO_ROOT
-# CF Service Token - Staging CLI (agentnative-site)
-readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
-
 # Shared output helpers, gate counters, dependency checks ------------------
-
-. "$REPO_ROOT/scripts/release/_lib.sh"
+#
+# _lib.sh comes first, by parameter expansion rather than dirname, because sourcing
+# it takes an exported Access service token out of this process's environment, and
+# no child may start before that. delegate_to_subscript --with-access-token hands
+# the token to the MCP smoke on a pipe.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
+# shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
+. "$RELEASE_DIR/_lib.sh"
 
 # An older _lib.sh takes --with-access-token for the script to delegate to, runs
-# nothing, and reports no failure.
-declare -F surface_reachable >/dev/null || {
+# nothing, and reports no failure, and one without take_access_token leaves the
+# Access token in the environment.
+declare -F take_access_token surface_reachable >/dev/null || {
   echo "scripts/release/_lib.sh is older than this script" >&2
   echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
   exit 2
 }
+
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
+readonly REPO_ROOT
+# CF Service Token - Staging CLI (agentnative-site)
+readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
 
 . "$REPO_ROOT/scripts/release/skill-hash.sh"
 
@@ -190,15 +204,15 @@ case "$ENV" in
     ;;
 esac
 [[ -n "$ENV_URL" ]] || {
-  echo "no $ENV URL: pass --${ENV}-url or set ${ENV^^}_URL_DEFAULT in scripts/release/release.env" >&2
+  echo "no $ENV URL: pass --${ENV}-url or set $(printf '%s' "$ENV" | tr '[:lower:]' '[:upper:]')_URL_DEFAULT in scripts/release/release.env" >&2
   exit 2
 }
 
 # Auth setup (staging only). Holds the CF Access service token, from the exported
 # variables or 1Password, in ACCESS_HEADERS as curl config lines. ecurl hands those to
 # curl through a process substitution, because an EXIT trap cannot clean up a file after
-# a SIGKILL, and config lines never reach argv. mcp-smoke.sh gets the values in its
-# environment, from gate_mcp.
+# a SIGKILL, and config lines never reach argv. mcp-smoke.sh gets the values on a pipe,
+# from gate_mcp.
 
 ACCESS_HEADERS=""
 FETCH_BODY=$(mktemp)
@@ -412,9 +426,8 @@ gate_pages() {
   fi
 
   # The smoke reads the token from its environment, so the subshell that becomes
-  # it re-exports the values, the way delegate_to_subscript does for the MCP smoke.
-  # Its exit 2 (a target it will not send credentials to) says nothing about the
-  # surface, so it reads as a skip rather than a broken signal.
+  # it exports the values. Its exit 2 (a target it will not send credentials to)
+  # says nothing about the surface, so it reads as a skip rather than a broken signal.
   local signal_output signal_status=0
   signal_output=$(
     ((ENV_AUTH_NEEDED == 0)) || export CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
@@ -686,7 +699,7 @@ gate_backport() {
   local slug_re subject_re hit
   # shellcheck disable=SC2016  # a sed bracket expression; `$` is a literal to escape
   slug_re=$(printf '%s' "$slug" | sed 's/[][\\.*^$()+?{}|]/\\&/g')
-  subject_re="^chore\\(release\\): (sync dev after ${slug_re}([[:space:]]|\$)|backport ${slug_re} artifacts to dev)"
+  subject_re="^chore\\(release\\): (sync dev after ${slug_re}([[:space:]]|\$)|backport ${slug_re} artifacts to dev([[:space:]]|\$))"
   hit=""
   if git -C "$REPO_ROOT" rev-parse --verify --quiet origin/dev >/dev/null; then
     hit=$(grep -E -m 1 -- "$subject_re" \

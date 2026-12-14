@@ -391,8 +391,10 @@ service token from 1Password and delegates to
 it skips the auth staging and delegates to `scripts/release/mcp-smoke.sh http://localhost:8787` after a reachability
 check. The same `mcp-smoke.sh` is invoked by `scripts/release/postflight.sh --env staging mcp` (staging Worker, CF
 Access service-token headers also auto-staged from 1Password) and by `scripts/release/postflight.sh --env prod mcp`
-(`anc.dev`, no auth). The only differences between callers are the base URL and the env-driven auth headers when
-targeting staging.
+(`anc.dev`, no auth). The only differences between callers are the base URL and, against staging, the service token,
+which the orchestrator hands `mcp-smoke.sh` on a pipe rather than in its environment. A token exported to
+`preflight.sh` is not read: the script restarts without it in its environment, with one notice line on stderr, before
+it starts anything.
 
 The curl recipes below show the **staging** shape (with CF Access headers). For the **local** shape, drop the two
 `CF-Access-Client-*` header lines and replace the staging URL with `http://localhost:8787`.
