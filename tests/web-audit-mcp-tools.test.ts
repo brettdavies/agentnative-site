@@ -496,6 +496,19 @@ describe('a local, private, or internal target', () => {
       expect(res.result?.isError).toBe(true);
       expect(res.result?.content?.[0].text).toBe('scheme ftp: is not http(s)');
     });
+
+    test(`${tool} keeps the bare reason for a URL with credentials, as POST /api/score does`, async () => {
+      const env = await makeEnv();
+      const answers: Array<{ url: string; isError: boolean | undefined; text: string | undefined }> = [];
+      for (const url of ['https://user:pw@localhost:3000/', 'https://admin@intranet/']) {
+        const res = await callTool(env, tool, { url });
+        answers.push({ url, isError: res.result?.isError, text: res.result?.content?.[0].text });
+      }
+      expect(answers).toEqual([
+        { url: 'https://user:pw@localhost:3000/', isError: true, text: 'blocked: localhost is not a public host' },
+        { url: 'https://admin@intranet/', isError: true, text: 'blocked: single-label hostname is not a public host' },
+      ]);
+    });
   }
 });
 

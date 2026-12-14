@@ -29,14 +29,21 @@ export function isError(message: string) {
   return { content: [{ type: 'text' as const, text: message }], isError: true };
 }
 
-/** The tool input's host at its https origin, behind the SSRF gate; a scheme other than http(s) is refused. */
+/**
+ * The tool input's host at its https origin, behind the SSRF gate; a scheme
+ * other than http(s) is refused. A refused host in a URL with credentials is
+ * refused as the URL, the answer POST /api/score gives that input.
+ */
 export function siteTarget(url: string): { ok: true; target: WebTarget } | WebTargetRefusal {
   const parsed = coerceUrl(url);
   if (!parsed) return { ok: false, refused: 'url', reason: 'invalid url' };
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return { ok: false, refused: 'url', reason: `scheme ${parsed.protocol} is not http(s)` };
   }
-  return prepareWebTarget(parsed.host);
+  const prepared = prepareWebTarget(parsed.host);
+  if (!prepared.ok && (parsed.username || parsed.password))
+    return { ok: false, refused: 'url', reason: prepared.reason };
+  return prepared;
 }
 
 /**
