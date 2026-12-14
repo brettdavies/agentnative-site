@@ -366,7 +366,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       if (!presentsAppSurface(record.scorecard, registry)) return null;
       return {
         headline: webHeadline(record.scorecard),
-        own: inSelfZone(host),
+        own: inSelfZone(new URL(`https://${host}/`).hostname),
         item: { lane: 'web', name: seedEntry?.name ?? host, url: targetUrl },
       };
     },

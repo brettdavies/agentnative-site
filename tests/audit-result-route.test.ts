@@ -2089,6 +2089,16 @@ describe('star-rating markup on a Worker-rendered website result page', () => {
     }
   });
 
+  test("anc's own zone on a non-default port carries no Review on its indexable page", async () => {
+    const env = await webEnv([['anc.dev:8443', scored(100, OPENAPI_PASSED)]]);
+    const page = await servedGraph('/score/anc.dev:8443', env);
+    expect({ status: page.res.status, robots: page.res.headers.get('x-robots-tag') }).toEqual({
+      status: 200,
+      robots: null,
+    });
+    expect(page.reviews).toEqual([]);
+  });
+
   test('the rating is the relative score the page prints, never score_pct; a relative stored as a string rates nothing', async () => {
     const env = await webEnv([
       ['rel.example', { score: { relative: 82, global: 64 }, score_pct: 64, results: OPENAPI_PASSED }],
