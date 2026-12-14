@@ -1837,3 +1837,133 @@ describe('a Worker-rendered page takes its ask-an-AI heading and prompt from its
     expect(await askAiFooter(await res.text())).toEqual(laneFooter(lane));
   });
 });
+
+describe('star-rating markup on a Worker-rendered CLI result page', () => {
+  const realShell = { '/_internal/score-live-shell.html': emitShellTemplate() };
+  const HTML = { accept: 'text/html,application/xhtml+xml' };
+  type GraphNode = Record<string, unknown>;
+
+  /** The page's JSON-LD block as served, and its parsed graph. */
+  async function servedGraph(path: string, env: TestEnv) {
+    const res = await route(path, env, HTML);
+    const html = await res.text();
+    const block = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    const graph = (JSON.parse(block) as { '@graph': GraphNode[] })['@graph'];
+    return { res, html, block, graph, reviews: graph.filter((node) => node['@type'] === 'Review') };
+  }
+
+  const cliRecord = (badge: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    ...CLI_RECORD,
+    ...extra,
+    scorecard: { ...CLI_RECORD.scorecard, badge, ...((extra.scorecard as object | undefined) ?? {}) },
+  });
+  const envWith = (target: string, record: unknown) =>
+    makeEnv({ cache: { [cliKeyFor(target, SPEC_VERSION)]: record }, assets: realShell });
+
+  test('an on-demand page that earned the badge at 71 rates the tool 71, dated its scoring day', async () => {
+    const { res, graph, reviews } = await servedGraph('/score/ouch', await envWith('ouch', CLI_RECORD));
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    expect(reviews).toHaveLength(1);
+    const article = graph.find((node) => node['@type'] === 'TechArticle');
+    expect(reviews[0]).toEqual({
+      '@type': 'Review',
+      itemReviewed: { '@type': 'SoftwareApplication', name: 'ouch', applicationCategory: 'DeveloperApplication' },
+      reviewRating: { '@type': 'Rating', ratingValue: 71, bestRating: 100, worstRating: 0 },
+      author: { '@id': 'https://anc.dev/#organization' },
+      publisher: { '@id': 'https://anc.dev/#organization' },
+      datePublished: article?.dateModified,
+    });
+    expect(article?.dateModified).toBe('2026-09-10');
+  });
+
+  test("the reviewed tool's url is the package page the page prints", async () => {
+    const record = { ...CLI_RECORD, install: { pm: 'npm', package: 'ouch' } };
+    const { html, reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(html).toContain('<a href="https://www.npmjs.com/package/ouch" rel="nofollow">');
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).url).toBe('https://www.npmjs.com/package/ouch');
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ['a record that did not earn the badge, at 60', { score_pct: 60, eligible: false }],
+    ['a record marked eligible with a score below the floor', { score_pct: 60, eligible: true }],
+    ['a record marked eligible with its score stored as a string', { score_pct: '85', eligible: true }],
+  ])('%s carries no Review', async (_label, badge) => {
+    const { reviews } = await servedGraph('/score/ouch', await envWith('ouch', cliRecord(badge)));
+    expect(reviews).toEqual([]);
+  });
+
+  test("a repo's default-branch page at 90 carries one Review; the same score on another branch carries none", async () => {
+    const badge = { score_pct: 90, eligible: true };
+    const branchRecord = { ...BRANCH_RECORD, default_branch: 'main', scorecard: { ...BRANCH_RECORD.scorecard, badge } };
+    const env = await makeEnv({
+      cache: {
+        [cliKeyFor('o/r@main', SPEC_VERSION)]: branchRecord,
+        [cliKeyFor('o/r@feature', SPEC_VERSION)]: branchRecord,
+      },
+      assets: realShell,
+    });
+    const main = await servedGraph('/score/o/r@main', env);
+    expect(main.reviews).toHaveLength(1);
+    expect((main.reviews[0].reviewRating as GraphNode).ratingValue).toBe(90);
+    const feature = await servedGraph('/score/o/r@feature', env);
+    expect(feature.res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(feature.reviews).toEqual([]);
+  });
+
+  test("anc's own tools carry no Review on indexable pages: an owner/repo branch target and a tap-installed binary", async () => {
+    const badge = { score_pct: 96, eligible: true };
+    const xurl = await servedGraph(
+      '/score/brettdavies/xurl-rs@main',
+      await envWith('brettdavies/xurl-rs@main', {
+        ...BRANCH_RECORD,
+        default_branch: 'main',
+        scorecard: { ...BRANCH_RECORD.scorecard, badge },
+      }),
+    );
+    expect(xurl.res.headers.get('x-robots-tag')).toBeNull();
+    expect(xurl.reviews).toEqual([]);
+    const bird = await servedGraph(
+      '/score/bird',
+      await envWith('bird', {
+        ...cliRecord({ score_pct: 90, eligible: true }),
+        install: { pm: 'brew', package: 'brettdavies/tap/bird' },
+      }),
+    );
+    expect(bird.res.headers.get('x-robots-tag')).toBeNull();
+    expect(bird.reviews).toEqual([]);
+  });
+
+  test('a tool name that spells a closing script tag cannot end the JSON-LD block, and reads back unchanged', async () => {
+    const name = 'ouch</script><script>alert(1)</script>';
+    const record = {
+      ...CLI_RECORD,
+      scorecard: { ...CLI_RECORD.scorecard, tool: { ...CLI_RECORD.scorecard.tool, name } },
+    };
+    const { block, reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(block.toLowerCase()).not.toContain('</script');
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).name).toBe(name);
+  });
+
+  test('a tool name holding a dollar sequence is written literally', async () => {
+    const name = 'ouch$&tool';
+    const record = {
+      ...CLI_RECORD,
+      scorecard: { ...CLI_RECORD.scorecard, tool: { ...CLI_RECORD.scorecard.tool, name } },
+    };
+    const { reviews } = await servedGraph('/score/ouch', await envWith('ouch', record));
+    expect(((reviews[0]?.itemReviewed ?? {}) as GraphNode).name).toBe(name);
+  });
+
+  test('the not-audited page carries no Review and no placeholder; the twin and JSON carry no Review', async () => {
+    const env = await envWith('ouch', CLI_RECORD);
+    const missing = await route('/score/nosuchtool', env, HTML);
+    expect(missing.status).toBe(404);
+    const missingHtml = await missing.text();
+    expect(missingHtml).not.toContain('"Review"');
+    expect(missingHtml).not.toContain('{{');
+    for (const pinned of ['md', 'json']) {
+      expect(await (await route(`/score/ouch/${pinned}`, env)).text()).not.toContain('"Review"');
+    }
+    expect((await servedGraph('/score/ouch', env)).html).not.toContain('{{');
+  });
+});

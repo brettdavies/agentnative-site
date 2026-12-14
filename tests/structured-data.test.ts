@@ -178,6 +178,14 @@ describe('JSON-LD graph', () => {
     expect(article?.url).toBe('https://anc.dev{{CANONICAL_PATH}}');
   });
 
+  // A result page's rating depends on its record, so the template carries a
+  // stand-in for it right after the breadcrumb's, and no Review of its own.
+  test('the Worker shell template defers its review to request time, after the breadcrumb', () => {
+    const graph = graphOf(shell({ canonicalPath: '{{CANONICAL_PATH}}' })) as unknown as Array<Node | string>;
+    expect(graph.filter((n) => typeof n !== 'string' && n['@type'] === 'Review')).toEqual([]);
+    expect(graph.indexOf('{{REVIEW_JSONLD}}')).toBe(graph.indexOf('{{BREADCRUMB_JSONLD}}') + 1);
+  });
+
   test('a page given a review node carries exactly that Review, published by the organization; a page given none carries none', () => {
     const review = scorecardReviewJsonLd({
       indexable: true,

@@ -126,18 +126,21 @@ describe('a /score/ page whose path spells a shell token', () => {
   // These caches are module-level, so the stub registry would otherwise reach a later test file.
   afterAll(resetCaches);
 
-  test.each(['{{BODY}}', '{{TITLE}}', '{{BREADCRUMB_NAV}}', '{{BODY}}$&'])('%s renders as itself', async (target) => {
-    const res = await handleResultRoute(
-      new Request(`https://anc.dev/score/${encodeURIComponent(target)}`, { headers: { accept: 'text/html' } }),
-      env,
-    );
-    expect(res.status).toBe(404);
-    const html = await res.text();
-    expect(lastCrumbName(html)).toBe(target);
-    expect(html).toContain(`<span aria-current="page">${escHtml(target)}</span>`);
-    expect(occurrences(html, '</head>')).toBe(1);
-    expect(occurrences(html, 'result-missing')).toBe(1);
-  });
+  test.each(['{{BODY}}', '{{TITLE}}', '{{BREADCRUMB_NAV}}', '{{REVIEW_JSONLD}}', '{{BODY}}$&'])(
+    '%s renders as itself',
+    async (target) => {
+      const res = await handleResultRoute(
+        new Request(`https://anc.dev/score/${encodeURIComponent(target)}`, { headers: { accept: 'text/html' } }),
+        env,
+      );
+      expect(res.status).toBe(404);
+      const html = await res.text();
+      expect(lastCrumbName(html)).toBe(target);
+      expect(html).toContain(`<span aria-current="page">${escHtml(target)}</span>`);
+      expect(occurrences(html, '</head>')).toBe(1);
+      expect(occurrences(html, 'result-missing')).toBe(1);
+    },
+  );
 });
 
 describe('substituteEndpoint keeps a declared endpoint literal', () => {

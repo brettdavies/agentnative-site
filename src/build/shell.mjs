@@ -20,6 +20,7 @@ import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
 import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
+import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
 import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { loadInstallCommands } from './install-commands.mjs';
@@ -357,6 +358,8 @@ export function emitShell({
   const trail = deferred ? [] : breadcrumbTrail(canonicalPath, breadcrumb);
   const crumbNav = deferred ? '{{BREADCRUMB_NAV}}' : renderBreadcrumbNav(trail);
   const crumbNode = deferred ? BREADCRUMB_JSONLD_TOKEN : breadcrumbJsonLd(trail, base);
+  // A result page's rating depends on its record, so the template defers it too.
+  const reviewNode = deferred ? REVIEW_JSONLD_TOKEN : review;
   // The template's page is dated from the record the Worker serves, so the
   // day is deferred the same way.
   const jsonLdDate = deferred ? DATE_MODIFIED_TOKEN : dateModified;
@@ -413,7 +416,7 @@ export function emitShell({
         publisher: { '@id': orgId },
       },
       ...(crumbNode ? [crumbNode] : []),
-      ...(review ? [review] : []),
+      ...(reviewNode ? [reviewNode] : []),
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#anc-cli`,

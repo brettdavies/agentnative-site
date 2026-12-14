@@ -41,6 +41,7 @@ import {
   curatedEntryForBinary,
   hasScorecard,
   type RegistryEntryLike,
+  scorePctOf,
 } from '../../shared/audit-envelope';
 import {
   auditPath,
@@ -62,7 +63,8 @@ import { resultAlternateLinks } from '../../shared/result-head';
 import { type ReauditControl, type ResultTier, type SpineInput, shortDate } from '../../shared/result-spine';
 import { clearsScoreFloor } from '../../shared/score-floor';
 import { brandName, cliOgIdentity, scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgUrl } from '../../shared/score-og';
-import { buildScorecardBody, buildScorecardMarkdown } from '../../shared/scorecard-format.mjs';
+import { buildScorecardBody, buildScorecardMarkdown, toolLink } from '../../shared/scorecard-format.mjs';
+import { isOwnCliTarget, type ReviewInput, scorecardReviewJsonLd } from '../../shared/scorecard-review';
 import { fitDescription, headTitle } from '../../shared/search-head';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
 import type { TwinMeta } from '../../shared/twin-frontmatter';
@@ -222,7 +224,11 @@ type Rendered = {
   markdown: (page: TwinMeta) => Promise<string>;
   /** The page's `<meta name="robots">` equivalent. */
   noindex: boolean;
+  /** What the page's Review would rate; read only for the HTML page, and absent on a lane that rates nothing. */
+  reviewSubject?: () => Promise<ReviewSubject | null>;
 };
+
+type ReviewSubject = Pick<ReviewInput, 'headline' | 'own' | 'item'>;
 
 async function serveResult(request: Request, env: ResultEnv, deps: ResultDeps, served: Served): Promise<Response> {
   const url = new URL(request.url);
@@ -589,6 +595,11 @@ async function respondCli(
     tier: 'cache',
     spine,
     noindex,
+    reviewSubject: async () => ({
+      headline: scorePctOf(record.scorecard),
+      own: isOwnCliTarget(spine.target, record.install?.package),
+      item: { lane: 'cli', name: tool.name, url: toolLink(tool)?.url ?? null },
+    }),
     html: async () => buildScorecardBody(tool, scorecard, { version: record.tool_version, spine }),
     markdown: async (page) =>
       buildScorecardMarkdown(tool, scorecard, {
@@ -644,6 +655,8 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
   });
   const ogKey = scoreOgKey({ scorePct, specVersion: rendered.envelope.spec_version, edition });
   const clip = await pageClip(ctx.env, target, ogKey);
+  const subject = (await rendered.reviewSubject?.()) ?? null;
+  const review = subject && scorecardReviewJsonLd({ ...subject, indexable: !noindex, auditDay: dateModified });
   const html = substituteShell(template, {
     title,
     headTitle: headTitle(title, target),
@@ -658,6 +671,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogVideoHtml: clip.metaHtml,
     dateModified,
     lane,
+    review,
   });
   return finish(
     ctx,
