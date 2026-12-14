@@ -333,6 +333,9 @@ export function blockedHostReason(rawHostname: string): string | null {
   if (v6) return blockedIpv6Reason(v6);
   const v4 = parseIpv4Literal(hostname);
   if (v4 !== null) return blockedIpv4Reason(v4);
+  // A dotless name is an intranet name to a resolver's search list; anc web
+  // classes it local without resolving it, and the site refuses it the same way.
+  if (!hostname.includes('.')) return 'single-label hostname is not a public host';
   return null;
 }
 
