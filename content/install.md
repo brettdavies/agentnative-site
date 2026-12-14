@@ -38,9 +38,9 @@ your own network, so it reaches a localhost port, a private address, or an inter
 anc web localhost:8443
 ```
 
-`anc web` sends HTTPS only, local targets included, so a server that speaks only plain HTTP reads as unreachable until it
-serves TLS. A server whose certificate comes from a private or development CA needs `--ca-cert <FILE>`, or that CA in the
-OS trust store. The
+`anc web` needs anc 0.9.0 or later; `anc --version` prints the version you have. `anc web` sends HTTPS only, local
+targets included, so a server that speaks only plain HTTP reads as unreachable until it serves TLS. A server whose
+certificate comes from a private or development CA needs `--ca-cert <FILE>`, or that CA in the OS trust store. The
 [anc README](https://github.com/brettdavies/agentnative-cli#auditing-a-website) covers every option.
 
 ## What's next

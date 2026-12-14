@@ -26,8 +26,8 @@ export async function refusedTarget(
 ): Promise<Response> {
   const { request, env, pathname, representation, legacy } = ctx;
   const opts = { request, pathname, servedMarkdown: representation === 'md', servedJson: representation === 'json' };
-  if (representation === 'json') return applyHeaders(new Response(JSON.stringify({ error }), { status: 404 }), opts);
-  if (representation === 'md') return applyHeaders(new Response(localTargetMarkdown(error), { status: 404 }), opts);
+  if (representation === 'json') return applyHeaders(new Response(JSON.stringify({ error }), { status: 400 }), opts);
+  if (representation === 'md') return applyHeaders(new Response(localTargetMarkdown(error), { status: 400 }), opts);
   return missingPage(env, opts, {
     title: 'Refused',
     description: localTargetDescription(error),
@@ -35,10 +35,11 @@ export async function refusedTarget(
     markdownTwinPath: legacy ? undefined : `${pathname}/md`,
     body: localTargetBodyHtml(error),
     lane: 'web',
+    status: 400,
   });
 }
 
-/** A 404 in the site shell. */
+/** A page with no result in the site shell: 404 for a target never audited, 400 for one refused. */
 export async function missingPage(
   env: ShellEnv,
   opts: Parameters<typeof applyHeaders>[1],
@@ -49,6 +50,7 @@ export async function missingPage(
     markdownTwinPath: string | undefined;
     body: string;
     lane: Lane | null;
+    status: 400 | 404;
   },
 ): Promise<Response> {
   let template: string;
@@ -60,9 +62,7 @@ export async function missingPage(
       headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
     });
   }
-  const html = substituteShell(template, { ...page, canonicalPath: opts.pathname, alternatesHtml: '' });
-  return applyHeaders(
-    new Response(html, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } }),
-    opts,
-  );
+  const { status, ...fields } = page;
+  const html = substituteShell(template, { ...fields, canonicalPath: opts.pathname, alternatesHtml: '' });
+  return applyHeaders(new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8' } }), opts);
 }

@@ -40,10 +40,15 @@ export function ancWebCommand(host: string, commandReleased: boolean): string | 
 /**
  * The file a sign-in row reads its token from, named for the host. The audited
  * site chooses that host, so a shared name would send a token kept for one host
- * to whichever site's row the reader ran next.
+ * to whichever site's row the reader ran next. A host name can hold `_`, so the
+ * port's `:` and an IPv6 literal's brackets are percent-encoded, which no host
+ * spells, to keep one file per host.
  */
 export function tokenFileFor(host: string): string {
-  return `token-for-${host.toLowerCase().replace(/[^a-z0-9._-]/g, '_')}.txt`;
+  const name = host
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+  return `token-for-${name}.txt`;
 }
 
 /**

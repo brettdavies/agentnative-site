@@ -355,8 +355,7 @@ function metadataIpv6(literal: string): Uint8Array {
 
 // What `anc web` refuses as cloud metadata from any network, matching the
 // metadata class in its `locality.rs`. Every other host this gate blocks is one
-// `anc web` can audit from a network that reaches it. 168.63.129.16 is a public
-// address this gate does not block; it is here because the command must not name it.
+// `anc web` can audit from a network that reaches it.
 const METADATA_HOSTS = {
   names: ['metadata.google.internal'],
   ipv4: [

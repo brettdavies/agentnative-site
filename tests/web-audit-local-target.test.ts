@@ -41,7 +41,7 @@ describe('ancWebCommand', () => {
     }
   });
 
-  test('never prints a metadata destination, with or without a port, even one the SSRF gate does not block', () => {
+  test('never prints a metadata destination, with or without a port', () => {
     for (const host of ['169.254.169.254', '100.100.100.200:8443', '168.63.129.16', '[fd20:ce::254]:443']) {
       expect({ host, command: ancWebCommand(host, true) }).toEqual({ host, command: null });
     }

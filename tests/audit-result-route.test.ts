@@ -977,7 +977,8 @@ describe('a target the public audit refuses for good', () => {
   test('its /score page says so in every representation and names the command, with no way to retry', async () => {
     const env = await seededEnv();
     const html = await route('/score/localhost:3000', env);
-    expect(html.status).toBe(404);
+    expect(html.status).toBe(400);
+    expect(html.headers.get('cache-control')).toBe('no-store');
     const page = await html.text();
     expect(page).toContain(`<code>${COMMAND}</code>`);
     expect(page).toContain('href="/install#audit-a-local-site"');
@@ -985,7 +986,8 @@ describe('a target the public audit refuses for good', () => {
     expect(page).not.toContain('href="/audit?');
 
     const md = await route('/score/localhost:3000/md', env);
-    expect(md.status).toBe(404);
+    expect(md.status).toBe(400);
+    expect(md.headers.get('cache-control')).toBe('no-store');
     const twin = await md.text();
     expect(twin).toContain(`\`\`\`bash\n${COMMAND}\n\`\`\``);
     expect(twin).toContain(`${ORIGIN}/install#audit-a-local-site`);
@@ -994,7 +996,8 @@ describe('a target the public audit refuses for good', () => {
     expect(twin).not.toContain('/audit?');
 
     const json = await route('/score/localhost:3000/json', env);
-    expect(json.status).toBe(404);
+    expect(json.status).toBe(400);
+    expect(json.headers.get('cache-control')).toBe('no-store');
     expect((await json.json()) as Record<string, unknown>).toEqual({
       error: {
         code: 'invalid_target',
@@ -1011,7 +1014,7 @@ describe('a target the public audit refuses for good', () => {
   test('a bracketed IPv6 target reaches the refusal with its command quoted', async () => {
     const env = await seededEnv();
     const json = await route('/score/%5B::1%5D:3000/json', env);
-    expect(json.status).toBe(404);
+    expect(json.status).toBe(400);
     const body = (await json.json()) as { error: { next_step: { command: string } } };
     expect(body.error.next_step.command).toBe("anc web '[::1]:3000'");
   });

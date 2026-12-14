@@ -533,6 +533,9 @@ describe('provenance on stored scorecards', () => {
       richMarkdown(notRunRemedy('auth-required', host, 'example.com', 1)).match(/< (token-for-\S+)`/)?.[1];
     expect(fileOf('mcp.stripe.com')).toBe('token-for-mcp.stripe.com.txt');
     expect(fileOf('mcp.evil.example')).toBe('token-for-mcp.evil.example.txt');
+    expect(fileOf('mcp.corp.test:8443')).toBe('token-for-mcp.corp.test%3A8443.txt');
+    expect(fileOf('mcp.corp.test_8443')).toBe('token-for-mcp.corp.test_8443.txt');
+    expect(fileOf('[fd00::1]:8443')).toBe('token-for-%5Bfd00%3A%3A1%5D%3A8443.txt');
   });
 
   test('a sign-in row binds its token to the host it belongs to, never the site that declared it', () => {
@@ -558,7 +561,7 @@ describe('provenance on stored scorecards', () => {
 
   test('a host that differs from the site only by port is printed with its port, in both directions', () => {
     expect(richMarkdown(notRunRemedy('auth-required', 'example.com:8443', 'example.com', 1))).toContain(
-      'Run `anc web example.com --token-host example.com:8443 --token-stdin < token-for-example.com_8443.txt`, with',
+      'Run `anc web example.com --token-host example.com:8443 --token-stdin < token-for-example.com%3A8443.txt`, with',
     );
     expect(richMarkdown(notRunRemedy('auth-required', 'example.com', 'example.com:8443', 1))).toContain(
       'Run `anc web example.com:8443 --token-host example.com --token-stdin < token-for-example.com.txt`, with',

@@ -868,5 +868,6 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
     markdownTwinPath: input.legacy ? undefined : `${pathname}/md`,
     body,
     lane: input.lane,
+    status: 404,
   });
 }
