@@ -519,12 +519,12 @@
     "version": "pandoc 3.14"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command pandoc --output json",
-    "started_at": "2026-12-10T04:11:51.572030933Z",
-    "duration_ms": 127,
+    "started_at": "2026-12-14T07:50:22.794375033Z",
+    "duration_ms": 137,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

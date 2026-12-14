@@ -520,12 +520,12 @@
     "version": "gitui 0.28.1-nightly 2026-03-24 ()"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command gitui --audit-profile human-tui --output json",
-    "started_at": "2026-12-10T04:11:56.889877473Z",
-    "duration_ms": 63,
+    "started_at": "2026-12-14T07:50:29.895769708Z",
+    "duration_ms": 64,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

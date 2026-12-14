@@ -337,11 +337,11 @@ describe('cache records per family', () => {
 
   test('put writes a branch record with source_sha and no tool version, and reports the write', async () => {
     const { env, store } = memoryEnv();
-    const wrote = await put(env, BRANCH_KEY, { tool: { name: 'r' } }, '0.9.0', '', SPEC_VERSION, SHA);
+    const wrote = await put(env, BRANCH_KEY, { tool: { name: 'r' } }, ANC_VERSION, '', SPEC_VERSION, SHA);
     expect(wrote).toBe(true);
     expect(JSON.parse(store.get(BRANCH_KEY) ?? '{}')).toEqual({
       spec_version: SPEC_VERSION,
-      anc_version: '0.9.0',
+      anc_version: ANC_VERSION,
       tool_version: '',
       source_sha: SHA,
       scorecard: { tool: { name: 'r' } },
@@ -352,7 +352,7 @@ describe('cache records per family', () => {
     const { env, store } = memoryEnv();
     const key = keyFor('ouch', SPEC_VERSION);
     const install = { pm: 'cargo-binstall', package: 'ouch' };
-    await put(env, key, { tool: { name: 'ouch' } }, '0.9.0', '0.5.0', SPEC_VERSION, undefined, undefined, install);
+    await put(env, key, { tool: { name: 'ouch' } }, ANC_VERSION, '0.5.0', SPEC_VERSION, undefined, undefined, install);
     expect(JSON.parse(store.get(key) ?? '{}').install).toEqual(install);
     expect((await get(env, key))?.install).toEqual(install);
   });
@@ -360,18 +360,18 @@ describe('cache records per family', () => {
   test('put without an install identity writes no install key', async () => {
     const { env, store } = memoryEnv();
     const key = keyFor('ouch', SPEC_VERSION);
-    await put(env, key, {}, '0.9.0', '0.5.0', SPEC_VERSION);
+    await put(env, key, {}, ANC_VERSION, '0.5.0', SPEC_VERSION);
     expect(Object.keys(JSON.parse(store.get(key) ?? '{}'))).not.toContain('install');
   });
 
   test('put refuses a record with neither a tool version nor a source sha', async () => {
     const { env } = memoryEnv();
-    await expect(put(env, BRANCH_KEY, {}, '0.9.0', '', SPEC_VERSION)).rejects.toThrow(/toolVersion or sourceSha/);
+    await expect(put(env, BRANCH_KEY, {}, ANC_VERSION, '', SPEC_VERSION)).rejects.toThrow(/toolVersion or sourceSha/);
   });
 
   test('put reports false when R2 refuses the write', async () => {
     const { env } = memoryEnv({ throwOnPut: true });
-    expect(await put(env, keyFor('rg', SPEC_VERSION), {}, '0.9.0', '1.0.0', SPEC_VERSION)).toBe(false);
+    expect(await put(env, keyFor('rg', SPEC_VERSION), {}, ANC_VERSION, '1.0.0', SPEC_VERSION)).toBe(false);
   });
 
   test('get returns a branch record whose tool version is empty when it carries a source sha', async () => {
@@ -380,7 +380,7 @@ describe('cache records per family', () => {
       BRANCH_KEY,
       JSON.stringify({
         spec_version: SPEC_VERSION,
-        anc_version: '0.9.0',
+        anc_version: ANC_VERSION,
         tool_version: '',
         source_sha: SHA,
         scorecard: {},
@@ -396,7 +396,7 @@ describe('cache records per family', () => {
     const key = keyFor('rg', SPEC_VERSION);
     store.set(
       key,
-      JSON.stringify({ spec_version: SPEC_VERSION, anc_version: '0.9.0', tool_version: '', scorecard: {} }),
+      JSON.stringify({ spec_version: SPEC_VERSION, anc_version: ANC_VERSION, tool_version: '', scorecard: {} }),
     );
     expect(await get(env, key)).toBeNull();
     expect(deleted).toEqual([key]);

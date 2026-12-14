@@ -519,12 +519,12 @@
     "version": "just 1.59.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command just --output json",
-    "started_at": "2026-12-10T04:13:13.461987918Z",
-    "duration_ms": 116,
+    "started_at": "2026-12-14T07:51:47.236123918Z",
+    "duration_ms": 117,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

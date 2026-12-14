@@ -82,7 +82,7 @@ export interface WebCoreEnv
   TELEMETRY_ENVIRONMENT?: string;
 }
 
-export { prepareWebTarget, type WebTarget } from './web-target';
+export { prepareWebTarget, type WebTarget, type WebTargetRefusal } from './web-target';
 
 export type WebTier =
   | { kind: 'serve'; cached: CachedWebAudit; fresh: boolean }

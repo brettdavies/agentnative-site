@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "`--json` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -138,8 +138,8 @@
       "label": "Secret-bearing flags expose stdin or *-file companion",
       "group": "P1",
       "layer": "behavioral",
-      "status": "fail",
-      "evidence": "secret-bearing flag(s) without `*-file` companion or stdin path: --access-token. Flag values leak via process tables, shell history, and CI logs; provide stdin support or a `--<flag>-file` variant.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p1-secret-non-leaky-path"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--json` is declared in `version --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "2/7 subcommand(s) follow standard verb names. Non-standard: agent, completion, jobs, settings, synthetics. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "12/42 subcommand(s) follow standard verb names. Non-standard: backups, bootstrap, branches, completion, db, domains, encryption, feedback, functions, gen, issue, issues, link, network-bans, network-restrictions, notebooks, orgs, postgres-config, projects, secrets, seed, services, snippets, ssl-enforcement, sso, storage, telemetry, unlink, vanity-subdomains, whoami. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,11 +188,36 @@
           }
         ],
         "domain_verbs": [
-          "agent",
+          "backups",
+          "bootstrap",
+          "branches",
           "completion",
-          "jobs",
-          "settings",
-          "synthetics"
+          "db",
+          "domains",
+          "encryption",
+          "feedback",
+          "functions",
+          "gen",
+          "issue",
+          "issues",
+          "link",
+          "network-bans",
+          "network-restrictions",
+          "notebooks",
+          "orgs",
+          "postgres-config",
+          "projects",
+          "secrets",
+          "seed",
+          "services",
+          "snippets",
+          "ssl-enforcement",
+          "sso",
+          "storage",
+          "telemetry",
+          "unlink",
+          "vanity-subdomains",
+          "whoami"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -202,9 +227,9 @@
       "label": "Skill bundle has install path (`tool skill install [<host>]`)",
       "group": "P8",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
-      "confidence": "high",
+      "status": "pass",
+      "evidence": null,
+      "confidence": "medium",
       "tier": "must",
       "audit_id": "p8-bundle-install"
     },
@@ -213,8 +238,8 @@
       "label": "`skill install --all` for multi-runtime install",
       "group": "P8",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
+      "status": "warn",
+      "evidence": "no option definition in `skill install --help` declares `--all`; a flag named only in a usage line does not count. MAY-tier — a single `skill install --all` invocation across detected runtimes is convenient for multi-agent setups.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p8-install-all"
@@ -224,8 +249,8 @@
       "label": "`skill update` / `skill upgrade` for bundle refresh",
       "group": "P8",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "no skill bundle (AGENTS.md or SKILL.md) found and --help declares no `skill` subcommand",
+      "status": "warn",
+      "evidence": "no `update` or `upgrade` subcommand under `skill`. MAY-tier — a `skill update` lets agents stay current with the bundle's evolving surface without a full reinstall.",
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p8-bundle-update"
@@ -246,8 +271,8 @@
       "label": "`--output` advertises additional formats beyond text/json",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no `--output` or `--format` flag advertised; vacuous skip for MAY-tier extra formats.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "may",
       "audit_id": "p2-more-formats"
@@ -279,8 +304,8 @@
       "label": "`--verbose` flag for diagnostic escalation",
       "group": "P7",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "no `--verbose` / `-v` flag advertised. SHOULD-tier — agents debugging failures need a way to escalate diagnostic detail. `-v` is declared, but its definition (`--version, -v  Show version information`) does not mean verbose.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p7-verbose"
@@ -312,8 +337,8 @@
       "label": "`--help` advertises default values for flags",
       "group": "P1",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no default-value annotations found in --help. SHOULD-tier — agents reading help text need to see what value a flag falls back to when omitted (`[default: <value>]` per clap convention).",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p1-defaults-in-help"
@@ -357,7 +382,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "subcommand naming is inconsistent: 1 non-verb subcommand(s) (agent) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
+      "evidence": "subcommand naming is inconsistent: 13 non-verb subcommand(s) (backups, branches, config, db, domains, functions, projects, secrets, snippets, sso, storage, telemetry, vanity-subdomains) mix verb and non-verb children at the second level, so an agent cannot predict where the action lives. SHOULD-tier: pick a consistent shape (all verb-first, all noun-verb hierarchy, or any combination where each non-verb group's children are uniformly verbs). The verb list is a heuristic; inspect `--help` to confirm.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-consistent-naming"
@@ -389,8 +414,8 @@
       "label": "Error messages include a hint or remediation phrase",
       "group": "P4",
       "layer": "behavioral",
-      "status": "fail",
-      "evidence": "stderr lacks a hint phrase. Looked for one of: try , use , expected , did you mean, see , run , for more, tip:, help:, hint:, suggestion:, available . Error messages must name what to do next, not just the symptom.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p4-actionable-errors"
@@ -401,7 +426,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "bad invocation under `version --json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "bad invocation under `--output json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
@@ -412,7 +437,7 @@
       "group": "P4",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "errors under `version --json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "errors under `--output json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -423,7 +448,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "success-mode probe (`--help` under `version --json`) produced no parseable JSON; cannot compare envelope shapes. `version --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
+      "evidence": "success-mode probe (`--help` under `--output json`) produced no parseable JSON; cannot compare envelope shapes.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -499,8 +524,8 @@
       "label": "Help text advertises TTY-aware verbosity behavior",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "no TTY-aware language found in `--help`. MAY-tier — automatic verbosity reduction when stdout is piped or redirected lets agents skip the explicit `--quiet` flag. Behavioral probes cannot simulate a real TTY without a pty crate, so this audit relies on documented intent.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "low",
       "tier": "may",
       "audit_id": "p7-auto-verbosity"
@@ -508,12 +533,12 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 12,
-    "warn": 14,
-    "fail": 3,
+    "pass": 19,
+    "warn": 15,
+    "fail": 1,
     "opt_out": 0,
-    "n_a": 3,
-    "skip": 12,
+    "n_a": 0,
+    "skip": 9,
     "error": 0
   },
   "coverage_summary": {
@@ -534,17 +559,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "fly",
-    "binary": "fly",
-    "version": "flyctl version 0.5.30"
+    "name": "supabase",
+    "binary": "supabase",
+    "version": "3.6.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command fly --output json",
-    "started_at": "2026-12-10T04:12:15.019523867Z",
-    "duration_ms": 541,
+    "invocation": "anc audit --command supabase --output json",
+    "started_at": "2026-12-14T07:51:38.017351885Z",
+    "duration_ms": 8704,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -553,14 +578,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "fly"
+    "command": "supabase"
   },
   "badge": {
-    "eligible": false,
-    "score_pct": 66,
-    "embed_markdown": null,
-    "scorecard_url": "https://anc.dev/score/fly",
-    "badge_url": "https://anc.dev/badge/fly.svg",
+    "eligible": true,
+    "score_pct": 76,
+    "embed_markdown": "[![agent-native](https://anc.dev/badge/supabase.svg)](https://anc.dev/score/supabase)",
+    "scorecard_url": "https://anc.dev/score/supabase",
+    "badge_url": "https://anc.dev/badge/supabase.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

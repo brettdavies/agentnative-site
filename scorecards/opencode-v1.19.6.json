@@ -551,12 +551,12 @@
     "version": "1.19.6"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command opencode --output json",
-    "started_at": "2026-12-10T04:14:42.095203815Z",
-    "duration_ms": 13994,
+    "started_at": "2026-12-14T07:53:20.015510567Z",
+    "duration_ms": 14341,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

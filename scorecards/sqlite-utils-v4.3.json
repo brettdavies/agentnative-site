@@ -28,8 +28,8 @@
       "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": null,
+      "status": "warn",
+      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -39,8 +39,8 @@
       "label": "Structured output support",
       "group": "P2",
       "layer": "behavioral",
-      "status": "opt_out",
-      "evidence": "no option definition in --help, or in the --help of the 16 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "`--output` is declared in `convert --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -149,8 +149,8 @@
       "label": "Structured-output CLI exposes its schema at runtime",
       "group": "P2",
       "layer": "behavioral",
-      "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 16 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "status": "skip",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--output` is declared in `convert --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -172,7 +172,7 @@
       "group": "P6",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "9/16 subcommand(s) follow standard verb names. Non-standard: rage, check, lint, format, ci, lsp-proxy, migrate. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
+      "evidence": "4/48 subcommand(s) follow standard verb names. Non-standard: add-column, add-foreign-key, add-foreign-keys, add-geometry-column, analyze, analyze-tables, bulk, convert, create-database, create-index, create-migration, create-spatial-index, create-table, create-view, disable-fts, disable-wal, drop-index, drop-table, drop-view, dump, duplicate, enable-counts, enable-fts, enable-wal, extract, index-foreign-keys, indexes, insert, insert-files, memory, migrate, optimize, plugins, populate-fts, rebuild-fts, rename-table, reset-counts, rows, tables, transform, triggers, upsert, vacuum, views. MAY-tier — community-standard verbs (get/list/create/update/delete) help agents predict subcommand behavior across CLIs.",
       "confidence": "low",
       "tier": "may",
       "audit_id": "p6-standard-names",
@@ -188,13 +188,50 @@
           }
         ],
         "domain_verbs": [
-          "rage",
-          "check",
-          "lint",
-          "format",
-          "ci",
-          "lsp-proxy",
-          "migrate"
+          "add-column",
+          "add-foreign-key",
+          "add-foreign-keys",
+          "add-geometry-column",
+          "analyze",
+          "analyze-tables",
+          "bulk",
+          "convert",
+          "create-database",
+          "create-index",
+          "create-migration",
+          "create-spatial-index",
+          "create-table",
+          "create-view",
+          "disable-fts",
+          "disable-wal",
+          "drop-index",
+          "drop-table",
+          "drop-view",
+          "dump",
+          "duplicate",
+          "enable-counts",
+          "enable-fts",
+          "enable-wal",
+          "extract",
+          "index-foreign-keys",
+          "indexes",
+          "insert",
+          "insert-files",
+          "memory",
+          "migrate",
+          "optimize",
+          "plugins",
+          "populate-fts",
+          "rebuild-fts",
+          "rename-table",
+          "reset-counts",
+          "rows",
+          "tables",
+          "transform",
+          "triggers",
+          "upsert",
+          "vacuum",
+          "views"
         ],
         "docs": "https://github.com/brettdavies/agentnative-cli#configuration-anctoml"
       }
@@ -292,8 +329,8 @@
       "label": "`--limit` / `--max-results` flag for list operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "list-style subcommand(s) with no limit flag in their --help: search (looked for --limit, --max-results, a --max or --top whose description names a count of returned items, or a -n that bounds a count, the options P7 accepts). SHOULD-tier: callers should be able to bound response size directly rather than scrape-then-truncate.",
+      "status": "pass",
+      "evidence": "every list-style subcommand advertises a limit flag: search (--limit).",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-limit"
@@ -347,8 +384,8 @@
       "label": "Input-accepting commands read from stdin when no file is given",
       "group": "P6",
       "layer": "behavioral",
-      "status": "pass",
-      "evidence": "every input-accepting subcommand's --help mentions stdin: lint (stdin), format (stdin).",
+      "status": "warn",
+      "evidence": "input-accepting subcommand(s) whose --help does not mention stdin or `-` as a path placeholder: analyze, transform. Mentions it: convert (standard input). SHOULD-tier: agents piping data into the tool expect stdin to work when no file arg is provided.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p6-stdin-input"
@@ -369,8 +406,8 @@
       "label": "`--timeout` flag for long-running operations",
       "group": "P7",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "the top-level help describes a server or watcher (`Biome's command-line interface for checking, formatting, and linting files, managing configuration, and interacting with the daemon.`) and declares no timeout flag (looked for --timeout, --deadline, --max-time, the names P7 accepts). SHOULD-tier: P7 applies this to a tool its own help describes as a server or watcher, because an agent that hits a hung operation otherwise has to enforce a timeout externally.",
+      "status": "skip",
+      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/stream), and the top-level help describes no server or watcher, the two signals P7 names; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-timeout-behavioral"
@@ -380,8 +417,8 @@
       "label": "Bad invocation exits with structured usage-error code (2)",
       "group": "P2",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "bad invocation exited with code 1. The 0/1/2/77/78 convention reserves code 2 for usage errors; using a different non-zero code (often 1) blurs the distinction between usage errors and general failure.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-structured-exit-codes"
@@ -436,7 +473,7 @@
       "group": "P3",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "subcommands missing example invocations in their `--help`: version, rage, start, check, lint, format, ci, init, inspect, lsp-proxy, migrate, search, explain. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: upgrade, stop, clean (take no arguments).",
+      "evidence": "subcommands missing example invocations in their `--help`: add-geometry-column, bulk, create-spatial-index, duplicate, install, rename-table, uninstall, upsert. Examples teach agents the call shape faster than option tables; use clap's `after_help` or a dedicated `Examples:` block. exempt: plugins (take no arguments).",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p3-subcommand-examples"
@@ -480,7 +517,7 @@
       "group": "P5",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: clean. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally.",
+      "evidence": "destructive subcommand(s) whose --help lists no confirmation flag: drop-index, drop-table, drop-view, reset-counts. Accepted flags: --force, --yes, -y, -f, --auto-approve, --assume-yes, --confirm (when its help says it confirms without a prompt). Irreversible operations must require explicit confirmation so they can't be invoked accidentally.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p5-force-yes"
@@ -511,11 +548,11 @@
   "summary": {
     "total": 44,
     "pass": 14,
-    "warn": 17,
+    "warn": 16,
     "fail": 2,
-    "opt_out": 1,
-    "n_a": 4,
-    "skip": 6,
+    "opt_out": 0,
+    "n_a": 3,
+    "skip": 9,
     "error": 0
   },
   "coverage_summary": {
@@ -536,17 +573,17 @@
   "audit_profile": null,
   "spec_version": "0.8.0",
   "tool": {
-    "name": "biome",
-    "binary": "biome",
-    "version": "Version: 2.6.10"
+    "name": "sqlite-utils",
+    "binary": "sqlite-utils",
+    "version": "sqlite-utils, version 4.3"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
-    "invocation": "anc audit --command biome --output json",
-    "started_at": "2026-12-10T04:13:20.74809872Z",
-    "duration_ms": 262,
+    "invocation": "anc audit --command sqlite-utils --output json",
+    "started_at": "2026-12-14T07:52:37.987792455Z",
+    "duration_ms": 8867,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -555,14 +592,14 @@
   "target": {
     "kind": "command",
     "path": null,
-    "command": "biome"
+    "command": "sqlite-utils"
   },
   "badge": {
     "eligible": false,
-    "score_pct": 66,
+    "score_pct": 69,
     "embed_markdown": null,
-    "scorecard_url": "https://anc.dev/score/biome",
-    "badge_url": "https://anc.dev/badge/biome.svg",
+    "scorecard_url": "https://anc.dev/score/sqlite-utils",
+    "badge_url": "https://anc.dev/badge/sqlite-utils.svg",
     "convention_url": "https://anc.dev/badge"
   }
 }

@@ -519,11 +519,11 @@
     "version": "ShellCheck - shell script analysis tool"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command shellcheck --output json",
-    "started_at": "2026-12-10T04:13:14.568055652Z",
+    "started_at": "2026-12-14T07:51:48.489010093Z",
     "duration_ms": 137,
     "platform": {
       "os": "linux",

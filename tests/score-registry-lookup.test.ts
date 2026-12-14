@@ -9,7 +9,7 @@ import {
   SHARE_URL_BINARY_RE,
 } from '../src/worker/score/registry-lookup';
 import type { ValidatedInput } from '../src/worker/score/validate';
-import { SPEC_VERSION } from '../src/worker/spec-version.gen';
+import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 
 const REGISTRY: RegistryIndex = {
   by_slug: {
@@ -216,7 +216,7 @@ describe('cache-tier keys never alias a branch record', () => {
         `scores/o/r@feature/${SPEC_VERSION}.json`,
         JSON.stringify({
           spec_version: SPEC_VERSION,
-          anc_version: '0.9.0',
+          anc_version: ANC_VERSION,
           tool_version: '',
           source_sha: 'f'.repeat(40),
           scorecard: {},
@@ -256,7 +256,10 @@ describe('an unreadable cache-tier record', () => {
   test('is unavailable, never a miss, and the record is left in place', async () => {
     const key = `scores/somelib/${SPEC_VERSION}.json`;
     const stored = new Map<string, string>([
-      [key, JSON.stringify({ spec_version: SPEC_VERSION, anc_version: '0.9.0', tool_version: '1.0.0', scorecard: {} })],
+      [
+        key,
+        JSON.stringify({ spec_version: SPEC_VERSION, anc_version: ANC_VERSION, tool_version: '1.0.0', scorecard: {} }),
+      ],
     ]);
     const env = {
       ASSETS: { fetch: async () => new Response('{}', { status: 200 }) } as unknown as Fetcher,
