@@ -6,6 +6,7 @@ title: "Star-rating markup on scorecards that score 70 or more, from one shared 
 type: feat
 date: 2026-12-13
 topic: scorecard-rating-markup
+status: active
 ---
 
 # Star-rating markup on scorecards that score 70 or more, from one shared 70-point floor - Plan
@@ -370,3 +371,5 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 - 2026-12-13: /compound-engineering:ce-doc-review round 1 started (headless, Opus, effort high, from a clone of 64029c3).
 - 2026-12-13: /compound-engineering:ce-doc-review round 1 ended on 53fdaec. Verdict: 1 fix applied, no open items, nothing for Brett. Applied: KTD6 also reads the owner from a bare-binary record's stored install package (`brettdavies/tap/bird`), since `bird` is operator-owned and absent from `registry.yaml`; U2 and U4 gained cases for it, and the Risks row names the case still missed (an install package with no owner). Dropped: a CLI-only Rich Results rejection path, since the website item states fewer of the checked fields and would fail first.
 - 2026-12-13: /plan-devex-review not run: the plan adds no command, flag, output, or setup step a developer or agent runs, and the brief names the two reviews above.
+- 2026-12-13: build PR #672: /compound-engineering:ce-code-review round 1 started (headless, Opus, effort high, 2400 s bound, from a clone of 425c2b5).
+- 2026-12-13: build PR #672: security review round 1 started with /security-review, standing in for /cso, which gstack removed on 2026-11-25 (headless, Opus, effort high, 2400 s bound, from a clone of 425c2b5).
