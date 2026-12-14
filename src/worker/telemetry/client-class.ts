@@ -17,6 +17,7 @@
 // and ClaudeBot keep receiving HTML. The two tables share tokens and diverge
 // on purpose; they must not be merged.
 
+import { AI_USER_FETCHER_PROBE_UA } from '../../shared/user-agents';
 import { MAX_HEADER_LENGTH } from './user-agent';
 
 export const CLIENT_CLASSES = [
@@ -33,6 +34,22 @@ export type ClientClass = (typeof CLIENT_CLASSES)[number];
 type TokenTable = ReadonlyArray<readonly [token: string, name: string]>;
 
 type NameIn<T extends TokenTable> = T[number][1];
+
+// anc.dev's own tools: the web auditor (`AUDIT_USER_AGENT` in
+// src/shared/user-agents.ts), the two full-sitemap walks, which the view tally
+// counts apart from views, the maintainer's audit skill, and the release and
+// data scripts. This table is matched before every other one, so a token
+// appended to a client's own User-Agent (`curl/8.7.1 anc-release-smoke/1.0`)
+// names the tool and not the client.
+const SELF_TOKENS = [
+  ['anc-web-audit/', 'anc-web-audit'],
+  ['anc-sitemap-walk/', 'anc-sitemap-walk'],
+  ['search-presence/', 'search-presence'],
+  ['agent-web-audit/', 'agent-web-audit'],
+  ['anc-release-smoke/', 'anc-release-smoke'],
+  ['anc-url-inventory/', 'anc-url-inventory'],
+  ['anc-pass-rates/', 'anc-pass-rates'],
+] as const satisfies TokenTable;
 
 // A live read on behalf of a human, the canonical agent-native read path.
 const AI_FETCHER_TOKENS = [
@@ -69,11 +86,7 @@ const SEARCH_CRAWLER_TOKENS = [
 ] as const satisfies TokenTable;
 
 // The trailing `/` anchors tokens that are ambiguous bare (`java/`, not
-// `java`). `anc-web-audit/` is the site's own auditor, whose full string is
-// `AUDIT_USER_AGENT` in src/shared/user-agents.ts; it is matched by product
-// token like every other entry. `anc-sitemap-walk/` (the release postflight)
-// and `search-presence/` (the search-presence skill) GET every scorecard, and
-// the view tally counts them apart from views.
+// `java`).
 const CLI_CLIENT_TOKENS = [
   ['curl/', 'curl'],
   ['wget/', 'wget'],
@@ -88,12 +101,10 @@ const CLI_CLIENT_TOKENS = [
   ['libwww-perl', 'libwww-perl'],
   ['postmanruntime/', 'PostmanRuntime'],
   ['axios/', 'axios'],
-  ['anc-web-audit/', 'anc-web-audit'],
-  ['anc-sitemap-walk/', 'anc-sitemap-walk'],
-  ['search-presence/', 'search-presence'],
 ] as const satisfies TokenTable;
 
 export type AgentName =
+  | NameIn<typeof SELF_TOKENS>
   | NameIn<typeof AI_FETCHER_TOKENS>
   | NameIn<typeof AI_CRAWLER_TOKENS>
   | NameIn<typeof SEARCH_CRAWLER_TOKENS>
@@ -104,6 +115,7 @@ export type ClientClassification = { clientClass: ClientClass; agentName: AgentN
 // Agent tables run before browser detection because crawlers claim
 // `Mozilla/5.0` and WebKit compatibility in their User-Agent.
 const AGENT_TABLES = [
+  ['cli-client', SELF_TOKENS],
   ['ai-fetcher', AI_FETCHER_TOKENS],
   ['ai-crawler', AI_CRAWLER_TOKENS],
   ['search-crawler', SEARCH_CRAWLER_TOKENS],
@@ -113,6 +125,8 @@ const AGENT_TABLES = [
 const BROWSER_ENGINE_TOKENS = ['applewebkit', 'gecko', 'chrome/', 'safari/', 'firefox/'] as const;
 
 const UNKNOWN: ClientClassification = { clientClass: 'unknown', agentName: null };
+
+const SELF_NAMES: ReadonlySet<AgentName> = new Set(SELF_TOKENS.map(([, name]) => name));
 
 function matchTable<T extends TokenTable>(userAgent: string, table: T): NameIn<T> | null {
   for (const [token, name] of table) {
@@ -134,4 +148,13 @@ export function classifyClient(headers: Headers): ClientClassification {
   }
   if (isBrowser(userAgent)) return { clientClass: 'browser', agentName: null };
   return UNKNOWN;
+}
+
+/**
+ * Whether a request is anc.dev's own: one of its tools by name, or the web
+ * audit's AI-fetcher probe, which no real ChatGPT request sends verbatim.
+ */
+export function isSelfTraffic(client: ClientClassification, userAgent: string | null): boolean {
+  if (userAgent === AI_USER_FETCHER_PROBE_UA) return true;
+  return client.agentName !== null && SELF_NAMES.has(client.agentName);
 }

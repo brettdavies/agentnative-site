@@ -115,16 +115,43 @@ emails. Every run writes one `notify.views-digest` record with `environment`, `d
 | `tally_unavailable`   | the tally could not be read (`error` says why); production emails that it could not |
 
 The view tally is the `ViewTally` Durable Object (`src/worker/telemetry/view-tally.ts`), one per environment, bound as
-`VIEW_TALLY`. It holds the current and previous UTC day, and every count and read deletes anything older. The gateway
-counts a view for each `GET` of a scorecard page answered 200 in HTML or markdown, cache hits included. Two walks fetch
-every scorecard and are counted apart, told by their User-Agent: the release postflight's `sitemap` gate
+`VIEW_TALLY`. The digest's counts cover the current and previous UTC day, and every count and read deletes any older.
+The gateway counts a view for each `GET` of a scorecard page answered 200 in HTML or markdown, cache hits included. Two
+walks fetch every scorecard and are counted apart, told by their User-Agent: the release postflight's `sitemap` gate
 (`anc-sitemap-walk/`) and the search-presence skill's page walk (`search-presence/`). A search-presence run under a
 crawler preset sends that crawler's User-Agent, so it counts as the crawler's views.
 
 A count that fails changes nothing about the response and writes one `views.tally` record at `warn`, whose `count` names
-what was lost: `view`, `walk`, `answer`, or `notice`. The digest's views plus its walk requests therefore equal the day's
-`page.request` records for scorecard paths with method `GET`, status 200 and format `html` or `markdown`, less the lost
-`view` and `walk` counts.
+what was lost: `view`, `walk`, `answer`, `notice`, or `resource`. The digest's views plus its walk requests therefore
+equal the day's `page.request` records for scorecard paths with method `GET`, status 200 and format `html` or
+`markdown`, less the lost `view` and `walk` counts.
+
+## Agent-resource counts
+
+The same `ViewTally` object counts requests for the agent-facing resources in a second table, `agent_resource`, which
+keeps 90 days. A row is a UTC day, a resource kind, a client class, the classifier's name for the client (empty for a
+browser or an unknown client), and a count. It holds no path, address, or User-Agent text.
+
+| Kind          | What it counts                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `llms-txt`    | `/llms.txt`                                                                                    |
+| `llms-full`   | `/llms-full.txt`                                                                               |
+| `twin`        | any other response served as markdown, by `.md` URL or content negotiation                     |
+| `server-card` | `/mcp/server-card` and `/.well-known/mcp/server-card.json` (their redirecting aliases add none) |
+| `mcp`         | a `POST /mcp` whose `mcp.request` outcome is `ok`, or `error` answered 2xx                     |
+
+A `GET` or `HEAD` counts when it is answered 2xx or 304, cache hits included. `src/worker/telemetry/agent-resource.ts`
+holds the rule.
+
+anc.dev's own traffic is left out by `isSelfTraffic` in `src/worker/telemetry/client-class.ts`: a User-Agent carrying
+one of the site's tool tokens (`anc-web-audit/`, `anc-sitemap-walk/`, `search-presence/`, `agent-web-audit/`,
+`anc-release-smoke/`, `anc-url-inventory/`, `anc-pass-rates/`), or equal to the web audit's AI-fetcher probe. A script
+that reads these resources on production sends one of those tokens after its client's own, as the release smoke does
+(`curl/<version> anc-release-smoke/1.0`). Still counted: `scripts/release/ua-ban-probe.sh`, whose stdlib User-Agents are
+what it tests; the audit's `curl/8.7.1` probe; and any request that sends a crawler's User-Agent, which the count does
+not verify.
+
+`readResources(from, to, now)` returns the rows for a span of UTC days.
 
 ## Live-layer field index
 

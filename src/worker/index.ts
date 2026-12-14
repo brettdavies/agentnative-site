@@ -91,6 +91,7 @@ import { handleScoreOg } from './og/route';
 import { retiredFixRedirect } from './retired-fix-redirect';
 import { SITEMAP_GUESS_PATHS, SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
+import { countAgentRequest, countServedResource } from './telemetry/agent-resource';
 import { classifyClient } from './telemetry/client-class';
 import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } from './telemetry/lake-freshness';
 import { emitLog } from './telemetry/log';
@@ -844,6 +845,9 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
       error_code: errorCode,
       duration_ms: Date.now() - started,
     });
+    // `ok`, or `error` answered 2xx. The refusals above, two of them answered
+    // 200, return before this line.
+    if (outgoing.ok) countAgentRequest(env, ctx, request.headers, 'mcp');
 
     return outgoing;
   }
@@ -1152,6 +1156,7 @@ export default {
           ));
     const page = recordPageRequest(request, response, Date.now() - started);
     if (page) countScorecardView(env, ctx, request, page);
+    countServedResource(env, ctx, request, response, page);
     return withTransportSecurity(request, response);
   },
 

@@ -34,6 +34,8 @@ export function unreachableTallyNamespace(): DurableObjectNamespace<ViewTally> {
       addCachedAnswer: refuse,
       claimAuditNotice: refuse,
       read: refuse,
+      addResource: refuse,
+      readResources: refuse,
     }),
   } as unknown as DurableObjectNamespace<ViewTally>;
 }
