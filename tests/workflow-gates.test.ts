@@ -105,7 +105,7 @@ describe("deploy.yml's production requests stay out of the agent-resource counts
     expect(
       jobBlock(deployYml, 'production-smoke'),
       'the production-smoke route-propagation curl must send `curl/<version> anc-release-smoke/1.0`; without it every deploy adds to the server-card count',
-    ).toContain('-A "curl/${curl_version} anc-release-smoke/1.0"');
+    ).toMatch(/-A "curl\/\$\{curl_version\} anc-release-smoke\/1\.0"/);
   });
 });
 
