@@ -15,6 +15,7 @@
 import { escHtml } from '../../shared/esc-html';
 import { bandOf } from '../../shared/meter';
 import { renderBigScore, renderResultSpine, type SpineInput } from '../../shared/result-spine';
+import { clearsScoreFloor } from '../../shared/score-floor';
 import { WEBMCP_SCRIPT } from '../../shared/webmcp-script';
 import type { WebAuditFreshness } from './cache';
 import { WEB_CTA_NOTE_HOSTS_HTML, WEB_CTA_NOTE_HTML } from './copy';
@@ -64,21 +65,12 @@ function categoryPill(category: SummaryCategory): CategoryPill {
   return { cls: 'warn', text: 'partial' };
 }
 
-// Lowest headline score at which an on-demand website scorecard is offered to
-// search engines, and at which a curated site's scorecard follows its link to the site.
-const WEB_INDEXABLE_MIN_SCORE_PCT = 70;
-
-/** A headline that is not a number does not clear the floor. */
-export function clearsWebIndexableFloor(headline: unknown): boolean {
-  return typeof headline === 'number' && headline >= WEB_INDEXABLE_MIN_SCORE_PCT;
-}
-
 function scoreNoteHtml(model: WebSummaryModel, seeded: boolean): string {
   const clause = model.hostsClause === null ? '' : richHtml(model.hostsClause);
   const notRun = model.notRunNote === null ? '' : ` ${richHtml(model.notRunNote)}`;
   const auditedAt = model.auditedAt === null ? '' : ` (audited at ${escHtml(model.auditedAt)})`;
   // Anyone can request an audit of any site, so a score alone earns no followed link.
-  const rel = seeded && clearsWebIndexableFloor(model.relative) ? '' : ' rel="nofollow"';
+  const rel = seeded && clearsScoreFloor(model.relative) ? '' : ' rel="nofollow"';
   return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}"${rel} referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
 }
 

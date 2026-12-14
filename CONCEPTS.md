@@ -40,6 +40,16 @@ The agent-native badge a tool earns when its scorecard clears the credit-weighte
 compliance signal on a tool's scorecard and the mark a project displays to claim agent-native status. The threshold is a
 scoring-policy value, not fixed in this glossary.
 
+### Score floor
+
+The one headline score a scorecard must reach for every decision that turns on a floor, held in `SCORE_FLOOR_PCT`
+(`src/shared/score-floor.ts`) beside the predicate `clearsScoreFloor`. Its readers: the **Badge** copy and band color,
+the leaderboard callout, whether an on-demand website result is indexed, whether a curated site's result follows its
+link to the site, which website results the sitemap lists, and whether a scorecard carries a star rating. Each reader
+adds its own conditions to the shared number, and a headline that is not a number never clears it. The CLI writes a
+scorecard's `badge.eligible` against its own copy of the floor, which on-demand CLI indexing reads; a test holds that
+copy, the vendored spec's floor, and the constant to one value.
+
 ## Visitor preference
 
 ### Visitor surface preference
@@ -312,12 +322,12 @@ it, that re-audit replaces the result as any audit would.
 ### Web rescore
 
 The batch process that re-audits the curated board domains that are due (never audited, not audited within the batch's
-rotation window, or scored under another registry; all of them after a registry or follow-switch change) and rebuilds the
-leaderboard aggregate. It takes them in rounds of up to 20, starting with the oldest, and rebuilds after each round until
-every due domain has had one attempt. It runs on a weekly schedule and after each deploy; only one batch runs at a time,
-so overlapping triggers coalesce rather than double-spending the audit budget. It is what keeps the board's live scores
-fresh without committing any scorecard snapshots. Distinct from an on-demand audit of a single domain, which caches its
-own result without starting a batch.
+rotation window, or scored under another registry; all of them after a registry or follow-switch change) and rebuilds
+the leaderboard aggregate. It takes them in rounds of up to 20, starting with the oldest, and rebuilds after each round
+until every due domain has had one attempt. It runs on a weekly schedule and after each deploy; only one batch runs at a
+time, so overlapping triggers coalesce rather than double-spending the audit budget. It is what keeps the board's live
+scores fresh without committing any scorecard snapshots. Distinct from an on-demand audit of a single domain, which
+caches its own result without starting a batch.
 
 ### Site fold
 

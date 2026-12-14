@@ -673,6 +673,7 @@ describe('emitShellTemplate — placeholders', () => {
       '{{BODY}}',
       '{{OG_IMAGE}}',
       '{{OG_IMAGE_ALT}}',
+      '{{REVIEW_JSONLD}}',
     ]) {
       expect(html).toContain(placeholder);
     }

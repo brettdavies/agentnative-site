@@ -10,13 +10,13 @@
 
 import { SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
 import { shortDate } from '../shared/result-spine';
+import { clearsScoreFloor } from '../shared/score-floor';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { appendSitemapEntries, raiseSitemapDates } from '../shared/sitemap-entry';
 import { newestScoredDay, resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
 import { getAggregate } from './audit-web/cache';
 import { homeTag } from './audit-web/hit-min-tags';
 import { scoresOf } from './audit-web/summary-model';
-import { clearsWebIndexableFloor } from './audit-web/summary-render';
 import { applyHeaders } from './headers';
 import { SPEC_VERSION } from './spec-version.gen';
 
@@ -44,7 +44,7 @@ export async function serveSitemap(upstream: Response, env: WebBoardEnv, request
   }
   // The floor the page itself applies, so the list never names a noindex page.
   const indexable = board.entries
-    .filter((row) => !row.curated && clearsWebIndexableFloor(scoresOf(row).relative))
+    .filter((row) => !row.curated && clearsScoreFloor(scoresOf(row).relative))
     .map((row) => ({ loc: `${CANONICAL_SITE_URL}${scorePath(row.domain)}`, lastmod: shortDate(row.scored_at) }));
   const headers = new Headers(upstream.headers);
   headers.delete('etag');

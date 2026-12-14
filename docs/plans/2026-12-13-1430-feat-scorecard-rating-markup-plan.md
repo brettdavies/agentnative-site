@@ -6,6 +6,7 @@ title: "Star-rating markup on scorecards that score 70 or more, from one shared 
 type: feat
 date: 2026-12-13
 topic: scorecard-rating-markup
+status: active
 ---
 
 # Star-rating markup on scorecards that score 70 or more, from one shared 70-point floor - Plan
@@ -370,3 +371,8 @@ The Acceptance Examples table is the gate's decision matrix: three inputs (index
 - 2026-12-13: /compound-engineering:ce-doc-review round 1 started (headless, Opus, effort high, from a clone of 64029c3).
 - 2026-12-13: /compound-engineering:ce-doc-review round 1 ended on 53fdaec. Verdict: 1 fix applied, no open items, nothing for Brett. Applied: KTD6 also reads the owner from a bare-binary record's stored install package (`brettdavies/tap/bird`), since `bird` is operator-owned and absent from `registry.yaml`; U2 and U4 gained cases for it, and the Risks row names the case still missed (an install package with no owner). Dropped: a CLI-only Rich Results rejection path, since the website item states fewer of the checked fields and would fail first.
 - 2026-12-13: /plan-devex-review not run: the plan adds no command, flag, output, or setup step a developer or agent runs, and the brief names the two reviews above.
+- 2026-12-13: build PR #672: /compound-engineering:ce-code-review round 1 started (headless, Opus, effort high, 2400 s bound, from a clone of 425c2b5).
+- 2026-12-13: build PR #672: security review round 1 started with /security-review, standing in for /cso, which gstack removed on 2026-11-25 (headless, Opus, effort high, 2400 s bound, from a clone of 425c2b5).
+- 2026-12-13: build PR #672: security review round 1 ended on 425c2b5. Verdict: no findings; P0 0, P1 0, P2 0, P3 0. It held that stored text reaches the JSON-LD script element only through `jsonForScript`, that the single-pass substitution writes dollar sequences literally, and that only indexability, the numeric headline, the own rule, and the app surface decide the rating. Verdict posted on the PR.
+- 2026-12-13: build PR #672: /compound-engineering:ce-code-review round 1 ended on 425c2b5. Verdict: ready with fixes; P0 0, P1 0, P2 1. Applied in 45d3d61: the website lane's own-zone check reads the hostname without its port, so `anc.dev:8443` stays unrated, held by a route case at 100. Not applied (reported residual risks and testing gaps, none a finding): a bare-binary anc tool installed by a non-path package reads as not own; the build's CLI own check reads only the registry repo; the build's plain `JSON.stringify` of committed registry data; Google's acceptance of the item shapes.
+- 2026-12-13: Brett decided, through the coordinating session, to check rich results after release through the URL Inspection API: the probe before U2 and the code-mode Rich Results Test gates in U3 and U5 are dropped, and their stop condition no longer applies. Once Google recrawls, the coordinating session reads each scorecard's rich-result verdict; a rejected lane loses its stars in a follow-up.

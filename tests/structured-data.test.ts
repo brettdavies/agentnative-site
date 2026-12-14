@@ -14,6 +14,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
 import { ANC_VERSION, SITE_SPEC_VERSION } from '../src/build/util.mjs';
+import { scorecardReviewJsonLd } from '../src/shared/scorecard-review';
 import { BRAND } from '../src/shared/search-head';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
 
@@ -177,6 +178,29 @@ describe('JSON-LD graph', () => {
     expect(article?.url).toBe('https://anc.dev{{CANONICAL_PATH}}');
   });
 
+  // A result page's rating depends on its record, so the template carries a
+  // stand-in for it right after the breadcrumb's, and no Review of its own.
+  test('the Worker shell template defers its review to request time, after the breadcrumb', () => {
+    const graph = graphOf(shell({ canonicalPath: '{{CANONICAL_PATH}}' })) as unknown as Array<Node | string>;
+    expect(graph.filter((n) => typeof n !== 'string' && n['@type'] === 'Review')).toEqual([]);
+    expect(graph.indexOf('{{REVIEW_JSONLD}}')).toBe(graph.indexOf('{{BREADCRUMB_JSONLD}}') + 1);
+  });
+
+  test('a page given a review node carries exactly that Review, published by the organization; a page given none carries none', () => {
+    const review = scorecardReviewJsonLd({
+      indexable: true,
+      headline: 82,
+      own: false,
+      item: { lane: 'cli', name: 'ripgrep', url: 'https://github.com/BurntSushi/ripgrep' },
+      auditDay: '2026-12-01',
+    });
+    const graph = graphOf(shell({ canonicalPath: '/score/ripgrep', breadcrumb: 'ripgrep', review }));
+    const reviews = graph.filter((n) => n['@type'] === 'Review');
+    expect(reviews).toEqual([review as Node]);
+    expect(reviews[0].publisher).toEqual({ '@id': `${CANONICAL_SITE_URL}/#organization` });
+    expect(graphOf(shell()).filter((n) => n['@type'] === 'Review')).toEqual([]);
+  });
+
   test('both applications state the version a reader would install', () => {
     const graph = graphOf(shell());
     const cli = graph.find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#anc-cli`);
@@ -318,5 +342,61 @@ describe('the emitted graph on every page', () => {
       if (/\{\{[A-Z_]+\}\}/.test(serialized)) problems.push(`${page}: carries an unsubstituted placeholder`);
     }
     expect(problems).toEqual([]);
+  });
+
+  // anc's own tools, which the site never rates.
+  const OWN_PAGES = ['/score/anc', '/score/xr'];
+  const utcDay = (iso: string) => new Date(iso).toISOString().slice(0, 10);
+
+  test('a curated scorecard at 70 or more carries one Review of the score it prints; anc entries and every other page carry none', async () => {
+    const files = (await htmlFiles(DIST)).filter((f) => !f.includes('_internal'));
+    const scorePages = files.filter((f) => pathOf(f).startsWith('/score/'));
+    // An empty dist/score/ would pass every assertion below.
+    expect(scorePages.length).toBeGreaterThan(50);
+    for (const own of OWN_PAGES) expect(scorePages.map(pathOf)).toContain(own);
+
+    const problems: string[] = [];
+    let marked = 0;
+    for (const file of files) {
+      const page = pathOf(file);
+      const html = await readFile(file, 'utf8');
+      const graph = graphOf(html);
+      const reviews = graph.filter((n) => n['@type'] === 'Review');
+      if (!page.startsWith('/score/')) {
+        if (reviews.length > 0) problems.push(`${page}: carries a Review outside /score/`);
+        continue;
+      }
+      const { scorecard } = JSON.parse(await readFile(file.replace(/\.html$/, '.json'), 'utf8')) as {
+        scorecard: { badge: { score_pct: number }; run: { started_at: string } };
+      };
+      const own = OWN_PAGES.includes(page);
+      if (own && scorecard.badge.score_pct < 70) problems.push(`${page}: own page below 70 proves nothing`);
+      const want = scorecard.badge.score_pct >= 70 && !own ? 1 : 0;
+      if (reviews.length !== want) {
+        problems.push(`${page}: ${reviews.length} Review at ${scorecard.badge.score_pct}, want ${want}`);
+        continue;
+      }
+      if (want === 0) continue;
+      marked += 1;
+      const review = reviews[0];
+      const printed = Number(/class="bigscore__n">(\d+)</.exec(html)?.[1]);
+      const rating = review.reviewRating as { ratingValue?: unknown; bestRating?: unknown; worstRating?: unknown };
+      if (rating.ratingValue !== printed)
+        problems.push(`${page}: rates ${String(rating.ratingValue)}, prints ${printed}`);
+      if (rating.bestRating !== 100 || rating.worstRating !== 0) problems.push(`${page}: rating is not out of 100`);
+      const item = review.itemReviewed as { '@type'?: string; name?: string };
+      if (item['@type'] !== 'SoftwareApplication') problems.push(`${page}: reviews a ${String(item['@type'])}`);
+      if (item.name !== page.slice('/score/'.length)) problems.push(`${page}: reviews ${String(item.name)}`);
+      const auditDay = utcDay(scorecard.run.started_at);
+      if (review.datePublished !== auditDay) {
+        problems.push(`${page}: datePublished ${String(review.datePublished)}, audit day ${auditDay}`);
+      }
+      const article = graph.find((n) => n['@type'] === 'TechArticle');
+      if (String(review.datePublished) > String(article?.dateModified)) {
+        problems.push(`${page}: datePublished is after the article's dateModified`);
+      }
+    }
+    expect(problems).toEqual([]);
+    expect(marked).toBeGreaterThan(20);
   });
 });

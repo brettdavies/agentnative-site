@@ -20,6 +20,7 @@
 import { escHtml } from './esc-html.ts';
 import { PRINCIPLE_NAMES } from './principle-names.gen.mjs';
 import { renderBigScore, renderResultSpine, resultFrontMatter, shortDate } from './result-spine.ts';
+import { SCORE_FLOOR_PCT } from './score-floor.ts';
 import { CANONICAL_SITE_URL } from './site-url';
 
 export { escHtml } from './esc-html.ts';
@@ -154,10 +155,10 @@ export function formatAuditTableMarkdownLines(checks, opts = {}) {
 // and a live page stay structurally aligned.
 // -------------------------------------------------------------------
 
-// Badge eligibility floor (percent). Authoritative for the rendered
-// "badge floor is N%" copy; the cohort-band fills in src/build/badge.mjs
-// import this same constant so the floor + color bands never drift.
-export const BADGE_ELIGIBILITY_FLOOR_PCT = 70;
+// Badge eligibility floor (percent): the shared score floor, under the name
+// the badge copy, the band colors in src/build/badge.mjs, and the leaderboard
+// callout import.
+export const BADGE_ELIGIBILITY_FLOOR_PCT = SCORE_FLOOR_PCT;
 
 // Evidence prefix the CLI emits for any check suppressed by `--audit-profile`.
 // Mirrors `SUPPRESSION_EVIDENCE_PREFIX` in agentnative/src/principles/registry.rs
@@ -474,6 +475,23 @@ export function packagePageUrl(install) {
 }
 
 /**
+ * The one link a scorecard prints for its tool: the repository, else the
+ * homepage, else the package page; null when the tool has none. The page and
+ * the reviewed item's `url` both read it, so the two name the same place.
+ *
+ * @param {{ repo?: string, url?: string, packageRef?: { pm: string, package: string } }} tool
+ * @returns {{ kind: 'repo' | 'source' | 'package', url: string, text: string } | null}
+ */
+export function toolLink(tool) {
+  if (tool.repo) return { kind: 'repo', url: `https://github.com/${tool.repo}`, text: tool.repo };
+  if (tool.url) return { kind: 'source', url: tool.url, text: tool.url };
+  const pageUrl = packagePageUrl(tool.packageRef);
+  return pageUrl ? { kind: 'package', url: pageUrl, text: pageUrl } : null;
+}
+
+const TOOL_LINK_LABEL = { repo: 'Repo', source: 'Source', package: 'Package' };
+
+/**
  * Build the per-tool scorecard page body HTML. One renderer for both a
  * curated page (build-time, registry-joined `tool`) and a live page
  * (Worker, scorecard-derived `tool` only). Calls
@@ -533,15 +551,10 @@ export function buildScorecardBody(tool, scorecard, opts = {}) {
   if (tool.tier)
     metaParts.push(`<span class="tier-badge tier-badge--${escHtml(tool.tier)}">${escHtml(tool.tier)}</span>`);
   if (tool.language) metaParts.push(`<span>${escHtml(tool.language)}</span>`);
-  if (tool.repo)
-    metaParts.push(`<a href="https://github.com/${escHtml(tool.repo)}" rel="nofollow">${escHtml(tool.repo)}</a>`);
-  else if (tool.url)
-    metaParts.push(
-      `<a href="${escHtml(tool.url)}" rel="nofollow" referrerpolicy="no-referrer-when-downgrade">${escHtml(tool.url)}</a>`,
-    );
-  else {
-    const pageUrl = packagePageUrl(tool.packageRef);
-    if (pageUrl) metaParts.push(`<a href="${escHtml(pageUrl)}" rel="nofollow">${escHtml(pageUrl)}</a>`);
+  const link = toolLink(tool);
+  if (link) {
+    const referrer = link.kind === 'source' ? ' referrerpolicy="no-referrer-when-downgrade"' : '';
+    metaParts.push(`<a href="${escHtml(link.url)}" rel="nofollow"${referrer}>${escHtml(link.text)}</a>`);
   }
 
   // Summary chips: MUST/SHOULD coverage, non-pass counts, audit stamp.
@@ -770,14 +783,8 @@ export function buildScorecardMarkdown(tool, scorecard, opts = {}) {
   }
   lines.push('');
 
-  if (tool.repo) {
-    lines.push(`**Repo:** [${tool.repo}](https://github.com/${tool.repo})`);
-  } else if (tool.url) {
-    lines.push(`**Source:** [${tool.url}](${tool.url})`);
-  } else {
-    const pageUrl = packagePageUrl(tool.packageRef);
-    if (pageUrl) lines.push(`**Package:** [${pageUrl}](${pageUrl})`);
-  }
+  const link = toolLink(tool);
+  if (link) lines.push(`**${TOOL_LINK_LABEL[link.kind]}:** [${link.text}](${link.url})`);
   if (tool.language) lines.push(`**Language:** ${tool.language}`);
   if (!opts.hideVersionRow) lines.push(`**Version scored:** ${version || '—'}`);
   const auditDateMd = formatStartedAt(meta.run?.started_at);
