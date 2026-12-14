@@ -17,11 +17,18 @@ date is the UTC day the release shipped.
   and anc's own entries carry none.
 - `/api/web-audit/version` answers with the deployed web audit's spec version, registry and contract fingerprints, and
   schema version, so a client holding a copy of the audit's rules can tell whether that copy is current.
+- The website audit refuses a local, private, or internal target, and a hostname with no dot such as
+  `https://intranet/`, before any request, and names `anc web <host>`, which audits it from your own network
+  ([/install](/install#audit-a-local-site)). The audit records such a host as blocked when a site declares it or
+  redirects to it, and the rows a hosted audit cannot run name the same command.
+
+### Changed
+
+- Live CLI scoring and every CLI scorecard on [/scorecards](/scorecards) run on anc 0.9.0. The gh scorecard rises
+  from 69 to 71 and earns the badge, and anc's own new `web` command takes anc from 100 to 99.
 
 ### Fixed
 
-- The website audit refuses a hostname with no dot, such as `https://intranet/`, before any request, as it refuses
-  `localhost`, and records one that a site declares or redirects to as blocked.
 - A stored scorecard stays stored when storage briefly cannot read it: the audit form and the MCP scorecard tools answer
   `cache_unavailable` with a retry time instead of reporting it missing or starting a new audit. Website evidence cut
   to 200 characters never splits a character pair.
@@ -30,6 +37,8 @@ date is the UTC day the release shipped.
   and every https response carries `Strict-Transport-Security`.
 - The MCP item in [/llms.txt](/llms.txt) links the endpoint's description, so anc.dev passes its own `llms-txt-links`
   check, and its pages no longer raise the flagged structured-data and Lighthouse warnings.
+- Links in the audit failure panel are legible in dark mode, and a fragment link lands its heading below the sticky
+  header.
 
 ## 2026-12-12
 
