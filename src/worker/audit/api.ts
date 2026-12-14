@@ -82,7 +82,7 @@ import {
   webEnvelope,
 } from '../audit-web/core';
 import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge';
-import { localTargetRefusal } from '../audit-web/local-target';
+import { localTargetRefusal, refusalForUrl } from '../audit-web/local-target';
 import type { WebSiteType } from '../audit-web/registry';
 import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
 import { CliCacheUnavailableError } from '../score/cache';
@@ -345,7 +345,9 @@ async function handle(
   const classified = classifyTarget(parsed.target);
   if (!classified.ok) {
     row.outcome = `error_${classified.reason}`;
-    return errorResponse(400, auditError(classified.reason, classified.message, { cta: CTA_INPUT }));
+    const local =
+      classified.reason === 'invalid_target' ? refusalForUrl(parsed.target, new URL(request.url).origin) : null;
+    return errorResponse(400, local ?? auditError(classified.reason, classified.message, { cta: CTA_INPUT }));
   }
   row.lane = classified.lane;
   row.target = classified.target;

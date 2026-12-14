@@ -319,14 +319,6 @@ function blockedIpv6Reason(bytes: Uint8Array): string | null {
   return hasIsatapIdentifier(bytes) ? carriedIpv4Reason(readIpv4(bytes, 12)) : null;
 }
 
-/** The address inside an IPv4-mapped (::ffff:a.b.c.d) or IPv4-compatible (::a.b.c.d) literal, or null. */
-function embeddedIpv4(bytes: Uint8Array): number | null {
-  const first10Zero = bytes.slice(0, 10).every((b) => b === 0);
-  if (!first10Zero || !((bytes[10] === 0xff && bytes[11] === 0xff) || (bytes[10] === 0 && bytes[11] === 0)))
-    return null;
-  return ((bytes[12] << 24) | (bytes[13] << 16) | (bytes[14] << 8) | bytes[15]) >>> 0;
-}
-
 /** A hostname as the block rules read it: WHATWG URL keeps trailing dots as written, and `localhost..` is localhost. */
 function normalizedHostname(raw: string): string {
   return raw.toLowerCase().replace(/\.+$/, '');
@@ -372,19 +364,62 @@ const METADATA_HOSTS = {
     [ipv4('100.100.100.200'), 32],
     [ipv4('168.63.129.16'), 32],
   ] as Array<[number, number]>,
-  ipv6: ['fd00:ec2::254', 'fd20:ce::254', 'fe80::a9fe:a9fe', 'fd00:a9fe:a9fe::1', 'fd00:42::42'].map(metadataIpv6),
+  ipv6: [
+    'fd00:ec2::254',
+    'fd00:ec2::23',
+    'fd20:ce::254',
+    'fd00:c1::a9fe:a9fe',
+    'fe80::a9fe:a9fe',
+    'fd00:a9fe:a9fe::1',
+    'fd00:42::42',
+  ].map(metadataIpv6),
 };
+
+const NAT64_LOCAL_USE = prefixOf('64:ff9b:1::', 48);
+const TEREDO = prefixOf('2001::', 32);
+
+function ipv4Of(a: number, b: number, c: number, d: number): number {
+  return ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+}
+
+// Every IPv4 address an IPv6 address can carry, for the metadata check alone,
+// as `anc web` reads them: the carrying forms the gate reads, an ISATAP
+// identifier under any prefix, the NAT64 local-use block at each RFC 6052
+// layout inside it (the operator's prefix length is not in the address, and
+// bits 64-71 are never part of the IPv4 address), and Teredo's server and its
+// inverted client (RFC 4380).
+function metadataCarriedIpv4s(bytes: Uint8Array): number[] {
+  const carried: number[] = [];
+  const carrier = IPV4_CARRYING_PREFIXES.find((form) => inPrefix(bytes, form));
+  if (carrier !== undefined) carried.push(readIpv4(bytes, carrier.ipv4At));
+  if (hasIsatapIdentifier(bytes)) carried.push(readIpv4(bytes, 12));
+  if (inPrefix(bytes, NAT64_LOCAL_USE)) {
+    carried.push(
+      ipv4Of(bytes[6], bytes[7], bytes[9], bytes[10]),
+      ipv4Of(bytes[7], bytes[9], bytes[10], bytes[11]),
+      readIpv4(bytes, 9),
+      readIpv4(bytes, 12),
+    );
+  }
+  if (inPrefix(bytes, TEREDO)) carried.push(readIpv4(bytes, 4), ~readIpv4(bytes, 12) >>> 0);
+  return carried;
+}
+
+function isMetadataIpv4(value: number): boolean {
+  return METADATA_HOSTS.ipv4.some((range) => inIpv4Range(value, range));
+}
 
 /** Whether a hostname, without its port, is a cloud metadata destination, in any literal form that names one. */
 export function isMetadataHost(rawHostname: string): boolean {
   const hostname = normalizedHostname(rawHostname);
   if (METADATA_HOSTS.names.includes(hostname)) return true;
-  const inMetadataIpv4 = (v4: number | null) =>
-    v4 !== null && METADATA_HOSTS.ipv4.some((range) => inIpv4Range(v4, range));
   const v6 = parseIpv6Literal(hostname.replace(/^\[|\]$/g, ''));
-  if (v6 === null) return inMetadataIpv4(parseIpv4Literal(hostname));
+  if (v6 === null) {
+    const v4 = parseIpv4Literal(hostname);
+    return v4 !== null && isMetadataIpv4(v4);
+  }
   const isListed = METADATA_HOSTS.ipv6.some((listed) => v6.every((b, i) => b === listed[i]));
-  return isListed || inMetadataIpv4(embeddedIpv4(v6));
+  return isListed || metadataCarriedIpv4s(v6).some(isMetadataIpv4);
 }
 
 /**

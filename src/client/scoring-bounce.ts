@@ -79,7 +79,7 @@ function installUnsupported(pm: string | undefined): BouncePanel {
 
 /** The panel for an error object from a JSON error body or a `bounce` or `error` event. */
 export function bouncePanel(error: AuditError): BouncePanel {
-  if (error.reason === 'local-target' && error.next_step) {
+  if (error.reason === 'local_target' && error.next_step) {
     return {
       headline: error.message,
       bodyHtml: localTargetNextHtml(error.next_step.command),

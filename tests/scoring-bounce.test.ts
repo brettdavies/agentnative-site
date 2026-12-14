@@ -73,7 +73,7 @@ describe('bouncePanel: a local, private, or internal target', () => {
     const panel = bouncePanel(
       err('invalid_target', {
         message: "anc's public audit never contacts localhost:3000.",
-        reason: 'local-target',
+        reason: 'local_target',
         value: 'localhost:3000',
         details: 'blocked: localhost is not a public host',
         next_step: nextStep,
@@ -92,7 +92,7 @@ describe('bouncePanel: a local, private, or internal target', () => {
 
   test('escapes the command it is handed', () => {
     const panel = bouncePanel(
-      err('invalid_target', { reason: 'local-target', next_step: { ...nextStep, command: 'anc web <img src=x>' } }),
+      err('invalid_target', { reason: 'local_target', next_step: { ...nextStep, command: 'anc web <img src=x>' } }),
     );
     expect(panel.bodyHtml).toContain('anc web &lt;img src=x&gt;');
     expect(panel.bodyHtml).not.toContain('<img');

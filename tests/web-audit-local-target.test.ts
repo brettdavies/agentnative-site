@@ -70,6 +70,18 @@ describe('isMetadataHost', () => {
       '[::a9fe:a9fe]',
       '[::ffff:6464:64c8]',
       '[::ffff:a83f:8110]',
+      '[fd00:ec2::23]',
+      '[fd00:c1::a9fe:a9fe]',
+      '[::ffff:0:a9fe:a9fe]',
+      '[64:ff9b::a9fe:a9fe]',
+      '[2002:a9fe:a9fe::]',
+      '[2600::5efe:a9fe:a9fe]',
+      '[64:ff9b:1:a9fe:a9:fe00::]',
+      '[64:ff9b:1:a9:fe:a9fe::]',
+      '[64:ff9b:1:0:a9:fea9:fe00:0]',
+      '[64:ff9b:1::a9fe:a9fe]',
+      '[2001:0:a9fe:a9fe::]',
+      '[2001:0:4136:e378:8000:63bf:5601:5601]',
     ]) {
       expect({ host, metadata: isMetadataHost(host) }).toEqual({ host, metadata: true });
     }
@@ -89,6 +101,11 @@ describe('isMetadataHost', () => {
       '[fd20:ce::255]',
       '[fe80::a9fe:a9ff]',
       '[fd00:42::43]',
+      '[fd00:ec2::24]',
+      '[fd00:c1::a9fe:a9ff]',
+      '[64:ff9b::a00:1]',
+      '[2002:a00:1::]',
+      '[2001:0:a00:1::]',
     ]) {
       expect({ host, metadata: isMetadataHost(host) }).toEqual({ host, metadata: false });
     }
@@ -96,10 +113,19 @@ describe('isMetadataHost', () => {
 });
 
 describe('localTargetRefusal', () => {
+  test('names the command for a single-label host, which anc web classes local without resolving it', () => {
+    expect(localTargetRefusal(refused('intranet'), ORIGIN)?.error).toMatchObject({
+      reason: 'local_target',
+      value: 'intranet',
+      details: 'blocked: single-label hostname is not a public host',
+      next_step: { action: 'run', command: 'anc web intranet' },
+    });
+  });
+
   test('carries the gate reason, the offending host, and the runnable next step', () => {
     expect(localTargetRefusal(refused('localhost:3000'), ORIGIN)?.error).toMatchObject({
       code: 'invalid_target',
-      reason: 'local-target',
+      reason: 'local_target',
       value: 'localhost:3000',
       details: 'blocked: localhost is not a public host',
       next_step: {
@@ -122,6 +148,10 @@ describe('localTargetRefusal', () => {
     expect(localTargetRefusal(refused('169.254.169.254'), ORIGIN)).toBeNull();
     expect(localTargetRefusal(refused('100.100.100.200'), ORIGIN)).toBeNull();
     expect(localTargetRefusal(refused('[fd20:ce::254]'), ORIGIN)).toBeNull();
+    expect(localTargetRefusal(refused('[fd00:ec2::23]'), ORIGIN)).toBeNull();
+    expect(localTargetRefusal(refused('[fd00:c1::a9fe:a9fe]'), ORIGIN)).toBeNull();
+    expect(localTargetRefusal(refused('[64:ff9b::a9fe:a9fe]'), ORIGIN)).toBeNull();
+    expect(localTargetRefusal(refused('[2002:a9fe:a9fe::]'), ORIGIN)).toBeNull();
     expect(localTargetRefusal(refused('metadata.google.internal'), ORIGIN)).toBeNull();
     expect(refused('metadata.google.internal').reason).toBe('blocked: cloud metadata hostnames are blocked');
     expect(localTargetRefusal(refused('a$(id).internal'), ORIGIN)).toBeNull();

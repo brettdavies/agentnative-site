@@ -39,7 +39,7 @@ export function localTargetRefusal(
   const { error } = auditError(
     'invalid_target',
     `anc's public audit never contacts ${host}, a local, private, or internal host.`,
-    { cta: localTargetCta(command), details: refusal.reason, reason: 'local-target' },
+    { cta: localTargetCta(command), details: refusal.reason, reason: 'local_target' },
   );
   return {
     error: {
@@ -48,6 +48,23 @@ export function localTargetRefusal(
       next_step: { action: 'run', command, docs: `${origin}${ANC_WEB_DOCS_PATH}` },
     },
   };
+}
+
+/**
+ * The refusal for a URL the target classifier reads as no website, or null.
+ * The classifier refuses a dotless host such as `https://intranet/` before the
+ * gate sees it, so only an http(s) URL with no credentials whose host the gate
+ * refuses as a host gets the command.
+ */
+export function refusalForUrl(raw: string, origin: string): { error: LocalTargetError } | null {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return null;
+  return refusalForHost(url.host, origin);
 }
 
 /** The refusal for a website host a GET surface reports on, or null when the public audit may contact it. */

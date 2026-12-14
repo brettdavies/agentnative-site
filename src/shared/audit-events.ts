@@ -70,7 +70,7 @@ export type AuditErrorCode =
   | 'not_found';
 
 /** Stable names for the refusals an agent can branch on; a new one is added here. */
-type AuditErrorReason = 'local-target';
+type AuditErrorReason = 'local_target';
 
 /** The recovery an agent can act on without parsing `message`; `command` runs as printed. */
 export type AuditNextStep = { action: 'run'; command: string; docs: string };

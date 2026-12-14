@@ -1001,7 +1001,7 @@ describe('a target the public audit refuses for good', () => {
         message: "anc's public audit never contacts localhost:3000, a local, private, or internal host.",
         cta: 'Run anc web localhost:3000 to audit it from your own network; it sends HTTPS only, so the site must serve TLS.',
         details: 'blocked: localhost is not a public host',
-        reason: 'local-target',
+        reason: 'local_target',
         value: 'localhost:3000',
         next_step: { action: 'run', command: COMMAND, docs: `${ORIGIN}/install#audit-a-local-site` },
       },

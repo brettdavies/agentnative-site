@@ -442,7 +442,7 @@ describe('a local, private, or internal target', () => {
           message: "anc's public audit never contacts localhost:3000, a local, private, or internal host.",
           cta: 'Run anc web localhost:3000 to audit it from your own network; it sends HTTPS only, so the site must serve TLS.',
           details: 'blocked: localhost is not a public host',
-          reason: 'local-target',
+          reason: 'local_target',
           value: 'localhost:3000',
           next_step: {
             action: 'run',
@@ -451,6 +451,27 @@ describe('a local, private, or internal target', () => {
           },
         },
       });
+    });
+
+    test(`${tool} names the command for a single-label host`, async () => {
+      const env = await makeEnv();
+      const res = await callTool(env, tool, { url: 'https://intranet/' });
+      expect(res.result?.isError).toBe(true);
+      expect(JSON.parse(res.result?.content?.[0].text ?? '{}').error).toMatchObject({
+        reason: 'local_target',
+        value: 'intranet',
+        details: 'blocked: single-label hostname is not a public host',
+        next_step: { action: 'run', command: 'anc web intranet' },
+      });
+    });
+
+    test(`${tool} keeps the bare refusal for a metadata address anc web also refuses`, async () => {
+      const env = await makeEnv();
+      for (const url of ['https://[fd00:ec2::23]/', 'https://[fd00:c1::a9fe:a9fe]/', 'https://[64:ff9b::a9fe:a9fe]/']) {
+        const res = await callTool(env, tool, { url });
+        expect(res.result?.isError).toBe(true);
+        expect(res.result?.content?.[0].text).toStartWith('blocked: ');
+      }
     });
 
     test(`${tool} reads a bare host:port as the same target, not as a URL scheme`, async () => {

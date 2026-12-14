@@ -198,6 +198,13 @@ describe('POST /api/score: unmetered tiers', () => {
         'anc web build.internal',
         'blocked: internal hostnames are not public hosts',
       ],
+      ['https://intranet/', 'intranet', 'anc web intranet', 'blocked: single-label hostname is not a public host'],
+      [
+        'http://intranet:8080/',
+        'intranet:8080',
+        'anc web intranet:8080',
+        'blocked: single-label hostname is not a public host',
+      ],
     ]) {
       const tracker = newTracker();
       const { res } = await call(post({ target }), makeEnv({ tracker }));
@@ -207,7 +214,7 @@ describe('POST /api/score: unmetered tiers', () => {
         message: `anc's public audit never contacts ${value}, a local, private, or internal host.`,
         cta: `Run ${command} to audit it from your own network; it sends HTTPS only, so the site must serve TLS.`,
         details,
-        reason: 'local-target',
+        reason: 'local_target',
         value,
         next_step: { action: 'run', command, docs: 'https://anc.dev/install#audit-a-local-site' },
       } as Awaited<ReturnType<typeof errorOf>>);
@@ -217,7 +224,14 @@ describe('POST /api/score: unmetered tiers', () => {
   });
 
   test('a metadata endpoint keeps the generic refusal, since anc web refuses it too', async () => {
-    for (const target of ['169.254.169.254', 'metadata.google.internal']) {
+    for (const target of [
+      '169.254.169.254',
+      'metadata.google.internal',
+      '[fd00:ec2::23]',
+      '[fd00:c1::a9fe:a9fe]',
+      '[64:ff9b::a9fe:a9fe]',
+      '[2002:a9fe:a9fe::]',
+    ]) {
       const { res } = await call(post({ target }), makeEnv());
       const body = (await res.json()) as { error: Record<string, unknown> };
       expect(res.status).toBe(400);
@@ -225,6 +239,25 @@ describe('POST /api/score: unmetered tiers', () => {
       expect(body.error.message).toBe('That does not look like a CLI tool, a GitHub repository, or a website.');
       expect(body.error).not.toHaveProperty('next_step');
       expect(body.error).not.toHaveProperty('reason');
+    }
+  });
+
+  test('a URL the classifier refuses names the command only when the gate refuses its host as a host', async () => {
+    for (const target of [
+      'ftp://intranet/',
+      'https://user:pw@intranet/',
+      'https://a$(id)/',
+      'https://exa_mple.com/',
+      'https://intranet:99999/',
+    ]) {
+      const { res } = await call(post({ target }), makeEnv());
+      const body = (await res.json()) as { error: Record<string, unknown> };
+      expect({ target, status: res.status }).toEqual({ target, status: 400 });
+      expect({ target, message: body.error.message }).toEqual({
+        target,
+        message: 'That does not look like a CLI tool, a GitHub repository, or a website.',
+      });
+      expect(body.error).not.toHaveProperty('next_step');
     }
   });
 
