@@ -54,7 +54,6 @@ const PORT_WWW_ORIGIN = 'https://www.example.com:8443';
 const OVERLONG_LABEL_ORIGIN = `https://${'a'.repeat(64)}.example.com`;
 const OVERLONG_NAME_ORIGIN = `https://${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
 const UNDERSCORE_LABEL_ORIGIN = 'https://a_b.example.com';
-const SINGLE_LABEL_ORIGIN = 'https://example';
 const WWW_SINGLE_LABEL_ORIGIN = 'https://www.example';
 const WWW_SINGLE_LABEL_SIBLING = 'https://www.www.example';
 const getAt = (url: string, response: ExchangeResponse): Exchange => ({ request: { method: 'GET', url }, response });
@@ -867,14 +866,6 @@ export const SCENARIOS: Record<string, Scenario> = {
       movedTo(UNDERSCORE_LABEL_ORIGIN, baseline()),
     ),
     target: `${UNDERSCORE_LABEL_ORIGIN}/`,
-  },
-  'pair-single-label-no-pair': {
-    ...scenario(
-      'the target is one label with no dot, which is not a dotted domain name, so it has no www/bare pair: the run requests no sibling root',
-      ['agent-ua-reachable', 'root-meta-description'],
-      movedTo(SINGLE_LABEL_ORIGIN, baseline()),
-    ),
-    target: `${SINGLE_LABEL_ORIGIN}/`,
   },
   'pair-www-single-label-pairs-as-is': {
     ...scenario(

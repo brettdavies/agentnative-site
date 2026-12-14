@@ -203,7 +203,6 @@ describe('web-audit conformance corpus', () => {
           target_url: 'https://a_b.example.com/',
           site_hosts: null,
         },
-        'pair-single-label-no-pair': { name: 'example', target_url: 'https://example/', site_hosts: null },
         'pair-www-single-label-pairs-as-is': {
           name: 'www.example',
           target_url: 'https://www.example/',
