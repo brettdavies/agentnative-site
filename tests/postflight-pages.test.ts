@@ -297,7 +297,7 @@ describe('a run killed before its EXIT trap', () => {
       chmodSync(join(bin, 'read_field.sh'), 0o755);
       const proc = Bun.spawn(['bash', join(REPO_ROOT, 'scripts/release/postflight.sh'), ...STAGING, 'pages'], {
         cwd: REPO_ROOT,
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, OP_SKILL: bin, TMPDIR: scratch },
+        env: { ...envWithoutAccess(), PATH: `${bin}:${process.env.PATH}`, OP_SKILL: bin, TMPDIR: scratch },
         stdout: 'ignore',
         stderr: 'ignore',
       });
@@ -390,6 +390,7 @@ describe('postflight gates that read staging through CF Access', () => {
     expect(output).toContain(`${STAGING_ORIGIN}/api/web-audit/version serves the version signal`);
     expect(credentials).toContain(`secret sent to ${STAGING_ORIGIN}/api/web-audit/version`);
     expect(credentials).not.toContain('secret in environment');
+    expect(children.some((line) => VERSION_SMOKE_ENVIRON.test(line))).toBe(true);
     expect(outsideTheVersionSmoke(children)).toEqual([]);
     expect(status).toBe(0);
   });
@@ -524,6 +525,32 @@ describe('postflight gates that read staging through CF Access', () => {
       const { status, output } = postflight(HOME, SCORECARDS, { releaseDir, gate: 'mcp', args: STAGING, token: true });
       expect(output).toContain('has no line that begins RELEASE_TAKES_ACCESS_TOKEN=');
       expect(output).toContain('fix: hand-merge the opt-in');
+      expect(output).not.toContain('fixture-secret');
+      expect(existsSync(join(fixture, 'smoke-ran'))).toBe(false);
+      expect(status).toBe(1);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    ['no comment', ''],
+    ['a comment naming _lib.sh', '# Sources _lib.sh for the Access token.\n'],
+  ])('a smoke that starts dirname before it sources _lib.sh (%s) fails the mcp gate and never starts', (_, comment) => {
+    const fixture = mkdtempSync(join(tmpdir(), 'postflight-dirname-smoke-'));
+    try {
+      const releaseDir = join(fixture, 'scripts/release');
+      mkdirSync(releaseDir, { recursive: true });
+      for (const file of ['postflight.sh', '_lib.sh', 'skill-hash.sh', 'release.env']) {
+        copyFileSync(join(REPO_ROOT, 'scripts/release', file), join(releaseDir, file));
+      }
+      writeFileSync(
+        join(releaseDir, 'mcp-smoke.sh'),
+        `#!/usr/bin/env bash\n${comment}RELEASE_TAKES_ACCESS_TOKEN=1\n. "$(dirname "$0")/_lib.sh"\ntouch "${fixture}/smoke-ran"\n`,
+      );
+      chmodSync(join(releaseDir, 'mcp-smoke.sh'), 0o755);
+      const { status, output } = postflight(HOME, SCORECARDS, { releaseDir, gate: 'mcp', args: STAGING, token: true });
+      expect(output).toContain('starts dirname before it sources _lib.sh');
       expect(output).not.toContain('fixture-secret');
       expect(existsSync(join(fixture, 'smoke-ran'))).toBe(false);
       expect(status).toBe(1);

@@ -478,11 +478,20 @@ delegate_to_subscript() {
       gate_fail "$script" "not readable, so this gate cannot tell whether it takes the Access token from a pipe" "chmod u+r it, then rerun"
       return 0
     fi
-    local script_text problem="" re_dirname=$'\n[^#\n]*dirname'
+    local script_text before_lib="" line problem="" re_dirname=$'\n[^#\n]*dirname'
     script_text=$'\n'"$(<"$script")"
+    # A comment that names _lib.sh does not source it, so the text before the source is cut at the first
+    # line that names it outside a comment.
+    while IFS= read -r line; do
+      if [[ "$line" =~ ^[^#]*_lib\.sh ]]; then
+        before_lib+=$'\n'"${line%%_lib.sh*}"
+        break
+      fi
+      before_lib+=$'\n'"$line"
+    done <<<"$script_text"
     if [[ ! "$script_text" =~ $'\n'[[:space:]]*RELEASE_TAKES_ACCESS_TOKEN= ]]; then
       problem="has no line that begins RELEASE_TAKES_ACCESS_TOKEN=, so it would hold the token open for every child it starts"
-    elif [[ "${script_text%%_lib.sh*}" =~ $re_dirname ]]; then
+    elif [[ "$before_lib" =~ $re_dirname ]]; then
       problem="starts dirname before it sources _lib.sh, and that child could read the token"
     fi
     if [[ -n "$problem" ]]; then
