@@ -536,11 +536,11 @@
     "version": "commit=, build date=, build source=Homebrew, version=0.68.0, os=linux, arch=amd64, git version=2.56.1"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command lazygit --audit-profile human-tui --output json",
-    "started_at": "2026-12-14T07:50:27.607836502Z",
+    "started_at": "2026-12-14T16:12:50.271005677Z",
     "duration_ms": 64,
     "platform": {
       "os": "linux",

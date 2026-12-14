@@ -165,8 +165,8 @@ COPY --chown=runner:runner docker/score/inject/ /tmp/anc-inject/
 RUN case "$ANC_SOURCE" in \
       release) \
         curl -fsSL -o /tmp/anc.tgz \
-          https://github.com/brettdavies/agentnative-cli/releases/download/v0.9.0/agentnative-x86_64-unknown-linux-gnu.tar.gz && \
-        echo '589bbca760c2421a86828ac68321157b10a1ae14eadb44461f1e8440aa779f5b  /tmp/anc.tgz' | sha256sum -c - && \
+          https://github.com/brettdavies/agentnative-cli/releases/download/v0.9.1/agentnative-x86_64-unknown-linux-gnu.tar.gz && \
+        echo 'ea30217451b3310d8528e842ff1d65209246d462fc9811a40556737ef413df7d  /tmp/anc.tgz' | sha256sum -c - && \
         tar xzf /tmp/anc.tgz -C /tmp/ && \
         install -m 0755 /tmp/agentnative-x86_64-unknown-linux-gnu/anc /home/runner/.local/bin/anc && \
         rm -rf /tmp/anc.tgz /tmp/agentnative-x86_64-unknown-linux-gnu ;; \

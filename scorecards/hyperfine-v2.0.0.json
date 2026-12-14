@@ -519,11 +519,11 @@
     "version": "hyperfine 2.0.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command hyperfine --output json",
-    "started_at": "2026-12-14T07:50:32.216244888Z",
+    "started_at": "2026-12-14T16:12:54.682402358Z",
     "duration_ms": 127,
     "platform": {
       "os": "linux",

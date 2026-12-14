@@ -539,12 +539,12 @@
     "version": "flyctl version 0.5.33"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command fly --output json",
-    "started_at": "2026-12-14T07:50:49.210436005Z",
-    "duration_ms": 642,
+    "started_at": "2026-12-14T16:13:12.291960202Z",
+    "duration_ms": 611,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

@@ -519,11 +519,11 @@
     "version": "xh 0.26.3"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command xh --output json",
-    "started_at": "2026-12-14T07:50:34.199518375Z",
+    "started_at": "2026-12-14T16:12:56.478694758Z",
     "duration_ms": 159,
     "platform": {
       "os": "linux",

@@ -519,12 +519,12 @@
     "version": "bat 0.27.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command bat --output json",
-    "started_at": "2026-12-14T07:50:15.455979924Z",
-    "duration_ms": 85,
+    "started_at": "2026-12-14T16:12:37.622954695Z",
+    "duration_ms": 83,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

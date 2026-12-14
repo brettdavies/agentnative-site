@@ -519,12 +519,12 @@
     "version": "NVIDIA-SMI version  : 580.196.07"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command nvidia-smi --output json",
-    "started_at": "2026-12-14T07:50:09.920967478Z",
-    "duration_ms": 276,
+    "started_at": "2026-12-14T16:12:30.976726159Z",
+    "duration_ms": 278,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

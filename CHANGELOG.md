@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797266070-g6978aa4] - 2026-12-14
+
+### Changed
+
+- Change live CLI scoring on staging to anc 0.9.1, which keeps scorecard schema 0.10. When it audits a GitHub branch's source, anc no longer flags code inside an inline `#[cfg(test)]` item. by @brettdavies in [#684](https://github.com/brettdavies/agentnative-site/pull/684)
+- Change every CLI scorecard to anc 0.9.1. No score moves because of anc: mods reads 72 instead of 74 on `p3-should-about-long-about`, a row that flips from run to run, and the other 95 tools hold. 60 tools hold the badge.
+
+### Fixed
+
+- Fix the agent-native-cli skill's version table, which named anc 0.8.0 as the current release; the skill is now 0.7.3. by @brettdavies in [#681](https://github.com/brettdavies/agentnative-site/pull/681)
+- Fix the agent-native-cli skill's version table to name anc 0.9.1; the skill is now 0.7.4. by @brettdavies in [#684](https://github.com/brettdavies/agentnative-site/pull/684)
+
+**Full Changelog**: [v0.0.1797248125-g9a61d62...v0.0.1797266070-g6978aa4](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797248125-g9a61d62...v0.0.1797266070-g6978aa4)
+
 ## [0.0.1797248125-g9a61d62] - 2026-12-14
 
 ### Added

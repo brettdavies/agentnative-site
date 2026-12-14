@@ -519,11 +519,11 @@
     "version": null
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command sgpt --output json",
-    "started_at": "2026-12-14T07:52:15.388592815Z",
+    "started_at": "2026-12-14T16:14:37.701071161Z",
     "duration_ms": 628,
     "platform": {
       "os": "linux",

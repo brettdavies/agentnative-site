@@ -519,12 +519,12 @@
     "version": "act version 0.2.99"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command act --output json",
-    "started_at": "2026-12-14T07:51:49.819109729Z",
-    "duration_ms": 137,
+    "started_at": "2026-12-14T16:14:14.893393527Z",
+    "duration_ms": 147,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

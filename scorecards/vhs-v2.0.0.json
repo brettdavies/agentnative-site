@@ -538,11 +538,11 @@
     "version": "vhs version 2.0.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command vhs --output json",
-    "started_at": "2026-12-14T07:52:49.449404992Z",
+    "started_at": "2026-12-14T16:15:12.064708718Z",
     "duration_ms": 371,
     "platform": {
       "os": "linux",

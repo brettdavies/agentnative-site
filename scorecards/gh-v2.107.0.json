@@ -563,12 +563,12 @@
     "version": "gh version 2.107.0 (2026-12-10)"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command gh --output json",
-    "started_at": "2026-12-14T07:50:24.112702521Z",
-    "duration_ms": 3012,
+    "started_at": "2026-12-14T16:12:46.812368022Z",
+    "duration_ms": 3021,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

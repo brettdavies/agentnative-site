@@ -519,12 +519,12 @@
     "version": "scc version 4.1.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command scc --output json",
-    "started_at": "2026-12-14T07:50:33.51733017Z",
-    "duration_ms": 180,
+    "started_at": "2026-12-14T16:12:55.823413528Z",
+    "duration_ms": 170,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

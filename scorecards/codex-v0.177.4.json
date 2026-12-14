@@ -550,12 +550,12 @@
     "version": "codex-cli 0.177.4"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command codex --output json",
-    "started_at": "2026-12-14T07:52:12.706176267Z",
-    "duration_ms": 1428,
+    "started_at": "2026-12-14T16:14:34.982061698Z",
+    "duration_ms": 1397,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

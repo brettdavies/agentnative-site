@@ -519,11 +519,11 @@
     "version": "git-cliff 2.14.2"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command git-cliff --output json",
-    "started_at": "2026-12-14T07:50:28.126446326Z",
+    "started_at": "2026-12-14T16:12:50.753045908Z",
     "duration_ms": 137,
     "platform": {
       "os": "linux",

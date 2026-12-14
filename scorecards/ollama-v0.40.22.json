@@ -539,11 +539,11 @@
     "version": "Warning: could not connect to a running Ollama instance"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command ollama --output json",
-    "started_at": "2026-12-14T07:52:17.210903456Z",
+    "started_at": "2026-12-14T16:14:39.501772059Z",
     "duration_ms": 285,
     "platform": {
       "os": "linux",

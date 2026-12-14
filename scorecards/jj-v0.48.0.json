@@ -572,12 +572,12 @@
     "version": "jj 0.48.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command jj --output json",
-    "started_at": "2026-12-14T07:50:30.444623269Z",
-    "duration_ms": 1307,
+    "started_at": "2026-12-14T16:12:52.938480937Z",
+    "duration_ms": 1309,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

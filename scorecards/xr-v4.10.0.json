@@ -586,12 +586,12 @@
     "version": "xr 4.10.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command xr --output json",
-    "started_at": "2026-12-14T07:52:50.423494922Z",
-    "duration_ms": 1777,
+    "started_at": "2026-12-14T16:15:13.033854934Z",
+    "duration_ms": 1770,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

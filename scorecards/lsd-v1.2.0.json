@@ -519,11 +519,11 @@
     "version": "lsd 1.2.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command lsd --output json",
-    "started_at": "2026-12-14T07:50:19.047258204Z",
+    "started_at": "2026-12-14T16:12:42.178804391Z",
     "duration_ms": 85,
     "platform": {
       "os": "linux",

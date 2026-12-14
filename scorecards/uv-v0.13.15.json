@@ -546,11 +546,11 @@
     "version": "uv 0.13.15 (Homebrew 2026-12-12 x86_64-unknown-linux-gnu)"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command uv --output json",
-    "started_at": "2026-12-14T07:51:54.040731727Z",
+    "started_at": "2026-12-14T16:14:18.320550805Z",
     "duration_ms": 375,
     "platform": {
       "os": "linux",

@@ -516,15 +516,15 @@
   "tool": {
     "name": "doggo",
     "binary": "doggo",
-    "version": "1.4.2 - 2026-10-22T06:18:44Z"
+    "version": "1.5.0 - 2026-12-14T05:15:21Z"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command doggo --output json",
-    "started_at": "2026-12-14T07:52:56.491110794Z",
-    "duration_ms": 107,
+    "started_at": "2026-12-14T16:15:21.674404121Z",
+    "duration_ms": 106,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

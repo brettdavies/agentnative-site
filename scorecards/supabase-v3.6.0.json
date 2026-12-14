@@ -564,12 +564,12 @@
     "version": "3.6.0"
   },
   "anc": {
-    "version": "0.9.0"
+    "version": "0.9.1"
   },
   "run": {
     "invocation": "anc audit --command supabase --output json",
-    "started_at": "2026-12-14T07:51:38.017351885Z",
-    "duration_ms": 8704,
+    "started_at": "2026-12-14T16:14:03.214038363Z",
+    "duration_ms": 9055,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
