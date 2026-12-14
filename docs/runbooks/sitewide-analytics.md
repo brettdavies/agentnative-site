@@ -128,9 +128,11 @@ equal the day's `page.request` records for scorecard paths with method `GET`, st
 
 ## Agent-resource counts
 
-The same `ViewTally` object counts requests for the agent-facing resources in a second table, `agent_resource`, which
-keeps 90 days. A row is a UTC day, a resource kind, a client class, the classifier's name for the client (empty for a
-browser or an unknown client), and a count. It holds no path, address, or User-Agent text.
+A second instance of the `ViewTally` class, named `agent-resource`, counts requests for the agent-facing resources in an
+`agent_resource` table, which keeps 90 UTC days, today included. It is apart from the `tally` instance so that heavy
+reading of these resources cannot crowd out the digest's counts or the audit-email cap. A row is a UTC day, a resource
+kind, a client class, the classifier's name for the client (empty for a browser or an unknown client), and a count. It
+holds no path, address, or User-Agent text. Older rows are deleted at the next count or read.
 
 | Kind          | What it counts                                                                                 |
 | ------------- | ---------------------------------------------------------------------------------------------- |
@@ -151,7 +153,7 @@ that reads these resources on production sends one of those tokens after its cli
 what it tests; the audit's `curl/8.7.1` probe; and any request that sends a crawler's User-Agent, which the count does
 not verify.
 
-`readResources(from, to, now)` returns the rows for a span of UTC days.
+`resourceTally(env)` is the instance to read; `readResources(from, to, now)` returns its rows for a span of UTC days.
 
 ## Live-layer field index
 

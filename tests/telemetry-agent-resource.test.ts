@@ -6,7 +6,7 @@ import { MCP_SERVER_CARD_PATH, MCP_SERVER_CARD_SEED_PATH, SEP_1649_CARD_PATH } f
 import { AI_USER_FETCHER_PROBE_UA, AUDIT_USER_AGENT } from '../src/shared/user-agents';
 import worker, { type Env } from '../src/worker/index';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
-import { utcDay, type ViewTally } from '../src/worker/telemetry/view-tally';
+import { resourceTally, utcDay, type ViewTally } from '../src/worker/telemetry/view-tally';
 import { captureLogs, type LogCapture } from './helpers/log-capture';
 import { MODERN_PROTOCOL, modernToolsListBody, modernToolsListHeaders } from './helpers/mcp-modern';
 import { resetMcpTestState } from './helpers/mcp-rpc';
@@ -119,33 +119,45 @@ afterEach(() => {
   resetMcpTestState();
 });
 
+describe('agent-resource counts: their own instance', () => {
+  test("a count lands in the resource instance, where its reader looks, and not in the digest's", async () => {
+    await ask(env, '/llms.txt', { ua: CLAUDEBOT_UA });
+    const now = Date.now();
+    const read = await resourceTally(env)?.readResources(utcDay(now), utcDay(now), now);
+    expect(read?.map((row) => row.kind)).toEqual(['llms-txt']);
+    expect(await rows(tally.tally)).toEqual([]);
+  });
+});
+
 describe('agent-resource counts: served resources', () => {
   test('llms.txt read by ClaudeBot adds one row for today', async () => {
     const response = await ask(env, '/llms.txt', { ua: CLAUDEBOT_UA });
     expect(response.status).toBe(200);
     const now = Date.now();
-    expect(await tally.tally.readResources(utcDay(now), utcDay(now), now)).toEqual([
+    expect(await tally.resources.readResources(utcDay(now), utcDay(now), now)).toEqual([
       { day: utcDay(now), kind: 'llms-txt', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1 },
     ]);
   });
 
   test('llms-full.txt counts under its own kind', async () => {
     await ask(env, '/llms-full.txt', { ua: CLAUDEBOT_UA });
-    expect(await rows(tally.tally)).toEqual([
+    expect(await rows(tally.resources)).toEqual([
       { kind: 'llms-full', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1 },
     ]);
   });
 
   test("a markdown twin read by ChatGPT's own User-Agent counts under twin", async () => {
     await ask(env, '/p1.md', { ua: CHATGPT_USER_UA });
-    expect(await rows(tally.tally)).toEqual([
+    expect(await rows(tally.resources)).toEqual([
       { kind: 'twin', clientClass: 'ai-fetcher', agent: 'ChatGPT-User', count: 1 },
     ]);
   });
 
   test('curl with no other token counts as a CLI client', async () => {
     await ask(env, '/llms.txt', { ua: CURL_UA });
-    expect(await rows(tally.tally)).toEqual([{ kind: 'llms-txt', clientClass: 'cli-client', agent: 'curl', count: 1 }]);
+    expect(await rows(tally.resources)).toEqual([
+      { kind: 'llms-txt', clientClass: 'cli-client', agent: 'curl', count: 1 },
+    ]);
   });
 
   test('a HEAD and a 304 each count once', async () => {
@@ -155,7 +167,9 @@ describe('agent-resource counts: served resources', () => {
       headers: { 'if-none-match': '"/llms.txt"' },
     });
     expect(notModified.status).toBe(304);
-    expect(await rows(tally.tally)).toEqual([{ kind: 'llms-txt', clientClass: 'cli-client', agent: 'curl', count: 2 }]);
+    expect(await rows(tally.resources)).toEqual([
+      { kind: 'llms-txt', clientClass: 'cli-client', agent: 'curl', count: 2 },
+    ]);
   });
 
   test.each([MCP_SERVER_CARD_PATH, SEP_1649_CARD_PATH])(
@@ -163,7 +177,7 @@ describe('agent-resource counts: served resources', () => {
     async (path) => {
       const response = await ask(env, path, { ua: CLAUDEBOT_UA });
       expect(response.status).toBe(200);
-      expect(await rows(tally.tally)).toEqual([
+      expect(await rows(tally.resources)).toEqual([
         { kind: 'server-card', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1 },
       ]);
     },
@@ -172,31 +186,31 @@ describe('agent-resource counts: served resources', () => {
   test('a card alias answers 301 and adds nothing', async () => {
     const response = await ask(env, '/mcp.json', { ua: CLAUDEBOT_UA });
     expect(response.status).toBe(301);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test.each(['/robots.txt', '/.well-known/security.txt', '/p1'])('%s is not an agent resource', async (path) => {
     const response = await ask(env, path, { ua: CLAUDEBOT_UA });
     expect(response.status).toBe(200);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test('twins of 1,000 different hosts add to one row, and no row holds a path', async () => {
     const canned = { contentType: 'text/markdown; charset=utf-8' };
     for (let i = 0; i < 1000; i++) await ask(env, `/score/host-${i}.example/md`, { ua: CLAUDEBOT_UA }, canned);
-    const stored = await rows(tally.tally);
+    const stored = await rows(tally.resources);
     expect(stored).toEqual([{ kind: 'twin', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1000 }]);
     expect(JSON.stringify(stored)).not.toContain('host-');
   });
 
   test.each([404, 301])('a twin answered %i adds nothing', async (status) => {
     await ask(env, '/gone.md', { ua: CLAUDEBOT_UA }, { status, contentType: 'text/markdown; charset=utf-8' });
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test('a client the tables do not know is stored with no name and none of its User-Agent', async () => {
     await ask(env, '/llms.txt', { ua: 'SomeBot/9.9 (+https://somebot.example/who; ref=abc123)' });
-    const stored = await rows(tally.tally);
+    const stored = await rows(tally.resources);
     expect(stored).toEqual([{ kind: 'llms-txt', clientClass: 'unknown', agent: null, count: 1 }]);
     expect(JSON.stringify(stored).toLowerCase()).not.toContain('somebot');
   });
@@ -215,7 +229,7 @@ describe("agent-resource counts: anc.dev's own traffic", () => {
   ])('%s adds nothing', async (_name, ua) => {
     const response = await ask(env, '/llms.txt', { ua });
     expect(response.status).toBe(200);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test('the release smoke still gets markdown from a page URL, and classifies under its own name', async () => {
@@ -223,7 +237,7 @@ describe("agent-resource counts: anc.dev's own traffic", () => {
     expect(response.headers.get('content-type')).toStartWith('text/markdown');
     const page = logs.records.map((r) => r.record).find((r) => r.scope === 'page.request');
     expect(page?.agent_name).toBe('anc-release-smoke');
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 });
 
@@ -250,7 +264,9 @@ describe('agent-resource counts: POST /mcp', () => {
     const response = await postMcp(env);
     expect(response.status).toBe(200);
     expect(outcomes()).toEqual(['ok']);
-    expect(await rows(tally.tally)).toEqual([{ kind: 'mcp', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1 }]);
+    expect(await rows(tally.resources)).toEqual([
+      { kind: 'mcp', clientClass: 'ai-crawler', agent: 'ClaudeBot', count: 1 },
+    ]);
   });
 
   const legacyInitialize = {
@@ -284,19 +300,19 @@ describe('agent-resource counts: POST /mcp', () => {
     const response = await postMcp(makeEnv(tally, envExtra), mcpHeaders, body);
     expect(response.status).toBe(status);
     expect(outcomes()).toEqual([outcome]);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test('a GET of the protocol path adds nothing', async () => {
     const response = await ask(env, '/mcp', { ua: CLAUDEBOT_UA, headers: { 'mcp-protocol-version': MODERN_PROTOCOL } });
     expect(response.status).toBe(405);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 
   test("anc.dev's own MCP calls add nothing", async () => {
     await postMcp(env, modernToolsListHeaders(), modernToolsListBody(), SMOKE_UA);
     expect(outcomes()).toEqual(['ok']);
-    expect(await rows(tally.tally)).toEqual([]);
+    expect(await rows(tally.resources)).toEqual([]);
   });
 });
 
@@ -317,10 +333,9 @@ describe('ViewTally: agent-resource rows', () => {
   const daysRead = async (tally: ViewTally) =>
     (await tally.readResources('2000-01-01', '2100-01-01', NOW)).map((row) => row.day);
 
-  test('a row 91 days old is pruned by the next count and a row 89 days old stays', async () => {
+  test('the next count prunes to 90 UTC days, today included', async () => {
     const store = fakeViewTally();
-    await count(store, NOW - 91 * DAY_MS);
-    await count(store, NOW - 89 * DAY_MS);
+    for (const back of [91, 90, 89]) await count(store, NOW - back * DAY_MS);
     await count(store, NOW);
     expect(await daysRead(store)).toEqual([utcDay(NOW - 89 * DAY_MS), utcDay(NOW)]);
   });

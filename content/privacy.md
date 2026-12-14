@@ -38,8 +38,7 @@ the operator's mailbox until the operator deletes them. No third-party analytics
   `/llms-full.txt`, anything served as markdown, the MCP server cards, and [MCP](/mcp-docs) calls. One count per day
   (UTC), resource, client class, and product name of an automated client. A count holds no address, no path, and no
   User-Agent text. Requests from the site's own tools that name themselves in their User-Agent are not counted, nor is
-  the web audit's AI-fetcher probe. Counts older than 90 days are deleted at the next count or the next daily summary,
-  whichever comes first.
+  the web audit's AI-fetcher probe. Counts older than 90 days are deleted at the next count.
 - **Live tier, 7 days.** Raw operational events for day-to-day monitoring. The platform caps this window at seven days.
 - **Zone tier, 90 days.** Daily rollups: coarse aggregates, no per-request rows.
 - **Audit analytics tier, 3 months.** One row per command-line tool audit requested through the site's audit form or its

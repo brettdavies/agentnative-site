@@ -1,4 +1,6 @@
-// ViewTally: the daily counts, one object per deployment, in two tables.
+// ViewTally: the daily counts, in two tables, each written to its own instance
+// of this class. The instances keep heavy reading of the agent-facing resources
+// away from the object that holds the digest's counts and the audit-email cap.
 //
 // `tally` holds what the daily digest mails. A row is a UTC day, a kind, and
 // that kind's labels:
@@ -13,8 +15,8 @@
 // the classifier's tables, and holds no path.
 //
 // No row holds an address, a User-Agent, or anything else that links one
-// visit to another. Every call also deletes `tally` rows older than the
-// previous UTC day and `agent_resource` rows older than 90 days.
+// visit to another. Every call also deletes the instance's rows past their
+// retention: two UTC days for `tally`, 90 for `agent_resource`.
 //
 // A count runs behind the response it counts. A failed one writes a
 // `views.tally` record and changes nothing else.
@@ -61,6 +63,7 @@ type ResourceRow = { day: string; kind: ResourceKind; client_class: ClientClass;
 
 const DAY_MS = 86_400_000;
 
+/** How many UTC days of agent-resource rows are kept, today included. */
 const RESOURCE_RETENTION_DAYS = 90;
 
 /** The `YYYY-MM-DD` UTC date of a moment in epoch milliseconds. */
@@ -156,15 +159,24 @@ export class ViewTally extends DurableObject {
       this.schemaReady = true;
     }
     sql.exec('DELETE FROM tally WHERE day < ?', utcDay(now - DAY_MS));
-    sql.exec('DELETE FROM agent_resource WHERE day < ?', utcDay(now - RESOURCE_RETENTION_DAYS * DAY_MS));
+    sql.exec('DELETE FROM agent_resource WHERE day <= ?', utcDay(now - RESOURCE_RETENTION_DAYS * DAY_MS));
     return sql;
   }
 }
 
+function instance(env: TallyEnv, name: string): DurableObjectStub<ViewTally> | null {
+  const namespace = env.VIEW_TALLY;
+  return namespace ? namespace.get(namespace.idFromName(name)) : null;
+}
+
 /** This deployment's tally, or null where the binding is absent. */
 export function viewTally(env: TallyEnv): DurableObjectStub<ViewTally> | null {
-  const namespace = env.VIEW_TALLY;
-  return namespace ? namespace.get(namespace.idFromName('tally')) : null;
+  return instance(env, 'tally');
+}
+
+/** This deployment's agent-resource counts, or null where the binding is absent. */
+export function resourceTally(env: TallyEnv): DurableObjectStub<ViewTally> | null {
+  return instance(env, 'agent-resource');
 }
 
 export function reportLostCount(count: LostCount, err: unknown): void {
@@ -182,9 +194,10 @@ function countBehind(
   caller: Background | undefined,
   kind: LostCount,
   count: (tally: DurableObjectStub<ViewTally>) => Promise<unknown>,
+  countsIn: (env: TallyEnv) => DurableObjectStub<ViewTally> | null = viewTally,
 ): void {
   try {
-    const tally = viewTally(env);
+    const tally = countsIn(env);
     if (!tally || !caller) return;
     caller.waitUntil(
       (async () => {
@@ -234,5 +247,11 @@ export function countResource(
   clientClass: ClientClass,
   agent: AgentName | null,
 ): void {
-  countBehind(env, caller, 'resource', (tally) => tally.addResource(kind, clientClass, agent, Date.now()));
+  countBehind(
+    env,
+    caller,
+    'resource',
+    (counts) => counts.addResource(kind, clientClass, agent, Date.now()),
+    resourceTally,
+  );
 }
