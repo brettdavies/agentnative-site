@@ -5,8 +5,9 @@
 //
 // Placeholders: {{TITLE}}, {{HEAD_TITLE}}, {{DESCRIPTION}}, {{CANONICAL_PATH}}, {{BODY}},
 // {{MARKDOWN_TWIN_PATH}} (the footer's twin link), {{ALTERNATES}} (the
-// `<link rel="alternate">` lines in the head), and the page's day in the
-// JSON-LD and the `article:modified_time` tag. A page that names no twin
+// `<link rel="alternate">` lines in the head), the page's day in the
+// JSON-LD and the `article:modified_time` tag, and its Review node, removed
+// with its comma on a page that carries none. A page that names no twin
 // gets `<canonical>.md`; a result page passes its `/md` and `/json`
 // representations. The footer's ask-an-AI heading and links come as one block per lane,
 // each between `{{ASK_AI_CLI}}` or `{{ASK_AI_WEB}}` and `{{ASK_AI_END}}`.
@@ -17,14 +18,16 @@ import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { escHtml } from '../shared/scorecard-format.mjs';
+import { REVIEW_JSONLD_TOKEN, type ReviewNode } from '../shared/scorecard-review';
 import { headTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 
 const BREADCRUMB_JSONLD_SLOT = `,"${BREADCRUMB_JSONLD_TOKEN}"`;
+const REVIEW_JSONLD_SLOT = `,"${REVIEW_JSONLD_TOKEN}"`;
 const DATE_MODIFIED_JSONLD_SLOT = `,"dateModified":"${DATE_MODIFIED_TOKEN}"`;
 const ASK_AI_BLOCK = /\{\{ASK_AI_(CLI|WEB)\}\}([\s\S]*?)\{\{ASK_AI_END\}\}/g;
 const SHELL_TOKEN = new RegExp(
-  `${[BREADCRUMB_JSONLD_SLOT, DATE_MODIFIED_JSONLD_SLOT].map((slot) => slot.replace(/[{}]/g, '\\$&')).join('|')}|\\{\\{[A-Z_]+\\}\\}`,
+  `${[BREADCRUMB_JSONLD_SLOT, REVIEW_JSONLD_SLOT, DATE_MODIFIED_JSONLD_SLOT].map((slot) => slot.replace(/[{}]/g, '\\$&')).join('|')}|\\{\\{[A-Z_]+\\}\\}`,
   'g',
 );
 
@@ -83,6 +86,8 @@ export type ShellFields = {
   dateModified?: string | null;
   /** The lane the footer's ask-an-AI heading and links ask about; a page that knows none asks about the CLI standard. */
   lane?: Lane | null;
+  /** The page's Review node (`scorecardReviewJsonLd`); a page without one states none. */
+  review?: ReviewNode | null;
 };
 
 export function substituteShell(template: string, fields: ShellFields): string {
@@ -99,6 +104,7 @@ export function substituteShell(template: string, fields: ShellFields): string {
     // Removing the quoted token and its comma together leaves the graph
     // well-formed when a path has no trail to state.
     [BREADCRUMB_JSONLD_SLOT]: crumbNode ? `,${jsonForScript(crumbNode)}` : '',
+    [REVIEW_JSONLD_SLOT]: fields.review ? `,${jsonForScript(fields.review)}` : '',
     [DATE_MODIFIED_JSONLD_SLOT]: day ? `,"dateModified":${JSON.stringify(day)}` : '',
     [MODIFIED_TIME_META_TOKEN]: day ? modifiedTimeMeta(day) : '',
     '{{TITLE}}': escHtml(fields.title),

@@ -240,8 +240,11 @@ Rollback is `wrangler rollback`.
   `</score/<target>/json>; rel="alternate"; type="application/json"`, byte-equal to the page's `<head>` alternates. The
   `/json` representation carries no `Link` and no `Vary`.
 - **Website result pages** (`/score/<host>`, HTML) are indexable when the host is seeded or its headline score
-  (`score.relative`, else `score_pct`, else 0) is 70 or more, and carry `X-Robots-Tag: noindex` below that. The `/md`
-  twin and the `/json` representation carry `noindex` at every score, as does the in-flight 202.
+  (`score.relative`, else `score_pct`, else 0) clears the score floor of 70, and carry `X-Robots-Tag: noindex` below
+  that. The floor is one shared constant, `SCORE_FLOOR_PCT` in `src/shared/score-floor.ts`, which every floor decision
+  reads: badge copy and band color, the leaderboard callout, this indexing rule, a curated site's followed link, website
+  sitemap entries, and the star-rating markup (§4.14). A headline that is not a number never clears it. The `/md` twin
+  and the `/json` representation carry `noindex` at every score, as does the in-flight 202.
 - **Validators.** A Worker-built 200 markdown response, or a result page's 200 JSON, without `no-store` carries a strong
   `ETag`: the first 32 hex digits of the SHA-256 of its body, quoted. Static assets keep the asset binding's tag. A
   Worker-built HTML page carries none: Cloudflare Web Analytics automatic setup injects its beacon into HTML at the edge
@@ -260,13 +263,12 @@ shape); a 4xx/5xx or an always-MISS path is MISS regardless.
 
 - **HIT-1d** — bake-at-build HTML/markdown (`/about`, `/p1`–`/p8`, bare `/audit`, curated `/score/<slug>` and its `/md`
   twin, `/mcp-skill`, `/mcp-docs`, other spec/docs pages without a live board), plus `/api/web-audit/version`, a JSON
-  signal whose values only a deploy moves. Browser:
-  `Cache-Control: public, max-age=300, stale-while-revalidate=60` (no `s-maxage`; that re-arms the custom-domain zone
-  HIT that stored the Worker response and dropped `Vary`). Edge: `Cloudflare-CDN-Cache-Control: public, max-age=86400`.
-  Extensionless pages keep `Vary: Accept, User-Agent`. Explicit `.md` and the JSON signal are one representation (no
-  `Vary`). A new Worker version starts with an empty cache (`cache.cross_version_cache` stays off). Path-keyed
-  `/llms.txt`, `.json`, `.svg`, and the curated `/score/<slug>/json` keep
-  `Cache-Control: public, max-age=300, s-maxage=86400, stale-while-revalidate=60` with no `Vary`.
+  signal whose values only a deploy moves. Browser: `Cache-Control: public, max-age=300, stale-while-revalidate=60` (no
+  `s-maxage`; that re-arms the custom-domain zone HIT that stored the Worker response and dropped `Vary`). Edge:
+  `Cloudflare-CDN-Cache-Control: public, max-age=86400`. Extensionless pages keep `Vary: Accept, User-Agent`. Explicit
+  `.md` and the JSON signal are one representation (no `Vary`). A new Worker version starts with an empty cache
+  (`cache.cross_version_cache` stays off). Path-keyed `/llms.txt`, `.json`, `.svg`, and the curated `/score/<slug>/json`
+  keep `Cache-Control: public, max-age=300, s-maxage=86400, stale-while-revalidate=60` with no `Vary`.
 - **HIT-min** — the live board and live results, every representation alike: `/`, `/index.md`, `/scorecards`,
   `/scorecards.md`, and their `?lane=`/`?view=` queries; `/sitemap.xml`, which the Worker dates from the same board
   data; a live or branch-scoped `/score/<target>` with its `/md` and `/json`; and a website `/score/<host>` with its
@@ -571,9 +573,9 @@ SHA-256 with `source.digest`. The check proves the archive is the one the record
 because both come from anc.dev over HTTPS. `/skill` states this in its trust paragraph.
 
 **`/skill` content.** One page, from the record: `anc skill install <host>` per host and `--all`, a manual install
-(`curl`, a checksum check, and `tar -xzf` into the host's directory), the `npx skills add https://anc.dev --skill
-agent-native-cli -g -a <agent> -y` line, update, uninstall, the trust paragraph, and a programmatic pointer. The page and
-its markdown twin read the record's values, never their own copies.
+(`curl`, a checksum check, and `tar -xzf` into the host's directory), the
+`npx skills add https://anc.dev --skill agent-native-cli -g -a <agent> -y` line, update, uninstall, the trust paragraph,
+and a programmatic pointer. The page and its markdown twin read the record's values, never their own copies.
 
 **Header contract (`src/worker/headers.ts`).** The Worker's HTML/markdown branches are joined by a JSON-extension branch
 detected by URL ending in `.json` (extension, not prefix; any `/<slug>.json` endpoint reuses the branch, so the v2
@@ -602,10 +604,10 @@ No `Link: rel="alternate"` and no `X-Llms-Txt` on JSON paths, because there's no
 `/skill` enters `sitemap.xml` and `llms.txt` (under a `## Skill` section); `/skill.json` enters `llms.txt` but NOT the
 sitemap because `X-Robots-Tag: noindex` keeps it out of search engines.
 
-**Release runbook entry.** The skill-release procedure lives in `RELEASES.md` § Skill releases: the versioning
-contract, the preflight identity gate, the five-URL cache purge, the postflight checks, and the rollback rules. Update
-detection at install sites is handled by the skill bundle's `bin/check-update`, which reads the version pointer, not by
-a record field.
+**Release runbook entry.** The skill-release procedure lives in `RELEASES.md` § Skill releases: the versioning contract,
+the preflight identity gate, the five-URL cache purge, the postflight checks, and the rollback rules. Update detection
+at install sites is handled by the skill bundle's `bin/check-update`, which reads the version pointer, not by a record
+field.
 
 ### 3.10 CLI install — `/install`
 
@@ -1247,15 +1249,39 @@ Schema.org `TechArticle` JSON-LD in `<head>` per page, `isPartOf` pointing to th
 host until production cut-over; swap via a single constant in the HTML shell. Documented in `wrangler.toml` per CEO plan
 (resolving open question 5.6 with "yes").
 
+**Star rating.** A scorecard page carries one Schema.org `Review` in its graph when the page is indexable, the headline
+score it prints is a number that clears the score floor (§3.4), and the target is not anc's own. Every other page
+carries none: a scorecard below the floor or marked `noindex`, the leaderboards, the not-found page, `/scoring`, and
+every markdown twin and JSON representation.
+
+- The Review rates the reviewed item with the headline the page prints, out of 100 (`bestRating` 100, `worstRating` 0),
+  and names the site's Organization by `@id` as `author` and `publisher`. Its `datePublished` is the audit day: the UTC
+  day the run started on a curated page, and the record's scoring day on a Worker page. A page whose audit day is
+  unknown states no `datePublished`.
+- The reviewed item is nested in the Review and states only what the page shows, so each page keeps its two top-level
+  `SoftwareApplication` nodes. On a CLI scorecard it is a `SoftwareApplication` with the tool's name,
+  `applicationCategory` `DeveloperApplication`, and the one link the page prints (the repository, else the homepage,
+  else the package page), omitted when there is none.
+- On a website scorecard it is a `WebApplication` with the seed name, else the host, and the audited URL, and it appears
+  only where the stored audit found an API, an MCP server, or a sign-in surface: a stored row that applied on a check
+  the registry gates on `api-surface`, `mcp-present`, or `auth-present`. A documentation or content site carries none at
+  any score. No registry, a row whose check the registry no longer holds, and a row not applicable for a reason any
+  check can carry count as no such surface.
+- anc's own entries carry none, by rule: a CLI whose GitHub owner is `brettdavies` (the owner of an `owner/repo` or
+  branch target or of the registry repo, or for a bare binary the first segment of its path-shaped install package), and
+  any host in the `anc.dev` zone.
+- The build places the node on curated pages. Worker-rendered result pages fill a deferred slot after the breadcrumb
+  slot, writing `<` as the `\u003c` escape so no stored name can end the script element, and removing the slot with
+  its comma on a page that carries none.
+
 **Content dates.** Each built page carries one `YYYY-MM-DD` date: the newest change among the content it renders and its
 search head. The build computes it once per page (`src/build/content-dates.mjs`, `src/build/head-dates.mjs`) and states
 it four times: the sitemap `<lastmod>`, the `TechArticle` `dateModified`, `article:modified_time`, and a `dateModified`
-key in the markdown twin's frontmatter.
-The twin of every dated page, built or Worker-rendered, opens with one frontmatter block whose first keys are `title`,
-`description`, `url` (the canonical HTML URL), and `dateModified`, written by `src/shared/twin-frontmatter.ts`. A result
-twin's block goes on to name the page's representations (`target`, `lane`, `tier`, `scorecard_url`, `markdown_url`,
-`json_url`, `negotiate`); a result whose record states no date keeps the block without `dateModified`. The `/scoring`
-progress twin and the not-found twin carry no block.
+key in the markdown twin's frontmatter. The twin of every dated page, built or Worker-rendered, opens with one
+frontmatter block whose first keys are `title`, `description`, `url` (the canonical HTML URL), and `dateModified`,
+written by `src/shared/twin-frontmatter.ts`. A result twin's block goes on to name the page's representations (`target`,
+`lane`, `tier`, `scorecard_url`, `markdown_url`, `json_url`, `negotiate`); a result whose record states no date keeps
+the block without `dateModified`. The `/scoring` progress twin and the not-found twin carry no block.
 
 - **Content** is the `content/**/*.md` files a page renders, the data whose values appear on it, and the copy a build
   module writes into the page (a widget slot's prose, a generated page's lede). Shared layout is not content: the shell,
@@ -1269,10 +1295,10 @@ progress twin and the not-found twin carry no block.
 - **An aggregate page** takes the newest date among the rows it ranks plus its own copy.
 - **The search head** is the page's `<title>` and meta description. Build modules compose it, and they are not dated
   inputs, because they also change for reasons that leave every head as it was. `src/data/head-dates.json` records, for
-  each built page, a fingerprint of the pair and the UTC day it last changed, and no page is dated earlier than that day.
-  A head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites the
-  record. The recorded day is the day of that rewrite, which can precede the release that publishes the change. An entry
-  for a page the build no longer renders dates nothing. A missing or damaged record stops the build.
+  each built page, a fingerprint of the pair and the UTC day it last changed, and no page is dated earlier than that
+  day. A head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites
+  the record. The recorded day is the day of that rewrite, which can precede the release that publishes the change. An
+  entry for a page the build no longer renders dates nothing. A missing or damaged record stops the build.
 
 Each page also takes its search head's day. Its other inputs:
 
@@ -1294,7 +1320,7 @@ format. A record or row whose date does not parse states no date; the Worker nev
 | Page                                                                        | Date                                                                                                               | Filled by                                                                                                                 |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `/score/<domain>` (seeded and on-demand), live and branch `/score/<target>` | the UTC day of the record's scoring instant (`scored_at`; a CLI record without one falls back to `run.started_at`) | the result route: the shell template's `{{DATE_MODIFIED}}` and `{{MODIFIED_TIME_META}}` slots, and the twin's frontmatter |
-| `/`, `/scorecards` (HTML and twin)                                          | whichever is newer: the build's date or the newest `scored_at` among the website board rows shown                        | the board inject, before the rows go in                                                                                   |
+| `/`, `/scorecards` (HTML and twin)                                          | whichever is newer: the build's date or the newest `scored_at` among the website board rows shown                  | the board inject, before the rows go in                                                                                   |
 | `/sitemap.xml`                                                              | a web result takes its board row's `scored_at`; `/` and `/scorecards` take the day each page states                | `src/worker/sitemap.ts`                                                                                                   |
 
 A board row's `scored_at` is copied from its per-domain record when the rescore rebuilds the aggregates. The served

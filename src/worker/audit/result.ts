@@ -41,6 +41,7 @@ import {
   curatedEntryForBinary,
   hasScorecard,
   type RegistryEntryLike,
+  scorePctOf,
 } from '../../shared/audit-envelope';
 import {
   auditPath,
@@ -60,12 +61,15 @@ import {
 import { escHtml } from '../../shared/esc-html';
 import { resultAlternateLinks } from '../../shared/result-head';
 import { type ReauditControl, type ResultTier, type SpineInput, shortDate } from '../../shared/result-spine';
+import { clearsScoreFloor } from '../../shared/score-floor';
 import { brandName, cliOgIdentity, scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgUrl } from '../../shared/score-og';
-import { buildScorecardBody, buildScorecardMarkdown } from '../../shared/scorecard-format.mjs';
+import { buildScorecardBody, buildScorecardMarkdown, toolLink } from '../../shared/scorecard-format.mjs';
+import { isOwnCliTarget, type ReviewInput, scorecardReviewJsonLd } from '../../shared/scorecard-review';
 import { fitDescription, headTitle } from '../../shared/search-head';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
 import type { TwinMeta } from '../../shared/twin-frontmatter';
 import { detectResultPreference } from '../accept';
+import { presentsAppSurface } from '../audit-web/app-surface';
 import {
   getAggregate,
   WebCacheUnavailableError,
@@ -74,6 +78,7 @@ import {
 } from '../audit-web/cache';
 import { webEnvelope } from '../audit-web/core';
 import { normalizeScorecardCategories } from '../audit-web/display';
+import { inSelfZone } from '../audit-web/follow-trail';
 import { loadWebAuditRegistry } from '../audit-web/registry';
 import { registryCurrency } from '../audit-web/registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from '../audit-web/remediation';
@@ -83,7 +88,7 @@ import { freshnessHtml, freshnessState } from '../audit-web/summary-freshness';
 import type { WebSummaryInput } from '../audit-web/summary-input';
 import { buildWebSummaryMarkdown } from '../audit-web/summary-markdown';
 import { scoresOf, type WebScorecardShape } from '../audit-web/summary-model';
-import { buildWebSummaryBody, clearsWebIndexableFloor } from '../audit-web/summary-render';
+import { buildWebSummaryBody } from '../audit-web/summary-render';
 import { resolveWebTarget, targetOfHost, type WebResolution } from '../audit-web/web-target';
 import { applyHeaders, type CacheClassSpec, resultCacheClass } from '../headers';
 import { curatedCardOf, pageClip, withOgVideo } from '../og/page-clip';
@@ -221,7 +226,11 @@ type Rendered = {
   markdown: (page: TwinMeta) => Promise<string>;
   /** The page's `<meta name="robots">` equivalent. */
   noindex: boolean;
+  /** What the page's Review would rate; read only for the HTML page, and absent on a lane that rates nothing. */
+  reviewSubject?: () => Promise<ReviewSubject | null>;
 };
+
+type ReviewSubject = Pick<ReviewInput, 'headline' | 'own' | 'item'>;
 
 async function serveResult(request: Request, env: ResultEnv, deps: ResultDeps, served: Served): Promise<Response> {
   const url = new URL(request.url);
@@ -315,6 +324,7 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
   // A seeded host's page is indexable; an on-demand host's page is once its
   // headline score reaches the floor. The same seed entry names the page.
   const seedEntry = await seedEntryFor(ctx.env, host);
+  const targetUrl = (record.scorecard as { tool?: { url?: string } } | null)?.tool?.url ?? record.target_url;
   const summaryInput = async (): Promise<WebSummaryInput> => {
     const [remediationLoad, registryLoad] = await Promise.allSettled([
       loadWebRemediationCatalog(ctx.env),
@@ -329,7 +339,6 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
         normalized = record.scorecard;
       }
     }
-    const targetUrl = (normalized as { tool?: { url?: string } }).tool?.url ?? record.target_url;
     return {
       scorecard: normalized as WebSummaryInput['scorecard'],
       domain: host,
@@ -351,21 +360,33 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     tier: 'cache',
     spine,
     noindex: webPageNoindex(seedEntry !== undefined, record.scorecard),
+    // Rated as a WebApplication only where the audit found an API, an MCP server, or a sign-in surface.
+    reviewSubject: async () => {
+      const registry = await loadWebAuditRegistry(ctx.env).catch(() => null);
+      if (!presentsAppSurface(record.scorecard, registry)) return null;
+      return {
+        headline: webHeadline(record.scorecard),
+        own: inSelfZone(new URL(`https://${host}/`).hostname),
+        item: { lane: 'web', name: seedEntry?.name ?? host, url: targetUrl },
+      };
+    },
     html: async () => buildWebSummaryBody(await summaryInput()),
     markdown: async (page) => buildWebSummaryMarkdown({ ...(await summaryInput()), page }),
   });
 }
 
+/** A website page's headline, read through the function the page prints it with. */
+function webHeadline(scorecard: unknown): unknown {
+  return typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
+}
+
 /**
- * Reads the headline through the function the page prints it with, so a page
- * showing 70 is indexable and one showing 69 is not. A score that is not a
- * number fails closed.
+ * A page showing 70 is indexable and one showing 69 is not. A score that is
+ * not a number fails closed.
  */
 function webPageNoindex(seeded: boolean, scorecard: unknown): boolean {
   if (seeded) return false;
-  const headline =
-    typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
-  return !clearsWebIndexableFloor(headline);
+  return !clearsScoreFloor(webHeadline(scorecard));
 }
 
 async function serveBranch(ctx: RenderContext, target: string, branch: string): Promise<Response> {
@@ -588,6 +609,11 @@ async function respondCli(
     tier: 'cache',
     spine,
     noindex,
+    reviewSubject: async () => ({
+      headline: scorePctOf(record.scorecard),
+      own: isOwnCliTarget(spine.target, record.install?.package),
+      item: { lane: 'cli', name: tool.name, url: toolLink(tool)?.url ?? null },
+    }),
     html: async () => buildScorecardBody(tool, scorecard, { version: record.tool_version, spine }),
     markdown: async (page) =>
       buildScorecardMarkdown(tool, scorecard, {
@@ -643,6 +669,8 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
   });
   const ogKey = scoreOgKey({ scorePct, specVersion: rendered.envelope.spec_version, edition });
   const clip = await pageClip(ctx.env, target, ogKey);
+  const subject = (await rendered.reviewSubject?.()) ?? null;
+  const review = subject && scorecardReviewJsonLd({ ...subject, indexable: !noindex, auditDay: dateModified });
   const html = substituteShell(template, {
     title,
     headTitle: headTitle(title, target),
@@ -657,6 +685,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogVideoHtml: clip.metaHtml,
     dateModified,
     lane,
+    review,
   });
   return finish(
     ctx,
