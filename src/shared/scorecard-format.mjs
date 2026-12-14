@@ -20,6 +20,7 @@
 import { escHtml } from './esc-html.ts';
 import { PRINCIPLE_NAMES } from './principle-names.gen.mjs';
 import { renderBigScore, renderResultSpine, resultFrontMatter, shortDate } from './result-spine.ts';
+import { SCORE_FLOOR_PCT } from './score-floor.ts';
 import { CANONICAL_SITE_URL } from './site-url';
 
 export { escHtml } from './esc-html.ts';
@@ -154,10 +155,10 @@ export function formatAuditTableMarkdownLines(checks, opts = {}) {
 // and a live page stay structurally aligned.
 // -------------------------------------------------------------------
 
-// Badge eligibility floor (percent). Authoritative for the rendered
-// "badge floor is N%" copy; the cohort-band fills in src/build/badge.mjs
-// import this same constant so the floor + color bands never drift.
-export const BADGE_ELIGIBILITY_FLOOR_PCT = 70;
+// Badge eligibility floor (percent): the shared score floor, under the name
+// the badge copy, the band colors in src/build/badge.mjs, and the leaderboard
+// callout import.
+export const BADGE_ELIGIBILITY_FLOOR_PCT = SCORE_FLOOR_PCT;
 
 // Evidence prefix the CLI emits for any check suppressed by `--audit-profile`.
 // Mirrors `SUPPRESSION_EVIDENCE_PREFIX` in agentnative/src/principles/registry.rs

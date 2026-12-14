@@ -60,6 +60,7 @@ import {
 import { escHtml } from '../../shared/esc-html';
 import { resultAlternateLinks } from '../../shared/result-head';
 import { type ReauditControl, type ResultTier, type SpineInput, shortDate } from '../../shared/result-spine';
+import { clearsScoreFloor } from '../../shared/score-floor';
 import { brandName, cliOgIdentity, scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgUrl } from '../../shared/score-og';
 import { buildScorecardBody, buildScorecardMarkdown } from '../../shared/scorecard-format.mjs';
 import { fitDescription, headTitle } from '../../shared/search-head';
@@ -83,7 +84,7 @@ import { freshnessHtml, freshnessState } from '../audit-web/summary-freshness';
 import type { WebSummaryInput } from '../audit-web/summary-input';
 import { buildWebSummaryMarkdown } from '../audit-web/summary-markdown';
 import { scoresOf, type WebScorecardShape } from '../audit-web/summary-model';
-import { buildWebSummaryBody, clearsWebIndexableFloor } from '../audit-web/summary-render';
+import { buildWebSummaryBody } from '../audit-web/summary-render';
 import { resolveWebTarget, targetOfHost, type WebResolution } from '../audit-web/web-target';
 import { applyHeaders, type CacheClassSpec, resultCacheClass } from '../headers';
 import { curatedCardOf, pageClip, withOgVideo } from '../og/page-clip';
@@ -365,7 +366,7 @@ function webPageNoindex(seeded: boolean, scorecard: unknown): boolean {
   if (seeded) return false;
   const headline =
     typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
-  return !clearsWebIndexableFloor(headline);
+  return !clearsScoreFloor(headline);
 }
 
 async function serveBranch(ctx: RenderContext, target: string, branch: string): Promise<Response> {
