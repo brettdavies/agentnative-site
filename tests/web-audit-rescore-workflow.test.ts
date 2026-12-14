@@ -14,6 +14,7 @@ import {
   put as cachePut,
   getAggregate,
   keyFor,
+  putAggregate,
 } from '../src/worker/audit-web/cache';
 import {
   FOLLOW_POLICY_VERSION,
@@ -34,12 +35,13 @@ import { isSeededDomain, loadWebSeed, resetWebSeedCacheForTests } from '../src/w
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { budgetKeyPrefix, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
-  aiCatalog,
+  ardManifest,
   cardDocument,
   cardEntry,
   followRegistry,
   html,
   type Route,
+  redirect,
   requestsTo,
   router,
   type Seen,
@@ -48,6 +50,7 @@ import {
 } from './helpers/follow-fixtures';
 import { captureLogs } from './helpers/log-capture';
 import { fakeRender } from './helpers/og-site-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 function seedEntry(domain: string) {
   return { domain, url: `https://${domain}/`, name: domain, description: `about ${domain}` };
@@ -209,7 +212,8 @@ async function primeCache(
 const MINIMAL_REGISTRY = {
   version: 1,
   mcp_discovery: {
-    ai_catalog: '/.well-known/ai-catalog.json',
+    ard: '/.well-known/ard.json',
+    ard_legacy: '/.well-known/ai-catalog.json',
     card_suffix: '/server-card',
     well_known: [],
     common_paths: [],
@@ -697,6 +701,98 @@ describe('public listing on re-audit writes', () => {
   });
 });
 
+describe('a rescore and the operator audit email', () => {
+  test('a rescore on production with an email binding sends nothing', async () => {
+    const sent: unknown[] = [];
+    const { env } = makeEnv([seedEntry('a.dev')], { registry: MINIMAL_REGISTRY });
+    Object.assign(env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      SCORE_KV: makeKv().kv,
+      VIEW_TALLY: fakeTallyNamespace(),
+      EMAIL: {
+        async send(message: unknown) {
+          sent.push(message);
+        },
+      },
+    });
+    const outcome = await withStubbedFetch(() => auditDomainToCache(env, 'https://a.dev/'));
+    expect(outcome.kind).toBe('saved');
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('a rescore of a seed and its www sibling', () => {
+  const FOLD = ['a.dev', 'www.a.dev'];
+
+  async function storedScorecard(store: Map<string, string>, host: string) {
+    const raw = store.get(await keyFor(`https://${host}/`, SPEC_VERSION));
+    return raw === undefined
+      ? null
+      : (JSON.parse(raw) as { scorecard: { site_hosts?: string[]; public_listing?: boolean } });
+  }
+
+  const foldsToWww = {
+    'GET https://a.dev/': () => redirect('https://www.a.dev/', 301),
+    'GET https://www.a.dev/': () => html(),
+  };
+  const bothAnswer = { 'GET https://a.dev/': () => html(), 'GET https://www.a.dev/': () => html() };
+
+  async function rescoreWith(routes: Record<string, Route>, prime: (store: Map<string, string>) => Promise<void>) {
+    const { env, store } = makeEnv([seedEntry('a.dev')], { registry: MINIMAL_REGISTRY });
+    await prime(store);
+    const original = globalThis.fetch;
+    globalThis.fetch = router(routes, []);
+    try {
+      return { env, store, outcome: await auditDomainToCache(env, 'https://a.dev/') };
+    } finally {
+      globalThis.fetch = original;
+    }
+  }
+
+  test('a seed whose root redirects to www stores site_hosts, stays listed, and deletes the www record', async () => {
+    const { store, outcome } = await rescoreWith(foldsToWww, (s) => primeCache(s, 'www.a.dev', 3 * HOUR_MS));
+    expect(outcome).toEqual({ kind: 'saved', alsoPurge: ['www.a.dev'] });
+    expect((await storedScorecard(store, 'a.dev'))?.scorecard).toMatchObject({
+      site_hosts: FOLD,
+      public_listing: true,
+    });
+    expect(store.has(await keyFor('https://www.a.dev/', SPEC_VERSION))).toBe(false);
+  });
+
+  test('a seed whose pair is unfolded drops a stored fold, deletes nothing, and still names the www page to purge', async () => {
+    const { store, outcome } = await rescoreWith(bothAnswer, async (s) => {
+      await primeCache(s, 'www.a.dev', 3 * HOUR_MS);
+      await primeCache(s, 'a.dev', 3 * HOUR_MS);
+      const key = await keyFor('https://a.dev/', SPEC_VERSION);
+      const record = JSON.parse(s.get(key) as string);
+      record.scorecard.site_hosts = FOLD;
+      s.set(key, JSON.stringify(record));
+    });
+    expect(outcome).toEqual({ kind: 'saved', alsoPurge: ['www.a.dev'] });
+    expect((await storedScorecard(store, 'a.dev'))?.scorecard.site_hosts).toBeUndefined();
+    expect(store.has(await keyFor('https://www.a.dev/', SPEC_VERSION))).toBe(true);
+  });
+
+  test('a seed with no fold, stored or found, names nothing extra to purge', async () => {
+    const { outcome } = await rescoreWith(bothAnswer, async () => {});
+    expect(outcome).toEqual({ kind: 'saved' });
+  });
+
+  test('the cycle purge includes the www page of a folded seed', async () => {
+    const { env } = makeEnv([seedEntry('a.dev')], { registry: MINIMAL_REGISTRY });
+    const { step } = makeStep();
+    const purged: string[][] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = router(foldsToWww, []);
+    try {
+      await runWebRescore(env, step, { purgeTags: async (tags) => void purged.push(tags) });
+    } finally {
+      globalThis.fetch = original;
+    }
+    expect(purged.flat()).toEqual(expect.arrayContaining(['web:a.dev', 'web:www.a.dev']));
+  });
+});
+
 describe('a rescore of a root that redirects to http', () => {
   test('stores nothing and keeps the previous board entry', async () => {
     const { env, store } = makeEnv([seedEntry('a.dev')], { registry: MINIMAL_REGISTRY });
@@ -754,8 +850,7 @@ describe('the declared-domain budget on rescore audits', () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+        'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
       },
       seen,
     );
@@ -793,7 +888,7 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
   const ROOM = 'https://mcp.room.example/mcp';
 
   type Reflow = {
-    /** The MCP endpoints the seed's ai-catalog declares, in order. */
+    /** The MCP endpoints the seed's ARD manifest declares, in order. */
     endpoints?: string[];
     routes?: Record<string, Route>;
     /** The age of the seed's saved scorecard; none is saved when absent. */
@@ -830,8 +925,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(...(opts.endpoints ?? [SPENT, ROOM]).map((url) => cardEntry({ data: sep2127Card(url) }))),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(...(opts.endpoints ?? [SPENT, ROOM]).map((url) => cardEntry({ data: sep2127Card(url) }))),
         ...opts.routes,
       },
       seen,
@@ -915,8 +1010,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
       },
       [],
     );
@@ -966,8 +1061,8 @@ describe("a declared domain's spent hourly budget on the reflow", () => {
     globalThis.fetch = router(
       {
         'GET https://example.com/': () => html(),
-        'GET https://example.com/.well-known/ai-catalog.json': () =>
-          aiCatalog(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
+        'GET https://example.com/.well-known/ard.json': () =>
+          ardManifest(cardEntry({ data: sep2127Card(SPENT) }), cardEntry({ data: sep2127Card(ROOM) })),
       },
       [],
     );
@@ -1020,6 +1115,83 @@ describe('rebuildWebAggregates', () => {
     await rebuildWebAggregates(env, SPEC_VERSION);
     const board = await getAggregate(env, 'leaderboard', SPEC_VERSION);
     expect(board?.entries.map((e) => e.domain)).toEqual(['a.dev', 'unstamped.dev']);
+  });
+
+  test('a seeded domain whose entry R2 cannot read keeps the row the stored board gives it, with the seed fields', async () => {
+    const { env } = makeEnv([seedEntry('a.dev'), seedEntry('b.dev')]);
+    await cachePut(env, 'https://a.dev/', scorecardFor('a.dev', 70), SPEC_VERSION);
+    await cachePut(env, 'https://b.dev/', scorecardFor('b.dev', 60), SPEC_VERSION);
+    await rebuildWebAggregates(env, SPEC_VERSION);
+    const built = (await getAggregate(env, 'leaderboard', SPEC_VERSION))?.entries ?? [];
+    const storedScore = { score_pct: 40, score: { relative: 40, global: 35 } };
+    const stored = built.map((e) =>
+      e.domain === 'b.dev'
+        ? { ...e, ...storedScore, url: 'https://old.b.dev/', name: 'old name', description: 'old description' }
+        : e,
+    );
+    await putAggregate(env, 'leaderboard', stored, SPEC_VERSION);
+
+    const unreadable = await keyFor('https://b.dev/', SPEC_VERSION);
+    const realGet = env.SCORE_CACHE.get.bind(env.SCORE_CACHE);
+    env.SCORE_CACHE.get = (async (key: string) => {
+      if (key === unreadable) throw new Error('get: We encountered an internal error. Please try again. (10001)');
+      return realGet(key);
+    }) as R2Bucket['get'];
+    const logs = captureLogs();
+    try {
+      await rebuildWebAggregates(env, SPEC_VERSION);
+    } finally {
+      logs.restore();
+      env.SCORE_CACHE.get = realGet as R2Bucket['get'];
+    }
+
+    const after = await getAggregate(env, 'leaderboard', SPEC_VERSION);
+    expect(after?.entries).toEqual(built.map((e) => (e.domain === 'b.dev' ? { ...e, ...storedScore } : e)));
+  });
+
+  test("each row carries its record's scored_at, and an unreadable record's row keeps the stored one", async () => {
+    const { env } = makeEnv([seedEntry('a.dev'), seedEntry('b.dev')]);
+    await cachePut(env, 'https://a.dev/', scorecardFor('a.dev', 70), SPEC_VERSION, '2026-11-01T10:00:00.000Z');
+    await cachePut(env, 'https://b.dev/', scorecardFor('b.dev', 60), SPEC_VERSION, '2026-11-02T10:00:00.000Z');
+    await rebuildWebAggregates(env, SPEC_VERSION);
+    const built = (await getAggregate(env, 'leaderboard', SPEC_VERSION))?.entries ?? [];
+    const scoredAt = (entries: typeof built) => Object.fromEntries(entries.map((e) => [e.domain, e.scored_at]));
+    expect(scoredAt(built)).toEqual({ 'a.dev': '2026-11-01T10:00:00.000Z', 'b.dev': '2026-11-02T10:00:00.000Z' });
+
+    const stored = built.map((e) => (e.domain === 'b.dev' ? { ...e, scored_at: '2026-10-15T08:00:00.000Z' } : e));
+    await putAggregate(env, 'leaderboard', stored, SPEC_VERSION);
+    const unreadable = await keyFor('https://b.dev/', SPEC_VERSION);
+    const realGet = env.SCORE_CACHE.get.bind(env.SCORE_CACHE);
+    env.SCORE_CACHE.get = (async (key: string) => {
+      if (key === unreadable) throw new Error('get: We encountered an internal error. Please try again. (10001)');
+      return realGet(key);
+    }) as R2Bucket['get'];
+    const logs = captureLogs();
+    try {
+      await rebuildWebAggregates(env, SPEC_VERSION);
+    } finally {
+      logs.restore();
+      env.SCORE_CACHE.get = realGet as R2Bucket['get'];
+    }
+    const after = (await getAggregate(env, 'leaderboard', SPEC_VERSION))?.entries ?? [];
+    expect(scoredAt(after)).toEqual({ 'a.dev': '2026-11-01T10:00:00.000Z', 'b.dev': '2026-10-15T08:00:00.000Z' });
+  });
+
+  test('a record stored without a scored_at gives its row none', async () => {
+    const { env, store } = makeEnv([seedEntry('a.dev'), seedEntry('legacy.dev')]);
+    await cachePut(env, 'https://a.dev/', scorecardFor('a.dev', 70), SPEC_VERSION, '2026-11-01T10:00:00.000Z');
+    const legacy: CachedWebAudit = {
+      spec_version: SPEC_VERSION,
+      target_url: 'https://legacy.dev/',
+      scorecard: scorecardFor('legacy.dev', 60),
+    };
+    store.set(await keyFor('https://legacy.dev/', SPEC_VERSION), JSON.stringify(legacy));
+    await rebuildWebAggregates(env, SPEC_VERSION);
+    const rows = (await getAggregate(env, 'leaderboard-frontpage', SPEC_VERSION))?.entries ?? [];
+    expect(rows.map((e) => [e.domain, Object.hasOwn(e, 'scored_at'), e.scored_at])).toEqual([
+      ['a.dev', true, '2026-11-01T10:00:00.000Z'],
+      ['legacy.dev', false, undefined],
+    ]);
   });
 
   test('an empty seed writes empty aggregates (cold-start shape, not an error)', async () => {

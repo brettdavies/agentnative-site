@@ -1,7 +1,7 @@
 # Live-scoring sandbox image
 
 Debian-trixie-slim + glibc image for the live-scoring path. Carries the Cloudflare Sandbox SDK server, package managers
-(`cargo-binstall`, `pip`, `uv`, `npm`, `bun`, `go` runtime), and a pre-built `anc` binary from agentnative-cli v0.7.0.
+(`cargo-binstall`, `pip`, `uv`, `npm`, `bun`, `go` runtime), and a pre-built `anc` binary from agentnative-cli v0.8.0.
 NO COMPILERS, NO TOOLCHAINS.
 
 Plan reference:
@@ -57,7 +57,7 @@ Local smoke before pushing (optional but recommended on Dockerfile changes):
 ```sh
 # anc baked-in version check
 docker run --rm "anc-sandbox:$GIT_SHA" /usr/local/bin/anc --version
-# expect: anc 0.7.0
+# expect: anc 0.8.0
 
 # all expected pms on PATH
 docker run --rm "anc-sandbox:$GIT_SHA" sh -c \
@@ -136,6 +136,12 @@ curl -fsSL "https://hub.docker.com/v2/repositories/cloudflare/sandbox/tags/<tag>
 For other GitHub-hosted releases (`agentnative-cli`, `cargo-binstall`, `uv`) the sha256 ships next to the binary
 (`sha256sum.txt`, `<asset>.sha256`). For `bun`, the release page ships a `SHASUMS256.txt`. Always read the upstream
 checksum file rather than computing locally, because the upstream value is what you're trusting.
+
+## Audit user and auditor permissions
+
+`anc` is root-owned at mode 0111. The `anc-audit` user (UID 1000) can execute it and can neither read nor replace it.
+`/opt/anc-empty` is a root-owned empty directory. The image declares no `USER`: the SDK control server stays root, and
+the Worker drops each install and audit to `anc-audit`.
 
 ## What's NOT in the image (and why)
 

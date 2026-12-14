@@ -12,18 +12,33 @@
 //   3. Markdown twin equivalence: dist/p<n>.md must equal
 //      composeTwin(frontmatter, content/principles/p<n>-*.md). The
 //      `/p<n>.md` endpoint promises the authored bytes behind a
-//      title/description/url frontmatter block, not a re-wrapped
-//      derivative.
+//      title/description/url/dateModified frontmatter block, not a
+//      re-wrapped derivative.
 //
 //   4. Scorecard pages — leaderboard exists with a <table>, at least one
 //      per-tool scorecard page exists, and sitemap includes scorecard paths.
 //
+//  10. One content date per page: each page's sitemap <lastmod> is the
+//      newest day among its inputs and the day its <title> or meta
+//      description last changed, and every dated page carries that one date
+//      in its sitemap entry, JSON-LD, article:modified_time, and twin.
+//
+//  11. Web-audit projections: the registry and fix catalog the build ships to
+//      the Worker are what the CLI vendors from the contract, compacted by the
+//      build's last step. The contract keeps the readable form so a registry
+//      change reads as a short diff in both repos.
+//
 // Run `bun run build` before these tests (bun test does not auto-build).
 
 import { describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { minifyJson } from '../src/build/12-minify-dist.mjs';
+import { CONTRACT_BUILD_DIR, CONTRACT_FINGERPRINT_PATH } from '../src/build/web-audit-contract-paths.mjs';
 import { ANC_WEB_DOCS_PATH } from '../src/shared/scoring-copy';
+import { headDayOf, sitemapEntries } from './helpers/head-record';
 
 const REPO_ROOT = join(import.meta.dir, '..');
 const DIST = join(REPO_ROOT, 'dist');
@@ -44,6 +59,11 @@ const LOCKED_SLUGS = [
 ];
 
 describe('regression #1 — anchor slug snapshot (docs/DESIGN.md §3.5 locked list)', () => {
+  test('the homepage carries the marker the release gate and the live sweep read', async () => {
+    const html = await readFile(join(DIST, 'index.html'), 'utf8');
+    expect(html).toContain('hero__title');
+  });
+
   test('homepage links to every principle page', async () => {
     const html = await readFile(join(DIST, 'index.html'), 'utf8');
     for (let n = 1; n <= 8; n++) {
@@ -123,6 +143,7 @@ describe('regression #3 — markdown twin is frontmatter + source with site-rela
         title: extractTitle(sourceContent),
         description: extractDescription(sourceContent),
         canonicalPath: `/p${n}`,
+        dateModified: newest(lastCommitDay(join('content', 'principles', sourceName)), await headDayOf(`/p${n}`)),
       },
       sourceContent,
     );
@@ -165,12 +186,22 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
     expect(parsed).toBeDefined();
   });
 
-  test('dist/skill.json mirrors src/data/skill/skill.json byte-for-byte', async () => {
-    const distRaw = await readFile(join(DIST, 'skill.json'), 'utf8');
-    const sourceRaw = await readFile(join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json'), 'utf8');
-    const dist = JSON.parse(distRaw);
-    const source = JSON.parse(sourceRaw);
-    expect(dist).toEqual(source);
+  test('dist/skill.json carries every stable field of src/data/skill/skill.json unchanged', async () => {
+    const dist = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const source = JSON.parse(await readFile(join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json'), 'utf8'));
+    expect(dist).toMatchObject(source);
+  });
+
+  test('dist/skill.json names the package: its version is VERSION and its install lines are anc verbs', async () => {
+    const dist = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const version = (await readFile(join(REPO_ROOT, 'skill', 'agent-native-cli', 'VERSION'), 'utf8')).trim();
+    expect(dist.version).toBe(version);
+    expect(dist.source.type).toBe('archive');
+    expect(dist.source.url).toBe(`https://anc.dev/.well-known/agent-skills/agent-native-cli/${version}.tar.gz`);
+    for (const host of Object.keys(dist.destinations)) {
+      expect(dist.install[host]).toBe(`anc skill install ${host}`);
+    }
+    expect(dist.update).toBe('anc skill update <host>');
   });
 
   test('dist/skill.json has every required key', async () => {
@@ -187,8 +218,10 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
       'source',
       'install',
       'update',
+      'anc_min_version',
       'uninstall',
       'skill_page_html',
+      'destinations',
     ]) {
       expect(parsed).toHaveProperty(key);
     }
@@ -209,7 +242,7 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
     const html = await readFile(join(DIST, 'skill.html'), 'utf8');
     const md = await readFile(join(DIST, 'skill.md'), 'utf8');
     expect(html).toContain('<h1');
-    expect(md).toMatch(/^#\s+/);
+    expect(md).toMatch(/^---\n[\s\S]*?\n---\n\n#\s+/);
   });
 
   test('every install.<host> command appears byte-for-byte in skill.md', async () => {
@@ -238,7 +271,17 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
     const html = await readFile(join(DIST, 'skill.html'), 'utf8');
     // Shiki wraps code blocks in <pre class="shiki ..."> with a <code> child.
     expect(html).toMatch(/<pre[^>]*class="[^"]*shiki/);
-    expect(html).toContain('agentnative-skill.git');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('anc skill install claude_code');
+  });
+
+  test('llms.txt names the install page, the record, and the archive under ## Skill', async () => {
+    const llms = await readFile(join(DIST, 'llms.txt'), 'utf8');
+    const record = JSON.parse(await readFile(join(DIST, 'skill.json'), 'utf8'));
+    const section = llms.slice(llms.indexOf('## Skill'));
+    expect(section).toContain(`(https://anc.dev/skill.md)`);
+    expect(section).toContain(`(https://anc.dev/skill.json)`);
+    expect(section).toContain(`(${record.source.url})`);
+    expect(section).toContain('manual verifying install for agents without anc');
   });
 
   test('sitemap.xml contains /skill', async () => {
@@ -429,6 +472,32 @@ describe('regression #4 — scorecard pages', () => {
     const sitemap = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
     expect(sitemap).toMatch(/\/score\/[a-z0-9-]+<\/loc>/);
   });
+
+  // A data cell with no header reads as a bare value to a screen reader
+  // (axe td-has-header). The header row is hidden from view, not from the
+  // accessibility tree.
+  test('every audit table on a tool page names its three columns', async () => {
+    const html = await readFile(join(DIST, 'score', 'ripgrep.html'), 'utf8');
+    const tables =
+      html.match(/<table class="audit-table">\s*<thead[\s\S]*?<\/thead>|<table class="audit-table">/g) ?? [];
+    expect(tables.length).toBeGreaterThan(1);
+    for (const table of tables) {
+      expect(table).toMatch(
+        /<thead class="visually-hidden">\s*<tr>\s*<th scope="col">Status<\/th>\s*<th scope="col">Check<\/th>\s*<th scope="col">Evidence<\/th>\s*<\/tr>\s*<\/thead>/,
+      );
+    }
+  });
+
+  // An image with no stated size moves the page when it loads (Lighthouse
+  // unsized-images); the badge's own root attributes are its size.
+  test("a tool page's badge preview states the width and height of the badge it shows", async () => {
+    const html = await readFile(join(DIST, 'score', 'ripgrep.html'), 'utf8');
+    const svg = await readFile(join(DIST, 'badge', 'ripgrep.svg'), 'utf8');
+    const root = /^<svg\b[^>]*>/.exec(svg)?.[0] ?? '';
+    const img = /<img src="\/badge\/ripgrep\.svg"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(img).toContain(`width="${/\bwidth="([^"]+)"/.exec(root)?.[1]}"`);
+    expect(img).toContain(`height="${/\bheight="([^"]+)"/.exec(root)?.[1]}"`);
+  });
 });
 
 describe('regression #7 — live-scoring build indexes (plan U1)', () => {
@@ -504,6 +573,15 @@ describe('regression #8 — /api/score response triad + spec-version exports + n
     expect(missing).toEqual([]);
   });
 
+  // bird is retired in favor of xr. A registry row with no scorecard passes the
+  // build, and the MCP catalog and /api/score list every row.
+  test('registry.yaml has no bird entry', async () => {
+    const yaml = await import('js-yaml');
+    const raw = await readFile(join(REPO_ROOT, 'registry.yaml'), 'utf8');
+    const doc = yaml.load(raw) as { tools: Array<{ name: string }> };
+    expect(doc.tools.map((t) => t.name)).not.toContain('bird');
+  });
+
   test('src/worker/spec-version.gen.ts exports SPEC_VERSION + SITE_SPEC_VERSION + AUDITOR_URL as non-empty strings', async () => {
     // Existence guard on the build-emitted constants the response-shape
     // depends on. tests/spec-version-gen.test.ts already covers freshness
@@ -544,5 +622,235 @@ describe('regression #9 — Shiki code blocks keep their keyboard tab stop', () 
     // otherwise pass vacuously.
     expect(shikiPreCount).toBeGreaterThanOrEqual(10);
     expect(offenders).toEqual([]);
+  });
+});
+
+// An oracle independent of content-dates.mjs: git's own answer for one path,
+// as a UTC day. A path with uncommitted changes dates to today. A merge lists
+// no files in the build's walk, and on a PR's merge ref `git log -1` would
+// otherwise return the merge itself.
+function lastCommitDay(repoPath: string): string {
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } }).trim();
+  if (git(['status', '--porcelain', '--', repoPath]) !== '') return new Date().toISOString().slice(0, 10);
+  return git(['log', '-1', '--no-merges', '--format=%cd', '--date=format-local:%Y-%m-%d', '--', repoPath]);
+}
+
+// The UTC day of the first commit that touched a path, which is the day its
+// page first existed at its URL. A path git has no commit for dates to today.
+function firstCommitDay(repoPath: string): string {
+  const out = execFileSync(
+    'git',
+    [
+      'log',
+      '--no-merges',
+      '--no-renames',
+      '--diff-filter=A',
+      '--format=%cd',
+      '--date=format-local:%Y-%m-%d',
+      '--',
+      repoPath,
+    ],
+    { cwd: REPO_ROOT, encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } },
+  ).trim();
+  return out === '' ? new Date().toISOString().slice(0, 10) : (out.split('\n').at(-1) as string);
+}
+
+const newest = (...days: string[]) => [...days].sort().at(-1) as string;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The UTC day a per-tool envelope's audit run started. */
+async function auditDayOf(scorePathname: string): Promise<string> {
+  const envelope: unknown = JSON.parse(await readFile(join(DIST, `${scorePathname.slice(1)}.json`), 'utf8'));
+  const scorecard = isRecord(envelope) ? envelope.scorecard : undefined;
+  const run = isRecord(scorecard) ? scorecard.run : undefined;
+  const startedAt = isRecord(run) ? run.started_at : undefined;
+  if (typeof startedAt !== 'string') throw new Error(`${scorePathname}.json carries no scorecard.run.started_at`);
+  return new Date(startedAt).toISOString().slice(0, 10);
+}
+
+function techArticleField(html: string, field: 'dateModified' | 'datePublished'): unknown {
+  const script = html.match(/<script type="?application\/ld\+json"?>([\s\S]*?)<\/script>/);
+  const jsonLd: unknown = JSON.parse(script?.[1] ?? '{}');
+  const graph: unknown[] = isRecord(jsonLd) && Array.isArray(jsonLd['@graph']) ? jsonLd['@graph'] : [];
+  const article = graph.find((node) => isRecord(node) && node['@type'] === 'TechArticle');
+  return isRecord(article) ? article[field] : undefined;
+}
+
+const techArticleDate = (html: string) => techArticleField(html, 'dateModified');
+
+function frontmatterKeys(md: string): string[] {
+  return [...md.slice(0, md.indexOf('\n---\n')).matchAll(/^([A-Za-z_]+):/gm)].map(([, key]) => key);
+}
+
+function frontmatterDate(md: string): string | null {
+  if (!md.startsWith('---\n')) return null;
+  return md.slice(0, md.indexOf('\n---\n')).match(/^dateModified: '([^']+)'$/m)?.[1] ?? null;
+}
+
+describe('regression #10 — one content date per page', () => {
+  test.each(LOCKED_SLUGS.map((slug, i) => [i + 1, slug] as const))(
+    "sitemap lastmod for /p%s is the newer of its source file's last commit day and its head's day",
+    async (n, slug) => {
+      const entry = (await sitemapEntries()).find((e) => e.path === `/p${n}`);
+      const source = lastCommitDay(join('content', 'principles', `${slug}.md`));
+      expect(entry?.lastmod).toBe(newest(source, await headDayOf(`/p${n}`)));
+    },
+  );
+
+  test('every dated page states its sitemap lastmod in JSON-LD, article:modified_time, and its twin', async () => {
+    const dated = (await sitemapEntries()).flatMap(({ path, lastmod }) =>
+      lastmod === null ? [] : [{ path, lastmod }],
+    );
+    const twinsWithFrontmatter: string[] = [];
+    for (const { path, lastmod } of dated) {
+      const stem = path === '/' ? 'index' : path.slice(1);
+      const html = await readFile(join(DIST, `${stem}.html`), 'utf8');
+      const ogDate = html.match(/<meta property="?article:modified_time"? content="?([^"\s>]+)/)?.[1];
+      expect({ path, jsonLd: techArticleDate(html), og: ogDate }).toEqual({ path, jsonLd: lastmod, og: lastmod });
+      const twin = await readFile(join(DIST, `${stem}.md`), 'utf8');
+      const twinDate = frontmatterDate(twin);
+      if (twinDate !== null) {
+        expect({ path, twin: twinDate, opensWith: frontmatterKeys(twin).slice(0, 4) }).toEqual({
+          path,
+          twin: lastmod,
+          opensWith: ['title', 'description', 'url', 'dateModified'],
+        });
+        twinsWithFrontmatter.push(path);
+      }
+    }
+    // Every dated page's twin opens with the standard block.
+    expect(twinsWithFrontmatter.sort()).toEqual(dated.map((d) => d.path).sort());
+  });
+
+  // The build has a publication day only for a page rendered from one authored
+  // source: the day that source first appeared at its path. Every other page
+  // states none rather than a guess.
+  test('a principle or sub-page article states the day its source first appeared, never after its modified day', async () => {
+    const pages: Array<[string, string]> = [
+      ...LOCKED_SLUGS.map((slug, i): [string, string] => [`p${i + 1}`, join('content', 'principles', `${slug}.md`)]),
+      ...['about', 'methodology', 'audit', 'install', 'contribute'].map((name): [string, string] => [
+        name,
+        join('content', `${name}.md`),
+      ]),
+    ];
+    for (const [stem, source] of pages) {
+      const html = await readFile(join(DIST, `${stem}.html`), 'utf8');
+      const published = techArticleField(html, 'datePublished');
+      expect({ stem, published }).toEqual({ stem, published: firstCommitDay(source) });
+      expect((published as string) <= (techArticleField(html, 'dateModified') as string)).toBe(true);
+    }
+  });
+
+  test('a page rendered from stored records or shared data states no publication day', async () => {
+    for (const stem of ['index', 'scorecards', 'coverage', 'fix/ard']) {
+      const html = await readFile(join(DIST, `${stem}.html`), 'utf8');
+      expect({ stem, published: techArticleField(html, 'datePublished') }).toEqual({ stem, published: undefined });
+    }
+  });
+
+  test("each tool page takes the newer of its envelope's audit day and its head's day", async () => {
+    const rows = (await sitemapEntries()).filter((e) => /^\/score\/[a-z0-9-]+$/.test(e.path) && e.lastmod !== null);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const lastmod = newest(await auditDayOf(row.path), await headDayOf(row.path));
+      expect({ path: row.path, lastmod: row.lastmod }).toEqual({ path: row.path, lastmod });
+    }
+  });
+
+  test('each page takes the newest day among the inputs its input map names', async () => {
+    const entries = await sitemapEntries();
+    const boardRows = entries.filter((e) => /^\/score\/[a-z0-9-]+$/.test(e.path) && e.lastmod !== null);
+    const board = [
+      ...(await Promise.all(boardRows.map((row) => auditDayOf(row.path)))),
+      lastCommitDay('registry.yaml'),
+    ];
+    const principleFiles = LOCKED_SLUGS.map((slug) => `content/principles/${slug}.md`);
+    const { SUB_PAGES } = await import('../src/build/07-subpages.mjs');
+    const inputMap: Array<{ path: string; files: string[]; board?: boolean }> = [
+      {
+        path: '/',
+        files: [
+          'content/_intro.md',
+          'content/_use.md',
+          ...principleFiles,
+          'src/data/web-audit/hero-anc.dev.json',
+          'src/build/06-homepage.mjs',
+          'src/build/audit-form.mjs',
+        ],
+        board: true,
+      },
+      {
+        path: '/audit',
+        files: ['content/audit.md', 'content/_audit-web.md', 'src/build/07-subpages.mjs', 'src/build/audit-form.mjs'],
+      },
+      ...SUB_PAGES.filter((page) => page.name !== 'audit').map((page) => ({
+        path: `/${page.name}`,
+        files: [`content/${page.name}.md`],
+      })),
+      ...principleFiles.map((file, i) => ({ path: `/p${i + 1}`, files: [file] })),
+      {
+        path: '/scorecards',
+        files: ['src/build/08-scorecards-emit.mjs', 'src/build/scorecards-render.mjs'],
+        board: true,
+      },
+      {
+        path: '/coverage',
+        files: ['src/data/coverage-matrix.json', 'src/build/coverage.mjs', 'src/build/08-scorecards-emit.mjs'],
+      },
+      {
+        path: '/skill',
+        files: [
+          'src/data/skill/skill.json',
+          'skill/agent-native-cli/VERSION',
+          'src/build/skill.mjs',
+          'src/build/skill-page.mjs',
+        ],
+      },
+      ...['openapi', 'mcp-server-card'].map((id) => ({
+        path: `/fix/${id}`,
+        files: [
+          'src/data/web-audit/registry.yaml',
+          'src/data/web-audit/remediation.yaml',
+          'src/build/15-web-audit-skills.mjs',
+        ],
+      })),
+    ];
+    for (const { path, files, board: ranksBoard } of inputMap) {
+      const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : []), await headDayOf(path)];
+      expect({ path, lastmod: entries.find((e) => e.path === path)?.lastmod }).toEqual({
+        path,
+        lastmod: newest(...days),
+      });
+    }
+  });
+
+  test('only the seeded web results, which render from stored records, are listed without a lastmod', async () => {
+    const yaml = await import('js-yaml');
+    const seed = yaml.load(await readFile(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'), 'utf8')) as {
+      entries: Array<{ domain: string }>;
+    };
+    const undated = (await sitemapEntries()).filter((e) => e.lastmod === null).map((e) => e.path);
+    expect(undated.sort()).toEqual(seed.entries.map((e) => `/score/${e.domain}`).sort());
+    for (const path of undated) expect(existsSync(join(DIST, `${path.slice(1)}.html`))).toBe(false);
+  });
+});
+
+describe('regression #11 — web-audit projections', () => {
+  test.each([
+    ['web-audit-registry.json', 'registry.json'],
+    ['web-remediation.json', 'remediation.json'],
+  ])('dist/_internal/%s is the contract build/%s after the JSON minify step', async (distName, contractName) => {
+    const shipped = await readFile(join(DIST, '_internal', distName), 'utf8');
+    const vendored = await readFile(join(CONTRACT_BUILD_DIR, contractName), 'utf8');
+    expect(shipped === minifyJson(vendored)).toBe(true);
+  });
+
+  test("the fingerprint the Worker serves is the contract's FINGERPRINT", async () => {
+    const shipped = await readFile(join(DIST, '_internal', 'web-audit-contract-fingerprint.txt'), 'utf8');
+    expect(shipped).toBe(await readFile(CONTRACT_FINGERPRINT_PATH, 'utf8'));
   });
 });

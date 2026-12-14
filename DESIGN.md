@@ -239,28 +239,46 @@ Rollback is `wrangler rollback`.
   `</score/<target>/md>; rel="alternate"; type="text/markdown"` and
   `</score/<target>/json>; rel="alternate"; type="application/json"`, byte-equal to the page's `<head>` alternates. The
   `/json` representation carries no `Link` and no `Vary`.
+- **Website result pages** (`/score/<host>`, HTML) are indexable when the host is seeded or its headline score
+  (`score.relative`, else `score_pct`, else 0) clears the score floor of 70, and carry `X-Robots-Tag: noindex` below
+  that. The floor is one shared constant, `SCORE_FLOOR_PCT` in `src/shared/score-floor.ts`, which every floor decision
+  reads: badge copy and band color, the leaderboard callout, this indexing rule, a curated site's followed link, website
+  sitemap entries, and the star-rating markup (§4.14). A headline that is not a number never clears it. The `/md` twin
+  and the `/json` representation carry `noindex` at every score, as does the in-flight 202.
+- **Validators.** A Worker-built 200 markdown response, or a result page's 200 JSON, without `no-store` carries a strong
+  `ETag`: the first 32 hex digits of the SHA-256 of its body, quoted. Static assets keep the asset binding's tag. A
+  Worker-built HTML page carries none: Cloudflare Web Analytics automatic setup injects its beacon into HTML at the edge
+  and removes the tag, so production HTML has no validator, a limit accepted at the site's crawl volume. The gateway
+  `fetch` removes `If-None-Match` before the cache and the asset binding see the request, and answers a `GET` or `HEAD`
+  whose `If-None-Match` matches the 200's tag under weak comparison, or is `*`, with a 304 carrying the 200's headers
+  minus `Content-Length`. No response carries `Last-Modified`: a content date does not move when the template, the
+  stylesheet hash, or a board changes the bytes.
+- **Every https response** to a host other than a loopback name (`localhost`, `127.0.0.1`, `[::1]`) carries
+  `Strict-Transport-Security: max-age=31536000`, set by the gateway `fetch`. It names no `includeSubDomains` and no
+  `preload`.
 
 **Cache strategy (P4).** Three classes, written only by `applyHeaders` (`src/worker/headers.ts`). A route that knows
-more than the path does passes the class it served (the result route: a curated slug and a live binary share a path
+more than the path can tell passes the class it served (the result route: a curated slug and a live binary share a path
 shape); a 4xx/5xx or an always-MISS path is MISS regardless.
 
 - **HIT-1d** — bake-at-build HTML/markdown (`/about`, `/p1`–`/p8`, bare `/audit`, curated `/score/<slug>` and its `/md`
-  twin, `/mcp-skill`, `/mcp-docs`, other spec/docs pages without a live board). Browser:
-  `Cache-Control: public, max-age=300, stale-while-revalidate=60` (no `s-maxage`; that re-arms the custom-domain zone
-  HIT that stored the Worker response and dropped `Vary`). Edge: `Cloudflare-CDN-Cache-Control: public, max-age=86400`.
-  Extensionless URLs keep `Vary: Accept, User-Agent`. Explicit `.md` is one representation (no `Vary`). A new Worker
-  version starts with an empty cache (`cache.cross_version_cache` stays off). Path-keyed `/llms.txt`, `.json`, `.svg`,
-  and the curated `/score/<slug>/json` keep
-  `Cache-Control: public, max-age=300, s-maxage=86400, stale-while-revalidate=60` with no `Vary`.
+  twin, `/mcp-skill`, `/mcp-docs`, other spec/docs pages without a live board), plus `/api/web-audit/version`, a JSON
+  signal whose values only a deploy moves. Browser: `Cache-Control: public, max-age=300, stale-while-revalidate=60` (no
+  `s-maxage`; that re-arms the custom-domain zone HIT that stored the Worker response and dropped `Vary`). Edge:
+  `Cloudflare-CDN-Cache-Control: public, max-age=86400`. Extensionless pages keep `Vary: Accept, User-Agent`. Explicit
+  `.md` and the JSON signal are one representation (no `Vary`). A new Worker version starts with an empty cache
+  (`cache.cross_version_cache` stays off). Path-keyed `/llms.txt`, `.json`, `.svg`, and the curated `/score/<slug>/json`
+  keep `Cache-Control: public, max-age=300, s-maxage=86400, stale-while-revalidate=60` with no `Vary`.
 - **HIT-min** — the live board and live results, every representation alike: `/`, `/index.md`, `/scorecards`,
-  `/scorecards.md`, and their `?lane=`/`?view=` queries; a live or branch-scoped `/score/<target>` with its `/md` and
-  `/json`; and a website `/score/<host>` with its `/md` and `/json`. Browser:
-  `Cache-Control: public, max-age=0, must-revalidate` so a tag purge is visible on the next navigation. Edge:
-  `Cloudflare-CDN-Cache-Control: public, max-age=300`. `Cache-Tag: home` on `/`, `/index.md`, and `/scorecards*`;
-  `web:{host}` on a website result; `cli:{binary}` on a live CLI result and `cli:{owner}/{repo}@{branch}` on a branch
-  run. The Durable Object purges the `cli:` tag after its R2 write; the web stream and the rescore workflow purge
-  `web:{host}` with `web` and `home`. `/audit` with a query string is HIT-min with no tag, so a prefill hop never mints
-  a day-long edge key. Explicit `.md` and `/md` twins and `/json` still have no `Vary`.
+  `/scorecards.md`, and their `?lane=`/`?view=` queries; `/sitemap.xml`, which the Worker dates from the same board
+  data; a live or branch-scoped `/score/<target>` with its `/md` and `/json`; and a website `/score/<host>` with its
+  `/md` and `/json`. Browser: `Cache-Control: public, max-age=0, must-revalidate` so a tag purge is visible on the next
+  navigation. Edge: `Cloudflare-CDN-Cache-Control: public, max-age=300`. `Cache-Tag: home` on `/`, `/index.md`,
+  `/scorecards*`, and `/sitemap.xml`; `web:{host}` on a website result; `cli:{binary}` on a live CLI result and
+  `cli:{owner}/{repo}@{branch}` on a branch run. The Durable Object purges the `cli:` tag after its R2 write; the web
+  stream and the rescore workflow purge `web:{host}` with `web` and `home`. `/audit` with a query string is HIT-min with
+  no tag, so a prefill hop never mints a day-long edge key. Explicit `.md` and `/md` twins and `/json` still have no
+  `Vary`.
 - **MISS** — every-request `Cache-Control: no-store` plus `Cloudflare-CDN-Cache-Control: no-store`, untagged.
   `/scoring*`, `GET` and `POST /mcp` (the protocol endpoint sets `no-store` itself and never enters the cached
   entrypoint), `/api/score`, a `/score/<target>?v=` fetch, the 202 in-progress `/json`, and every Worker 4xx/5xx
@@ -337,12 +355,12 @@ the filename. No separate manifest file, no frontmatter ordering key.
 | Source                                                           | Emitted as               | Notes                                                                                                                                                                                                            |
 | ---------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `_intro.md` + `principles/p[1-7]-*.md`                           | `index.html`, `index.md` | Intro concatenated with all seven principles in numeric order; each principle wrapped in `<section id="p<n>-<slug>">`.                                                                                           |
-| `principles/p<n>-<slug>.md`                                      | `p<n>.html`, `p<n>.md`   | Per-principle page. HTML has the same header/footer chrome as index; markdown is the source file copied verbatim.                                                                                                |
+| `principles/p<n>-<slug>.md`                                      | `p<n>.html`, `p<n>.md`   | Per-principle page. HTML has the same header/footer chrome as index; markdown is the source behind a `title`/`description`/`url`/`dateModified` frontmatter block (§4.14), site-relative links made absolute.    |
 | `check.md`                                                       | `check.html`, `check.md` | Sub-page; flat layout (not `check/index.html`); no mini-TOC.                                                                                                                                                     |
 | `about.md`                                                       | `about.html`, `about.md` | Sub-page; flat layout (not `about/index.html`); no mini-TOC.                                                                                                                                                     |
 | all principle files (titles + slugs)                             | `llms.txt`               | llmstxt.org index: project title, one-paragraph summary, H2-delimited "Principles" section listing all seven with their `.md` URLs.                                                                              |
 | `_intro.md` + `principles/p[1-7]-*.md` + `check.md` + `about.md` | `llms-full.txt`          | Concatenation of everything, each section delimited per the A5 format block below (`# <Title>` heading, `Source:` + `Canonical-Markdown:` URL headers, body, `---` separator); single-fetch endpoint for agents. |
-| all URLs                                                         | `sitemap.xml`            | Plain sitemap; no priority hacks.                                                                                                                                                                                |
+| all URLs                                                         | `sitemap.xml`            | Plain sitemap; no priority hacks. Each `<lastmod>` is the page's content date (§4.14); the Worker dates a seeded web result, which renders from R2, when it serves the file.                                     |
 | brief in §4.13                                                   | `og-image.png`           | Generated out-of-band via `bun run og` (Playwright→Sharp→PNG, see `scripts/og/generate.ts`); committed. Not regenerated on every build.                                                                          |
 
 **Static asset + CSS + JS pipeline (A2, C3):**
@@ -374,7 +392,7 @@ root alongside their `.md` twins):
 | `/p3`        | 200 → serves `dist/p3.html`                                    |
 | `/audit`     | 200 → serves `dist/audit.html`                                 |
 | `/about`     | 200 → serves `dist/about.html`                                 |
-| `/audit/`    | 307 → redirects to `/audit`                                    |
+| `/audit/`    | 301 → redirects to `/audit` (the Worker upgrades the 307)      |
 | `/p3.html`   | 307 → redirects to `/p3`                                       |
 | `/p3.md`     | 200 → serves `dist/p3.md` (no html_handling applies; not HTML) |
 
@@ -485,48 +503,79 @@ request time in the Worker. The Worker only routes. This matches the Shiki-at-bu
 documentation surface pattern at
 `docs/solutions/architecture-patterns/agent-native-documentation-surface-2026-04-13.md`.
 
-### 3.9 Skill distribution — `/skill` and `/skill.json`
+### 3.9 Skill distribution: `/skill`, `/skill.json`, and the hosted package
 
-Two surfaces, one source. Agents fetch `/skill.json` (canonical, machine-primary). Humans fetch `/skill` (HTML render,
-identical commands). Both derive from `src/data/skill/skill.json` at build time, so drift is structurally impossible
-because there's only one source.
+One tree, one package, one record. The skill's files live in this repo under `skill/agent-native-cli/`. The build packs
+the git-tracked files into one archive and emits a record that every surface projects from, so a version, a digest, and
+an install command cannot differ between the surfaces that state them. Agents fetch `/skill.json` (canonical,
+machine-primary). Humans fetch `/skill` (HTML render, identical commands).
 
 **Architecture: agent-primary.** The JSON is the contract; the HTML is a templated render. v1 ships singular `/skill`
 for the single advertised skill (`agent-native-cli`); per-skill `/skill/<name>` URLs remain deferred until N>1. When a
 second skill ships, `/skill` becomes an index and per-skill content moves under `/skill/<name>`. The Worker's
 JSON-extension dispatch is already shape-agnostic, so no Worker code change is anticipated for that transition.
 
-**Source repo coupling.** This site vendors the skill manifest's per-host install commands and metadata at site build
-time into `src/data/skill/skill.json`. No fetch-on-build, no submodule, no `marketplace.json` machinery. Per
-`docs/solutions/architecture-patterns/cross-repo-artifact-sync-commit-over-fetch-20260420.md`. The skill repo
-(`brettdavies/agentnative-skill`) holds `main` as the published-release pointer and `dev` as the integration branch; the
-install command's bare `git clone --depth 1` lands on the skill repo's default branch (`main`), which the skill
-maintainer fast-forwards to each new release tag. Update detection is delegated to the skill bundle's
-`bin/check-update`, which compares the local bundle's `VERSION` against `main` on GitHub.
+**Package (`src/build/skill-package.mjs`).** The builder lists the tracked files with `git ls-files -s`, sorts them by
+path, and writes a `ustar` archive with owner and group IDs 0, `mtime` 0, no owner names, and the index's mode (`0644`
+or `0755`), inside a gzip stream of stored deflate blocks with header bytes `1f 8b 08 00 00 00 00 00 00 ff`. The bytes
+depend on the tracked tree and its index modes alone, so one tree has one SHA-256. The build fails by path on a tracked
+symlink, a file whose name starts with a dot, a path over 100 bytes, or a path segment outside `[A-Za-z0-9._-]`, because
+the installer enforces the same rules, and on a `VERSION` that is not one SemVer line. The archive's root holds
+`SKILL.md`, with no wrapper directory.
 
-**`/skill.json` shape (v1):**
+**URLs.** The package adds two URLs under `/.well-known/agent-skills/agent-native-cli/`:
 
-| Key               | Type    | Notes                                                                                         |
-| ----------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `schema_version`  | integer | `1`. Bump on incompatible structural change.                                                  |
-| `type`            | string  | `"agent-skill"`.                                                                              |
-| `name`            | string  | `"agent-native-cli"`. Slug, kebab-case.                                                       |
-| `version`         | string  | Semver. Bumped per skill release.                                                             |
-| `description`     | string  | One sentence.                                                                                 |
-| `principles_url`  | string  | `https://anc.dev/p1`.                                                                         |
-| `license`         | string  | `"MIT"`.                                                                                      |
-| `source.type`     | string  | `"git"`.                                                                                      |
-| `source.url`      | string  | `https://github.com/brettdavies/agentnative-skill.git`.                                       |
-| `install`         | object  | Per-host map: `claude_code`, `codex`, `cursor`, `opencode` → `git clone --depth 1 …` command. |
-| `update`          | string  | `cd <install-dir> && git pull --ff-only`.                                                     |
-| `uninstall`       | string  | `rm -rf <install-dir>`.                                                                       |
-| `skill_page_html` | string  | `https://anc.dev/skill`.                                                                      |
+| URL                | Content                                                | Cache                                 |
+| ------------------ | ------------------------------------------------------ | ------------------------------------- |
+| `<version>.tar.gz` | The archive, `application/gzip`, no `Content-Encoding` | `public, max-age=31536000, immutable` |
+| `VERSION`          | The version, one line, `text/plain; charset=utf-8`     | Path-keyed short cache                |
 
-**Build-emitter validation (`src/build/skill.mjs`).** `loadSkillData()` is fail-fast: missing required keys, non-semver
-`version`, empty `install` map, install commands not starting with `git clone --depth 1`, and bare-clone commands (no
-explicit destination path) all reject the build at startup. The explicit-destination invariant is non-optional defense
-for the repo-name asymmetry: the skill repo is named `agentnative-skill` but the skill itself is named
-`agent-native-cli`; a bare `git clone` lands on the repo name and breaks every host's skill-discovery convention.
+Both answer with `Access-Control-Allow-Origin: *` and `X-Robots-Tag: noindex`, and neither carries a markdown twin, a
+`Link` header, or `Vary`: each has one representation, and a client that hashes the bytes must receive them unchanged.
+`/.well-known/agent-skills/index.json` lists the skill as an `archive` entry whose `url` and `digest` equal the record's
+`source.url` and `source.digest`.
+
+**Source split.** `src/data/skill/skill.json` holds only the stable fields (identity, description, license,
+`destinations`, `uninstall`, `skill_page_html`). The build owns `version`, `source`, `install`, `update`, and
+`anc_min_version`, and `loadSkillData()` rejects a source that carries one of them, so the source cannot disagree with
+the package. Other failures reject the build at startup too: a missing required key, an empty `destinations` map, a
+destination that does not start with `~/` or end with `/agent-native-cli`.
+
+**`/skill.json` shape (`schema_version` 1; only keys are added):**
+
+| Key                 | Type    | Notes                                                                                         |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `schema_version`    | integer | `1`. Bump on incompatible structural change.                                                  |
+| `type`              | string  | `"agent-skill"`.                                                                              |
+| `name`              | string  | `"agent-native-cli"`. Slug, kebab-case.                                                       |
+| `version`           | string  | SemVer, read from `skill/agent-native-cli/VERSION`.                                           |
+| `description`       | string  | One sentence.                                                                                 |
+| `principles_url`    | string  | `https://anc.dev/p1`.                                                                         |
+| `license`           | string  | `"MIT OR Apache-2.0"`.                                                                        |
+| `source.type`       | string  | `"archive"`.                                                                                  |
+| `source.url`        | string  | The archive URL for this version, on the origin the build targets.                            |
+| `source.digest`     | string  | `sha256:` plus 64 lowercase hex characters, over the archive's bytes.                         |
+| `source.size`       | integer | The archive's length in bytes.                                                                |
+| `source.media_type` | string  | `"application/gzip"`.                                                                         |
+| `source.files`      | array   | One `{path, digest, size}` object per packed file, sorted by path.                            |
+| `destinations`      | object  | Per-host map: `claude_code`, `codex`, `cursor`, `factory`, `kiro`, `opencode` → install path. |
+| `install`           | object  | Per-host map → `anc skill install <host>`.                                                    |
+| `update`            | string  | `anc skill update <host>`.                                                                    |
+| `anc_min_version`   | string  | The first `anc` release whose `anc skill install` reads the archive.                          |
+| `uninstall`         | string  | `rm -rf <install-dir>`.                                                                       |
+| `skill_page_html`   | string  | `https://anc.dev/skill`.                                                                      |
+
+`dist/skill.json` is byte-stable: keys sorted at every level, two-space indent, trailing newline, and pure ASCII (a
+non-ASCII character is a `\uXXXX` escape). The post-build minification step leaves it as written.
+
+**Verification.** A consumer verifies in three steps: fetch the record, download `source.url`, and compare the archive's
+SHA-256 with `source.digest`. The check proves the archive is the one the record names. It adds no second root of trust,
+because both come from anc.dev over HTTPS. `/skill` states this in its trust paragraph.
+
+**`/skill` content.** One page, from the record: `anc skill install <host>` per host and `--all`, a manual install
+(`curl`, a checksum check, and `tar -xzf` into the host's directory), the
+`npx skills add https://anc.dev --skill agent-native-cli -g -a <agent> -y` line, update, uninstall, the trust paragraph,
+and a programmatic pointer. The page and its markdown twin read the record's values, never their own copies.
 
 **Header contract (`src/worker/headers.ts`).** The Worker's HTML/markdown branches are joined by a JSON-extension branch
 detected by URL ending in `.json` (extension, not prefix; any `/<slug>.json` endpoint reuses the branch, so the v2
@@ -542,21 +591,23 @@ X-Robots-Tag:                noindex
 No `Link: rel="alternate"` and no `X-Llms-Txt` on JSON paths, because there's no markdown twin for `.json`. The
 `Accept: text/markdown` content-negotiation rewrite in `src/worker/index.ts` short-circuits on `.json` paths so
 `Accept: text/markdown` against `/skill.json` returns the JSON unchanged rather than 404'ing on a non-existent
-`/skill.json.md` twin.
+`/skill.json.md` twin. The archive and pointer branches are in the URL table above.
 
 **Build-step outputs (added to the §3.4.1 table):**
 
-| Source                      | Emitted as                                            | Notes                                                              |
-| --------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
-| `src/data/skill/skill.json` | `dist/skill.json`, `dist/skill.html`, `dist/skill.md` | Canonical JSON + HTML render + markdown twin, all from one source. |
+| Source                                    | Emitted as                                                                        | Notes                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `skill/agent-native-cli/` (tracked files) | `dist/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and `…/VERSION` | The archive and its pointer, from one package build.               |
+| `skill/agent-native-cli/` (tracked files) | `dist/_internal/skill/agent-native-cli/**`                                        | A private per-file copy for the Worker; `/_internal/*` is a 404.   |
+| `src/data/skill/skill.json` + the package | `dist/skill.json`, `dist/skill.html`, `dist/skill.md`                             | Canonical JSON + HTML render + markdown twin, all from one record. |
 
 `/skill` enters `sitemap.xml` and `llms.txt` (under a `## Skill` section); `/skill.json` enters `llms.txt` but NOT the
 sitemap because `X-Robots-Tag: noindex` keeps it out of search engines.
 
-**Release runbook entry.** The skill-release procedure lives in `RELEASES.md`. Each skill release bumps `version` in
-`src/data/skill/skill.json` if the manifest's user-facing fields changed (cache-purge `/skill`, `/skill.json`, and
-`/skill.md` against the Cloudflare cache-purge API after deploy). Update detection at install sites is handled by the
-skill bundle's `bin/check-update`, not by a manifest field.
+**Release runbook entry.** The skill-release procedure lives in `RELEASES.md` § Skill releases: the versioning contract,
+the preflight identity gate, the five-URL cache purge, the postflight checks, and the rollback rules. Update detection
+at install sites is handled by the skill bundle's `bin/check-update`, which reads the version pointer, not by a record
+field.
 
 ### 3.10 CLI install — `/install`
 
@@ -625,10 +676,10 @@ courting developer adoption.
 | `--fg-heading`   | `#070c11`   | `#f3f2ed`  | Headings.                                                                                                                    |
 | `--accent`       | `#0058aa`   | `#6dbdff`  | Links, focus ring, copy-button hover.                                                                                        |
 | `--must`         | `#af2b25`   | `#ff9c8d`  | RFC keyword: MUST.                                                                                                           |
-| `--should`       | `#a16100`   | `#f6b669`  | RFC keyword: SHOULD.                                                                                                         |
+| `--should`       | `#945f0e`   | `#f6b669`  | RFC keyword: SHOULD.                                                                                                         |
 | `--may`          | `#007980`   | `#64d1d7`  | RFC keyword: MAY.                                                                                                            |
 | `--band-low`     | `#b63230`   | `#f9776e`  | Score-band text, <50. Grading axis (fail/warn/pass), distinct from the obligation tiers.                                     |
-| `--band-mid`     | `#a46400`   | `#f3ae58`  | Score-band text, 50–79.                                                                                                      |
+| `--band-mid`     | `#895706`   | `#f3ae58`  | Score-band text, 50–79.                                                                                                      |
 | `--band-high`    | `#00792f`   | `#5ac576`  | Score-band text, ≥80. The pass green has no obligation-tier counterpart, keeping the two axes readable as different systems. |
 | `--band-*-bar`   | (vivid)     | (vivid)    | Meter fills. Decoupled from the text shades and brighter; the adjacent numeral always restates the value (non-text UI).      |
 | `--meter-track`  | `#d9dfe5`   | `#1d252d`  | Empty-meter substrate; darkened (light) / raised (dark) so partial fills read.                                               |
@@ -638,7 +689,9 @@ minimum (|Lc| ≥ 60) in both modes. Headings exceed AAA. `--fg-muted` clears WC
 dark-mode APCA sits below the 60 body floor (a known WCAG/APCA divergence on light-on-dark), so the generator pins it
 with a per-token assertion rather than letting it regress. The band text shades clear AA on the page background; the
 `--band-*-bar` fills and `--meter-track` are exempt as non-text UI. The generator fails the whole run (no files written)
-when any text-bearing token drops below its WCAG or APCA floor.
+when any text-bearing token drops below its WCAG or APCA floor on the page background. The amber shades also render on
+darker surfaces (`--should` and `--band-mid` on `--bg-raised`, `--band-mid` on the warn pill's tint of itself), so
+`tests/color-contrast.test.ts` holds them to AA on each.
 
 ### 4.2 Dark mode is deliberately designed (not inverted)
 
@@ -840,6 +893,9 @@ Shiki config (passed to `codeToHtml` / `@shikijs/rehype` in the build pipeline):
   themes: { light: 'github-light', dark: 'github-dark-dimmed' },
   defaultColor: false,   // do not bake a single color into the `color:` property;
                          // emit both --shiki-light and --shiki-dark custom properties
+  colorReplacements: {
+    'github-dark-dimmed': { '#768390': '#909dab' },  // comments: the theme's grey is under AA
+  },
 }
 ```
 
@@ -1174,11 +1230,11 @@ same metadata and the same older-only pruning. The render Worker draws each fram
 palette (one palette from the final card turns the mid-climb bands grey), encodes a GIF, and has the Media
 Transformations binding turn it into the MP4. One `RenderJob` Durable Object per card runs that render once, on its own
 alarm, whatever asks for it: a finished audit, the rescore Workflow, the live CLI Durable Object, or the curated pass
-after a deploy and on the weekly cron. No page view or crawler fetch ever starts one. A stored clip sends
-`og-rendered`, and the site purges the page so its next fetch names the clip. Workers Cache purges run at 5 a minute with
-a burst of 25, shared by every purge on the account, so the site takes up to 100 messages a batch and purges their tags
-in one call. A refused purge retries with a growing delay for about 15 minutes, then gives up, and the page names the
-clip once its cached copy expires: 300 s for a live result, a day for a curated page.
+after a deploy and on the weekly cron. No page view or crawler fetch ever starts one. A stored clip sends `og-rendered`,
+and the site purges the page so its next fetch names the clip. Workers Cache purges run at 5 a minute with a burst of
+25, shared by every purge on the account, so the site takes up to 100 messages a batch and purges their tags in one
+call. A refused purge retries with a growing delay for about 15 minutes, then gives up, and the page names the clip once
+its cached copy expires: 300 s for a live result, a day for a curated page.
 
 **Bump rule.** Any change to the card face or to the motion bumps `SCORE_OG_TEMPLATE`. Every key then changes: the
 curated pass re-renders curated cards the same day, and a live site gets a card and clip in the new design on its next
@@ -1186,11 +1242,97 @@ audit. Until then its page names the still card alone, because its clip under th
 
 ### 4.14 Schema.org / SEO surface
 
-Schema.org `TechArticle` JSON-LD in `<head>` per page, `isPartOf` pointing to a parent `TechArticle` for the full spec.
-Per the agent-native documentation surface pattern. Twitter card `summary_large_image`. Open Graph: `og:title`,
-`og:description`, `og:image`, `og:url`, `og:type="article"`, `article:published_time`, `article:modified_time`. Before
-domain purchase: canonical + og:url use the staging `workers.dev` host until production cut-over; swap via a single
-constant in the HTML shell. Documented in `wrangler.toml` per CEO plan (resolving open question 5.6 with "yes").
+Schema.org `TechArticle` JSON-LD in `<head>` per page, `isPartOf` pointing to the site's `WebSite` node, and
+`dateModified` on every dated page. Per the agent-native documentation surface pattern. Twitter card
+`summary_large_image`. Open Graph: `og:title`, `og:description`, `og:image`, `og:url`, `og:type="article"`, and
+`article:modified_time` on every dated page. Before domain purchase: canonical + og:url use the staging `workers.dev`
+host until production cut-over; swap via a single constant in the HTML shell. Documented in `wrangler.toml` per CEO plan
+(resolving open question 5.6 with "yes").
+
+**Star rating.** A scorecard page carries one Schema.org `Review` in its graph when the page is indexable, the headline
+score it prints is a number that clears the score floor (§3.4), and the target is not anc's own. Every other page
+carries none: a scorecard below the floor or marked `noindex`, the leaderboards, the not-found page, `/scoring`, and
+every markdown twin and JSON representation.
+
+- The Review rates the reviewed item with the headline the page prints, out of 100 (`bestRating` 100, `worstRating` 0),
+  and names the site's Organization by `@id` as `author` and `publisher`. Its `datePublished` is the audit day: the UTC
+  day the run started on a curated page, and the record's scoring day on a Worker page. A page whose audit day is
+  unknown states no `datePublished`.
+- The reviewed item is nested in the Review and states only what the page shows, so each page keeps its two top-level
+  `SoftwareApplication` nodes. On a CLI scorecard it is a `SoftwareApplication` with the tool's name,
+  `applicationCategory` `DeveloperApplication`, and the one link the page prints (the repository, else the homepage,
+  else the package page), omitted when there is none.
+- On a website scorecard it is a `WebApplication` with the seed name, else the host, and the audited URL, and it appears
+  only where the stored audit found an API, an MCP server, or a sign-in surface: a stored row that applied on a check
+  the registry gates on `api-surface`, `mcp-present`, or `auth-present`. A documentation or content site carries none at
+  any score. No registry, a row whose check the registry no longer holds, and a row not applicable for a reason any
+  check can carry count as no such surface.
+- anc's own entries carry none, by rule: a CLI whose GitHub owner is `brettdavies` (the owner of an `owner/repo` or
+  branch target or of the registry repo, or for a bare binary the first segment of its path-shaped install package), and
+  any host in the `anc.dev` zone.
+- The build places the node on curated pages. Worker-rendered result pages fill a deferred slot after the breadcrumb
+  slot, writing `<` as the `\u003c` escape so no stored name can end the script element, and removing the slot with
+  its comma on a page that carries none.
+
+**Content dates.** Each built page carries one `YYYY-MM-DD` date: the newest change among the content it renders and its
+search head. The build computes it once per page (`src/build/content-dates.mjs`, `src/build/head-dates.mjs`) and states
+it four times: the sitemap `<lastmod>`, the `TechArticle` `dateModified`, `article:modified_time`, and a `dateModified`
+key in the markdown twin's frontmatter. The twin of every dated page, built or Worker-rendered, opens with one
+frontmatter block whose first keys are `title`, `description`, `url` (the canonical HTML URL), and `dateModified`,
+written by `src/shared/twin-frontmatter.ts`. A result twin's block goes on to name the page's representations (`target`,
+`lane`, `tier`, `scorecard_url`, `markdown_url`, `json_url`, `negotiate`); a result whose record states no date keeps
+the block without `dateModified`. The `/scoring` progress twin and the not-found twin carry no block.
+
+- **Content** is the `content/**/*.md` files a page renders, the data whose values appear on it, and the copy a build
+  module writes into the page (a widget slot's prose, a generated page's lede). Shared layout is not content: the shell,
+  nav, footer, CSS, scripts, and template labels that frame per-entry data.
+- **A file's date** is the UTC committer day of the last commit that changed it, read from one `git log` walk. On `main`
+  a release is one overlay commit, so a production page carries the day its content reached anc.dev. A file with
+  uncommitted changes, untracked or edited, dates to today, since its content is changing today; one `git status` call
+  finds them, and a clean CI checkout never takes that path.
+- **A page built from one entry of a shared file** takes the entry's own date, never the shared file's: a per-tool
+  scorecard page takes the day its audit run started (`run.started_at`).
+- **An aggregate page** takes the newest date among the rows it ranks plus its own copy.
+- **The search head** is the page's `<title>` and meta description. Build modules compose it, and they are not dated
+  inputs, because they also change for reasons that leave every head as it was. `src/data/head-dates.json` records, for
+  each built page, a fingerprint of the pair and the UTC day it last changed, and no page is dated earlier than that
+  day. A head the record does not hold dates the page today, and `bun test` fails until `bun run head-dates` rewrites
+  the record. The recorded day is the day of that rewrite, which can precede the release that publishes the change. An
+  entry for a page the build no longer renders dates nothing. A missing or damaged record stops the build.
+
+Each page also takes its search head's day. Its other inputs:
+
+| Page                    | Inputs                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                     | `_intro.md`, `_use.md`, every principle, `hero-anc.dev.json`, `06-homepage.mjs`, `audit-form.mjs`, and the CLI board (every scorecard, `registry.yaml`) |
+| `/p<n>`                 | `principles/p<n>-<slug>.md`                                                                                                                             |
+| `/audit`                | `audit.md`, `_audit-web.md`, `07-subpages.mjs` (the widget slot), `audit-form.mjs`                                                                      |
+| other content sub-pages | `content/<name>.md`                                                                                                                                     |
+| `/scorecards`           | every scorecard's audit day, `registry.yaml`, `08-scorecards-emit.mjs`, `scorecards-render.mjs`                                                         |
+| `/score/<tool>`         | the scorecard's audit day                                                                                                                               |
+| `/coverage`             | `coverage-matrix.json`, `coverage.mjs`, `08-scorecards-emit.mjs`                                                                                        |
+| `/skill`                | `skill.json`, `skill/agent-native-cli/VERSION`, `skill.mjs`, `skill-page.mjs`                                                                           |
+| `/fix/<id>`             | `web-audit/registry.yaml`, `web-audit/remediation.yaml`, `15-web-audit-skills.mjs`                                                                      |
+
+**Served dates.** The Worker dates what it fills from stored scorecards, in the same four places, with the same day
+format. A record or row whose date does not parse states no date; the Worker never invents one.
+
+| Page                                                                        | Date                                                                                                               | Filled by                                                                                                                 |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `/score/<domain>` (seeded and on-demand), live and branch `/score/<target>` | the UTC day of the record's scoring instant (`scored_at`; a CLI record without one falls back to `run.started_at`) | the result route: the shell template's `{{DATE_MODIFIED}}` and `{{MODIFIED_TIME_META}}` slots, and the twin's frontmatter |
+| `/`, `/scorecards` (HTML and twin)                                          | whichever is newer: the build's date or the newest `scored_at` among the website board rows shown                  | the board inject, before the rows go in                                                                                   |
+| `/sitemap.xml`                                                              | a web result takes its board row's `scored_at`; `/` and `/scorecards` take the day each page states                | `src/worker/sitemap.ts`                                                                                                   |
+
+A board row's `scored_at` is copied from its per-domain record when the rescore rebuilds the aggregates. The served
+sitemap reads the same board data as the board pages, so it is cached the same way: HIT-min under the `home` tag the
+rebuild already purges. Its `<loc>` list is the build's plus each publicly listed board row whose result page search may
+index (the score floor in §3.4), so the list never names a `noindex` page. An unlisted on-demand result is never listed.
+The file stays one sitemap, with no sitemap index.
+
+The build refuses to run without the history: on a shallow clone it stops before its first stage and names the fix
+(`git fetch --unshallow`, or `fetch-depth: 0` on the CI checkout). It never falls back to the build date. Every workflow
+job that runs the build checks out with `fetch-depth: 0`. A file git has no record of (ignored, or missing) also stops
+the build.
 
 ### 4.15 The instrument component layer
 
@@ -1233,8 +1375,10 @@ slug, a live binary, a branch snapshot, and a website host from one spine.
   Definition heading visually hidden so its paragraph reads as the lede, MUST/SHOULD/MAY requirement groups as tinted
   full-border boxes (`.normative` — never side-stripes), dark code blocks in both themes, an `anc audit` callout, and a
   prev/next pager.
-- **Badge alignment**: the badge SVG's Solid/Qualified/Critical fills are the ramp's resolved sRGB, hand-maintained in
-  `src/build/badge.mjs` (the SVG can't read OKLCH variables — re-resolve on any ramp change).
+- **Badge alignment**: the badge SVG's Solid and Critical fills are the ramp's resolved sRGB, hand-maintained in
+  `src/build/badge.mjs` (the SVG can't read OKLCH variables — re-resolve on any ramp change). The Qualified fill is
+  `#a46400`, lighter than `--band-mid`: it sits under white badge text, where it clears AA, and never on the amber
+  surfaces that set the text token's lightness.
 
 ## 5. Open questions for Brett — status
 

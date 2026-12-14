@@ -14,13 +14,14 @@ catches mechanical regressions inside this repo. This checklist covers what CI s
   shipped silently for three days in 2026-05 / 2026-06 (see
   [`docs/solutions/integration-issues/sandbox-image-anc-cli-rename-coordination-2026-06-01.md`](./docs/solutions/integration-issues/sandbox-image-anc-cli-rename-coordination-2026-06-01.md))
   and is the reason this preflight exists.
-- Cross-repo version coherence (vendored spec, vendored skill manifest, baked anc CLI vs Worker invocation).
+- Cross-repo version coherence (vendored spec, baked anc CLI vs Worker invocation) and skill package identity (the
+  package's bytes against its version).
 - Container rollout state. Cloudflare reports `wrangler deploy` success the moment the application manifest is updated
   while instances drain asynchronously. A smoke that races the rollout sees an OLD-image instance and looks identical to
   a real bug (see
   [`docs/solutions/workflow-issues/cloudflare-container-rollout-readiness-before-smoke.md`](./docs/solutions/workflow-issues/cloudflare-container-rollout-readiness-before-smoke.md)).
 - Distribution surfaces that only exercise on real artifacts (markdown twins, canonical redirects, Static-Assets cache
-  headers, skill manifest live render).
+  headers, skill record and archive live render).
 - The browser-level and edge-level contracts. `deep-check.yml` runs the four live Playwright projects on a schedule
   against `main`, so they describe the PREVIOUS release; the PR gate runs `bun test` only. A contract a release changes
   therefore has no automated live coverage at the moment the release is cut, which is what the `e2e` gate supplies.
@@ -38,18 +39,18 @@ so the operator sees the full picture rather than aborting on the first SKIP.
 
 Sub-commands let you re-run one section in isolation:
 
-| Sub-command | What it checks                                                                                                                                 | Source of truth                                                              |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `drift`     | Commits on `main` whose changes `dev` lacks, `.github/` parity, lockfile packages `main` resolves newer                                        | `scripts/release/drift.sh`                                                   |
-| `surface`   | Commits + diff vs the last `v*` tag, breaking markers (SKIPs while the repo has no `v*` tag)                                                   | `git log`, `git diff`                                                        |
-| `coord`     | Vendored spec / anc / principles `VERSION` files, skill.json upstream version, Dockerfile anc URL + sha, both pins' baked anc, staging anc vocabulary | `cat`, `gh api`, `curl -I`, `docker run`                                     |
-| `build`     | `bun run build` exit, scorecard corpus orphans, badge SVG coverage, markdown twin coverage                                                     | `bun run build`                                                              |
-| `do-smoke`  | Live `/api/score` smoke against the `--env` target (fresh non-registry github URL)                                                             | `curl` + `~/.claude/skills/1password` (staging mode)                         |
-| `mcp`       | Delegates to `scripts/release/mcp-smoke.sh` against the `--env` target                                                                         | `scripts/release/mcp-smoke.sh` + `~/.claude/skills/1password` (staging mode) |
-| `dist`      | Served `skill.json` version vs source against the `--env` target; `X-Robots-Tag: noindex` only in staging mode                                 | `curl`                                                                       |
-| `e2e`       | The four live Playwright projects against the `--env` target: `staging-mcp`, `edge-hit`, `web-audit`, `web-audit-webkit`. SKIPs in local mode  | `bun x playwright test` + `~/.claude/skills/1password` (staging mode)        |
-| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set                                | `git`, `scripts/release/guarded-paths.sh`                                    |
-| `all`       | every above sequentially, drift first                                                                                                          |                                                                              |
+| Sub-command | What it checks                                                                                                                                | Source of truth                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `drift`     | Commits on `main` whose changes `dev` lacks, `.github/` parity, lockfile packages `main` resolves newer                                       | `scripts/release/drift.sh`                                                   |
+| `surface`   | Commits + diff vs the last `v*` tag, breaking markers (SKIPs while the repo has no `v*` tag)                                                  | `git log`, `git diff`                                                        |
+| `coord`     | Vendored spec / anc / principles `VERSION` files, Dockerfile anc URL + sha, both pins' baked anc, staging anc vocabulary                      | `cat`, `gh api`, `curl -I`, `docker run`                                     |
+| `build`     | `bun run build` exit, skill package identity vs production, scorecard corpus orphans, badge SVG coverage, markdown twin coverage              | `bun run build`                                                              |
+| `do-smoke`  | Live `/api/score` smoke against the `--env` target (fresh non-registry github URL)                                                            | `curl` + `~/.claude/skills/1password` (staging mode)                         |
+| `mcp`       | Delegates to `scripts/release/mcp-smoke.sh` against the `--env` target                                                                        | `scripts/release/mcp-smoke.sh` + `~/.claude/skills/1password` (staging mode) |
+| `dist`      | Served `skill.json` version and archive SHA-256 vs source against the `--env` target; `X-Robots-Tag: noindex` only in staging mode            | `curl`                                                                       |
+| `e2e`       | The four live Playwright projects against the `--env` target: `staging-mcp`, `edge-hit`, `web-audit`, `web-audit-webkit`. SKIPs in local mode | `bun x playwright test` + `~/.claude/skills/1password` (staging mode)        |
+| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set                               | `git`, `scripts/release/guarded-paths.sh`                                    |
+| `all`       | every above sequentially, drift first                                                                                                         |                                                                              |
 
 Flags:
 
@@ -82,13 +83,14 @@ git log "$LAST_RELEASE..origin/dev" --grep '^[a-z]\+\(([^)]*)\)\?!:' --oneline  
 git diff "$LAST_RELEASE..origin/dev" -- wrangler.jsonc           # bindings, pins, env drift
 git diff "$LAST_RELEASE..origin/dev" -- src/worker/score/        # live-scoring surface
 git diff "$LAST_RELEASE..origin/dev" -- docker/sandbox/          # container image
-git diff "$LAST_RELEASE..origin/dev" -- src/data/                # vendored spec / anc / skill VERSIONs
+git diff "$LAST_RELEASE..origin/dev" -- src/data/                # vendored spec / anc VERSIONs
+git diff "$LAST_RELEASE..origin/dev" -- skill/                   # skill package and its VERSION
 git diff "$LAST_RELEASE..origin/dev" -- scorecards/              # scored corpus changes
 git diff "$LAST_RELEASE..origin/dev" -- registry.yaml            # editorial changes
 ```
 
 Note which of `wrangler.jsonc`, `docker/sandbox/`, `src/data/spec/VERSION`, `src/data/anc/VERSION`,
-`src/data/skill/skill.json`, or `src/worker/score/sandbox-exec.ts` changed. Each one drives a specific check below.
+`skill/agent-native-cli/`, or `src/worker/score/sandbox-exec.ts` changed. Each one drives a specific check below.
 
 Every `!:` commit (`feat!:` and `feat(scope)!:` alike) gets a row in the release's `### Breaking changes` section.
 
@@ -193,17 +195,6 @@ Driven by `scripts/release/preflight.sh coord`.
   `content/principles/VERSION`. Drift between the two is a footer-vs-API contradiction. The Worker's build-time
   `SPEC_VERSION` constant in `src/worker/spec-version.gen.ts` is regenerated from `src/data/spec/VERSION`; if you
   bumped one without regenerating the other, the build will fail loud — confirm `bun run build` ran clean during CI.
-- [ ] **Vendored skill manifest version coherence.** `src/data/skill/skill.json` `version` field must match the live
-  `agent-native-cli` release in `brettdavies/agentnative-skill`. If only the per-host install commands changed upstream,
-  the manifest still needs the matching version bump. CHECK:
-
-  ```bash
-  jq -r '.version, .name' src/data/skill/skill.json
-  curl -fsSL https://api.github.com/repos/brettdavies/agentnative-skill/releases/latest | jq -r '.tag_name'
-  ```
-
-  If the manifest version is BEHIND the skill repo's latest release, follow
-  [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) to land the bump before tagging this release.
 - [ ] **CLI release URL in `docker/sandbox/Dockerfile` resolves.** The Dockerfile fetches a specific anc release tarball
   at build time. Confirm the URL is reachable and that the recorded sha256 matches. The recorded sha is the one on the
   `sha256sum -c` line after the tarball URL; the file's first digest belongs to the base image:
@@ -233,6 +224,16 @@ Driven by `scripts/release/preflight.sh build`.
   bun run build
   ```
 
+- [ ] **Skill package identity.** A release whose package differs from production's carries a higher
+  `skill/agent-native-cli/VERSION`. The gate reads `version` and `source.digest` from the fresh `dist/skill.json` and
+  from `${PRODUCTION_URL}/skill.json` (default `https://anc.dev`), and passes when both are equal or the version is
+  higher by SemVer. It fails with `skill-package-changed-without-version-bump` (same version, different digest),
+  `skill-version-decreased`, or `skill-tree-dirty` (an uncommitted edit under `skill/agent-native-cli/`). When
+  production is unreachable it compares the release branch's `skill/agent-native-cli/` with `origin/main`'s and never
+  skips. A failure names the next patch and minor versions above the baseline, and is fixed by bumping `VERSION` by
+  the contract in [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) in a `fix(skill)` PR to `dev` for a
+  patch or a `feat(skill)` PR for a minor. The `dist` group fails, and does not skip, when the Worker serves no record
+  or a record that names no archive.
 - [ ] **Scorecard corpus integrity.** Confirm no scorecard is below the supported `schema_version` floor and no registry
   entry is orphaned:
 
@@ -305,7 +306,7 @@ Driven by `scripts/release/preflight.sh do-smoke`. The fresh-binary picker is th
   (see [`RELEASES.md` § Staging access](./RELEASES.md#staging-access-cloudflare-access)):
 
   ```bash
-  curl -fSsL -H "Content-Type: application/json" \
+  curl -fSs -H "Content-Type: application/json" \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
     -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
     -d "{\"target\":\"https://github.com/<owner>/${BINARY}\",\"turnstile_token\":\"x\"}" \
@@ -342,7 +343,7 @@ Driven by `scripts/release/preflight.sh do-smoke`. The fresh-binary picker is th
 - [ ] **The result page renders the full scorecard.** Confirm the `scorecard_url` the smoke just minted renders:
 
   ```bash
-  curl -fSsL -H 'Accept: text/html' \
+  curl -fSs -H 'Accept: text/html' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
     -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
     https://agentnative-site-staging.brettdavies.workers.dev/score/${BINARY} \
@@ -369,7 +370,7 @@ Driven by `scripts/release/preflight.sh do-smoke`. The fresh-binary picker is th
 
 The MCP transport surface composes the same orchestrator core (`lookupOnly` for the read tier, `runFreshOnly` for the
 run-fresh tier) as the HTTP `/api/score` handler. What this section covers and the HTTP smoke above does not: transport
-wiring, the 13-tool dual-stack surface (legacy + modern SEP-2243), MCP kill switches (`MCP_ENABLED`,
+wiring, the 14-tool dual-stack surface (legacy + modern SEP-2243), MCP kill switches (`MCP_ENABLED`,
 `MCP_LIVE_SCORING_ENABLED`, `MCP_LEGACY_ENABLED`), and the orchestrator's MCP-side result envelope (`next_tool`
 bouncing, `source: "registry" | "live-cache" | "live"`).
 
@@ -390,8 +391,10 @@ service token from 1Password and delegates to
 it skips the auth staging and delegates to `scripts/release/mcp-smoke.sh http://localhost:8787` after a reachability
 check. The same `mcp-smoke.sh` is invoked by `scripts/release/postflight.sh --env staging mcp` (staging Worker, CF
 Access service-token headers also auto-staged from 1Password) and by `scripts/release/postflight.sh --env prod mcp`
-(`anc.dev`, no auth). The only differences between callers are the base URL and the env-driven auth headers when
-targeting staging.
+(`anc.dev`, no auth). The only differences between callers are the base URL and, against staging, the service token,
+which the orchestrator hands `mcp-smoke.sh` on a pipe rather than in its environment. A token exported to
+`preflight.sh` is not read: the script restarts without it in its environment, with one notice line on stderr, before
+it starts anything.
 
 The curl recipes below show the **staging** shape (with CF Access headers). For the **local** shape, drop the two
 `CF-Access-Client-*` header lines and replace the staging URL with `http://localhost:8787`.
@@ -407,7 +410,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
 
   ```bash
   # Legacy initialize — client sends 2025-06-18; server declares 2026-07-28 in instructions
-  curl -fsSL -H 'Content-Type: application/json' \
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"preflight","version":"1"}}}' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
@@ -416,19 +419,19 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
     | jq '{server: .result.serverInfo.name, instructions: (.result.instructions | contains("2026-07-28"))}'
   # expect: server: "anc", instructions: true
 
-  # Legacy tools/list — 13 tools
-  curl -fsSL -H 'Content-Type: application/json' \
+  # Legacy tools/list — 14 tools
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
     -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
     https://agentnative-site-staging.brettdavies.workers.dev/mcp \
     | jq '.result.tools | length'
-  # expect: 13
+  # expect: 14
 
   META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"preflight","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}'
   # Modern tools/list — no initialize; cache hints on result
-  curl -fsSL -H 'Content-Type: application/json' \
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
@@ -436,12 +439,12 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
     -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{${META}}}" \
     https://agentnative-site-staging.brettdavies.workers.dev/mcp \
     | jq '{count: (.result.tools | length), ttlMs: .result.ttlMs, cacheScope: .result.cacheScope}'
-  # expect: count: 13, ttlMs: 3600000, cacheScope: "public"
+  # expect: count: 14, ttlMs: 300000, cacheScope: "public"
   ```
 
   A 503 or `MCP_ENABLED` kill-switch envelope means the switch is unset or not `"true"` on the staging Worker. It is a
   secret and appears in no wrangler env block: read it with `wrangler secret list --env staging` and set it with
-  `wrangler secret put MCP_ENABLED --env staging`. A non-13 tool count is a tool-wiring regression: block.
+  `wrangler secret put MCP_ENABLED --env staging`. A non-14 tool count is a tool-wiring regression: block.
 
 - [ ] **Symmetry contract: registry tier returns matching envelopes from both scorecard tools.** Exercises the
   curated-registry branch shared by `lookupOnly` and `runFreshOnly`. No cache write, no container invocation, no audit
@@ -449,7 +452,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
 
   ```bash
   # get_scorecard hits lookupOnly's curated branch
-  curl -fsSL -H 'Content-Type: application/json' \
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_scorecard","arguments":{"slug":"ripgrep"}}}' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
@@ -459,7 +462,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
   # expect: source: "registry", scorecard_url: "https://anc.dev/score/ripgrep"
 
   # score_cli hits runFreshOnly's registry pre-check and bounces to get_scorecard
-  curl -fsSL -H 'Content-Type: application/json' \
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"score_cli","arguments":{"slug":"ripgrep"}}}' \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
@@ -482,7 +485,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
                       # (figlet, prettier, tsx, nodemon, npm-check-updates) and distinct from $BINARY
   grep -E "^- name: ${MCP_BINARY}$" registry.yaml && echo "FAIL: already in registry, pick another" || echo "ok"
 
-  curl -fsSL -H 'Content-Type: application/json' \
+  curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"score_cli\",\"arguments\":{\"install\":\"npm install -g ${MCP_BINARY}\"}}}" \
     -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
@@ -514,16 +517,18 @@ Surfaces that don't fail unit tests but break the user experience.
 
 Driven by `scripts/release/preflight.sh dist`.
 
-- [ ] **Skill manifest endpoint serves the bumped version.** If `src/data/skill/skill.json` changed in this release:
+- [ ] **Skill record and archive serve the built package.** If anything under `skill/agent-native-cli/` changed in this
+  release:
 
   ```bash
-  curl -fSsL -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
+  curl -fSs -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
     -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
-    https://agentnative-site-staging.brettdavies.workers.dev/skill.json | jq '.version, .name'
+    https://agentnative-site-staging.brettdavies.workers.dev/skill.json | jq '.version, .source.digest'
   ```
 
-  Must match the version in `src/data/skill/skill.json`. Mismatch means the asset cache is stale; purge via
-  the cache-purge API (see [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) step 5).
+  The version must equal `skill/agent-native-cli/VERSION`, and the archive at the record's `source.url` path must hash
+  to `source.digest`. Mismatch means the asset cache is stale; purge via the cache-purge API (see
+  [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) step 4).
 - [ ] **Staging Worker carries `X-Robots-Tag: noindex`.** Prevents the staging clone from being indexed. Verify on any
   page:
 
@@ -624,10 +629,12 @@ guarded planning paths as leaked.
 
   ```bash
   # Resolved from .github/workflows/guard-main-docs.yml, so it cannot drift from
-  # what CI enforces. Never restate the pattern inline.
+  # what CI enforces. Never restate the pattern inline. An empty pattern matches
+  # every path, so each check that reads GUARDED stops on `: "${GUARDED:?}"` when
+  # it is empty.
   GUARDED="$(scripts/release/guarded-paths.sh)"
 
-  git diff origin/main..HEAD --name-only \
+  : "${GUARDED:?}" && git diff origin/main..HEAD --name-only \
     | grep -E "$GUARDED" \
     && echo "LEAKED: reset and redo" || echo "(clean)"
   ```
@@ -637,7 +644,7 @@ guarded planning paths as leaked.
   anywhere, so a root-level glossary shows up) and read them:
 
   ```bash
-  git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+  : "${GUARDED:?}" && git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
   ```
 
   An entry that should not ship needs both: registering in the workflow's `extra_paths`, and removing from the release
@@ -650,7 +657,7 @@ guarded planning paths as leaked.
 
   ```bash
   git diff origin/main..HEAD --stat                                              # A: ship surface
-  git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
+  : "${GUARDED:?}" && git diff HEAD..<dev-sha> --name-only | grep -Ev "$GUARDED" \
     | grep -Ev '^CHANGELOG\.md$' || echo "(none)"                                  # B: no missed picks
   git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
   ```

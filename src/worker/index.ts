@@ -14,6 +14,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { isLegacyRequest } from '@modelcontextprotocol/server';
 import {
+  API_WEB_AUDIT_VERSION_PATH,
   isAuditPath,
   isLeaderboardPath,
   isScorePath as isResultPath,
@@ -22,21 +23,25 @@ import {
   SCORECARDS_PATH,
 } from '../shared/audit-routes';
 import {
-  AI_CATALOG_PATH,
-  AI_CATALOG_TYPE,
+  ARD_LEGACY_PATH,
+  ARD_MANIFEST_PATH,
+  ARD_MANIFEST_TYPE,
   MCP_SERVER_CARD_PATH,
   MCP_SERVER_CARD_SEED_PATH,
   MCP_SERVER_CARD_TYPE,
+  mcpServerMetadata,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
 import type { OgRenderedMessage } from '../shared/og-render';
+import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
-import { classifyGatewayRequest, detectMcpFormat, detectPreference } from './accept';
+import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
+import { classifyGatewayRequest, detectMcpFormat, detectPreference, isGetOrHead } from './accept';
 import { type AuditApiEnv, handleAuditApi, isAuditApiPath } from './audit/api';
 import type { AuditJob } from './audit/job';
 import { badgeAliasRedirect, handleResultRoute, type ResultEnv } from './audit/result';
 import { handleScoringPage, type ScoringPageEnv } from './audit/scoring-page';
-import { resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
+import { newestScoredDay, resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
 import { getAggregate, type WebAggregateEntry, type WebCacheEnv } from './audit-web/cache';
 import { flushHitMinPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
 import {
@@ -57,15 +62,16 @@ import {
   type WebRescoreTriggerEnv,
 } from './audit-web/rescore-trigger';
 import type { WebRescoreWorkflowBinding } from './audit-web/rescore-workflow';
+import { handleWebAuditVersion } from './audit-web/version-signal';
 import { canonicalHostRedirect } from './canonical-host';
 import { DISCOVERY_CORS_HEADERS } from './discovery-cors';
-import { applyHeaders, isRepresentationPinned } from './headers';
+import { applyHeaders, isRepresentationPinned, withTransportSecurity } from './headers';
 import { getWarmCatalog, loadCatalog } from './mcp/catalog';
 import { coerceMcpJsonResponse, stripCorsHeaders } from './mcp/coerce-json-response';
 import { MCP_DESCRIPTOR_ALIAS_PATHS, MCP_DESCRIPTOR_CANONICAL_PATH } from './mcp/descriptor-paths';
 import { runWithMcpEnv } from './mcp/env-context';
 import { buildMcpRateLimitKey, headerMcpMethod, headerMcpName } from './mcp/rate-limit';
-import { runWithMcpRequest } from './mcp/request-context';
+import { runWithMcpCaller, runWithMcpRequest } from './mcp/request-context';
 import { getMcpHandler, type McpEnv, resolveLegacyMode, SPEC_REVISION } from './mcp/server';
 import {
   extractClientNameFromBody,
@@ -82,11 +88,18 @@ import { handleCuratedPass, runCuratedPass } from './og/curated-pass';
 import type { OgVideoEnv } from './og/render-request';
 import { handleOgRendered } from './og/rendered-consumer';
 import { handleScoreOg } from './og/route';
+import { retiredFixRedirect } from './retired-fix-redirect';
+import { SITEMAP_GUESS_PATHS, SITEMAP_PATH, serveSitemap } from './sitemap';
 import { SPEC_VERSION } from './spec-version.gen';
+import { classifyClient } from './telemetry/client-class';
 import { LAKE_FRESHNESS_CRON, type LakeFreshnessEnv, runLakeFreshnessCheck } from './telemetry/lake-freshness';
 import { emitLog } from './telemetry/log';
 import { recordPageRequest } from './telemetry/page-request';
 import { runWithRequestContext } from './telemetry/request-context';
+import { countScorecardView, type ViewTally } from './telemetry/view-tally';
+import { runViewsDigest, type ViewsDigestEnv } from './telemetry/views-digest';
+import { permanentSlashRedirect } from './trailing-slash-redirect';
+import { answerConditional, withBodyTag, withoutConditional } from './validators';
 
 // The CF Sandbox/Containers SDK looks up `ctx.exports.ContainerProxy` at
 // outbound-handler dispatch time and throws "ctx.exports.ContainerProxy
@@ -108,6 +121,8 @@ export { WebRescoreWorkflow } from './audit-web/rescore-workflow';
 // find `class_name: "Sandbox"` from wrangler.jsonc's containers +
 // durable_objects sections.
 export { Sandbox } from './score/do';
+// View-tally DO class, exported for `class_name: "ViewTally"`.
+export { ViewTally } from './telemetry/view-tally';
 
 /**
  * Serve one request with the request-scoped log context entered here.
@@ -119,9 +134,10 @@ export { Sandbox } from './score/do';
 function serveSite(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   return runWithRequestContext({}, () =>
     runWithHitMinPurge(ctx, async () => {
-      const response = await handleSiteRequest(request, env, ctx);
+      const response = await withBodyTag(request, await handleSiteRequest(request, env, ctx));
       await flushHitMinPurge();
-      return response;
+      // HEAD is GET without the content (RFC 9110 §9.3.2), whichever route answered.
+      return request.method === 'HEAD' ? new Response(null, response) : response;
     }),
   );
 }
@@ -196,9 +212,10 @@ export interface Env {
   // Web-audit bindings. WEB_AUDIT_LIMITER is the session-keyed burst
   // limiter (`<sid>:<sha256(target)>`, 10/60s) on the fresh /api/audit-web
   // path; WEB_AUDIT_LIMITER_IP is the coarse per-IP fallback (30/60s) and
-  // also the per-IP burst limiter the audit_website MCP tool keys directly.
-  // WEB_AUDIT_ENABLED is the secret-backed kill switch covering both the
-  // webapp route and the MCP fresh path. WEB_AUDIT_FOLLOW_ENABLED switches
+  // also the per-IP burst limiter the audit_website and
+  // set_website_public_listing MCP tools key directly.
+  // WEB_AUDIT_ENABLED is the secret-backed kill switch covering the webapp
+  // route, the MCP fresh path, and listing changes. WEB_AUDIT_FOLLOW_ENABLED switches
   // off only the following of declared hosts; audits keep running.
   // WEB_AUDIT_DOMAIN_LIMITER is the per-declared-domain burst floor under
   // the hourly KV window every audit's follow slice draws on. Optional so
@@ -227,6 +244,9 @@ export interface Env {
   // the cron can stub a minimal env.
   TELEMETRY_LAKE?: R2Bucket;
   TELEMETRY_ENVIRONMENT?: string;
+  // The two-day counts the daily views digest mails and the audit emails' daily
+  // cap reads. Optional so tests that count nothing can stub a minimal env.
+  VIEW_TALLY?: DurableObjectNamespace<ViewTally>;
 }
 
 /**
@@ -347,33 +367,10 @@ async function buildOriginAwareJsonBody(
   }
 }
 
-function rewriteOAuthProtectedResource(data: Record<string, unknown>, origin: string): void {
-  data.resource = `${origin}/mcp`;
-  data.resource_documentation = `${origin}/auth.md`;
-  if (Array.isArray(data.authorization_servers)) {
-    data.authorization_servers = [origin];
-  }
-}
-
-function rewriteOAuthAuthorizationServer(data: Record<string, unknown>, origin: string): void {
-  data.issuer = origin;
-  data.token_endpoint = `${origin}/oauth2/token`;
-  data.jwks_uri = `${origin}/.well-known/jwks.json`;
-  data.service_documentation = `${origin}/auth.md`;
-  const agentAuth = data.agent_auth;
-  if (agentAuth && typeof agentAuth === 'object') {
-    const block = agentAuth as Record<string, unknown>;
-    block.skill = `${origin}/auth.md`;
-    block.register_uri = `${origin}/auth.md`;
-    const anonymous = block.anonymous;
-    if (anonymous && typeof anonymous === 'object') {
-      (anonymous as Record<string, unknown>).claim_uri = `${origin}/auth.md`;
-    }
-  }
-}
-
 function rewriteServerCard(data: Record<string, unknown>, origin: string): void {
-  data.websiteUrl = `${origin}/mcp-skill`;
+  const { websiteUrl, icons } = mcpServerMetadata(origin);
+  data.websiteUrl = websiteUrl;
+  data.icons = icons;
   if (!Array.isArray(data.remotes)) return;
   for (const remote of data.remotes) {
     if (remote && typeof remote === 'object') {
@@ -382,7 +379,7 @@ function rewriteServerCard(data: Record<string, unknown>, origin: string): void 
   }
 }
 
-function rewriteAiCatalog(data: Record<string, unknown>, origin: string): void {
+function rewriteArdManifest(data: Record<string, unknown>, origin: string): void {
   if (!Array.isArray(data.entries)) return;
   for (const entry of data.entries) {
     if (entry && typeof entry === 'object' && (entry as Record<string, unknown>).type === MCP_SERVER_CARD_TYPE) {
@@ -416,16 +413,18 @@ function rewriteApiCatalog(data: Record<string, unknown>, origin: string): void 
 }
 
 /**
- * 301 a legacy descriptor alias to the canonical SEP-1649 card path.
- * Permanent + cacheable: the aliases are pointers, and the
- * canonical-plus-redirect-aliases audit rule credits only 301/308.
+ * 301 a pointer path to the discovery document it names: a legacy
+ * descriptor alias to the canonical SEP-1649 card path, or ARD's
+ * predecessor path to the manifest. Permanent + cacheable: the aliases are
+ * pointers, and the canonical-plus-redirect-aliases audit rule credits only
+ * 301/308.
  */
-function mcpDescriptorRedirect(request: Request): Response {
+function discoveryRedirect(request: Request, path: string): Response {
   const origin = new URL(request.url).origin;
   return new Response(null, {
     status: 301,
     headers: {
-      location: `${origin}${MCP_DESCRIPTOR_CANONICAL_PATH}`,
+      location: `${origin}${path}`,
       'cache-control': MCP_DESCRIPTOR_CACHE,
       vary: 'Accept, User-Agent',
       ...DISCOVERY_CORS_HEADERS,
@@ -470,7 +469,7 @@ function discoveryGetOnly405(): Response {
   return new Response('method not allowed\n', {
     status: 405,
     headers: {
-      Allow: 'GET',
+      Allow: 'GET, HEAD',
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
     },
@@ -506,12 +505,7 @@ function mcpProtocolMethodNotAllowed(request: Request): Response {
   });
 }
 
-const DISCOVERY_GET_ONLY_PATHS = new Set([
-  '/.well-known/oauth-protected-resource',
-  '/.well-known/oauth-authorization-server',
-  '/.well-known/api-catalog',
-  AI_CATALOG_PATH,
-]);
+const DISCOVERY_GET_ONLY_PATHS = new Set(['/.well-known/api-catalog', ARD_MANIFEST_PATH]);
 
 async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
@@ -542,82 +536,44 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return handleWebBackfill(request, env as WebBackfillTriggerEnv, ctx);
   }
 
+  if (pathname === API_WEB_AUDIT_VERSION_PATH) {
+    return handleWebAuditVersion(request, env);
+  }
+
+  const isRead = isGetOrHead(request.method);
+
   // SEP-1649 server card, superseded by the SEP-2127 card below: the
   // well-known path serves the JSON document from
   // dist/_internal/mcp-server-card.json, origin-rewritten at serve time;
   // the pointer aliases 301 to it so one body exists with no ambiguous
   // duplicates.
   if (pathname === MCP_DESCRIPTOR_CANONICAL_PATH && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     const body = await buildMcpDescriptorJsonBody(request, env);
     if (body === null) return discoveryMetadataUnavailable();
     return mcpDescriptorJsonResponse(body);
   }
   if (MCP_DESCRIPTOR_ALIAS_PATHS.has(pathname) && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
-    return mcpDescriptorRedirect(request);
+    if (!isRead) return discoveryGetOnly405();
+    return discoveryRedirect(request, MCP_DESCRIPTOR_CANONICAL_PATH);
+  }
+  if (pathname === ARD_LEGACY_PATH && request.method !== 'OPTIONS') {
+    if (!isRead) return discoveryGetOnly405();
+    return discoveryRedirect(request, ARD_MANIFEST_PATH);
   }
 
-  // SEP-2127 server card at <endpoint>/server-card, the location the AI
-  // catalog lists. The /mcp branch below matches its path exactly, so the
+  // SEP-2127 server card at <endpoint>/server-card, the location the ARD
+  // manifest lists. The /mcp branch below matches its path exactly, so the
   // card needs a branch of its own ahead of the asset dispatch.
   if (pathname === MCP_SERVER_CARD_PATH && request.method !== 'OPTIONS') {
-    if (request.method !== 'GET') return discoveryGetOnly405();
+    if (!isRead) return discoveryGetOnly405();
     const body = await buildOriginAwareJsonBody(request, env, MCP_SERVER_CARD_SEED_PATH, rewriteServerCard);
     if (body === null) return discoveryMetadataUnavailable();
     return mcpDescriptorJsonResponse(body, `${MCP_SERVER_CARD_TYPE}; charset=utf-8`);
   }
 
-  if (DISCOVERY_GET_ONLY_PATHS.has(pathname) && request.method !== 'GET' && request.method !== 'OPTIONS') {
+  if (DISCOVERY_GET_ONLY_PATHS.has(pathname) && !isRead && request.method !== 'OPTIONS') {
     return discoveryGetOnly405();
-  }
-
-  // /.well-known/oauth-protected-resource + oauth-authorization-server —
-  // agent-readiness discovery metadata. Origin-aware rewrite keeps staging
-  // and local previews self-consistent.
-  if (pathname === '/.well-known/oauth-protected-resource' && request.method === 'GET') {
-    const body = await buildOriginAwareJsonBody(
-      request,
-      env,
-      '/.well-known/oauth-protected-resource',
-      rewriteOAuthProtectedResource,
-    );
-    if (body === null) return discoveryMetadataUnavailable();
-    return mcpDescriptorJsonResponse(body);
-  }
-  if (pathname === '/.well-known/oauth-authorization-server' && request.method === 'GET') {
-    const body = await buildOriginAwareJsonBody(
-      request,
-      env,
-      '/.well-known/oauth-authorization-server',
-      rewriteOAuthAuthorizationServer,
-    );
-    if (body === null) return discoveryMetadataUnavailable();
-    return mcpDescriptorJsonResponse(body);
-  }
-
-  // Public-catalog token endpoint. The MCP surface requires no credentials;
-  // POSTs receive a typed JSON body explaining the no-auth posture rather
-  // than a misleading 404. No CORS: browser-origin probes are not a
-  // supported client; posture is documented in auth.md and OAuth metadata.
-  if (pathname === '/oauth2/token' && request.method === 'POST') {
-    const origin = new URL(request.url).origin;
-    return new Response(
-      JSON.stringify({
-        error: 'public_catalog',
-        error_description:
-          'anc.dev publishes a public catalog. No OAuth tokens are issued; call the MCP endpoint directly.',
-        documentation: `${origin}/auth.md`,
-        mcp_endpoint: `${origin}/mcp`,
-      }),
-      {
-        status: 400,
-        headers: {
-          'content-type': 'application/json; charset=utf-8',
-          'cache-control': 'no-store',
-        },
-      },
-    );
   }
 
   // /.well-known/api-catalog — RFC 9727 link set. The static asset is
@@ -626,18 +582,18 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // local previews stay self-consistent with the other discovery surfaces,
   // stamp `application/linkset+json`, open CORS (public discovery surface),
   // and mark the response noindex.
-  if (pathname === '/.well-known/api-catalog' && request.method === 'GET') {
+  if (pathname === '/.well-known/api-catalog' && isRead) {
     const body = await buildOriginAwareJsonBody(request, env, '/.well-known/api-catalog', rewriteApiCatalog);
     if (body === null) return discoveryMetadataUnavailable();
     return discoveryCatalogResponse(body, 'application/linkset+json; charset=utf-8');
   }
 
-  // /.well-known/ai-catalog.json: the AI catalog, whose one entry lists the
+  // /.well-known/ard.json: the ARD manifest, whose one entry lists the
   // SEP-2127 card, origin-rewritten like every other discovery surface.
-  if (pathname === AI_CATALOG_PATH && request.method === 'GET') {
-    const body = await buildOriginAwareJsonBody(request, env, AI_CATALOG_PATH, rewriteAiCatalog);
+  if (pathname === ARD_MANIFEST_PATH && isRead) {
+    const body = await buildOriginAwareJsonBody(request, env, ARD_MANIFEST_PATH, rewriteArdManifest);
     if (body === null) return discoveryMetadataUnavailable();
-    return discoveryCatalogResponse(body, `${AI_CATALOG_TYPE}; charset=utf-8`);
+    return discoveryCatalogResponse(body, `${ARD_MANIFEST_TYPE}; charset=utf-8`);
   }
 
   // /mcp — streamable HTTP MCP server. Protocol only: POST is JSON-RPC,
@@ -815,8 +771,8 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
       const limited = jsonRpcError(-32099, 'rate limit exceeded', jsonRpcId(parsedBody));
       logMcpRequest({
         era,
-        method: headerMcpMethod(request) ?? (legacyEra ? 'tools/call' : null),
-        name: headerMcpName(request),
+        method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
+        name: headerMcpName(request) ?? classifyToolName(parsedBody),
         client_name: extractClientNameFromBody(parsedBody),
         protocol_version: extractProtocolVersion(parsedBody, request),
         host,
@@ -837,21 +793,34 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     await loadCatalog(env as McpEnv);
     getWarmCatalog(); // assert warmed before sync factory read
     const handler = getMcpHandler({ jsonResponse: format === 'json', legacy: legacyMode });
-    const rawResponse = await runWithMcpRequest(sdkRequest, () =>
-      runWithMcpEnv(env as McpEnv, () => handler.fetch(sdkRequest, { parsedBody })),
+    const caller = {
+      client: { derived: classifyClient(request.headers), declared: extractClientNameFromBody(parsedBody) },
+      waitUntil: (task: Promise<unknown>) => ctx.waitUntil(task),
+    };
+    const rawResponse = await runWithMcpCaller(caller, () =>
+      runWithMcpRequest(sdkRequest, () =>
+        runWithMcpEnv(env as McpEnv, () => handler.fetch(sdkRequest, { parsedBody })),
+      ),
     );
     // Legacy transport SSE→JSON when the client negotiated JSON (see
-    // coerce-json-response.ts). Modern responseMode:'json' already returns
-    // application/json; this is a no-op on that path.
-    const response = await coerceMcpJsonResponse(rawResponse, format);
+    // coerce-json-response.ts). The modern lane answers JSON under
+    // responseMode:'json' except for subscriptions/listen, which always
+    // answers an event stream and is passed through uncoerced.
+    const response = legacyEra ? await coerceMcpJsonResponse(rawResponse, format) : rawResponse;
     const headers = new Headers(response.headers);
     stripCorsHeaders(headers);
     headers.set('cache-control', 'no-store');
 
     // Read the error code before the body is handed to the outgoing
     // Response: extractTransportErrorCode clones, and a cloned body cannot
-    // be taken after another Response has adopted it.
-    const errorCode = await extractTransportErrorCode(response);
+    // be taken after another Response has adopted it. The read waits for the
+    // body to end, and a subscriptions/listen stream that honored a
+    // notification kind would hold it open until the client left; this
+    // server honors none, so its stream ends after the acknowledgement, and
+    // the read stays skipped for any modern event stream. A legacy stream
+    // ends with its result, so its line times the call.
+    const openStream = !legacyEra && servedResponseFormat(response) === 'sse';
+    const errorCode = openStream ? null : await extractTransportErrorCode(response);
     let outcome: McpRequestOutcome = errorCode != null ? 'error' : 'ok';
     if (outcome === 'ok' && !response.ok) outcome = 'error';
 
@@ -892,8 +861,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   }
   // A retired path with an exact destination redirects rather than 404s, so
   // an inbound link minted before the funnel merged still lands somewhere
-  // useful. The table in the route module decides which paths qualify.
-  const retiredTo = retiredRedirectFor(pathname);
+  // useful. The route module decides which paths qualify: a table, the shape
+  // of a website result path, and the shape of a fix page plus the catalog.
+  // A sitemap name crawlers guess lands on the one sitemap the same way.
+  const retiredTo =
+    retiredRedirectFor(pathname) ??
+    (SITEMAP_GUESS_PATHS.has(pathname) ? SITEMAP_PATH : null) ??
+    (await retiredFixRedirect(pathname, env));
   if (retiredTo) {
     return new Response(null, {
       status: 301,
@@ -932,15 +906,25 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   const preferMarkdown = !isRepresentationPinned(pathname) && detectPreference(request) === 'markdown';
   const servedMarkdown = pathIsMarkdown || preferMarkdown;
 
-  let assetRequest = request;
+  // The asset binding answers HEAD with no body, and the board injects below
+  // read it; serveSite drops the body after the page is built and tagged.
+  let assetRequest = request.method === 'HEAD' ? new Request(request, { method: 'GET' }) : request;
   if (preferMarkdown) {
     // Rewrite the asset lookup to the .md twin; the client-visible URL is
     // unchanged (no redirect) — content negotiation MUST stay invisible
     // to crawlers + link shorteners.
-    assetRequest = new Request(rewriteToMarkdown(url), request);
+    assetRequest = new Request(rewriteToMarkdown(url), assetRequest);
   }
 
-  const upstream = await env.ASSETS.fetch(assetRequest);
+  const upstream = permanentSlashRedirect(
+    await env.ASSETS.fetch(assetRequest),
+    new URL(assetRequest.url),
+    request.method,
+  );
+
+  if (pathname === SITEMAP_PATH && upstream.ok) {
+    return serveSitemap(upstream, env as unknown as WebBoardEnv, request);
+  }
 
   // Homepage: substitute {{TURNSTILE_SITEKEY}} on HTML and {{WEB_BOARD_ROWS}}
   // on HTML and markdown. Runs AFTER the markdown-CN rewrite so negotiated
@@ -1017,6 +1001,15 @@ function frontpageBoardSlice(markdown: boolean, entries: WebAggregateEntry[]): s
   return entries.length > 0 ? buildFrontpageBoardRows(entries) : buildFrontpageBoardEmptyState();
 }
 
+/**
+ * A board page dated by the later of the day the build gave it and the
+ * newest row its board shows.
+ */
+function datedBoardPage(body: string, markdown: boolean, rows: readonly { scored_at?: string }[]): string {
+  const day = newestScoredDay(rows);
+  return markdown ? raiseFrontmatterDate(body, day) : raiseHtmlDate(body, day);
+}
+
 function substituteTurnstileSitekey(html: string, env: Env): string {
   return html.replaceAll('{{TURNSTILE_SITEKEY}}', env.TURNSTILE_SITEKEY ?? '');
 }
@@ -1072,10 +1065,11 @@ async function injectLeaderboardBoard(
   // The minifier writes the boolean out as `checked="checked"`, so the match
   // has to take the value with it: dropping only the bare word leaves an
   // orphaned `="checked"` behind and the tag stops parsing as intended.
+  const dated = datedBoardPage(body, opts.markdown, resolved.entries);
   const withLane =
     !opts.markdown && opts.url.searchParams.get('lane') === 'web'
-      ? body.replace(/id="s-cli"\s+checked(?:="checked")?/, 'id="s-cli"').replace('id="s-web"', 'id="s-web" checked')
-      : body;
+      ? dated.replace(/id="s-cli"\s+checked(?:="checked")?/, 'id="s-cli"').replace('id="s-web"', 'id="s-web" checked')
+      : dated;
   const headers = new Headers(upstream.headers);
   headers.delete('etag');
   headers.delete('last-modified');
@@ -1106,8 +1100,15 @@ async function injectHomepageBoards(
     getAggregate(env as WebCacheEnv, 'leaderboard-frontpage', SPEC_VERSION),
   ]);
   const entries = aggregate?.entries ?? [];
-  let substituted = opts.markdown ? body : substituteTurnstileSitekey(body, env);
-  substituted = substituted.replaceAll('{{WEB_BOARD_ROWS}}', frontpageBoardSlice(opts.markdown, entries));
+  // The page is dated before the rows go in, so no row text can move the day.
+  let substituted = datedBoardPage(
+    opts.markdown ? body : substituteTurnstileSitekey(body, env),
+    opts.markdown,
+    entries,
+  );
+  // A function replacement, because a row's name is an audited site's own title
+  // and a string replacement expands `$&` and its siblings.
+  substituted = substituted.replaceAll('{{WEB_BOARD_ROWS}}', () => frontpageBoardSlice(opts.markdown, entries));
   const headers = new Headers(upstream.headers);
   headers.delete('etag');
   headers.delete('last-modified');
@@ -1144,9 +1145,14 @@ export default {
       redirected ??
       (isMcpProtocolPath(new URL(request.url).pathname)
         ? await serveSite(request, env, ctx)
-        : await loopbackCachedFetch(ctx, env, classifyGatewayRequest(request)));
-    recordPageRequest(request, response, Date.now() - started);
-    return response;
+        : answerConditional(
+            request,
+            await loopbackCachedFetch(ctx, env, withoutConditional(classifyGatewayRequest(request))),
+            ctx,
+          ));
+    const page = recordPageRequest(request, response, Date.now() - started);
+    if (page) countScorecardView(env, ctx, request, page);
+    return withTransportSecurity(request, response);
   },
 
   // Cron dispatch on the controller's cron string; each schedule is
@@ -1165,7 +1171,11 @@ export default {
         }
         return;
       case LAKE_FRESHNESS_CRON:
-        await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+        try {
+          await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+        } finally {
+          await runViewsDigest(env as ViewsDigestEnv);
+        }
         return;
       default:
         emitLog({ scope: 'scheduled' }, { error: 'unrecognized_cron', cron: controller.cron });

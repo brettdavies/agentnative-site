@@ -14,7 +14,7 @@ import { type ArtifactSource, admittingArtifact } from '../src/worker/audit-web/
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
 import { budgetKeyPrefix, memoryKv, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
-  aiCatalog,
+  ardManifest,
   audit,
   cardDocument,
   cardEntry,
@@ -26,6 +26,7 @@ import {
   type Route,
   redirect,
   requestsTo,
+  requestsToOtherHosts,
   router,
   row,
   type Seen,
@@ -77,21 +78,41 @@ describe('follow: admission by an artifact on the endpoint host', () => {
     expect(firstWire).toBeGreaterThan(cardGet);
   });
 
-  test("an entry in the endpoint host's own AI catalog admits it", async () => {
+  test("an entry in the endpoint host's own ARD manifest admits it", async () => {
     const seen: Seen[] = [];
     const { scorecard } = await audit(
       router(
         {
           ...siteDeclaring(ENDPOINT),
-          [`GET https://${NET}/.well-known/ai-catalog.json`]: () =>
-            aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+          [`GET https://${NET}/.well-known/ard.json`]: () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
           [`POST ${ENDPOINT}`]: () => initializeResult(),
         },
         seen,
       ),
     );
     expect(scorecard.mcp_endpoint).toBe(ENDPOINT);
-    expect(scorecard.declared_hosts?.[0]).toMatchObject({ outcome: 'followed', admitted_by: 'ai-catalog' });
+    expect(scorecard.declared_hosts?.[0]).toMatchObject({ outcome: 'followed', admitted_by: 'ard' });
+    expect(seen.some((r) => r.url === `https://${NET}/.well-known/ai-catalog.json`)).toBe(false);
+  });
+
+  test("an entry in the endpoint host's manifest at the legacy location admits it, read after the current location holds none", async () => {
+    const seen: Seen[] = [];
+    const { scorecard } = await audit(
+      router(
+        {
+          ...siteDeclaring(ENDPOINT),
+          [`GET https://${NET}/.well-known/ai-catalog.json`]: () =>
+            ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
+          [`POST ${ENDPOINT}`]: () => initializeResult(),
+        },
+        seen,
+      ),
+    );
+    expect(scorecard.declared_hosts?.[0]).toMatchObject({ outcome: 'followed', admitted_by: 'ard' });
+    const manifestReads = seen
+      .filter((r) => r.url.startsWith(`https://${NET}/.well-known/a`))
+      .map((r) => new URL(r.url).pathname);
+    expect(manifestReads).toEqual(['/.well-known/ard.json', '/.well-known/ai-catalog.json']);
   });
 
   test('RFC 9728 metadata whose resource equals the endpoint admits it', async () => {
@@ -134,21 +155,20 @@ describe('follow: admission by an artifact on the endpoint host', () => {
     expect(wireProbesTo(seen, NET)).toEqual([]);
   });
 
-  test("the audited site's own AI catalog naming an off-origin endpoint confirms nothing", async () => {
+  test("the audited site's own ARD manifest naming an off-origin endpoint confirms nothing", async () => {
     const seen: Seen[] = [];
     const { scorecard } = await audit(
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(cardEntry({ data: sep2127Card(ENDPOINT) })),
+          'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ data: sep2127Card(ENDPOINT) })),
         },
         seen,
       ),
     );
     expect(scorecard.declared_hosts).toEqual([
       {
-        surface: '/.well-known/ai-catalog.json#/entries/0/data',
+        surface: '/.well-known/ard.json#/entries/0/data',
         kind: 'mcp-endpoint',
         url: ENDPOINT,
         host: NET,
@@ -162,9 +182,9 @@ describe('follow: admission by an artifact on the endpoint host', () => {
     const routes: Array<[string, Record<string, Route>]> = [
       ['card', { [`GET ${ENDPOINT}/server-card`]: () => cardDocument(sep2127Card(ENDPOINT)) }],
       [
-        'ai-catalog',
+        'ard',
         {
-          [`GET https://${NET}/.well-known/ai-catalog.json`]: () => aiCatalog(cardEntry({ url: '/cards/mcp' })),
+          [`GET https://${NET}/.well-known/ard.json`]: () => ardManifest(cardEntry({ url: '/cards/mcp' })),
           [`GET https://${NET}/cards/mcp`]: () => cardDocument(sep2127Card(ENDPOINT)),
         },
       ],
@@ -337,8 +357,8 @@ describe('follow: documents over their cap', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(cardEntry({ url: 'https://cards.example.org/mcp-card' })),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(cardEntry({ url: 'https://cards.example.org/mcp-card' })),
           'GET https://cards.example.org/mcp-card': oversized,
         },
         seen,
@@ -346,7 +366,7 @@ describe('follow: documents over their cap', () => {
     );
     expect(scorecard.declared_hosts).toEqual([
       {
-        surface: '/.well-known/ai-catalog.json#/entries/0',
+        surface: '/.well-known/ard.json#/entries/0',
         kind: 'card-document',
         url: 'https://cards.example.org/mcp-card',
         host: 'cards.example.org',
@@ -391,7 +411,7 @@ describe('follow: card document hosts that give no response', () => {
         router(
           {
             [`GET ${TARGET}`]: () => html(),
-            'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(cardEntry({ url: dead })),
+            'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ url: dead })),
             [`GET ${dead}`]: failure,
           },
           [],
@@ -401,7 +421,7 @@ describe('follow: card document hosts that give no response', () => {
         name,
         trail: [
           {
-            surface: '/.well-known/ai-catalog.json#/entries/0',
+            surface: '/.well-known/ard.json#/entries/0',
             kind: 'card-document',
             url: dead,
             host: 'dead.example.org',
@@ -431,7 +451,7 @@ describe('follow: card document hosts that give no response', () => {
         router(
           {
             [`GET ${TARGET}`]: () => html(),
-            'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(cardEntry({ url: cards })),
+            'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ url: cards })),
             [`GET ${cards}`]: answer,
           },
           [],
@@ -456,8 +476,8 @@ describe('follow: catalog entries on the endpoint host', () => {
       router(
         {
           ...siteDeclaring(ENDPOINT),
-          [`GET https://${NET}/.well-known/ai-catalog.json`]: () =>
-            aiCatalog(cardEntry({ url: 'https://third.example.org/card' })),
+          [`GET https://${NET}/.well-known/ard.json`]: () =>
+            ardManifest(cardEntry({ url: 'https://third.example.org/card' })),
           'GET https://third.example.org/card': () => cardDocument(sep2127Card(ENDPOINT)),
         },
         seen,
@@ -473,8 +493,8 @@ describe('follow: catalog entries on the endpoint host', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(cardEntry({ url: 'https://cards.example.org/mcp-card' })),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(cardEntry({ url: 'https://cards.example.org/mcp-card' })),
           'GET https://cards.example.org/mcp-card': () => cardDocument(sep2127Card(ENDPOINT)),
           [`GET ${ENDPOINT}/server-card`]: () => cardDocument(sep2127Card(ENDPOINT)),
           [`POST ${ENDPOINT}`]: () => initializeResult(),
@@ -485,7 +505,7 @@ describe('follow: catalog entries on the endpoint host', () => {
     expect(scorecard.mcp_endpoint).toBe(ENDPOINT);
     expect(scorecard.declared_hosts).toEqual([
       {
-        surface: '/.well-known/ai-catalog.json#/entries/0',
+        surface: '/.well-known/ard.json#/entries/0',
         kind: 'card-document',
         url: 'https://cards.example.org/mcp-card',
         host: 'cards.example.org',
@@ -511,7 +531,7 @@ describe('follow: documents read once', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(cardEntry({ url: card })),
+          'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ url: card })),
           [`GET ${card}`]: () => cardDocument(sep2127Card(ENDPOINT)),
           [`POST ${ENDPOINT}`]: () => initializeResult(),
         },
@@ -571,7 +591,7 @@ describe('follow: the endpoint of record', () => {
 describe('follow: card documents and the endpoint of record', () => {
   const catalogDeclaring = (...entries: unknown[]): Record<string, Route> => ({
     [`GET ${TARGET}`]: () => html(),
-    'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(...entries),
+    'GET https://example.com/.well-known/ard.json': () => ardManifest(...entries),
   });
   const confirmable = (endpoint: string): Record<string, Route> => ({
     [`GET ${endpoint}/server-card`]: () => cardDocument(sep2127Card(endpoint)),
@@ -678,8 +698,8 @@ describe('follow: caps and budgets', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(...hosts.map((h) => cardEntry({ data: sep2127Card(`https://${h}/mcp`) }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(...hosts.map((h) => cardEntry({ data: sep2127Card(`https://${h}/mcp`) }))),
           'GET https://example.com/.well-known/mcp.json': () => json({ mcp_endpoint: 'https://h5.example.net/mcp' }),
           ...Object.fromEntries(hosts.map((h) => [`GET https://${h}/mcp`, () => redirect('http://10.0.0.1/mcp')])),
         },
@@ -705,10 +725,9 @@ describe('follow: caps and budgets', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
-          [`GET https://${NET}/.well-known/ai-catalog.json`]: () =>
-            aiCatalog(...cards.map((url) => cardEntry({ url }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
+          [`GET https://${NET}/.well-known/ard.json`]: () => ardManifest(...cards.map((url) => cardEntry({ url }))),
           ...Object.fromEntries(
             cards.map((url) => [`GET ${url}`, () => cardDocument(sep2127Card(`https://${NET}/other`))]),
           ),
@@ -858,8 +877,8 @@ describe('follow: redirects', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(...blocked.map((url) => cardEntry({ data: sep2127Card(url) }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(...blocked.map((url) => cardEntry({ data: sep2127Card(url) }))),
           'GET https://example.com/.well-known/mcp.json': () => json({ mcp_endpoint: ENDPOINT }),
           ...Object.fromEntries(blocked.map((url) => [`GET ${url}`, () => redirect('http://10.0.0.1/mcp')])),
           [`GET ${ENDPOINT}`]: () => redirect('https://mcp.example.org/mcp'),
@@ -1033,7 +1052,7 @@ describe("follow: the audited site's own endpoint redirecting off its origin", (
       { source: '/mcp', endpoint: OWN, probed: 'initialize' },
     ]);
     expect(row(scorecard, 'mcp-initialize')).toMatchObject({ status: 'pass', host: 'example.com' });
-    expect(seen.filter((r) => new URL(r.url).host !== 'example.com' && !r.url.includes('dns'))).toEqual([]);
+    expect(requestsToOtherHosts(seen)).toEqual([]);
   });
 
   test('where a common path redirects is recorded not followed once another common path answers, and nothing is sent there', async () => {
@@ -1132,7 +1151,7 @@ describe("follow: the audited site's own endpoint redirecting off its origin", (
     expect(endpointRedirects('/llms.txt', true, 'HEAD')).toEqual({});
   });
 
-  test('an apex whose root and endpoint both redirect to www confirms nothing there: the www endpoint is a declaration, receives no POST, and its rows name it', async () => {
+  test('an apex whose root redirects to www folds into one site: its endpoint at www is its own, probed, and declares no host', async () => {
     const WWW = 'https://www.example.com/mcp';
     const seen: Seen[] = [];
     const { scorecard } = await audit(
@@ -1140,22 +1159,16 @@ describe("follow: the audited site's own endpoint redirecting off its origin", (
         {
           [`GET ${TARGET}`]: () => redirect('https://www.example.com/', 301),
           'GET https://www.example.com/': () => html(),
-          [`POST ${OWN}`]: () => redirect(WWW, 301),
+          [`POST ${WWW}`]: () => initializeResult(),
         },
         seen,
       ),
     );
-    expect(scorecard.mcp_endpoint).toBeNull();
-    expect(scorecard.declared_hosts).toEqual([
-      { surface: '/mcp', kind: 'mcp-endpoint', url: WWW, host: 'www.example.com', outcome: 'reciprocity-refused' },
-    ]);
-    expect(wireProbesTo(seen, 'www.example.com')).toEqual([]);
-    for (const id of ['mcp-initialize', 'mcp-cors-preflight']) {
-      expect({ id, row: row(scorecard, id) }).toMatchObject({
-        id,
-        row: { status: 'n_a', na_reason: 'reciprocity-refused', host: 'www.example.com' },
-      });
-    }
+    expect(scorecard.site_hosts).toEqual(['example.com', 'www.example.com']);
+    expect(scorecard.mcp_endpoint).toBe(WWW);
+    expect(scorecard.declared_hosts).toEqual([]);
+    expect(wireProbesTo(seen, 'www.example.com').length).toBeGreaterThan(0);
+    expect(row(scorecard, 'mcp-initialize')).toMatchObject({ status: 'pass', host: 'www.example.com' });
   });
 
   test("redirect targets settle after the declarations discovery read, under the slice's own host cap", async () => {
@@ -1165,8 +1178,8 @@ describe("follow: the audited site's own endpoint redirecting off its origin", (
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(...hosts.map((h) => cardEntry({ data: sep2127Card(`https://${h}/mcp`) }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(...hosts.map((h) => cardEntry({ data: sep2127Card(`https://${h}/mcp`) }))),
           ...Object.fromEntries(hosts.map((h) => [`GET https://${h}/mcp`, () => redirect('http://10.0.0.1/mcp')])),
           [`POST ${OWN}`]: () => redirect('https://h5.example.net/mcp', 307),
         },
@@ -1174,7 +1187,7 @@ describe("follow: the audited site's own endpoint redirecting off its origin", (
       ),
     );
     expect(scorecard.declared_hosts?.map((e) => [e.surface, e.host, e.outcome, e.cause])).toEqual([
-      ...hosts.map((h, i) => [`/.well-known/ai-catalog.json#/entries/${i}/data`, h, 'blocked', undefined]),
+      ...hosts.map((h, i) => [`/.well-known/ard.json#/entries/${i}/data`, h, 'blocked', undefined]),
       ['/mcp', 'h5.example.net', 'budget-exceeded', 'per-audit-cap'],
     ]);
     expect(requestsTo(seen, 'h5.example.net')).toEqual([]);
@@ -1351,7 +1364,7 @@ describe('follow: hosts that are never requested', () => {
   test('with the follow flag false no off-origin request is made and the rows read follow-disabled', async () => {
     const seen: Seen[] = [];
     const { scorecard } = await audit(router(siteDeclaring(ENDPOINT), seen), { followDeclarations: false });
-    expect(seen.filter((r) => new URL(r.url).host !== 'example.com' && !r.url.includes('dns'))).toEqual([]);
+    expect(requestsToOtherHosts(seen)).toEqual([]);
     expect(scorecard.follow_declarations).toBe(false);
     expect(scorecard.declared_hosts?.[0]).toMatchObject({ outcome: 'not-followed', reason: 'follow-disabled' });
     expect(row(scorecard, 'mcp-initialize')).toMatchObject({ status: 'n_a', na_reason: 'follow-disabled' });
@@ -1409,7 +1422,7 @@ describe('follow: only https is requested', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(cardEntry({ url: card })),
+          'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ url: card })),
           [`GET ${card}`]: () => cardDocument(sep2127Card(ENDPOINT)),
           ...confirming(ENDPOINT),
         },
@@ -1418,7 +1431,7 @@ describe('follow: only https is requested', () => {
     );
     expect(scorecard.declared_hosts).toEqual([
       {
-        surface: '/.well-known/ai-catalog.json#/entries/0',
+        surface: '/.well-known/ard.json#/entries/0',
         kind: 'card-document',
         url: card,
         host: 'cards.example.org',
@@ -1438,7 +1451,7 @@ describe('follow: only https is requested', () => {
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () => aiCatalog(cardEntry({ url: card })),
+          'GET https://example.com/.well-known/ard.json': () => ardManifest(cardEntry({ url: card })),
           [`GET ${card}`]: () => redirect(hop),
           [`GET ${hop}`]: () => cardDocument(sep2127Card(ENDPOINT)),
           ...confirming(ENDPOINT),
@@ -1448,7 +1461,7 @@ describe('follow: only https is requested', () => {
     );
     expect(scorecard.declared_hosts).toEqual([
       {
-        surface: '/.well-known/ai-catalog.json#/entries/0',
+        surface: '/.well-known/ard.json#/entries/0',
         kind: 'card-document',
         url: card,
         host: 'cards.example.org',
@@ -1488,14 +1501,14 @@ describe('follow: only https is requested', () => {
 });
 
 describe('follow: reciprocity artifacts are read over https only', () => {
-  test("an entry in the endpoint host's AI catalog whose card URL is http is never read, so it confirms nothing", async () => {
+  test("an entry in the endpoint host's ARD manifest whose card URL is http is never read, so it confirms nothing", async () => {
     const card = `http://${NET}/card`;
     const seen: Seen[] = [];
     const { scorecard } = await audit(
       router(
         {
           ...siteDeclaring(ENDPOINT),
-          [`GET https://${NET}/.well-known/ai-catalog.json`]: () => aiCatalog(cardEntry({ url: card })),
+          [`GET https://${NET}/.well-known/ard.json`]: () => ardManifest(cardEntry({ url: card })),
           [`GET ${card}`]: () => cardDocument(sep2127Card(ENDPOINT)),
           [`POST ${ENDPOINT}`]: () => initializeResult(),
         },
@@ -1511,8 +1524,8 @@ describe('follow: reciprocity artifacts are read over https only', () => {
     /** Each artifact on the endpoint host, naming `named`; naming the endpoint itself, each one admits it. */
     const artifacts: Record<string, (named: string) => Record<string, Route>> = {
       card: (named) => ({ [`GET ${ENDPOINT}/server-card`]: () => cardDocument(sep2127Card(named)) }),
-      'ai-catalog': (named) => ({
-        [`GET https://${NET}/.well-known/ai-catalog.json`]: () => aiCatalog(cardEntry({ data: sep2127Card(named) })),
+      ard: (named) => ({
+        [`GET https://${NET}/.well-known/ard.json`]: () => ardManifest(cardEntry({ data: sep2127Card(named) })),
       }),
       metadata: (named) => ({
         [`GET https://${NET}/.well-known/oauth-protected-resource/mcp`]: () => json({ resource: named }),
@@ -1623,8 +1636,8 @@ describe('follow: sequencing and determinism', () => {
           await new Promise((resolve) => setTimeout(resolve, delays[at]));
           return cardDocument(sep2127Card(`https://m${at + 1}.example.org/mcp`));
         }
-        if (url === 'https://example.com/.well-known/ai-catalog.json') {
-          return aiCatalog(...cards.map((card) => cardEntry({ url: card })));
+        if (url === 'https://example.com/.well-known/ard.json') {
+          return ardManifest(...cards.map((card) => cardEntry({ url: card })));
         }
         if (method === 'GET' && url === TARGET) return html();
         return new Response('not found', { status: 404 });
@@ -1680,7 +1693,7 @@ describe('follow: sequencing and determinism', () => {
       events.push(event.type);
     }
     expect(events).toContain('unreachable');
-    expect(seen.filter((r) => new URL(r.url).host !== 'example.com' && !r.url.includes('dns'))).toEqual([]);
+    expect(requestsToOtherHosts(seen)).toEqual([]);
   });
 });
 
@@ -1896,8 +1909,8 @@ describe('follow: the hourly budget of each declared registrable domain', () => 
       router(
         {
           [`GET ${TARGET}`]: () => html(),
-          'GET https://example.com/.well-known/ai-catalog.json': () =>
-            aiCatalog(cardEntry({ url: card }), ...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
+          'GET https://example.com/.well-known/ard.json': () =>
+            ardManifest(cardEntry({ url: card }), ...endpoints.map((url) => cardEntry({ data: sep2127Card(url) }))),
         },
         seen,
       ),

@@ -10,6 +10,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCORECARDS_PATH, scoreMarkdownPath } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import { skillArchivePath } from '../shared/skill-package-routes';
 import { buildLlmsFull, buildLlmsIndex } from './llms.mjs';
 import { buildLeaderboardMarkdown } from './scorecards-render.mjs';
 import { absolutifyMarkdownLinks } from './util.mjs';
@@ -32,8 +33,9 @@ import { absolutifyMarkdownLinks } from './util.mjs';
  * @param {Array<{n: number, slug: string, title: string, source: string}>} args.principles
  * @param {Array<{name: string, source: string, title: string}>} args.subPageData
  * @param {Array<object>} args.leaderboard         — per-tool entries; .tool.name is the canonical slug
+ * @param {Array<{domain: string, name: string}>} args.webSeedEntries — the curated website seed
  * @param {string} args.coverageMarkdown            — pre-built coverage page body
- * @param {object} args.skillData                   — manifest object; .name embedded in the section heading
+ * @param {object} args.skillRecord                 — the skill record; .name embedded in the section heading
  * @param {string} args.skillMarkdown               — pre-built skill page body
  */
 /**
@@ -48,6 +50,16 @@ export function scorecardTwinLinks(leaderboard) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Each curated website's markdown twin, in seed order and named by its domain,
+ * so no link text repeats one in the CLI list (a display label can: "anc").
+ * @param {Array<{domain: string}>} entries
+ * @returns {Array<{name: string, path: string}>}
+ */
+export function websiteScorecardLinks(entries) {
+  return entries.map((e) => ({ name: e.domain, path: scoreMarkdownPath(e.domain) }));
+}
+
 export async function emitLlmsSurface({
   distDir,
   introTitle,
@@ -58,8 +70,9 @@ export async function emitLlmsSurface({
   principles,
   subPageData,
   leaderboard,
+  webSeedEntries,
   coverageMarkdown,
-  skillData,
+  skillRecord,
   skillMarkdown,
 }) {
   const llmsIndex = buildLlmsIndex({
@@ -71,8 +84,9 @@ export async function emitLlmsSurface({
     // reading llms.txt find the programmatic catalog before the prose pages.
     // Section title matches the convention streamsgrp uses.
     programmaticAccess: [
-      { label: 'MCP server (streamable HTTP)', path: '/mcp' },
-      { label: 'MCP endpoint docs', path: '/mcp-docs.md' },
+      // llmstxt.org makes each item a link, and GET /mcp answers 405, so the
+      // item links the endpoint's description and names the endpoint itself.
+      { label: 'MCP server (streamable HTTP)', path: '/mcp-docs.md', postEndpoint: '/mcp' },
       ...MCP_DISCOVERY_DOCUMENTS.map(({ label, path }) => ({ label, path })),
       { label: 'MCP client skill', path: '/mcp-skill.md' },
     ],
@@ -81,9 +95,19 @@ export async function emitLlmsSurface({
       { name: 'Coverage Matrix', path: '/coverage.md' },
       ...scorecardTwinLinks(leaderboard),
     ],
+    websiteScorecardLinks: websiteScorecardLinks(webSeedEntries),
     skillLinks: [
-      { name: 'Skill (HTML)', path: '/skill.md' },
-      { name: 'Skill (canonical JSON)', path: '/skill.json' },
+      {
+        name: 'Skill (HTML)',
+        path: '/skill.md',
+        note: 'install steps, including the manual verifying install for agents without anc',
+      },
+      { name: 'Skill (canonical JSON)', path: '/skill.json', note: 'the record: version, archive URL, digest' },
+      {
+        name: 'Skill package (archive)',
+        path: skillArchivePath(skillRecord.version),
+        note: 'the package; check it against the record digest',
+      },
     ],
   });
   await writeFile(join(distDir, 'llms.txt'), llmsIndex);
@@ -120,7 +144,7 @@ export async function emitLlmsSurface({
         mdPath: '/coverage.md',
       },
       {
-        title: `Install ${skillData.name}`,
+        title: `Install ${skillRecord.name}`,
         body: absolutifyMarkdownLinks(skillMarkdown),
         htmlPath: '/skill',
         mdPath: '/skill.md',

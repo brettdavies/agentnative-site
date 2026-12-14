@@ -26,6 +26,8 @@ import { handlers, Sandbox } from '../src/worker/score/do';
 import { type ContainerLike, type ExecLike, score } from '../src/worker/score/sandbox-exec';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { captureLogs, type LogCapture } from './helpers/log-capture';
+import { plainCommand } from './helpers/sandbox-command';
+import { validScorecard } from './helpers/scorecard-fixture';
 
 // ---------------------------------------------------------------------------
 // Stub Sandbox — records every setOutboundHandler + exec call.
@@ -44,19 +46,17 @@ function makeStub(responder: ExecResponder = defaultResponder): { stub: Containe
       calls.push({ kind: 'setOutboundHandler', name, params });
     },
     async exec(command: string, options?: { timeout?: number }): Promise<ExecLike> {
-      calls.push({ kind: 'exec', command, timeout: options?.timeout });
-      return responder(command);
+      const plain = plainCommand(command);
+      calls.push({ kind: 'exec', command: plain, timeout: options?.timeout });
+      return responder(plain);
     },
   };
   return { stub, calls };
 }
 
-const ANC_CHECK_OK = JSON.stringify({
-  spec_version: SPEC_VERSION,
-  anc_version: ANC_VERSION,
-  tool: { name: 'ripgrep', version: '14.1.0' },
-  score: { value: 87 },
-});
+const ANC_CHECK_OK = JSON.stringify(
+  validScorecard({ spec_version: SPEC_VERSION, tool: { name: 'ripgrep', binary: 'rg', version: '14.1.0' } }),
+);
 
 function defaultResponder(command: string): ExecLike {
   if (command.startsWith('which ')) {
@@ -384,19 +384,35 @@ describe('sandbox-exec.score() — install table per PM', () => {
       `if (score > best_score || best == "") { best_score=score; best=$0 } ` +
       `} END { print best }'); ` +
       `detected=$(basename "$best"); ` +
+      `if [ "$detected" = anc ]; then ` +
+      `echo "DETAILS:Archive contains no binary named ${preferred} that can be audited. The name anc is reserved." >&2; ` +
+      `exit 11; ` +
+      `fi; ` +
       `echo 'GATE:install_binary' >&2; ` +
-      `install -m 0755 "$tmp/x/$best" "/usr/local/bin/$detected" 2>"$tmp/inst_err" || ` +
+      `install -m 0755 "$tmp/x/$best" "/home/anc-audit/.local/bin/$detected" 2>"$tmp/inst_err" || ` +
       `{ echo "DETAILS:Install staging failed: $(cat "$tmp/inst_err" | head -c 200)" >&2; exit 13; }; ` +
       `rm -rf "$tmp"; ` +
       `echo "DETECTED_BINARY=$detected" )`
     );
   }
 
+  // npm and bun installs send their own output to stderr, then print the
+  // commands the installed package declares, read from its package.json.
+  function withDeclaredReader(install: string, packageDir: string): string {
+    return (
+      `${install} >&2 && node -e 'const p=JSON.parse(require("fs").readFileSync(process.argv[1]+"/package.json","utf8"));` +
+      'const b=p.bin;' +
+      'const names=typeof b==="string"?(typeof p.name==="string"?[p.name.split("/").pop()]:[])' +
+      ':b&&typeof b==="object"&&!Array.isArray(b)?Object.keys(b):[];' +
+      `for(const n of names)process.stdout.write("DETECTED_BINARY="+encodeURIComponent(n)+"\\n");' '${packageDir}'`
+    );
+  }
+
   const cases: Array<{ spec: InstallSpec; expected: string }> = [
     {
       spec: { pm: 'cargo-binstall', package: 'ripgrep', binary: 'rg' },
-      // --install-path /usr/local/bin forces binary onto PATH (Bug L).
-      expected: "cargo-binstall --no-confirm --no-symlinks --install-path /usr/local/bin 'ripgrep'",
+      // --install-path forces binary onto PATH (Bug L).
+      expected: "cargo-binstall --no-confirm --no-symlinks --install-path /home/anc-audit/.local/bin 'ripgrep'",
     },
     {
       spec: { pm: 'pip', package: 'black', binary: 'black' },
@@ -428,17 +444,23 @@ describe('sandbox-exec.score() — install table per PM', () => {
       spec: { pm: 'uv', package: 'black', binary: 'black' },
       // Native uv path (split from pm=pip). uv's resolver sidesteps
       // pip 24+'s PEP 658 metadata fast-path (Bug M).
-      expected: "uv tool install 'black'",
+      expected: "uv tool install --no-build 'black'",
     },
     {
       spec: { pm: 'bun', package: 'prettier', binary: 'prettier' },
       // Native bun runtime (post-rework). --ignore-scripts matches the
       // npm path's lifecycle-script suppression.
-      expected: "bun add -g --ignore-scripts 'prettier'",
+      expected: withDeclaredReader(
+        "bun add -g --ignore-scripts 'prettier'",
+        '/home/anc-audit/.local/install/global/node_modules/prettier',
+      ),
     },
     {
       spec: { pm: 'npm', package: 'typescript', binary: 'tsc' },
-      expected: "npm install -g --ignore-scripts 'typescript'",
+      expected: withDeclaredReader(
+        "npm install -g --ignore-scripts --git=/bin/false 'typescript'",
+        '/home/anc-audit/.local/lib/node_modules/typescript',
+      ),
     },
     {
       spec: { pm: 'direct', url: 'https://example.com/foo.tar.gz', binary: 'foo' },
@@ -516,6 +538,7 @@ describe('sandbox-exec.score() — install table per PM', () => {
       const installCmds = calls.filter(
         (c) =>
           c.kind === 'exec' &&
+          !c.command.includes('/usr/bin/test ') &&
           !c.command.startsWith('which ') &&
           c.command !== 'anc --version' &&
           !c.command.startsWith('anc audit '),
@@ -925,6 +948,55 @@ describe('sandbox-exec.score() — direct-install auto-detect (Fix 1)', () => {
   // tests stub the container, return a canned auto-detect result, and
   // assert the `which` + `anc audit` calls reference the detected name.
 
+  test('a direct install detecting the auditor name is refused before any audit', async () => {
+    const responder: ExecResponder = (cmd) =>
+      cmd.startsWith('(') && cmd.includes('GATE:download')
+        ? { success: true, stdout: 'DETECTED_BINARY=anc\n', stderr: '' }
+        : defaultResponder(cmd);
+    const { stub, calls } = makeStub(responder);
+    const result = await score(stub, {
+      pm: 'direct',
+      url: 'https://example.com/tool-linux-amd64.tar.gz',
+      binary: 'tool',
+    });
+    expect(result).toEqual({
+      ok: false,
+      error: 'chain_resolved_no_binary_produced',
+      details: 'Archive contains no binary named anc that can be audited. The name anc is reserved.',
+    });
+    const later = calls.filter(
+      (c) => c.kind === 'exec' && (c.command.startsWith('which ') || c.command.startsWith('anc audit ')),
+    );
+    expect(later).toEqual([]);
+  });
+
+  test('a direct install refuses the reserved name before the install step writes', async () => {
+    const { stub, calls } = makeStub(defaultResponder);
+    await score(stub, { pm: 'direct', url: 'https://example.com/tool-linux-amd64.tar.gz', binary: 'tool' });
+    const install = calls.find((c) => c.kind === 'exec' && c.command.includes('GATE:download'));
+    const command = install?.kind === 'exec' ? install.command : '';
+    const refusal = command.indexOf('if [ "$detected" = anc ]');
+    expect(refusal).toBeGreaterThan(-1);
+    expect(refusal).toBeLessThan(command.indexOf('install -m 0755'));
+  });
+
+  test('a direct install declared under the reserved name is refused when the archive names nothing', async () => {
+    const { stub, calls } = makeStub(defaultResponder);
+    const result = await score(stub, {
+      pm: 'direct',
+      url: 'https://example.com/anc-linux-amd64.tar.gz',
+      binary: 'anc',
+    });
+    expect(result).toMatchObject({ ok: false, error: 'chain_resolved_no_binary_produced' });
+    expect(calls.filter((c) => c.kind === 'exec' && c.command.startsWith('which '))).toEqual([]);
+  });
+
+  test('a package-manager install may declare the auditor name', async () => {
+    const { stub } = makeStub(defaultResponder);
+    const result = await score(stub, { pm: 'cargo-binstall', package: 'agentnative', binary: 'anc' });
+    expect(result.ok).toBe(true);
+  });
+
   test('archive auto-detect picks gog when repo=gogcli (the gogcli/openclaw fix)', async () => {
     // gogcli/openclaw case: GitHub Releases ships a `gog` binary, but
     // the repo is `gogcli`. Pre-fix Step 2 hardcoded binary=ctx.repo,
@@ -997,6 +1069,22 @@ describe('sandbox-exec.score() — direct-install auto-detect (Fix 1)', () => {
     // Stays 'safe' (the original spec.binary) because the malicious
     // detected name failed the [A-Za-z0-9._-] whitelist.
     expect(whichCall?.command).toBe("which 'safe'");
+  });
+
+  test.each([
+    ['a leading hyphen', '-a'],
+    ['a leading dot', '.gog'],
+    ['only a dot', '.'],
+    ['only two dots', '..'],
+  ])('a detected name with %s is not used; a command name starts with a letter or digit', async (_label, name) => {
+    const responder: ExecResponder = (cmd) =>
+      cmd.startsWith('(') && cmd.includes('GATE:download')
+        ? { success: true, stdout: `DETECTED_BINARY=${name}\n`, stderr: '' }
+        : defaultResponder(cmd);
+    const { stub, calls } = makeStub(responder);
+    await score(stub, { pm: 'direct', url: 'https://example.com/x.tar.gz', binary: 'safe' });
+    const whichCall = calls.find((c) => c.kind === 'exec' && c.command.startsWith('which '));
+    expect(whichCall?.kind === 'exec' ? whichCall.command : '').toBe("which 'safe'");
   });
 });
 
@@ -1159,6 +1247,7 @@ describe('sandbox-exec.score() — phase callback', () => {
     });
     await score(stub, CARGO_SPEC, { onPhase: (phase) => events.push(`phase:${phase}`) });
     expect(events).toEqual([
+      'exec:setpriv --reuid=1000',
       'phase:installing',
       'exec:cargo-binstall --no-confirm',
       'phase:installed',
@@ -1178,7 +1267,7 @@ describe('sandbox-exec.score() — phase callback', () => {
         events.push(`swap:${name}`);
       },
       async exec(command: string): Promise<ExecLike> {
-        return defaultResponder(command);
+        return defaultResponder(plainCommand(command));
       },
     };
     await score(stub, CARGO_SPEC, { onPhase: (phase) => events.push(`phase:${phase}`) });

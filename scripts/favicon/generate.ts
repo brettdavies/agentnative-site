@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Deterministic favicon PNG generator for anc.dev.
+ * Deterministic favicon generator for anc.dev.
  *
  * Reads public/favicon.svg (the brand-authored source) and rasterizes
- * two PNG variants via Sharp:
+ * three files via Sharp:
  *
  *   - public/favicon-32.png       (32×32, rounded corners preserved)
  *       Fallback for browsers without SVG-favicon support (older Safari).
@@ -16,7 +16,11 @@
  *       onto the brand `--accent` fill to produce a square. iOS supplies
  *       its own corner rounding when the user pins the site.
  *
- * Determinism: same input SVG always produces byte-identical PNGs. Verify
+ *   - public/favicon.ico  (16, 32 and 48 px, rounded corners preserved)
+ *       Browsers and crawlers request /favicon.ico by convention, without
+ *       a `<link>` naming it.
+ *
+ * Determinism: same input SVG always produces byte-identical files. Verify
  * by running `bun run favicon` twice and comparing each output's sha256.
  *
  * The SVG embeds a `prefers-color-scheme: dark` style override; that
@@ -38,11 +42,32 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SVG_IN = `${REPO_ROOT}/public/favicon.svg`;
 const PNG_FAVICON = `${REPO_ROOT}/public/favicon-32.png`;
 const PNG_APPLE = `${REPO_ROOT}/public/apple-touch-icon-180.png`;
+const ICO_FAVICON = `${REPO_ROOT}/public/favicon.ico`;
+const ICO_SIZES = [16, 32, 48];
 const FAVICON_SIZE = 32;
 const APPLE_SIZE = 180;
 // Light-mode `--accent` from src/styles/foundation.css, hex-equivalent of
 // `oklch(46% 0.155 250)`. Kept in sync with public/favicon.svg's `.bg` fill.
 const ACCENT_HEX = '#0058aa';
+
+// A 6-byte ICONDIR, one 16-byte ICONDIRENTRY per image, then the PNG files.
+function encodeIco(images: { size: number; png: Buffer }[]): Buffer {
+  const directory = Buffer.alloc(6 + 16 * images.length);
+  directory.writeUInt16LE(1, 2); // type: icon
+  directory.writeUInt16LE(images.length, 4);
+  let offset = directory.length;
+  images.forEach(({ size, png }, i) => {
+    const entry = 6 + 16 * i;
+    directory.writeUInt8(size, entry); // width
+    directory.writeUInt8(size, entry + 1); // height
+    directory.writeUInt16LE(1, entry + 4); // color planes
+    directory.writeUInt16LE(32, entry + 6); // bits per pixel
+    directory.writeUInt32LE(png.length, entry + 8);
+    directory.writeUInt32LE(offset, entry + 12);
+    offset += png.length;
+  });
+  return Buffer.concat([directory, ...images.map((image) => image.png)]);
+}
 
 async function main(): Promise<number> {
   const svg = await readFile(SVG_IN);
@@ -65,6 +90,21 @@ async function main(): Promise<number> {
   process.stderr.write(
     `wrote public/apple-touch-icon-180.png  (${APPLE_SIZE}x${APPLE_SIZE}, ${apple.length} bytes)\n`,
   );
+
+  // Windows decodes a PNG inside an ICO only as 32-bit RGBA, so no palette.
+  const images = await Promise.all(
+    ICO_SIZES.map(async (size) => ({
+      size,
+      png: await sharp(svg, { density: 384 })
+        .resize(size, size, { kernel: 'lanczos3' })
+        .ensureAlpha()
+        .png({ compressionLevel: 9 })
+        .toBuffer(),
+    })),
+  );
+  const ico = encodeIco(images);
+  await writeFile(ICO_FAVICON, ico);
+  process.stderr.write(`wrote public/favicon.ico  (${ICO_SIZES.join('/')} px, ${ico.length} bytes)\n`);
 
   return 0;
 }

@@ -70,7 +70,7 @@ audit() {
   # none applied); a higher code is anc itself failing. timeout exits 124, or
   # 137 when the kill was needed.
   if ((rc == 124 || rc == 137)); then
-    status=timeout
+    status="timeout"
   elif ((rc > 3)); then
     status="anc-exit-$rc"
   elif ! jq -e '.schema_version' "$out" >/dev/null 2>&1; then

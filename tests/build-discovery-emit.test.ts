@@ -13,16 +13,27 @@
 
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020';
 import addFormats from 'ajv-formats';
-import { emitAgentReadiness, emitDiscovery } from '../src/build/11a-discovery-emit.mjs';
+import { load } from 'js-yaml';
+import {
+  buildAgentSkillsIndex,
+  emitAgentReadiness,
+  emitDiscovery,
+  skillPackageIndexEntry,
+} from '../src/build/11a-discovery-emit.mjs';
+import { minifyDist } from '../src/build/12-minify-dist.mjs';
+import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
+import { OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { distAssetsEnv } from './helpers/dist';
 import { mcpInitialize, resetMcpTestState } from './helpers/mcp-rpc';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const DIST_DIR = join(REPO_ROOT, 'dist');
@@ -32,18 +43,31 @@ const DIST_DIR = join(REPO_ROOT, 'dist');
 const SEP_2127_SCHEMA_URL = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
 const SERVER_CARD_TYPE = 'application/mcp-server-card+json';
 const SERVER_CARD_SEED = join(DIST_DIR, '_internal', 'mcp-server-card-sep2127.json');
-const AI_CATALOG = join(DIST_DIR, '.well-known', 'ai-catalog.json');
+const ARD_MANIFEST = join(DIST_DIR, '.well-known', 'ard.json');
+const ARD_SCHEMA = join(REPO_ROOT, 'src', 'data', 'web-audit', 'ard-entry.schema.json');
 
 type ServerCard = {
   $schema: string;
   name: string;
+  title: string;
   version: string;
   description: string;
   websiteUrl: string;
+  icons: Array<{ src: string; mimeType: string; sizes: string[] }>;
   remotes: Array<{ type: string; url: string }>;
 };
 
-type AiCatalog = { specVersion: string; entries: Array<{ identifier: string; type: string; url: string }> };
+type ArdManifest = {
+  specVersion: string;
+  entries: Array<{
+    identifier: string;
+    displayName: string;
+    type: string;
+    url: string;
+    description: string;
+    representativeQueries: string[];
+  }>;
+};
 
 async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(path, 'utf8')) as T;
@@ -57,6 +81,27 @@ function schemaErrors(card: unknown): string[] {
   const validate = ajv.getSchema('card#/$defs/ServerCard');
   if (validate === undefined) throw new Error('the vendored schema defines no ServerCard');
   return validate(card) ? [] : (validate.errors ?? []).map((e) => `${e.instancePath || '/'} ${e.message}`);
+}
+
+/**
+ * Every way `manifest` falls short of the vendored ARD schema: the manifest
+ * against `ArdManifest`, then each entry against `ArdEntry`, the two passes
+ * ARD's conformance tool makes.
+ */
+async function ardSchemaErrors(manifest: unknown): Promise<string[]> {
+  const ajv = new Ajv2020({ allErrors: true });
+  addFormats(ajv);
+  ajv.addSchema(JSON.parse(await readFile(ARD_SCHEMA, 'utf8')) as Record<string, unknown>, 'ard');
+  const report = (name: string, value: unknown, at: string): string[] => {
+    const validate = ajv.getSchema(`ard#/$defs/${name}`);
+    if (validate === undefined) throw new Error(`the vendored ARD schema defines no ${name}`);
+    return validate(value) ? [] : (validate.errors ?? []).map((e) => `${at}${e.instancePath || '/'} ${e.message}`);
+  };
+  const entries = (manifest as { entries?: unknown }).entries;
+  return [
+    ...report('ArdManifest', manifest, ''),
+    ...(Array.isArray(entries) ? entries.flatMap((entry, i) => report('ArdEntry', entry, `entries[${i}]`)) : []),
+  ];
 }
 
 describe('sitemap names the result surface, not the retired boards', () => {
@@ -94,11 +139,7 @@ describe('MCP server card seed (built dist/)', () => {
       protocolVersion: string;
       url: string;
       transport: { type: string; endpoint: string };
-      capabilities: {
-        tools: { listChanged: boolean };
-        resources: { subscribe: boolean; listChanged: boolean };
-        prompts: { listChanged: boolean };
-      };
+      capabilities: Record<string, unknown>;
       authentication: { required: boolean; schemes: string[]; documentation: string };
     };
     expect(parsed).not.toHaveProperty('$schema');
@@ -108,8 +149,10 @@ describe('MCP server card seed (built dist/)', () => {
     expect(parsed.transport.type).toBe('streamable-http');
     expect(parsed.transport.endpoint).toBe('https://anc.dev/mcp');
     expect(parsed.url).toBe('https://anc.dev/mcp');
-    expect(parsed.capabilities.tools.listChanged).toBe(false);
-    expect(parsed.capabilities.resources.subscribe).toBe(false);
+    expect(parsed.capabilities).toEqual({
+      tools: { listChanged: false },
+      resources: { subscribe: false, listChanged: false },
+    });
     expect(parsed.authentication.required).toBe(false);
     expect(parsed.authentication.schemes).toEqual([]);
     expect(parsed.authentication.documentation).toBe('https://anc.dev/auth.md');
@@ -149,20 +192,64 @@ describe('SEP-2127 server card seed (built dist/)', () => {
     expect(card.version).toBe(serverInfo?.version ?? '');
     expect(card.name.split('/')[1]).toBe(serverInfo?.name ?? '');
   });
+
+  test('carries the title, description, website, and icons the endpoint reports', async () => {
+    resetMcpTestState();
+    const card = await readJson<ServerCard>(SERVER_CARD_SEED);
+    const serverInfo = (await mcpInitialize(distAssetsEnv(DIST_DIR))).result?.serverInfo;
+    const { title, description, websiteUrl, icons } = card;
+    expect({
+      title: serverInfo?.title,
+      description: serverInfo?.description,
+      websiteUrl: serverInfo?.websiteUrl,
+      icons: serverInfo?.icons,
+    }).toEqual({ title, description, websiteUrl, icons });
+  });
 });
 
-describe('.well-known/ai-catalog.json (built dist/)', () => {
+describe('.well-known/ard.json (built dist/)', () => {
   test('lists the server card under the card media type at the card location', async () => {
-    const catalog = await readJson<AiCatalog>(AI_CATALOG);
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
     const card = await readJson<ServerCard>(SERVER_CARD_SEED);
-    expect(catalog.specVersion).toBe('1.0');
-    expect(catalog.entries).toHaveLength(1);
-    const [entry] = catalog.entries;
+    // The AI Catalog schema requires specVersion of a document served as application/ai-catalog+json.
+    expect(manifest.specVersion).toBe('1.0');
+    expect(manifest.entries).toHaveLength(1);
+    const [entry] = manifest.entries;
     expect(entry.type).toBe(SERVER_CARD_TYPE);
     // SEP-2127 reserves <streamable-http-url>/server-card as an endpoint's card location.
     expect(entry.url).toBe(`${card.remotes[0].url}/server-card`);
     expect(entry.url).toBe('https://anc.dev/mcp/server-card');
-    expect(entry.identifier).toMatch(/^urn:air:anc\.dev:mcp:[a-z0-9-]+$/);
+    expect(entry.identifier).toBe('urn:air:anc.dev:mcp:anc');
+    expect({ displayName: entry.displayName, description: entry.description }).toEqual({
+      displayName: card.title,
+      description: card.description,
+    });
+  });
+
+  test('validates against the vendored ARD schema: required terms, URN form, url xor data', async () => {
+    expect(await ardSchemaErrors(await readJson<unknown>(ARD_MANIFEST))).toEqual([]);
+  });
+
+  // The schema leaves the count open; ARD's conformance tool and Lighthouse
+  // warn outside two to five, and a warning costs the Lighthouse audit its pass.
+  test('every entry carries two to five representative queries', async () => {
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
+    for (const entry of manifest.entries) {
+      const count = entry.representativeQueries?.length ?? 0;
+      expect({ entry: entry.identifier, inRange: count >= 2 && count <= 5 }).toEqual({
+        entry: entry.identifier,
+        inRange: true,
+      });
+    }
+  });
+
+  test('the schema check rejects an entry with no displayName, both url and data, or a non-URN identifier', async () => {
+    const manifest = await readJson<ArdManifest>(ARD_MANIFEST);
+    const [entry] = manifest.entries;
+    const { displayName: _dropped, ...unnamed } = entry;
+    for (const bad of [unnamed, { ...entry, data: {} }, { ...entry, identifier: 'anc.dev/anc' }]) {
+      expect(await ardSchemaErrors({ entries: [bad] })).not.toEqual([]);
+    }
   });
 });
 
@@ -170,7 +257,7 @@ describe('.well-known/security.txt (built dist/)', () => {
   test('file exists and has the RFC 9116 fields in order', async () => {
     const raw = await readFile(join(DIST_DIR, '.well-known', 'security.txt'), 'utf8');
     const lines = raw.trim().split('\n');
-    expect(lines[0]).toBe('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(lines[0]).toBe(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
     expect(lines[1]).toMatch(/^Expires:\s+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(lines[2]).toBe('Preferred-Languages: en');
     expect(lines[3]).toBe('Canonical: https://anc.dev/.well-known/security.txt');
@@ -194,7 +281,7 @@ describe('.well-known/ai.txt (built dist/)', () => {
     expect(raw).toContain('Allow-AI-Training: yes');
     expect(raw).toContain('Allow-Inference: yes');
     expect(raw).toContain('Programmatic-API: https://anc.dev/mcp');
-    expect(raw).toContain('Contact: mailto:97-boss-beetle@icloud.com');
+    expect(raw).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
   });
 });
 
@@ -208,7 +295,7 @@ describe('emitDiscovery() in isolation', () => {
       expect(stats.securityPath).toBe(join(tmp, '.well-known', 'security.txt'));
       expect(stats.aiPath).toBe(join(tmp, '.well-known', 'ai.txt'));
       expect(stats.mcpServerCardSeedPath).toBe(join(tmp, '_internal', 'mcp-server-card-sep2127.json'));
-      expect(stats.aiCatalogPath).toBe(join(tmp, '.well-known', 'ai-catalog.json'));
+      expect(stats.ardManifestPath).toBe(join(tmp, '.well-known', 'ard.json'));
 
       const mcp = JSON.parse(await readFile(stats.mcpDescriptorSeedPath, 'utf8')) as {
         mcp_endpoint: string;
@@ -219,8 +306,8 @@ describe('emitDiscovery() in isolation', () => {
 
       const card = await readJson<ServerCard>(stats.mcpServerCardSeedPath);
       expect(card.remotes[0].url).toBe('https://example.test/mcp');
-      const catalog = await readJson<AiCatalog>(stats.aiCatalogPath);
-      expect(catalog.entries[0].url).toBe('https://example.test/mcp/server-card');
+      const manifest = await readJson<ArdManifest>(stats.ardManifestPath);
+      expect(manifest.entries[0].url).toBe('https://example.test/mcp/server-card');
 
       const security = await readFile(stats.securityPath, 'utf8');
       expect(security).toContain('Canonical: https://example.test/.well-known/security.txt');
@@ -240,14 +327,48 @@ describe('emitDiscovery() in isolation', () => {
       const card = await readJson<ServerCard>(stats.mcpServerCardSeedPath);
       expect(card.name).toBe('dev.anc/anc');
       expect(card.websiteUrl).toBe('https://example.test/mcp-skill');
+      expect(card.icons.map((icon) => icon.src)).toEqual([
+        'https://example.test/apple-touch-icon-180.png',
+        'https://example.test/favicon.svg',
+      ]);
       expect(card.remotes[0].url).toBe('https://example.test/mcp');
 
-      const catalog = await readJson<AiCatalog>(stats.aiCatalogPath);
-      expect(catalog.entries[0].identifier).toBe('urn:air:anc.dev:mcp:anc');
-      expect(catalog.entries[0].url).toBe('https://example.test/mcp/server-card');
+      const manifest = await readJson<ArdManifest>(stats.ardManifestPath);
+      expect(manifest.entries[0].identifier).toBe('urn:air:anc.dev:mcp:anc');
+      expect(manifest.entries[0].url).toBe('https://example.test/mcp/server-card');
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+describe('llms.txt Website scorecards section (built dist/)', () => {
+  test('lists every curated website once, as a markdown twin link, in seed order', async () => {
+    const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
+    const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
+    const start = llms.indexOf('\n## Website scorecards\n');
+    expect(start).toBeGreaterThan(llms.indexOf('\n## Scorecards\n'));
+    const links = llms
+      .slice(start)
+      .split('\n')
+      .filter((line) => line.startsWith('- ['));
+    expect(links).toEqual(seed.entries.map((e) => `- [${e.domain}](https://anc.dev/score/${e.domain}/md)`));
+  });
+
+  test('no two scorecard links share their text across the CLI and website sections', async () => {
+    const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
+    const section = llms.slice(llms.indexOf('\n## Scorecards\n'));
+    const texts = [...section.matchAll(/^- \[([^\]]+)\]\(/gm)].map((match) => match[1]);
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.filter((text, i) => texts.indexOf(text) !== i)).toEqual([]);
+  });
+
+  test('keeps the CLI list free of website hosts', async () => {
+    const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
+    const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
+    const cli = llms.slice(llms.indexOf('\n## Scorecards\n'), llms.indexOf('\n## Website scorecards\n'));
+    expect(cli).toContain('https://anc.dev/score/ripgrep/md');
+    for (const entry of seed.entries) expect(cli).not.toContain(`/score/${entry.domain}/`);
   });
 });
 
@@ -260,20 +381,33 @@ describe('llms.txt Programmatic access section', () => {
     expect(princIdx).toBeGreaterThan(progIdx);
   });
 
-  test('links the MCP endpoint, both server cards, the AI catalog, and the client skill', async () => {
+  test('names the MCP endpoint beside its docs link, and links both server cards, the ARD manifest, and the client skill', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
-    expect(section.match(/^- \[/gm)).toHaveLength(6);
-    expect(section).toContain('https://anc.dev/mcp');
+    expect(section.match(/^- \[/gm)).toHaveLength(5);
+    expect(section.match(/^- \[.*\(https:\/\/anc\.dev\/mcp-docs\.md\)/gm)).toHaveLength(1);
+    expect(section).toContain(
+      '- [MCP server (streamable HTTP)](https://anc.dev/mcp-docs.md): `POST https://anc.dev/mcp`',
+    );
+    expect(section).not.toContain('](https://anc.dev/mcp)');
     expect(section).toContain('https://anc.dev/mcp-docs.md');
     expect(section).toContain('returns 405');
     expect(section).toContain('https://anc.dev/.well-known/mcp/server-card.json');
     expect(section).toContain('(https://anc.dev/mcp/server-card)');
-    expect(section).toContain('(https://anc.dev/.well-known/ai-catalog.json)');
+    expect(section).toContain('(https://anc.dev/.well-known/ard.json)');
+    expect(section).not.toContain('ai-catalog');
     expect(section).toContain('https://anc.dev/mcp-skill.md');
     expect(section).toContain('No authentication');
     expect(section).toContain('initialize');
     expect(section).toContain('Full recipes');
+  });
+
+  // The web audit reads any /api/ path in llms.txt as the site declaring a REST
+  // API (src/worker/audit-web/antecedents/api.ts), which turns on its OpenAPI,
+  // error-format, and rate-limit checks for this site's own public score.
+  test('names no /api/ path, so a listing cannot change what the audit asks of this site', async () => {
+    const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
+    expect(llms.split('\n').filter((line) => /\/api\//i.test(line))).toEqual([]);
   });
 
   test('only one Programmatic access section exists in llms.txt', async () => {
@@ -298,6 +432,22 @@ describe('robots.txt Content Signals (built dist/)', () => {
   });
 });
 
+// IndexNow verifies a host by fetching <key>.txt from its root and comparing the
+// body to the key, so a trailing newline or any extra byte fails verification.
+// The key is written out rather than imported: a test that reads the constant
+// it checks cannot notice it changing.
+describe('IndexNow key file (built dist/)', () => {
+  const INDEXNOW_KEY = 'db83285bafcf4c99982c98f1041db7be';
+
+  test('sits at the dist root as exactly the 32 key bytes', async () => {
+    const path = join(DIST_DIR, `${INDEXNOW_KEY}.txt`);
+    expect(existsSync(path)).toBe(true);
+    const bytes = await readFile(path);
+    expect(bytes.length).toBe(32);
+    expect(bytes.equals(Buffer.from(INDEXNOW_KEY, 'utf8'))).toBe(true);
+  });
+});
+
 describe('.well-known/api-catalog (built dist/)', () => {
   test('is a valid RFC 9727 link set with the MCP endpoint as anchor', async () => {
     const raw = await readFile(join(DIST_DIR, '.well-known', 'api-catalog'), 'utf8');
@@ -316,58 +466,6 @@ describe('.well-known/api-catalog (built dist/)', () => {
     expect(entry['service-desc'][0].href).toBe('https://anc.dev/.well-known/mcp/server-card.json');
     expect(entry['service-doc'][0].href).toBe('https://anc.dev/mcp-skill');
     expect(entry.status[0].href).toBe('https://anc.dev/.well-known/mcp/server-card.json');
-  });
-});
-
-describe('.well-known/oauth-protected-resource (built dist/)', () => {
-  test('declares the MCP endpoint as the protected resource', async () => {
-    const raw = await readFile(join(DIST_DIR, '.well-known', 'oauth-protected-resource'), 'utf8');
-    const parsed = JSON.parse(raw) as {
-      resource: string;
-      authorization_servers: string[];
-      bearer_methods_supported: string[];
-      resource_documentation: string;
-    };
-    expect(parsed.resource).toBe('https://anc.dev/mcp');
-    expect(parsed.authorization_servers).toEqual(['https://anc.dev']);
-    expect(parsed.bearer_methods_supported).toContain('header');
-    expect(parsed.resource_documentation).toBe('https://anc.dev/auth.md');
-  });
-});
-
-describe('.well-known/oauth-authorization-server (built dist/)', () => {
-  test('carries OAuth discovery fields and an agent_auth anonymous block', async () => {
-    const raw = await readFile(join(DIST_DIR, '.well-known', 'oauth-authorization-server'), 'utf8');
-    const parsed = JSON.parse(raw) as {
-      issuer: string;
-      token_endpoint: string;
-      jwks_uri: string;
-      service_documentation: string;
-      grant_types_supported: string[];
-      agent_auth: {
-        skill: string;
-        register_uri: string;
-        identity_types_supported: string[];
-        anonymous: { credential_types_supported: string[]; claim_uri: string };
-      };
-    };
-    expect(parsed.issuer).toBe('https://anc.dev');
-    expect(parsed.token_endpoint).toBe('https://anc.dev/oauth2/token');
-    expect(parsed.jwks_uri).toBe('https://anc.dev/.well-known/jwks.json');
-    expect(parsed.service_documentation).toBe('https://anc.dev/auth.md');
-    expect(parsed.grant_types_supported.length).toBeGreaterThanOrEqual(1);
-    expect(parsed.agent_auth.skill).toBe('https://anc.dev/auth.md');
-    expect(parsed.agent_auth.identity_types_supported).toContain('anonymous');
-    expect(parsed.agent_auth.anonymous.claim_uri).toBe('https://anc.dev/auth.md');
-  });
-});
-
-describe('.well-known/jwks.json (built dist/)', () => {
-  test('is a valid JWKS document with an empty keys array', async () => {
-    const raw = await readFile(join(DIST_DIR, '.well-known', 'jwks.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { keys: unknown[] };
-    expect(Array.isArray(parsed.keys)).toBe(true);
-    expect(parsed.keys.length).toBe(0);
   });
 });
 
@@ -390,6 +488,67 @@ describe('.well-known/agent-skills/index.json (built dist/)', () => {
       .digest('hex');
     expect(skill.digest).toBe(`sha256:${expected}`);
   });
+
+  async function distIndex() {
+    const raw = await readFile(join(DIST_DIR, '.well-known', 'agent-skills', 'index.json'), 'utf8');
+    return JSON.parse(raw) as {
+      $schema: string;
+      skills: Array<{ name: string; type: string; description: string; url: string; digest: string }>;
+    };
+  }
+
+  test("the agent-native-cli entry is an archive whose url and digest are the record's", async () => {
+    const record = JSON.parse(await readFile(join(DIST_DIR, 'skill.json'), 'utf8')) as {
+      source: { url: string; digest: string };
+    };
+    const entries = (await distIndex()).skills.filter((skill) => skill.name === 'agent-native-cli');
+    expect(entries).toHaveLength(1);
+    expect(entries[0].type).toBe('archive');
+    expect(entries[0].url).toBe(record.source.url);
+    expect(entries[0].digest).toBe(record.source.digest);
+  });
+
+  test("the agent-native-cli description is SKILL.md's frontmatter description", async () => {
+    const skillMd = await readFile(join(REPO_ROOT, 'skill', 'agent-native-cli', 'SKILL.md'), 'utf8');
+    const block = /^---\n([\s\S]*?)\n---\n/.exec(skillMd);
+    const { description } = load(block?.[1] ?? '') as { description: string };
+    const entry = (await distIndex()).skills.find((skill) => skill.name === 'agent-native-cli');
+    expect(entry?.description).toBe(description);
+  });
+
+  test('the $schema and the MCP entry stay as they were', async () => {
+    const index = await distIndex();
+    expect(index.$schema).toBe('https://schemas.agentskills.io/discovery/0.2.0/schema.json');
+    expect(index.skills[0].name).toBe('anc-mcp');
+  });
+
+  test('the index twin lists agent-native-cli with the archive url', async () => {
+    const record = JSON.parse(await readFile(join(DIST_DIR, 'skill.json'), 'utf8')) as { source: { url: string } };
+    const md = await readFile(join(DIST_DIR, '.well-known', 'agent-skills', 'index.md'), 'utf8');
+    expect(md).toContain(`[agent-native-cli](${record.source.url})`);
+  });
+
+  test('a non-ASCII description travels as a JSON escape and parses back to the same text', () => {
+    const entry = skillPackageIndexEntry(FIXTURE_SKILL_RECORD, 'Score of 70% or more (\u2265 70).');
+    const raw = buildAgentSkillsIndex('https://anc.dev', 'deadbeef', entry);
+    expect(raw).not.toMatch(/[\u0080-\uffff]/);
+    expect(JSON.parse(raw).skills[1].description).toBe('Score of 70% or more (\u2265 70).');
+  });
+});
+
+describe('minifyDist keeps a pure-ASCII JSON file pure ASCII', () => {
+  test('a \\uXXXX escape survives, and a raw non-ASCII file keeps its bytes', async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'anc-minify-ascii-'));
+    try {
+      await writeFile(join(tmp, 'escaped.json'), '{\n  "a": "\\u2265 70"\n}\n');
+      await writeFile(join(tmp, 'raw.json'), '{\n  "a": "\u2265 70"\n}\n');
+      await minifyDist(tmp);
+      expect(await readFile(join(tmp, 'escaped.json'), 'utf8')).toBe('{"a":"\\u2265 70"}');
+      expect(await readFile(join(tmp, 'raw.json'), 'utf8')).toBe('{"a":"\u2265 70"}');
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('auth.md (built dist/)', () => {
@@ -399,16 +558,15 @@ describe('auth.md (built dist/)', () => {
     expect(h1).toBeDefined();
     expect((h1 ?? '').toLowerCase()).toContain('auth.md');
     expect(raw).toContain('no authentication');
-    expect(raw).toContain('public_catalog');
     expect(raw).toContain('## CORS posture');
     expect(raw).toContain('authentication.required: false');
     expect(raw).toContain('https://anc.dev/mcp');
     expect(raw).toContain('https://anc.dev/mcp-docs.md');
-    expect(raw).toContain('oauth-protected-resource');
-    expect(raw).toContain('oauth-authorization-server');
+    expect(raw.toLowerCase()).not.toContain('oauth');
     expect(raw).toContain('/.well-known/mcp/server-card.json');
     expect(raw).toContain('https://anc.dev/mcp/server-card');
-    expect(raw).toContain('https://anc.dev/.well-known/ai-catalog.json');
+    expect(raw).toContain('https://anc.dev/.well-known/ard.json');
+    expect(raw).not.toContain('ai-catalog');
   });
 });
 
@@ -418,15 +576,13 @@ describe('emitAgentReadiness() emits pure ASCII (isolation pass)', () => {
     await mkdir(tmp, { recursive: true });
     try {
       await writeFile(join(tmp, 'mcp-skill.md'), '# Using the MCP server\n\nhello\n');
-      const stats = await emitAgentReadiness({ distDir: tmp, baseUrl: 'https://example.test' });
-      for (const path of [
-        stats.apiCatalogPath,
-        stats.oauthProtectedResourcePath,
-        stats.oauthAuthorizationServerPath,
-        stats.jwksPath,
-        stats.agentSkillsPath,
-        stats.authMdPath,
-      ]) {
+      const stats = await emitAgentReadiness({
+        distDir: tmp,
+        baseUrl: 'https://example.test',
+        skillRecord: FIXTURE_SKILL_RECORD,
+        skillDescription: FIXTURE_SKILL_DESCRIPTION,
+      });
+      for (const path of [stats.apiCatalogPath, stats.agentSkillsPath, stats.authMdPath]) {
         const hit = await findNonAsciiByte(path);
         expect(hit).toBeNull();
       }
@@ -442,11 +598,19 @@ describe('emitAgentReadiness() in isolation', () => {
     await mkdir(tmp, { recursive: true });
     try {
       await writeFile(join(tmp, 'mcp-skill.md'), '# Using the MCP server\n\nhello\n');
-      const stats = await emitAgentReadiness({ distDir: tmp, baseUrl: 'https://example.test' });
+      const oauthFiles = ['oauth-protected-resource', 'oauth-authorization-server', 'jwks.json'].map((name) =>
+        join(tmp, '.well-known', name),
+      );
+      await mkdir(join(tmp, '.well-known'), { recursive: true });
+      for (const path of oauthFiles) await writeFile(path, '{}\n');
+      const stats = await emitAgentReadiness({
+        distDir: tmp,
+        baseUrl: 'https://example.test',
+        skillRecord: FIXTURE_SKILL_RECORD,
+        skillDescription: FIXTURE_SKILL_DESCRIPTION,
+      });
+      expect(oauthFiles.filter((path) => existsSync(path))).toEqual([]);
       expect(stats.apiCatalogPath).toBe(join(tmp, '.well-known', 'api-catalog'));
-      expect(stats.oauthProtectedResourcePath).toBe(join(tmp, '.well-known', 'oauth-protected-resource'));
-      expect(stats.oauthAuthorizationServerPath).toBe(join(tmp, '.well-known', 'oauth-authorization-server'));
-      expect(stats.jwksPath).toBe(join(tmp, '.well-known', 'jwks.json'));
       expect(stats.agentSkillsPath).toBe(join(tmp, '.well-known', 'agent-skills', 'index.json'));
       expect(stats.authMdPath).toBe(join(tmp, 'auth.md'));
 
@@ -454,13 +618,14 @@ describe('emitAgentReadiness() in isolation', () => {
         linkset: Array<{
           anchor: string;
           'service-desc': Array<{ href: string }>;
-          'ai-catalog': Array<{ href: string }>;
+          ard: Array<{ href: string }>;
         }>;
       };
       expect(catalog.linkset[0].anchor).toBe('https://example.test/mcp');
       expect(catalog.linkset[0]['service-desc'][0].href).toBe('https://example.test/.well-known/mcp/server-card.json');
       expect(catalog.linkset[0]['service-desc'][1].href).toBe('https://example.test/mcp/server-card');
-      expect(catalog.linkset[0]['ai-catalog'][0].href).toBe('https://example.test/.well-known/ai-catalog.json');
+      expect(catalog.linkset[0].ard[0].href).toBe('https://example.test/.well-known/ard.json');
+      expect(catalog.linkset[0]).not.toHaveProperty('ai-catalog');
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
@@ -503,13 +668,10 @@ describe('operational discovery surfaces are pure ASCII (mojibake gate)', () => 
   const PATHS = [
     join(DIST_DIR, '_internal', 'mcp-server-card.json'),
     SERVER_CARD_SEED,
-    AI_CATALOG,
+    ARD_MANIFEST,
     join(DIST_DIR, '.well-known', 'security.txt'),
     join(DIST_DIR, '.well-known', 'ai.txt'),
     join(DIST_DIR, '.well-known', 'api-catalog'),
-    join(DIST_DIR, '.well-known', 'oauth-protected-resource'),
-    join(DIST_DIR, '.well-known', 'oauth-authorization-server'),
-    join(DIST_DIR, '.well-known', 'jwks.json'),
     join(DIST_DIR, '.well-known', 'agent-skills', 'index.json'),
     join(DIST_DIR, 'auth.md'),
     join(DIST_DIR, 'robots.txt'),
@@ -543,7 +705,7 @@ describe('emitDiscovery() emits pure ASCII (isolation pass)', () => {
       for (const path of [
         stats.mcpDescriptorSeedPath,
         stats.mcpServerCardSeedPath,
-        stats.aiCatalogPath,
+        stats.ardManifestPath,
         stats.securityPath,
         stats.aiPath,
       ]) {

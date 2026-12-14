@@ -41,3 +41,13 @@ test('favicon assets resolve with the correct MIME type', async ({ request }) =>
     expect(res.headers()['content-type'], `Content-Type of ${path}`).toContain(mime);
   }
 });
+
+// No <link> names it: browsers and crawlers request this path by convention.
+test('/favicon.ico resolves as an icon, cached like the SVG', async ({ request }) => {
+  const ico = await request.get('/favicon.ico');
+  expect(ico.status(), 'GET /favicon.ico').toBe(200);
+  expect(ico.headers()['content-type']).toMatch(/^image\/(x-icon|vnd\.microsoft\.icon)/);
+
+  const svg = await request.get('/favicon.svg');
+  expect(ico.headers()['cache-control']).toBe(svg.headers()['cache-control']);
+});

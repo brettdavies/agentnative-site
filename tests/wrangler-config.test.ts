@@ -20,6 +20,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { OG_RENDERED_MAX_ATTEMPTS, OG_RENDERED_PURGE_TAG_LIMIT } from '../src/worker/og/rendered-consumer';
 
 const WRANGLER_PATH = join(import.meta.dir, '..', 'wrangler.jsonc');
@@ -224,6 +225,20 @@ const APPLIED_MIGRATIONS = {
 };
 const STAGING_REHEARSAL_TAGS = ['v2-drop-sandbox', 'v3-restore-sandbox'];
 
+describe('wrangler.jsonc — container scheduling', () => {
+  // `unshare --net` needs CAP_SYS_ADMIN, which the durable_object scheduling
+  // policy does not grant, so a run under it would fail closed.
+  test('no container selects the durable_object scheduling policy', () => {
+    const config = loadWranglerConfig();
+    const blocks = [config, getStagingEnv(config)];
+    for (const block of blocks) {
+      for (const container of block.containers as Array<Record<string, unknown>>) {
+        expect(container.scheduling_policy).not.toBe('durable_object');
+      }
+    }
+  });
+});
+
 describe('wrangler.jsonc — Durable Object migrations', () => {
   const config = loadWranglerConfig();
   const staging = getStagingEnv(config);
@@ -244,6 +259,15 @@ describe('wrangler.jsonc — Durable Object migrations', () => {
       expect(migration?.new_sqlite_classes).toEqual(['AuditJob']);
       const bindings = (block.durable_objects as { bindings: Array<Record<string, unknown>> }).bindings;
       expect(bindings).toContainEqual({ name: 'AUDIT_JOB', class_name: 'AuditJob' });
+    }
+  });
+
+  test('both environments create ViewTally as a SQLite class and bind it as VIEW_TALLY', () => {
+    for (const block of [config, staging]) {
+      const migrations = block.migrations as Array<Record<string, unknown>>;
+      expect(migrations.at(-1)).toEqual({ tag: 'v5-view-tally', new_sqlite_classes: ['ViewTally'] });
+      const bindings = (block.durable_objects as { bindings: Array<Record<string, unknown>> }).bindings;
+      expect(bindings).toContainEqual({ name: 'VIEW_TALLY', class_name: 'ViewTally' });
     }
   });
 });
@@ -556,6 +580,39 @@ describe('wrangler.jsonc — TELEMETRY_ENVIRONMENT var (telemetry plan U3)', () 
     const vars = staging.vars as Record<string, unknown> | undefined;
     expect(vars, 'env.staging vars block').toBeDefined();
     expect(vars?.TELEMETRY_ENVIRONMENT).toBe('staging');
+  });
+});
+
+// notifyFailure returns 'unprovisioned' when the EMAIL binding is missing,
+// and logs nothing for it, so a dropped entry silences every operator alert
+// without an error anywhere. send_email is non-inheritable, so each block
+// declares it. The addresses come from src/shared/operator-contact.ts alone.
+describe('wrangler.jsonc — operator alert email binding', () => {
+  const config = loadWranglerConfig();
+  const staging = getStagingEnv(config);
+
+  for (const [label, block] of [
+    ['top-level', config],
+    ['env.staging', staging],
+  ] as const) {
+    test(`${label} binds send_email as EMAIL`, () => {
+      const bindings = ((block.send_email ?? []) as Array<Record<string, unknown>>).map((b) => b.name);
+      expect(bindings, `${label} send_email`).toEqual(['EMAIL']);
+    });
+  }
+
+  // Every other test compares against these constants, so this is the one
+  // place a changed address fails: the contact is published in security.txt
+  // and ai.txt, and the recipient must stay a verified destination address.
+  test('the shared module holds the published contact and the onboarded sender', () => {
+    expect(OPERATOR_CONTACT_EMAIL).toBe('97-boss-beetle@icloud.com');
+    expect(ALERT_SENDER_EMAIL).toBe('alerts@anc.dev');
+  });
+
+  test('names neither alert address, which the shared module holds', () => {
+    const raw = readFileSync(WRANGLER_PATH, 'utf8');
+    expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
+    expect(raw.includes(ALERT_SENDER_EMAIL), 'wrangler.jsonc names the alert sender').toBe(false);
   });
 });
 

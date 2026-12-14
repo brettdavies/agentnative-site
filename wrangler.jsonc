@@ -73,15 +73,17 @@
       // Account ID in the URI is committed deliberately: Wrangler
       // resolves it from auth at push time, so the literal here is the
       // auth-time-generated tag rather than a pre-shared identifier.
-      "image": "registry.cloudflare.com/6c1bafea907fecbd4ad665b8d0a78e53/anc-sandbox:a0cb2b7",
-      "instance_type": "basic",
-      "max_instances": 3
+      "image": "registry.cloudflare.com/6c1bafea907fecbd4ad665b8d0a78e53/anc-sandbox:3bb7738",
+      "instance_type": "standard-2",
+      "max_instances": 10
     }
   ],
   // AUDIT_JOB is the audit job object keyed by lane and input: it fans one
-  // running audit out to every reader of that input. `v4-audit-job` names the
-  // same migration in both environments; staging's list also carries its
-  // rollback rehearsal tags, and neither list may ever drop an applied tag.
+  // running audit out to every reader of that input. VIEW_TALLY is the one
+  // object per environment holding two days of the counts the daily views
+  // digest mails. `v4-audit-job` and `v5-view-tally` name the same migrations
+  // in both environments; staging's list also carries its rollback rehearsal
+  // tags, and neither list may ever drop an applied tag.
   "durable_objects": {
     "bindings": [
       {
@@ -91,6 +93,10 @@
       {
         "class_name": "AuditJob",
         "name": "AUDIT_JOB"
+      },
+      {
+        "class_name": "ViewTally",
+        "name": "VIEW_TALLY"
       }
     ]
   },
@@ -102,6 +108,10 @@
     {
       "tag": "v4-audit-job",
       "new_sqlite_classes": ["AuditJob"]
+    },
+    {
+      "tag": "v5-view-tally",
+      "new_sqlite_classes": ["ViewTally"]
     }
   ],
   "r2_buckets": [
@@ -216,8 +226,8 @@
     },
     // WEB_AUDIT_LIMITER_IP — coarse per-IP fallback (30/60s) that catches a
     // client swapping the session cookie to dodge WEB_AUDIT_LIMITER. The
-    // audit_website MCP tool (no cookies) keys this binding directly as its
-    // per-IP burst limiter. Distinct namespace so the per-session and
+    // audit_website and set_website_public_listing MCP tools (no cookies) key
+    // this binding directly as their per-IP burst limiter. Distinct namespace so the per-session and
     // per-IP windows don't share counters. NO anon fallback at the MCP
     // tier: a request without cf-connecting-ip is gated immediately, since
     // the 32-probe fan-out is non-trivial and a shared anon bucket would be
@@ -264,6 +274,10 @@
       "dataset": "anc_live_score_prod"
     }
   ],
+  // Operator failure alerts (src/worker/notify.ts), sent from and to the
+  // addresses in src/shared/operator-contact.ts; setup steps in
+  // docs/runbooks/web-audit-operations.md § Failure notifications.
+  "send_email": [{ "name": "EMAIL" }],
   // Production Turnstile sitekey. The homepage form template reads
   // TURNSTILE_SITEKEY from this env var to render the invisible widget;
   // an empty value disables the form with a "not yet live" message. The
@@ -389,7 +403,7 @@
           // `containers` is non-inheritable per-env, so this duplicate
           // URI is required. Bump procedure: RELEASES.md § Image bump
           // (feat PR to dev).
-          "image": "registry.cloudflare.com/6c1bafea907fecbd4ad665b8d0a78e53/anc-sandbox:93e0bb5",
+          "image": "registry.cloudflare.com/6c1bafea907fecbd4ad665b8d0a78e53/anc-sandbox:3bb7738",
           "instance_type": "standard-2",
           "max_instances": 10
         }
@@ -403,6 +417,10 @@
           {
             "class_name": "AuditJob",
             "name": "AUDIT_JOB"
+          },
+          {
+            "class_name": "ViewTally",
+            "name": "VIEW_TALLY"
           }
         ]
       },
@@ -428,6 +446,10 @@
         {
           "tag": "v4-audit-job",
           "new_sqlite_classes": ["AuditJob"]
+        },
+        {
+          "tag": "v5-view-tally",
+          "new_sqlite_classes": ["ViewTally"]
         }
       ],
       "r2_buckets": [
@@ -489,6 +511,8 @@
           "dataset": "anc_live_score_staging"
         }
       ],
+      // send_email is non-inheritable; mirrors the top-level binding.
+      "send_email": [{ "name": "EMAIL" }],
       // Cloudflare's "always passes" test sitekey (public, documented at
       // https://developers.cloudflare.com/turnstile/troubleshooting/testing/).
       // Pairs with the corresponding always-pass test SECRET on the
@@ -515,8 +539,8 @@
       // intentionally absent from the top-level `vars` block, so the same
       // bypass argument against prod is silently ignored. Not a secret
       // (no auth value to protect; the staging-only binding IS the gate).
-      // WEB_AUDIT_ENABLED gates the /api/audit-web streaming route and the
-      // audit_website MCP fresh path. Bound "true" here so the staging host
+      // WEB_AUDIT_ENABLED gates the /api/audit-web streaming route, the
+      // audit_website MCP fresh path, and set_website_public_listing. Bound "true" here so the staging host
       // serves the web audit end-to-end during soak and e2e; production
       // stays gated (no top-level var) and flips on via `wrangler secret
       // put WEB_AUDIT_ENABLED` at promotion (production is the top-level

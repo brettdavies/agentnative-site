@@ -126,6 +126,7 @@ describe('the visible trail and its markup agree', () => {
     );
     const html = await res.text();
     expect(html).not.toContain('{{');
+    expect(html).not.toContain('"Review"');
     expect(visibleTrail(html)).toEqual(['Home', 'Scoring']);
     expect(markupTrail(html)).toEqual(['Home', 'Scoring']);
   });

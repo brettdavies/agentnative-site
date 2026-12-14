@@ -6,7 +6,8 @@
 # both deployments every day regardless of repo activity: the core MCP
 # checks (scripts/release/mcp-smoke.sh --core-only) plus one homepage
 # HTML probe per leg, and on production a stdlib User-Agent probe
-# (scripts/release/ua-ban-probe.sh). Heavy suites (Playwright,
+# (scripts/release/ua-ban-probe.sh) and the web-audit version signal
+# (scripts/smoke-web-audit-version.sh). Heavy suites (Playwright,
 # Lighthouse, the metered audit gates) stay commit-gated in deep-check
 # and the release scripts.
 #
@@ -19,9 +20,7 @@
 #
 # Triggers:
 #   schedule           — 13:37 UTC daily (≈ 09:37 ET / 06:37 PT), so
-#                        failures surface during US waking hours. Offset
-#                        from skill-availability.yml's 13:00 to keep the
-#                        two daily probes out of the same burst window.
+#                        failures surface during US waking hours.
 #   workflow_dispatch  — manual run, for seeding green runs and ad-hoc
 #                        verification. Scheduled runs execute main's copy
 #                        of this file only; see
@@ -165,3 +164,12 @@ jobs:
       # leg only: BIC on *.workers.dev cannot be turned off.
       - name: Probe stdlib User-Agents
         run: scripts/release/ua-ban-probe.sh "$SWEEP_BASE_URL"
+
+      # A client treats any failure of this signal as no signal, so nothing
+      # else reports a broken one. No retries, because no deploy is propagating
+      # here. It still runs when an earlier probe in this leg fails.
+      - name: Smoke web-audit version signal
+        if: ${{ !cancelled() }}
+        env:
+          SMOKE_RETRIES: '0'
+        run: scripts/smoke-web-audit-version.sh "$SWEEP_BASE_URL"

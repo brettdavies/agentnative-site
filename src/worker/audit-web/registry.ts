@@ -5,6 +5,8 @@
 // through env.ASSETS.fetch which bypasses the interceptor by not
 // re-entering dispatch.
 
+import { FINGERPRINT_PREFIX_LENGTH, isFingerprintPrefix } from '../../shared/web-audit-contract';
+
 export type WebCheckKeyword = 'must' | 'should' | 'may';
 export type WebCheckTier = 'required' | 'recommended' | 'optional';
 export type WebCheckHandler =
@@ -20,7 +22,8 @@ export type WebCheckHandler =
   | 'llms-txt-quality'
   | 'api-hygiene'
   | 'protected-resource'
-  | 'server-card';
+  | 'server-card'
+  | 'ard-manifest';
 
 /** Declared audit site type (the entry-point argument). */
 export type WebSiteType = 'content' | 'api';
@@ -93,8 +96,10 @@ export interface McpLaneSpec {
 }
 
 export interface WebAuditDiscoveryConfig {
-  /** The AI catalog whose MCP server-card entries discovery reads first. */
-  ai_catalog: string;
+  /** Where ARD v0.91 publishes a domain's manifest, whose MCP server-card entries discovery reads first. */
+  ard: string;
+  /** The location ARD's predecessor specified, read when `ard` holds no manifest. */
+  ard_legacy: string;
   /** Appended to a streamable-HTTP endpoint to locate that endpoint's own server card. */
   card_suffix: string;
   well_known: string[];
@@ -145,7 +150,7 @@ export function resetWebAuditRegistryCacheForTests(): void {
  * changes the follow policy without touching the registry still reflows the
  * curated seeds; raise it with any such change.
  */
-export const FOLLOW_POLICY_VERSION = 1;
+export const FOLLOW_POLICY_VERSION = 2;
 
 /**
  * Registry fields no stored scorecard depends on.
@@ -188,9 +193,6 @@ export async function registryFingerprint(
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const FINGERPRINT_PREFIX_LENGTH = 12;
-const FINGERPRINT_PREFIX_RE = /^[0-9a-f]{12}$/;
-
 /** The part of a fingerprint a scorecard records: its first 12 characters. */
 export function fingerprintPrefix(fingerprint: string): string {
   return fingerprint.slice(0, FINGERPRINT_PREFIX_LENGTH);
@@ -202,9 +204,7 @@ export async function registryFingerprintPrefix(registry: WebAuditRegistry): Pro
 }
 
 /** Whether `value` is a recorded fingerprint prefix; anything else reads as an unknown registry version. */
-export function isRegistryFingerprintPrefix(value: unknown): value is string {
-  return typeof value === 'string' && FINGERPRINT_PREFIX_RE.test(value);
-}
+export const isRegistryFingerprintPrefix = isFingerprintPrefix;
 
 /**
  * `scorecard` with the prefix of the registry it was scored under. Every

@@ -42,11 +42,11 @@ Two gates sit in front of the audit and shape how you reach it per environment:
 
 - **Turnstile.** Production verifies a real Turnstile token, which you cannot mint from a script. Staging uses the
   Cloudflare always-passes test secret, so any string works (`"turnstile_token": "x"`).
-- **SSRF.** `src/worker/audit-web/ssrf.ts` blocks loopback, RFC1918, link-local, and `localhost`/`*.internal`. You
-  **cannot** audit a local `bun run dev` server (`http://localhost:8787`) through the endpoint; the root fetch is
-  rejected, and the refusal names `anc web <host>`, which audits a local host that serves HTTPS from your own network.
-  `bun run dev` serves plain HTTP, so `anc web` reads it as unreachable until TLS sits in front of it. The target must be
-  a public host.
+- **SSRF.** `src/worker/audit-web/ssrf.ts` blocks loopback, RFC1918, link-local, `localhost`/`*.internal`, and
+  single-label hostnames (no dot). You **cannot** audit a local `bun run dev` server (`http://localhost:8787`) through
+  the endpoint; the root fetch is rejected, and the refusal names `anc web <host>`, which audits a local host that
+  serves HTTPS from your own network. `bun run dev` serves plain HTTP, so `anc web` reads it as unreachable until TLS
+  sits in front of it. The target must be a public host.
 
 ### Quick check: the working-tree engine (`scripts/web-audit/run.sh`)
 
@@ -203,11 +203,11 @@ The two lanes disagree on what an absent switch means, and the disagreement is d
 in KV where an absent key is the normal steady state, while the website lane's lives in `wrangler.jsonc` vars where an
 absent value means the deploy forgot it.
 
-| Switch                     | Lane | Absent means | Set to `"true"` means | Reaches                                     |
-| -------------------------- | ---- | ------------ | --------------------- | ------------------------------------------- |
-| `MCP_LIVE_SCORING_ENABLED` | CLI  | disabled     | enabled               | `score_cli`; the read tier stays alive      |
-| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website` and the endpoint's web lane |
-| `MCP_ENABLED`              | both | disabled     | enabled               | the whole MCP surface                       |
+| Switch                     | Lane | Absent means | Set to `"true"` means | Reaches                                                                    |
+| -------------------------- | ---- | ------------ | --------------------- | -------------------------------------------------------------------------- |
+| `MCP_LIVE_SCORING_ENABLED` | CLI  | disabled     | enabled               | `score_cli`; the read tier stays alive                                     |
+| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website`, `set_website_public_listing`, and the endpoint's web lane |
+| `MCP_ENABLED`              | both | disabled     | enabled               | the whole MCP surface                                                      |
 
 A missing binding, as opposed to a missing value, fails closed on both lanes. Flipping any of them off leaves every
 cached result readable: the read tiers and the result route never consult a switch, so a disabled lane serves what it
@@ -260,11 +260,20 @@ summary line to Workers Logs (`observability.enabled` with 100% head sampling in
   `memo_retained_bytes` (body bytes kept against the 8 MiB per-audit cap, counting an answer a better one replaced),
   `memo_bodies_retained`, `memo_largest_body_bytes`, `memo_bodies_over_body_cap` and `memo_bodies_over_total_cap`
   (bodies not kept for being over 1 MiB, or for arriving after the audit spent its total), and `memo_reads_open` (body
-  reads still running whose bytes are not counted yet). A nonzero `memo_bodies_over_total_cap` means the audit spent
-  its cap: a later caller that needs one of those bodies sends its request again.
+  reads still running whose bytes are not counted yet). A nonzero `memo_bodies_over_total_cap` means the audit spent its
+  cap: a later caller that needs one of those bodies sends its request again.
 - `scope: web-audit.error`: the engine or stream task threw; carries the target, surface, and message.
 
 Query them in the dashboard under Workers & Pages -> agentnative-site -> Logs, filtering on the `scope` field.
+
+A listing change is not an audit and writes no `web-audit.run` line. `set_website_public_listing` writes one
+`scope: web-listing.change` record for each change it applies, once the new value is stored: `target` (the resolved host
+whose stored listing changed, so `www.<domain>` folded onto `<domain>` logs `<domain>`), `public_listing` (the value now
+stored), and `surface` (`mcp`). A call that finds the value already stored, a curated site, a refusal, and a change that
+fails to save write no such record; the request's `mcp.request` line (`name: set_website_public_listing`) records the
+call and its transport outcome, not the tool's answer. The browser form's listing-only change logs an `audit.request`
+row with `outcome: patched`, keyed on the requested host and also written when the re-read finds the value already
+stored, so a count of every listing-only change reads both and its browser side can run slightly high.
 
 ### The declared-domain budget
 
@@ -317,9 +326,9 @@ A target behind a bot-blocking CDN produces one of two log signatures:
 - `terminal: "unreachable"`: nothing (root fetch or discovery probe) returned an HTTP status. The engine ends the run
   without caching, the page and tool report the target as unreachable. The CDN tarpits datacenter clients.
 
-A root served over plain HTTP, or one that redirects to HTTP, also ends `unreachable`, right after the root fetch,
-with the reason `<target> redirects to http, and anc sends no plaintext request.` (or `is not https`). anc never takes
-that hop, so the site has to serve its root over HTTPS before it can be scored; a stored or board score stays as it was.
+A root served over plain HTTP, or one that redirects to HTTP, also ends `unreachable`, right after the root fetch, with
+the reason `<target> redirects to http, and anc sends no plaintext request.` (or `is not https`). anc never takes that
+hop, so the site has to serve its root over HTTPS before it can be scored; a stored or board score stays as it was.
 
 Probes identify themselves with the `anc-web-audit/1.0` User-Agent (`AUDIT_USER_AGENT` in
 `src/worker/audit-web/ssrf.ts`), which several CDNs treat more leniently than UA-less requests. Do not change it to
@@ -328,24 +337,64 @@ cannot honestly reach.
 
 ## Failure notifications
 
-`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool), deduplicated to one
-email per alert key per hour through `SCORE_KV`. It is a no-op until provisioned; the code and wiring ship dormant.
+`src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
+production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
+same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
+Alerts go from `ALERT_SENDER_EMAIL` to `OPERATOR_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, the contact
+`/.well-known/security.txt` publishes. An environment without the binding gets `unprovisioned` from `notifyFailure`, and
+its failures show only in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake
+check.
 
-To provision (Cloudflare Email Service, Email Sending beta, Workers Paid):
+Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
 2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
    destination addresses is free on all plans.
-3. Add the binding and addresses to `wrangler.jsonc` (staging first, then top-level at promotion):
+3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
+   `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
+   the staging block; the top-level block reaches production with the next release.
 
    ```jsonc
-   "send_email": [{ "name": "EMAIL" }],
-   "vars": { "ALERT_EMAIL_FROM": "alerts@<zone>", "ALERT_EMAIL_TO": "<verified destination>" }
+   "send_email": [{ "name": "EMAIL" }]
    ```
 
-4. Deploy and confirm with a forced failure on staging; expect one email and a `deduped` outcome on an immediate second
-   failure.
+4. Confirm each environment after its first deploy with the binding, without forcing an audit failure:
+   - Read-only binding check: the deployed version lists the `EMAIL` `send_email` binding
+     (`bun x wrangler versions view <version-id> --env staging`; production takes no `--env`).
+   - One test send from the module's sender to its contact address through the Email Sending REST API. It exercises the
+     domain, the sender, and the recipient without running the Worker.
+   - On the first real alert: an `alert:<key>` entry in that environment's `SCORE_KV`
+     (`bun x wrangler kv key list --binding SCORE_KV --prefix alert: --remote`, plus `--env staging` there), expiring an
+     hour after the email went out, and the message in the Email Sending activity log. A repeat failure within that hour
+     logs another `web-audit.error` and sends no second email.
 
-Until step 3 lands, `notifyFailure` returns `unprovisioned` and the only failure signal is `web-audit.error` in Workers
-Logs.
+   The `notifyFailure` tests in `tests/web-audit-observability.test.ts` cover the Worker's send and dedupe logic.
+
+### Audit notices
+
+On production the site also emails the operator once for each audit a visitor starts, through the audit form
+(`POST /api/score`), `score_cli`, or `audit_website`. An answer served from an existing scorecard before a run starts, a
+request that attaches to a run already in progress, and a rescore send nothing. Staging and local runs send nothing,
+and so does a run whose MCP client names itself `anc-mcp-smoke`, the name the live audit in
+`scripts/release/mcp-smoke.sh` declares. `src/worker/audit/notice.ts` holds these gates and writes the message.
+
+The [view tally](./sitewide-analytics.md#views-digest) counts the day's runs, keeping the current and previous UTC day.
+The cap is 100 emails a day: the first run over it sends one cap-reached email, and later runs that day are counted and
+send nothing. A run claims its number before it sends: one call adds it to the day's count and returns the new total, so
+runs that end together each get their own number and the cap holds. The next views digest reports how many audits sent
+no email.
+
+Each started run writes one `notify.audit-run` record to Workers Logs with `lane`, `surface`, `target`, `result`
+(`fresh`, `cached`, or how the run ended), `day_count` (null when the run was not counted), and `outcome`:
+
+| `outcome`             | What happened                                                       |
+| --------------------- | ------------------------------------------------------------------- |
+| `sent`                | the email went out                                                  |
+| `send_failed`         | the binding refused the message; `notify.send_failed` has the error |
+| `cap_notice`          | the run was the first over the cap and sent the cap-reached email   |
+| `capped`              | over the cap: counted, nothing sent                                 |
+| `counter_unavailable` | no `VIEW_TALLY`, or the claim failed, so nothing was sent           |
+| `unprovisioned`       | no `EMAIL` binding                                                  |
+| `skipped_environment` | not production                                                      |
+| `skipped_site_run`    | the release smoke's run                                             |

@@ -49,19 +49,16 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build dates each page from git history and refuses a shallow clone.
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
 
-      - name: Cache bun install cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
-
+      # Uncached: the install takes 3.4 to 3.8 s from the registry. Restoring the bun install cache took 13 to 14 s
+      # before the install, and 4 s for a fresh cache holding only the current lockfile's packages.
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -159,7 +156,7 @@ jobs:
           fi
           fail=0
 
-          if echo "$images" | grep -qE "anc-sandbox[[:space:]]+${prod_tag}\b"; then
+          if grep -qE "anc-sandbox[[:space:]]+${prod_tag}\b" <<<"$images"; then
             echo "verified: top-level pin anc-sandbox:${prod_tag} is in the CF managed registry"
           else
             echo "::error::top-level pin anc-sandbox:${prod_tag} not found in CF managed registry"
@@ -169,7 +166,7 @@ jobs:
 
           if [ "$prod_tag" = "$stg_tag" ]; then
             echo "verified: env.staging pin equals top-level pin (lockstep)"
-          elif echo "$images" | grep -qE "anc-sandbox[[:space:]]+${stg_tag}\b"; then
+          elif grep -qE "anc-sandbox[[:space:]]+${stg_tag}\b" <<<"$images"; then
             echo "verified: env.staging pin anc-sandbox:${stg_tag} is in the CF managed registry"
           else
             echo "::error::env.staging pin anc-sandbox:${stg_tag} not found in CF managed registry"

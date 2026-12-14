@@ -1,0 +1,153 @@
+# Measures anc.dev's search presence after each production release and every
+# Monday, and sends a release's new and changed pages to IndexNow.
+# Runbook: docs/runbooks/search-presence-monitor.md
+
+name: search-presence-monitor
+
+run-name: >-
+  search-presence ${{ github.event_name == 'workflow_run' && format('release {0}', github.event.workflow_run.head_sha)
+  || inputs.mode == 'release' && format('release {0}', inputs.sha || 'newest') || 'weekly' }}
+
+on:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+    branches: [main]
+  schedule:
+    # Off the hour, where GitHub delays and drops fewer scheduled runs.
+    - cron: '37 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: release serves one production deployment; weekly measures and sends nothing
+        type: choice
+        options: [release, weekly]
+        default: weekly
+      sha:
+        description: 'release only: full commit of the deployment to record (empty: newest); what is sent is what is live'
+        type: string
+        default: ''
+      dry_run:
+        description: 'release only: report what would be sent and send nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+
+jobs:
+  monitor:
+    name: monitor
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: search-presence
+    # On the job, so a run the guard above skips never takes the queued run's place.
+    concurrency:
+      group: search-presence-monitor-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Check out the search-presence skill
+        id: skill
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: brettdavies/agent-skills
+          ref: main
+          path: agent-skills
+          sparse-checkout: search-presence
+          token: ${{ secrets.SEARCH_PRESENCE_SKILL_TOKEN }}
+          persist-credentials: false
+
+      - name: Say what to fix when the skill checkout fails
+        if: failure() && steps.skill.outcome == 'failure'
+        run: |
+          # shellcheck disable=SC2088 # printed for a person to paste, so the tilde stays
+          read_field='~/.claude/skills/1password/scripts/read_field.sh'
+          item='"GitHub Token - search-presence skill read (agent-skills)"'
+          set_it="$read_field $item credential | gh secret set SEARCH_PRESENCE_SKILL_TOKEN --env search-presence --repo brettdavies/agentnative-site"
+          docs='https://github.com/brettdavies/agentnative-site/blob/main/docs/runbooks/search-presence-monitor.md#skill-checkout-failed'
+          echo "::error title=skill-checkout-failed::agent-skills did not check out, most often because SEARCH_PRESENCE_SKILL_TOKEN is empty, expired, or no longer reads it. The checkout step's log has the error. To set the token again: $set_it ($docs)"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.17"
+          enable-cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+          no-cache: true
+
+      - name: Monitor
+        id: monitor
+        timeout-minutes: 105
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+          SKILL_DIR: ${{ github.workspace }}/agent-skills/search-presence
+          SEARCH_PRESENCE_STATE_DIR: ${{ runner.temp }}/search-presence-state
+          # The skill's scripts resolve their dependency from PyPI with keys in
+          # their environment and no lockfile; this date moves only by review.
+          UV_EXCLUDE_NEWER: "2026-12-10T00:00:00Z"
+          # anc.dev's zone has Crawler Hints on. Change this when that setting changes.
+          CRAWLER_HINTS: "on"
+          BING_WEBMASTER_API_KEY: ${{ secrets.BING_WEBMASTER_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          case "$EVENT_NAME" in
+            workflow_run) args=(release --deploy-run "$DEPLOY_RUN_ID" --apply) ;;
+            schedule) args=(weekly) ;;
+            workflow_dispatch)
+              # Passed as given: the script refuses an input its mode does not take.
+              args=("$INPUT_MODE")
+              if [ -n "$INPUT_SHA" ]; then args+=(--sha "$INPUT_SHA"); fi
+              if [ "$INPUT_DRY_RUN" = false ]; then args+=(--apply); fi
+              ;;
+            *)
+              echo "::error::no run is defined for the $EVENT_NAME event"
+              exit 2
+              ;;
+          esac
+          bun scripts/search-presence/monitor.ts "${args[@]}" --out "$RUNNER_TEMP/search-presence-out" --json
+
+      # Both uploads wait for `scrubbed`: the monitor writes it after rewriting
+      # every secret out of both directories, which a killed step never does.
+      - name: Save the state for the next run
+        # Only once the monitor says the state is in place, so a failed restore
+        # never replaces good state with an empty directory.
+        if: always() && steps.monitor.outputs.state != '' && steps.monitor.outputs.scrubbed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: search-presence-state
+          path: ${{ runner.temp }}/search-presence-state
+          retention-days: 90
+          overwrite: true
+
+      - name: Upload the report
+        if: always() && steps.monitor.outputs.scrubbed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: search-presence-report
+          path: ${{ runner.temp }}/search-presence-out
+          retention-days: 90
+          overwrite: true

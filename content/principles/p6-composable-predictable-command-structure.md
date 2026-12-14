@@ -21,6 +21,10 @@ tool a building block rather than a dead end.
 
 ## Requirements
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - SIGPIPE is handled so that piping to `head`, `tail`, or any tool that closes the pipe early does not crash the
@@ -38,8 +42,9 @@ tool a building block rather than a dead end.
   suppressed automatically.
 - Shell completions available via a `completions` subcommand (clap_complete in Rust; equivalents elsewhere). This is a
   Tier 1 meta-command: it works without config, auth, or network.
-- *(Applies when: CLI makes network calls.)* A `--timeout` flag with a sensible default (30 seconds). Agents operating
-  under their own time budgets need to fail fast rather than block on a slow upstream.
+- *(Applies when: CLI makes network calls.)* A `--timeout` flag, or a documented equivalent (`--deadline`,
+  `--max-time`), with a sensible default (30 seconds). Agents operating under their own time budgets need to fail fast
+  rather than block on a slow upstream.
 - *(Applies when: CLI invokes a pager for output.)* Support `--no-pager` or respect `PAGER=""`. Pagers block headless
   execution indefinitely.
 - *(Applies when: CLI uses subcommands.)* Agentic flags (`--output`, `--quiet`, `--no-interactive`, `--timeout`)
@@ -89,7 +94,7 @@ tool a building block rather than a dead end.
 - A `completions` command that requires auth or config to run.
 - No stdin support on commands where piped input is a natural use case.
 
-Measured by audit IDs `p6-sigpipe`, `p6-sigterm`, `p6-no-color-behavioral`, `p6-no-color`, `p6-completions`,
-`p6-timeout`, `p6-no-pager-behavioral`, `p6-no-pager`, `p6-global-flags`, `p6-stdin-input`, `p6-consistent-naming`,
-`p6-subcommand-operations`, `p6-color-flag`, `p6-standard-names`, `p6-dependencies`. Run `anc audit --principle 6 .`
-against the CLI under test to see each.
+Measured by audit IDs `p6-sigpipe`, `p6-sigterm`, `p6-no-color-behavioral`, `p6-no-color`, `p1-tty-detection-source`,
+`p6-completions`, `p6-timeout`, `p6-no-pager-behavioral`, `p6-no-pager`, `p6-global-flags`, `p6-stdin-input`,
+`p6-consistent-naming`, `p6-subcommand-operations`, `p6-color-flag`, `p6-standard-names`, `p6-dependencies`. Run
+`anc audit --principle 6 .` against the CLI under test to see each.

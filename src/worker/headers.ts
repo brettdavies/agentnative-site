@@ -10,6 +10,11 @@ import {
   splitRepresentation,
 } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import {
+  isSkillArchivePath,
+  isSkillVersionPointerPath,
+  SKILL_ARCHIVE_MEDIA_TYPE,
+} from '../shared/skill-package-routes';
 import { homeTag, resultTag } from './audit-web/hit-min-tags';
 
 // Response-header policy for the agentnative-site Worker.
@@ -30,6 +35,17 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //   twin, negotiated md)  on the HTML page and both markdown forms, byte-equal
 //                          to the page's <head> alternates. JSON carries none.
 //
+//   Validators            A Worker-built 200 markdown response or result
+//   (validators.ts)       JSON without no-store: ETag "<32 hex of
+//                          SHA-256(body)>", set in serveSite. HTML: none.
+//                          Static assets keep the binding's tag. The
+//                          gateway strips If-None-Match before the cache
+//                          and answers a match with 304. No Last-Modified.
+//
+//   Every https response  Strict-Transport-Security: max-age=31536000
+//   but loopback          (no includeSubDomains, no preload)
+//   (gateway fetch)
+//
 //   Cache classes (P4). applyHeaders is the only writer of Cache-Tag and
 //   class TTL. Upstream Cache-Tag is discarded. A route that knows more
 //   than the path does (the result route: a curated slug vs a live binary)
@@ -38,7 +54,7 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //
 //   HIT-1d (bake-at-build HTML/markdown,  Cache-Control: public, max-age=300,
 //   curated /score/<slug> pages, bare     stale-while-revalidate=60
-//   /audit)                               (no s-maxage — that re-arms the
+//   /audit, the web-audit version signal) (no s-maxage — that re-arms the
 //                                         custom-domain zone HIT that stripped
 //                                         Vary)
 //                                         Cloudflare-CDN-Cache-Control:
@@ -87,6 +103,17 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //                          CORS is the functional requirement: the badge
 //                          surface (/badge/<tool>.svg) is meant to be
 //                          embedded in third-party READMEs cross-origin.
+//
+//   Skill archive          Content-Type: application/gzip, no Content-Encoding
+//   (/.well-known/agent-   Access-Control-Allow-Origin: *
+//   skills/agent-native-   X-Robots-Tag: noindex
+//   cli/<version>.tar.gz)  Cache-Control: public, max-age=31536000, immutable
+//                          (One representation: no Link rel=alternate, no
+//                          X-Llms-Txt, no Vary.)
+//
+//   Skill version pointer  Content-Type: text/plain; charset=utf-8
+//   (…/agent-native-cli/   Access-Control-Allow-Origin: *, X-Robots-Tag: noindex
+//   VERSION)               Path-keyed short cache, never rewritten to a twin.
 //
 //   Staging guard          X-Robots-Tag: noindex on every response whose
 //                          Host ends with `.workers.dev`. Added LAST so it
@@ -265,7 +292,14 @@ function isUntwinnedSource(pathname: string): boolean {
 
 /** True when the path is one representation: never rewritten to a `.md` twin. */
 function isSingleRepresentation(pathname: string): boolean {
-  return isJson(pathname) || isSvg(pathname) || isHashedAsset(pathname) || isUntwinnedSource(pathname);
+  return (
+    isJson(pathname) ||
+    isSvg(pathname) ||
+    isHashedAsset(pathname) ||
+    isUntwinnedSource(pathname) ||
+    isSkillArchivePath(pathname) ||
+    isSkillVersionPointerPath(pathname)
+  );
 }
 
 /**
@@ -336,10 +370,17 @@ function classifyCacheClass(url: URL, linkPathname: string, status: number, serv
     if (served.klass === 'short' && !isRepresentationPinned(requestPathname)) return { klass: 'hit-1d' };
     return served;
   }
-  if (isHashedAsset(linkPathname) || isHashedAsset(requestPathname)) {
+  if (
+    isHashedAsset(linkPathname) ||
+    isHashedAsset(requestPathname) ||
+    isSkillArchivePath(linkPathname) ||
+    isSkillArchivePath(requestPathname)
+  ) {
     return { klass: 'immutable' };
   }
   if (
+    isSkillVersionPointerPath(linkPathname) ||
+    isSkillVersionPointerPath(requestPathname) ||
     isJson(linkPathname) ||
     isSvg(linkPathname) ||
     isUntwinnedSource(linkPathname) ||
@@ -354,6 +395,24 @@ function classifyCacheClass(url: URL, linkPathname: string, status: number, serv
   const tag = hitMinCacheTag(requestPathname);
   if (tag) return { klass: 'hit-min', tag };
   return { klass: 'hit-1d' };
+}
+
+const STRICT_TRANSPORT_SECURITY = 'max-age=31536000';
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Add `Strict-Transport-Security` to a response served over https. A browser
+ * ignores the header on an http response (RFC 6797 §8.1). A loopback host goes
+ * without it too: the policy covers every port of a host, so an https local
+ * check would otherwise pin every localhost dev server to https for a year.
+ */
+export function withTransportSecurity(request: Request, response: Response): Response {
+  const url = new URL(request.url);
+  if (url.protocol !== 'https:' || LOOPBACK_HOSTS.has(url.hostname)) return response;
+  const secured = new Response(response.body, response);
+  secured.headers.set('strict-transport-security', STRICT_TRANSPORT_SECURITY);
+  return secured;
 }
 
 /**
@@ -391,6 +450,22 @@ export function applyHeaders(response: Response, opts: ApplyHeadersOptions): Res
   } else if (isSvg(opts.pathname)) {
     headers.set('Content-Type', 'image/svg+xml; charset=utf-8');
     headers.set('Access-Control-Allow-Origin', '*');
+    headers.delete('Vary');
+  } else if (isSkillArchivePath(opts.pathname)) {
+    // A Content-Encoding here would let a client or the edge inflate the
+    // archive in transit, and the digest check then reads different bytes.
+    // The media type names the archive bytes, so an error body keeps its own.
+    if (response.status < 400) headers.set('Content-Type', SKILL_ARCHIVE_MEDIA_TYPE);
+    headers.delete('Content-Encoding');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('X-Robots-Tag', 'noindex');
+    headers.delete('Link');
+    headers.delete('Vary');
+  } else if (isSkillVersionPointerPath(opts.pathname)) {
+    headers.set('Content-Type', 'text/plain; charset=utf-8');
+    headers.set('Access-Control-Allow-Origin', '*');
+    headers.set('X-Robots-Tag', 'noindex');
+    headers.delete('Link');
     headers.delete('Vary');
   } else if (isHashedAsset(opts.pathname)) {
     headers.delete('Vary');

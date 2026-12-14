@@ -4,9 +4,9 @@
 #
 #   1. server-card: protocolVersion=2026-07-28, mcp_endpoint points at {base}/mcp
 #   2. legacy-initialize: client 2025-06-18, instructions mention 2026-07-28
-#   3. legacy-tools-list: 13 tools with core names
+#   3. legacy-tools-list: 14 tools with core names
 #   4. legacy-get-scorecard: registry hit on curated slug ripgrep
-#   5. modern-tools-list: _meta + headers, ttlMs=3600000, cacheScope=public
+#   5. modern-tools-list: _meta + headers, ttlMs=300000, cacheScope=public
 #   6. modern-get-scorecard: hit on ripgrep + miss on unknown slug
 #   7. malformed-body: non-JSON POST answers HTTP 400 + JSON-RPC -32700
 #
@@ -59,11 +59,13 @@
 #                          a colored summary line instead.
 #
 # Auth (optional, env-driven):
-#   When CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are both set in the
-#   environment, the script attaches CF Access service-token headers to every
-#   curl invocation. This makes the same suite usable against CF-Access-gated
-#   surfaces (staging) without changing the call shape. Unset env -> no headers
-#   (local wrangler dev, prod anc.dev).
+#   When CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are both set, the script
+#   attaches CF Access service-token headers to every curl invocation. This makes
+#   the same suite usable against CF-Access-gated surfaces (staging) without
+#   changing the call shape. Unset -> no headers (local wrangler dev, prod anc.dev).
+#   The orchestrators hand the values to this script on a pipe; run with them
+#   exported, it restarts itself with them on a pipe, with one notice line on
+#   stderr, so no child reads them from /proc/<pid>/environ.
 #
 # Exit codes:
 #   0 = all gates passed (or skipped)
@@ -74,13 +76,39 @@
 #   - curl, jq on PATH
 
 set -uo pipefail
-
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-readonly REPO_ROOT
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
+{ set +ax; } 2>/dev/null
+# A name the caller exports stays exported when assigned, and this one holds the token.
+export -n ACCESS_HEADERS
 
 # Shared output helpers, gate counters, dependency checks ------------------
+#
+# _lib.sh comes first, by parameter expansion rather than dirname: it reads the
+# token from the pipe the orchestrator gave this script, or restarts this script
+# with one when the token is exported, and no child may start before that.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
+# shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
+. "$RELEASE_DIR/_lib.sh"
+declare -F take_access_token >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
 
-. "$REPO_ROOT/scripts/release/_lib.sh"
+# Held in this shell alone, as curl config lines, and unset before the first child.
+ACCESS_HEADERS=""
+if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
+  printf -v ACCESS_HEADERS 'header = "CF-Access-Client-Id: %s"\nheader = "CF-Access-Client-Secret: %s"\n' \
+    "$CF_ACCESS_CLIENT_ID" "$CF_ACCESS_CLIENT_SECRET"
+fi
+unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
+readonly REPO_ROOT
 
 # Modern-era _meta envelope (embedded in JSON-RPC params). -----------------
 
@@ -99,8 +127,8 @@ CORE_ONLY=0
 # the sandbox correctly returns chain_resolved_no_binary_produced for them.
 readonly MCP_BINARY_ALLOWLIST=(figlet prettier tsx nodemon npm-check-updates)
 
-# Hostnames considered "prod" for the --full-cache-coverage refusal rule. Grow
-# this list if additional production surfaces are added.
+# Hostnames considered "prod", for the --full-cache-coverage refusal rule and for dropping
+# Access credentials. Grow this list if additional production surfaces are added.
 readonly MCP_PROD_HOSTS=(anc.dev www.anc.dev)
 
 usage() {
@@ -169,34 +197,37 @@ if ! in_allowlist "$MCP_BINARY"; then
   exit 2
 fi
 
+base_host=$(printf '%s' "$BASE_URL" | sed -E 's|^[a-zA-Z]+://||; s|/.*$||; s|^.*@||; s|:.*$||; s|\.$||' | tr '[:upper:]' '[:lower:]')
+target_is_prod=0
+for prod_host in "${MCP_PROD_HOSTS[@]}"; do
+  [[ "$base_host" == "$prod_host" ]] && target_is_prod=1
+done
+
 # Refuse --full-cache-coverage against prod surfaces. The script-side hostname
 # match is the first layer; the second layer is the Worker-side gating
 # (MCP_CACHE_BYPASS_ALLOWED env var bound only on staging), so even if a caller
 # bypasses the script and forges `bypass_cache: true` against prod the Worker
 # silently ignores it.
-if [[ "$FULL_CACHE_COVERAGE" -eq 1 ]]; then
-  base_host=$(printf '%s' "$BASE_URL" | sed -E 's|^[a-z]+://||; s|/.*$||; s|:.*$||')
-  for prod_host in "${MCP_PROD_HOSTS[@]}"; do
-    if [[ "$base_host" == "$prod_host" ]]; then
-      echo "--full-cache-coverage is refused against prod ($base_host)." >&2
-      echo "Prod runs accept live-cache; the cache-miss-via-bypass leg requires" >&2
-      echo "MCP_CACHE_BYPASS_ALLOWED bound at the Worker, which is staging-only." >&2
-      exit 2
-    fi
-  done
+if [[ "$FULL_CACHE_COVERAGE" -eq 1 && "$target_is_prod" -eq 1 ]]; then
+  echo "--full-cache-coverage is refused against prod ($base_host)." >&2
+  echo "Prod runs accept live-cache; the cache-miss-via-bypass leg requires" >&2
+  echo "MCP_CACHE_BYPASS_ALLOWED bound at the Worker, which is staging-only." >&2
+  exit 2
 fi
 
-# Response capture dir and auth headers (optional). Staged into a mode-600 curl
-# config file when both CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are
-# present; every curl invocation passes `-K "$CF_CONFIG"`.
+# Production sits behind no Access, so credentials exported for staging must not reach it.
+[[ "$target_is_prod" -eq 1 ]] && ACCESS_HEADERS=""
+
 OUT="$(mktemp -d)"
-CF_CONFIG="$(mktemp)"
-chmod 600 "$CF_CONFIG"
-trap 'rm -rf "$OUT" "$CF_CONFIG"' EXIT
-if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
-  printf 'header = "CF-Access-Client-Id: %s"\n' "$CF_ACCESS_CLIENT_ID" >>"$CF_CONFIG"
-  printf 'header = "CF-Access-Client-Secret: %s"\n' "$CF_ACCESS_CLIENT_SECRET" >>"$CF_CONFIG"
-fi
+trap 'rm -rf "$OUT"' EXIT
+
+# Handed to curl through a process substitution, because an EXIT trap cannot clean up a
+# file after a SIGKILL, and config lines never reach argv. An empty config is a no-op. -q
+# comes first so curl reads no .curlrc, whose options can turn redirect following back
+# on.
+ecurl() {
+  curl -q -K <(printf '%s' "$ACCESS_HEADERS") "$@"
+}
 
 emit_summary_or_result() {
   if [[ -n "$RESULT_FILE" ]]; then
@@ -223,7 +254,7 @@ report() {
 
 run_check_1_server_card() {
   local http_code protocol endpoint
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/1-card.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/1-card.json" -m 15 \
     "${BASE_URL}/.well-known/mcp/server-card.json" 2>/dev/null || echo "000")
   protocol=$(jq -r '.protocolVersion // empty' "$OUT/1-card.json" 2>/dev/null || true)
   endpoint=$(jq -r '.mcp_endpoint // empty' "$OUT/1-card.json" 2>/dev/null || true)
@@ -242,7 +273,7 @@ run_check_1_server_card() {
 
 run_check_2_legacy_initialize() {
   local http_code server instructions
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/2-init.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/2-init.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"anc-mcp-smoke","version":"0"}}}' \
     "${BASE_URL}/mcp" 2>/dev/null || echo "000")
@@ -263,7 +294,7 @@ run_check_2_legacy_initialize() {
 
 run_check_3_legacy_tools_list() {
   local http_code tool_count missing=() name
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/3-tools-list.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/3-tools-list.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     "${BASE_URL}/mcp" 2>/dev/null || echo "000")
@@ -279,8 +310,8 @@ run_check_3_legacy_tools_list() {
     report 3 legacy-tools-list no "HTTP 503 (MCP_ENABLED off?)"
     return
   fi
-  if [[ "$http_code" == "200" && "$tool_count" == "13" && ${#missing[@]} -eq 0 ]]; then
-    report 3 legacy-tools-list ok "13 tools, core names present"
+  if [[ "$http_code" == "200" && "$tool_count" == "14" && ${#missing[@]} -eq 0 ]]; then
+    report 3 legacy-tools-list ok "14 tools, core names present"
   else
     report 3 legacy-tools-list no "http=$http_code count=$tool_count missing=${missing[*]:-none}"
   fi
@@ -288,7 +319,7 @@ run_check_3_legacy_tools_list() {
 
 run_check_4_legacy_get_scorecard() {
   local http_code inner tier has_scorecard
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/4-get-scorecard.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/4-get-scorecard.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_scorecard","arguments":{"slug":"ripgrep"}}}' \
     "${BASE_URL}/mcp" 2>/dev/null || echo "000")
@@ -309,7 +340,7 @@ run_check_4_legacy_get_scorecard() {
 
 run_check_5_modern_tools_list() {
   local http_code tool_count ttl cache_scope
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/5-modern-list.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/5-modern-list.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/list\",\"params\":{$META}}" \
@@ -324,16 +355,16 @@ run_check_5_modern_tools_list() {
     report 5 modern-tools-list no "HTTP 503 (MCP_ENABLED off?)"
     return
   fi
-  if [[ "$http_code" == "200" && "$tool_count" == "13" && "$ttl" == "3600000" && "$cache_scope" == "public" ]]; then
-    report 5 modern-tools-list ok "13 tools ttlMs=$ttl cacheScope=$cache_scope"
+  if [[ "$http_code" == "200" && "$tool_count" == "14" && "$ttl" == "300000" && "$cache_scope" == "public" ]]; then
+    report 5 modern-tools-list ok "14 tools ttlMs=$ttl cacheScope=$cache_scope"
   else
-    report 5 modern-tools-list no "http=$http_code count=$tool_count ttlMs=$ttl cacheScope=$cache_scope"
+    report 5 modern-tools-list no "http=$http_code count=$tool_count ttlMs=$ttl cacheScope=$cache_scope (want http=200 count=14 ttlMs=300000 cacheScope=public)"
   fi
 }
 
 run_check_6_modern_get_scorecard() {
   local http_hit http_miss inner_hit inner_miss tier has_sc found hit_ok miss_ok
-  http_hit=$(curl -sS -w '%{http_code}' -o "$OUT/6-modern-hit.json" -K "$CF_CONFIG" -m 15 \
+  http_hit=$(ecurl -sS -w '%{http_code}' -o "$OUT/6-modern-hit.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/call' -H 'Mcp-Name: get_scorecard' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"get_scorecard\",\"arguments\":{\"slug\":\"ripgrep\"},$META}}" \
@@ -342,7 +373,7 @@ run_check_6_modern_get_scorecard() {
   tier=$(printf '%s' "$inner_hit" | jq -r '.tier // empty' 2>/dev/null || true)
   has_sc=$(printf '%s' "$inner_hit" | jq -r '.scorecard != null' 2>/dev/null || echo "false")
 
-  http_miss=$(curl -sS -w '%{http_code}' -o "$OUT/6-modern-miss.json" -K "$CF_CONFIG" -m 15 \
+  http_miss=$(ecurl -sS -w '%{http_code}' -o "$OUT/6-modern-miss.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/call' -H 'Mcp-Name: get_scorecard' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"get_scorecard\",\"arguments\":{\"github_url\":\"https://github.com/example/anc-smoke-no-scorecard\"},$META}}" \
@@ -381,7 +412,7 @@ run_check_6_modern_get_scorecard() {
 # it, so only a probe over real HTTP exercises this contract.
 run_check_7_malformed_body() {
   local http_code error_code
-  http_code=$(curl -sS -w '%{http_code}' -o "$OUT/7-malformed.json" -K "$CF_CONFIG" -m 15 \
+  http_code=$(ecurl -sS -w '%{http_code}' -o "$OUT/7-malformed.json" -m 15 \
     -H 'Content-Type: application/json' -H 'Accept: application/json' \
     --data-binary 'not json at all' \
     "${BASE_URL}/mcp" 2>/dev/null || echo "000")
@@ -407,7 +438,7 @@ symmetry_probe() {
   local tool=$1 extra=$2 filter
   filter=".tier // \"\""
   [[ -n "$extra" ]] && filter="$filter, (.${extra} // \"\")"
-  curl -fsSL -K "$CF_CONFIG" -m 15 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  ecurl -fsS -m 15 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"tools/call\",\"params\":{\"name\":\"${tool}\",\"arguments\":{\"slug\":\"ripgrep\"}}}" \
     "${BASE_URL}/mcp" 2>/dev/null \
     | jq -r '.result.content[0].text' 2>/dev/null \
@@ -457,8 +488,8 @@ do_score_cli_call() {
   local bypass_json=false
   [[ "$bypass" -eq 1 ]] && bypass_json=true
   local body
-  body=$(curl -fsSL -K "$CF_CONFIG" -m 60 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-    -d "{\"jsonrpc\":\"2.0\",\"id\":${rpc_id},\"method\":\"tools/call\",\"params\":{\"name\":\"score_cli\",\"arguments\":{\"install\":\"npm install -g ${MCP_BINARY}\",\"bypass_cache\":${bypass_json}}}}" \
+  body=$(ecurl -fsS -m 60 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d "{\"jsonrpc\":\"2.0\",\"id\":${rpc_id},\"method\":\"tools/call\",\"params\":{\"name\":\"score_cli\",\"clientInfo\":{\"name\":\"anc-mcp-smoke\",\"version\":\"0\"},\"arguments\":{\"install\":\"npm install -g ${MCP_BINARY}\",\"bypass_cache\":${bypass_json}}}}" \
     "${BASE_URL}/mcp" 2>/dev/null || true)
   SCORE_CLI_RAW=$body
   SCORE_CLI_RPC_ERR=$(printf '%s' "$body" | jq -r '.error.code // empty' 2>/dev/null || true)

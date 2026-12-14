@@ -23,6 +23,7 @@
 import type { Sandbox } from '@cloudflare/sandbox';
 import type { CliPhase } from '../../shared/audit-events';
 import type { GitCloneInstall, InstallSpec } from './discover-binary';
+import { scorecardShapeIssue } from './scorecard-shape';
 import { SDIST_TRUSTED_NAMES } from './sdist-allowlist';
 import { validBranchName } from './validate';
 
@@ -31,6 +32,57 @@ import { validBranchName } from './validate';
 // container session may reuse this DO instance for the next request).
 // Lives under /tmp so it's wiped by the container's tmpfs semantics.
 const CLONE_DEST = '/tmp/anc-clone-target';
+
+// Every install and audit runs as the image's anc-audit user. The wrapper
+// inherits the session environment and overrides only these variables, and
+// sets the working directory because the SDK session starts in /root.
+const AUDIT_UID = 1000;
+const AUDIT_HOME = '/home/anc-audit';
+const AUDIT_PREFIX = `${AUDIT_HOME}/.local`;
+const AUDIT_BIN = `${AUDIT_PREFIX}/bin`;
+const AUDITOR = '/usr/local/bin/anc';
+const EMPTY_REPO = '/opt/anc-empty';
+const ROOT_OWNED_PATH =
+  '/usr/local/bin:/usr/local/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin';
+const AUDIT_PATH = `${AUDIT_BIN}:${ROOT_OWNED_PATH}`;
+const DROP_TO_AUDIT_USER = `setpriv --reuid=${AUDIT_UID} --regid=${AUDIT_UID} --clear-groups --no-new-privs --bounding-set=-all --inh-caps=-all`;
+const INSTALL_PREFIX_ENV = [
+  `BUN_INSTALL=${AUDIT_PREFIX}`,
+  `UV_TOOL_BIN_DIR=${AUDIT_BIN}`,
+  `UV_TOOL_DIR=${AUDIT_HOME}/.local/share/uv/tools`,
+  `npm_config_prefix=${AUDIT_PREFIX}`,
+  'npm_config_ignore_scripts=true',
+  'PIP_USER=1',
+].join(' ');
+// Where a global install under each prefix above keeps a package's own files.
+const GLOBAL_PACKAGE_ROOT = {
+  npm: `${AUDIT_PREFIX}/lib/node_modules`,
+  bun: `${AUDIT_PREFIX}/install/global/node_modules`,
+} as const;
+// Without these, anc reads an .anc.toml from the audited package's own files.
+const COMMAND_AUDIT_CONFIG_ENV = `AGENTNATIVE_REPO=${EMPTY_REPO} AGENTNATIVE_HOME_CONFIG=/dev/null`;
+const AUDITOR_NOT_WRITABLE_CHECK = `${DROP_TO_AUDIT_USER} /usr/bin/test ! -w ${AUDITOR} -a ! -w /usr/local/bin`;
+
+function asAuditUser(path: string): string {
+  return `${DROP_TO_AUDIT_USER} env -C ${AUDIT_HOME} HOME=${AUDIT_HOME} PATH=${path}`;
+}
+
+// The install PATH holds root-owned directories only, so a package's own
+// `bash` or tool of the same name cannot run in place of the real one.
+function installCommand(command: string): string {
+  return `${asAuditUser(ROOT_OWNED_PATH)} ${INSTALL_PREFIX_ENV} /bin/bash -c ${shellQuote(command)}`;
+}
+
+// `env` resolves the program it starts on the PATH it was just given, so the
+// program is named absolutely whenever the audit user's directory is on it.
+function whichCommand(binary: string): string {
+  return `${asAuditUser(AUDIT_PATH)} /usr/bin/which ${shellQuote(binary)}`;
+}
+
+function auditorCommand(ancCommand: string, configEnv = ''): string {
+  const env = configEnv ? `${asAuditUser(AUDIT_PATH)} ${configEnv}` : asAuditUser(AUDIT_PATH);
+  return `unshare --net -- ${env} ${AUDITOR}${ancCommand.slice('anc'.length)}`;
+}
 
 // ---------------------------------------------------------------------------
 // Result + error types
@@ -80,9 +132,11 @@ export type ScoreErrorCode =
   | 'chain_resolved_no_binary_produced' // install succeeded but `which <binary>` missed.
   // Exec failure classes.
   | 'anc_version_unreadable' // anc --version returned no parseable version.
-  | 'anc_audit_failed' // anc audit returned non-zero AND no parseable JSON envelope.
+  | 'anc_audit_failed' // no parseable JSON envelope, or one that is not a scorecard.
   // Wall-clock.
-  | 'timeout';
+  | 'timeout'
+  // No container instance could be started for the run.
+  | 'sandbox_busy';
 
 // Marker tokens the direct-install command emits so the orchestrator can
 // classify shell-subshell failures into specific error details (Fix 3 —
@@ -95,6 +149,11 @@ export type ScoreErrorCode =
 const GATE_PREFIX = 'GATE:';
 const DETAILS_PREFIX = 'DETAILS:';
 const DETECTED_BINARY_PREFIX = 'DETECTED_BINARY=';
+
+// A direct install may not take this name, so an archive's own `anc` never
+// lands on the auditor's path.
+const AUDITOR_BINARY = 'anc';
+const RESERVED_NAME_NOTE = `The name ${AUDITOR_BINARY} is reserved.`;
 const SOURCE_SHA_PREFIX = 'SOURCE_SHA=';
 
 // ---------------------------------------------------------------------------
@@ -124,7 +183,7 @@ type _ContainerLikeShapeCheck = Sandbox extends ContainerLike ? true : never;
 const _shapeCheck: _ContainerLikeShapeCheck = true;
 void _shapeCheck;
 
-const TOTAL_TIMEOUT_MS = 60_000; // R7 — install + score combined.
+export const TOTAL_TIMEOUT_MS = 60_000; // R7 — install + score combined.
 const SHORT_EXEC_TIMEOUT_MS = 5_000; // `which`, `anc --version`.
 
 // Per-PM install-host allowlists. Only these hosts are reachable during
@@ -198,9 +257,14 @@ async function runScore(
     allowedHostnames: [...hosts],
   });
 
+  const writeCheck = await sandbox.exec(AUDITOR_NOT_WRITABLE_CHECK, { timeout: SHORT_EXEC_TIMEOUT_MS });
+  if (!writeCheck.success) {
+    throw new Error('audit user can write the auditor');
+  }
+
   phase('installing');
   const installStart = Date.now();
-  const installResult = await sandbox.exec(installCmd, { timeout: TOTAL_TIMEOUT_MS });
+  const installResult = await sandbox.exec(installCommand(installCmd), { timeout: TOTAL_TIMEOUT_MS });
   const installMs = Date.now() - installStart;
   if (!installResult.success) {
     // Gate-capture (Fix 3): direct-install commands emit `GATE:<step>` markers
@@ -235,9 +299,24 @@ async function runScore(
   // --command <binary>` invocation targets the file that actually got
   // installed. The detected name is the basename, character-validated
   // by the install command's filter before it lands here.
-  const detected = extractDetectedBinary(installResult.stdout);
-  if (detected) {
-    binary = detected;
+  if (spec.pm === 'npm' || spec.pm === 'bun') {
+    const declared = declaredBinary(spec.binary, extractDeclaredBinaries(installResult.stdout));
+    if (!declared.ok) {
+      return { ok: false, error: 'chain_resolved_no_binary_produced', details: declared.details };
+    }
+    binary = declared.binary;
+  } else {
+    const detected = extractDetectedBinary(installResult.stdout);
+    if (detected) {
+      binary = detected;
+    }
+  }
+  if (spec.pm === 'direct' && binary === AUDITOR_BINARY) {
+    return {
+      ok: false,
+      error: 'chain_resolved_no_binary_produced',
+      details: `Archive contains no binary named ${binary} that can be audited. ${RESERVED_NAME_NOTE}`,
+    };
   }
 
   // Git-clone source-scoped path: no binary on PATH to verify — `anc
@@ -251,8 +330,7 @@ async function runScore(
     // Verify the install produced a runnable binary on PATH. Catches the
     // pallets/click case (wheel installs cleanly, no console_scripts entry).
     phase('verifying');
-    const whichCmd = `which ${shellQuote(binary)}`;
-    const whichResult = await sandbox.exec(whichCmd, { timeout: SHORT_EXEC_TIMEOUT_MS });
+    const whichResult = await sandbox.exec(whichCommand(binary), { timeout: SHORT_EXEC_TIMEOUT_MS });
     if (!whichResult.success || !whichResult.stdout.trim()) {
       return { ok: false, error: 'chain_resolved_no_binary_produced', details: `binary=${binary}` };
     }
@@ -267,9 +345,9 @@ async function runScore(
   // Capture anc_version live from the running binary, never a build-time
   // constant — a cached scorecard must record the anc that actually
   // produced it so re-deployed sites don't lie about provenance.
-  const versionResult = await sandbox.exec('anc --version', { timeout: SHORT_EXEC_TIMEOUT_MS });
+  const versionResult = await sandbox.exec(auditorCommand('anc --version'), { timeout: SHORT_EXEC_TIMEOUT_MS });
   if (!versionResult.success) {
-    return { ok: false, error: 'anc_version_unreadable' };
+    return { ok: false, error: 'anc_version_unreadable', details: truncate(versionResult.stderr, 120) };
   }
   const ancVersion = parseAncVersion(versionResult.stdout);
   if (!ancVersion) {
@@ -297,7 +375,9 @@ async function runScore(
       : `anc audit --command ${shellQuote(binary)} --output json`;
   phase('auditing');
   const ancAuditStart = Date.now();
-  const auditResult = await sandbox.exec(ancAuditCmd, { timeout: TOTAL_TIMEOUT_MS });
+  const auditResult = await sandbox.exec(auditorCommand(ancAuditCmd, isSourceScoped ? '' : COMMAND_AUDIT_CONFIG_ENV), {
+    timeout: TOTAL_TIMEOUT_MS,
+  });
   const ancAuditMs = Date.now() - ancAuditStart;
 
   // anc emits a structured envelope on stdout even on non-zero exit when
@@ -314,6 +394,11 @@ async function runScore(
       };
     }
     return { ok: false, error: 'anc_audit_failed', details: 'anc returned non-JSON stdout' };
+  }
+
+  const shapeIssue = scorecardShapeIssue(scorecard);
+  if (shapeIssue !== null) {
+    return { ok: false, error: 'anc_audit_failed', details: `scorecard shape: ${shapeIssue}` };
   }
 
   return {
@@ -352,28 +437,27 @@ function installCommandFor(spec: InstallSpec): string | null {
       // lifecycle as npm. --no-summary cuts noise from the install
       // output that would otherwise pollute the truncated details
       // field on failure.
-      return `bun add -g --ignore-scripts ${shellQuote(spec.package)}`;
+      return withDeclaredBinaries(`bun add -g --ignore-scripts ${shellQuote(spec.package)}`, 'bun', spec.package);
     case 'uv':
       // Native uv (2026-05-18 rework — split from pm=pip). uv tool
       // install places the binary at $UV_TOOL_BIN_DIR (default
       // $HOME/.local/bin, covered by Dockerfile PATH). uv's resolver
       // sidesteps the pip 24+ PEP 658 metadata fast-path that 403s
       // through CF fetch passthrough for some packages (Bug M).
-      return `uv tool install ${shellQuote(spec.package)}`;
+      return `uv tool install --no-build ${shellQuote(spec.package)}`;
     case 'cargo-binstall':
-      // Standalone `cargo-binstall` binary lives at /usr/local/bin/
-      // (Dockerfile lines 73-80). The image ships NO rust toolchain per
+      // The image ships NO rust toolchain per
       // Premise #2 ("no compilers, no toolchains"), so the `cargo` CLI
       // does not exist — calling `cargo binstall <pkg>` would fail with
       // `cargo: command not found`. The binstall README documents the
       // standalone use case.
       //
-      // --install-path /usr/local/bin overrides cargo-binstall's default
+      // --install-path overrides cargo-binstall's default
       // of $CARGO_HOME/bin (= ~/.cargo/bin), which isn't on our PATH.
       // Without it, the binary installs successfully but the post-install
       // `which <binary>` gate misses and the request bounces as
       // chain_resolved_no_binary_produced.
-      return `cargo-binstall --no-confirm --no-symlinks --install-path /usr/local/bin ${shellQuote(spec.package)}`;
+      return `cargo-binstall --no-confirm --no-symlinks --install-path ${AUDIT_BIN} ${shellQuote(spec.package)}`;
     case 'pip':
       // --only-binary=:all: refuses sdist execution (the setup.py
       // arbitrary-code-exec class). --no-cache-dir keeps the container
@@ -423,8 +507,17 @@ function installCommandFor(spec: InstallSpec): string | null {
     case 'npm':
       // --ignore-scripts suppresses preinstall/install/postinstall
       // lifecycle hooks — keeps Phase 1 egress from being abused by
-      // lifecycle scripts before the Phase 2 lockdown fires.
-      return `npm install -g --ignore-scripts ${shellQuote(spec.package)}`;
+      // lifecycle scripts before the Phase 2 lockdown fires. For a git
+      // dependency, the image's npm (11 or later) is what skips `prepare`
+      // under this setting, and npm_config_ignore_scripts states it for the
+      // inner npm such a dependency starts. A full-commit dependency on a
+      // hosted repository arrives as a tarball; --git=/bin/false fails the
+      // rest.
+      return withDeclaredBinaries(
+        `npm install -g --ignore-scripts --git=/bin/false ${shellQuote(spec.package)}`,
+        'npm',
+        spec.package,
+      );
     case 'go':
       // pm=go bounces here so resolveSpec()'s go discovery-fallback
       // (resolve-spec.ts:resolveGoFallback) translates `go install <module>`
@@ -449,7 +542,7 @@ function installCommandFor(spec: InstallSpec): string | null {
       // install_unsupported with pm=git-clone.
       return buildGitCloneCommand(spec);
     case 'direct':
-      // Archive download + extract to /usr/local/bin. The user-pasted
+      // Archive download + extract to the audit user's bin directory. The user-pasted
       // URL is the trust boundary; SHA verification is not done at
       // this layer (no known-good SHA available for arbitrary user
       // input). -L follows redirects so github.com release URLs that
@@ -483,8 +576,8 @@ function installCommandFor(spec: InstallSpec): string | null {
 // shapes are individually testable and the test file pins each form.
 //
 // All formats extract into a per-invocation tmp dir, then `find` an
-// executable and `install` it to /usr/local/bin. The earlier streaming
-// `tar -C /usr/local/bin/` shape failed for archives whose binary was
+// executable and `install` it to the audit user's bin directory. A streaming
+// `tar -C <bin>/` fails for archives whose binary is
 // nested inside a top-level directory (csvlens ships
 // `csvlens-x86_64-unknown-linux-musl/csvlens`); the recursive find+install
 // shape handles both flat and nested layouts.
@@ -580,12 +673,63 @@ function directInstallCommand(url: string, preferredBinary: string): string {
     `if (score > best_score || best == "") { best_score=score; best=$0 } ` +
     `} END { print best }'); ` +
     `detected=$(basename "$best"); ` +
+    `if [ "$detected" = ${AUDITOR_BINARY} ]; then ` +
+    `echo "${DETAILS_PREFIX}Archive contains no binary named ${preferredBinary} that can be audited. ${RESERVED_NAME_NOTE}" >&2; ` +
+    `exit 11; ` +
+    `fi; ` +
     `echo '${GATE_PREFIX}install_binary' >&2; ` +
-    `install -m 0755 "$tmp/x/$best" "/usr/local/bin/$detected" 2>"$tmp/inst_err" || ` +
+    `install -m 0755 "$tmp/x/$best" "${AUDIT_BIN}/$detected" 2>"$tmp/inst_err" || ` +
     `{ echo "${DETAILS_PREFIX}Install staging failed: $(cat "$tmp/inst_err" | head -c 200)" >&2; exit 13; }; ` +
     `rm -rf "$tmp"; ` +
     `echo "${DETECTED_BINARY_PREFIX}$detected" )`
   );
+}
+
+// A package's `bin` names the commands its global install links: a string
+// `bin` names one, after the package name without its scope, and an object
+// `bin` names its keys. The install's own output goes to stderr, so stdout
+// carries one DETECTED_BINARY=<name> line per declared command and nothing
+// else. Each name is percent-encoded, which leaves a valid command name as
+// it is and keeps any other name on one line, unchanged by trimming, so the
+// name check sees the name exactly as declared. A package.json the reader
+// cannot read fails the install.
+const DECLARED_BINARIES_SCRIPT =
+  'const p=JSON.parse(require("fs").readFileSync(process.argv[1]+"/package.json","utf8"));' +
+  'const b=p.bin;' +
+  'const names=typeof b==="string"?(typeof p.name==="string"?[p.name.split("/").pop()]:[])' +
+  ':b&&typeof b==="object"&&!Array.isArray(b)?Object.keys(b):[];' +
+  `for(const n of names)process.stdout.write("${DETECTED_BINARY_PREFIX}"+encodeURIComponent(n)+"\\n");`;
+
+function withDeclaredBinaries(install: string, pm: keyof typeof GLOBAL_PACKAGE_ROOT, pkg: string): string {
+  const packageDir = `${GLOBAL_PACKAGE_ROOT[pm]}/${registryName(pkg)}`;
+  return `${install} >&2 && node -e ${shellQuote(DECLARED_BINARIES_SCRIPT)} ${shellQuote(packageDir)}`;
+}
+
+// The package name a registry token installs under: `@scope/name@1.0.0` is
+// `@scope/name`, `name@latest` is `name`.
+function registryName(pkg: string): string {
+  const version = pkg.indexOf('@', 1);
+  return version === -1 ? pkg : pkg.slice(0, version);
+}
+
+type DeclaredBinary = { ok: true; binary: string } | { ok: false; details: string };
+
+// The requested name is kept when the package declares it, so a package
+// declaring several commands, one named after the package, audits as before.
+// Otherwise the one declared command is the binary, when it passes the same
+// name check and reserved name as a direct install's detected binary.
+function declaredBinary(requested: string, declared: string[]): DeclaredBinary {
+  if (declared.includes(requested)) return { ok: true, binary: requested };
+  const [only] = declared;
+  if (declared.length === 1 && isDetectedBinaryName(only) && only !== AUDITOR_BINARY) {
+    return { ok: true, binary: only };
+  }
+  const named = declared.map((name) => (isDetectedBinaryName(name) ? name : '(name not accepted)'));
+  const reserved = declared.length === 1 && only === AUDITOR_BINARY ? `. ${RESERVED_NAME_NOTE}` : '';
+  return {
+    ok: false,
+    details: truncate(`binary=${requested}; declared commands: ${named.join(', ') || 'none'}${reserved}`),
+  };
 }
 
 function installHostsFor(spec: InstallSpec): readonly string[] {
@@ -657,17 +801,31 @@ function timeoutAfter(ms: number): Promise<ScoreFailure> {
 }
 
 // Parse the DETECTED_BINARY=<name> line emitted by directInstallCommand.
-// Returns the basename of the file the install path actually staged at
-// /usr/local/bin, or null if the marker is absent (any non-direct PM
+// Returns the basename of the file the install path actually staged in
+// the audit user's bin directory, or null if the marker is absent (any non-direct PM
 // install command, or a future direct-install variant that doesn't
 // emit the marker). The name is filename-character-restricted before
 // it lands back in spec.binary, since downstream it shell-quotes the
 // value rather than re-validating its shape.
 export function extractDetectedBinary(stdout: string): string | null {
-  // Whitelist filename characters: the install command's own filter
-  // rejects path-traversal upstream, but defense in depth keeps any
-  // smuggled bytes out of the shell-quoted `anc audit --command` slot.
-  return extractTrailingMarker(stdout, DETECTED_BINARY_PREFIX, (name) => /^[A-Za-z0-9._-]{1,64}$/.test(name));
+  return extractTrailingMarker(stdout, DETECTED_BINARY_PREFIX, isDetectedBinaryName);
+}
+
+// A detected or declared name reaches the `which` check and `anc audit
+// --command` only when it is a command name: at most 64 characters of
+// [A-Za-z0-9._-], starting with a letter or digit.
+function isDetectedBinaryName(name: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name);
+}
+
+// Every DETECTED_BINARY=<name> value an npm or bun install printed, in order
+// and unchecked; declaredBinary() applies the name check.
+function extractDeclaredBinaries(stdout: string): string[] {
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith(DETECTED_BINARY_PREFIX))
+    .map((line) => line.slice(DETECTED_BINARY_PREFIX.length).trim());
 }
 
 // The commit the clone checked out, printed by the clone command as its

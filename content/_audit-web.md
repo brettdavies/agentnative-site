@@ -30,8 +30,9 @@ belongs to one of six categories:
   conformance, a prompt GET answer (no held-open hang), CORS preflight and actual, a SEP-2127 server card (a SEP-1649
   card at the `.well-known` path passes as the legacy shape), a usage doc, and WebMCP. Each protocol era scores
   independently: a dual-stack server earns both lanes, and a single-era server fails exactly the lane it lacks.
-- **Agent discovery and auth**: the A2A agent card, optional `/.well-known/ai-catalog.json` (ARD), agent-skills index,
-  OAuth discovery metadata, and `auth.md`.
+- **Agent discovery and auth**: the A2A agent card, an optional ARD v0.91 manifest at `/.well-known/ard.json` (one found
+  only at the legacy `/.well-known/ai-catalog.json` passes with an advisory), agent-skills index, OAuth discovery
+  metadata, and `auth.md`.
 
 A check counts toward the headline score only when it applies: MCP checks need a discovered endpoint, API checks need an
 API surface, and a declared site type (`content` or `api`) scopes the rest. Anything that does not apply is `n_a`. Two
@@ -43,16 +44,24 @@ and breaks ties by the global score. A present-but-broken surface costs more tha
 agents. A surface that works while violating a spec detail reads `noncompliant` and earns partial credit, so showing an
 imperfect capability always beats withdrawing it.
 
+A bare host and its `www.` host are one site when the first redirect from either root lands on the other: the audit
+checks that first, probes the host the redirect lands on, and stores one scorecard under the bare host. The scorecard's
+`site_hosts` lists both hosts, `target_url` is the origin the checks ran at, and `tool.url` is the bare host's origin.
+`/score/www.<domain>` answers a 301 to `/score/<domain>`. A `www.` host with no such redirect is its own site.
+
 ## From an agent: websites
 
-An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-docs) exposes four web tools:
+An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-docs) exposes five web tools:
 
-- `audit_website(url, site_type?, public_listing?, follow_declarations?)`: run a fresh audit; every observed non-passing
+- `audit_website(url, site_type?, follow_declarations?)`: run a fresh audit, which never changes the site's leaderboard listing; every observed non-passing
   row carries inline remediation with a copy-paste prompt. By default the audit also contacts the hosts the site
   declares (its MCP server, its API host), at most 4 per audit and about 30 audits per hour per declared registrable
   domain; `follow_declarations: false` audits only the site and returns a result that is never saved or listed.
-- `get_website_audit(url)`: read a cached scorecard without re-running.
+- `get_website_audit(url)`: read a cached scorecard without re-running. A `www.` host whose bare host records the fold
+  reads the bare host's scorecard.
 - `list_website_audits(view?)`: the web leaderboard, curated by default.
+- `set_website_public_listing(url, public_listing)`: opt a site that already has a stored audit in to or out of the web
+  leaderboard, only when the user asks; it changes nothing else.
 - `get_web_remediation(check_id, evidence?, host?)`: the canonical fix for any check, with a ready-to-paste prompt. Pass
   the failing row's evidence and its `remediation.host` (omitted when null) and they are appended to the prompt as a
   delimited, untrusted data block.
@@ -65,5 +74,5 @@ still refuse, and the cached scorecard is served as data when they do. Full cont
 
 ## See how sites score
 
-The [web leaderboard](/web) ranks a curated set of sites by their agent-readiness, and each row links to its scorecard
+The [web leaderboard](/scorecards?lane=web) ranks a curated set of sites by their agent-readiness, and each row links to its scorecard
 with full per-check evidence and fixes.

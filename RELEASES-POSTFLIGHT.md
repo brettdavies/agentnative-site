@@ -14,7 +14,9 @@ Same gates run against both environments. Differences the script handles transpa
 - URL: staging Worker (workers.dev) vs `anc.dev` custom domain.
 - Branch the deploy gate watches: `dev` (staging deploy) vs `main` (prod deploy).
 - Container app name: `agentnative-site-staging-sandbox` vs `agentnative-site-sandbox`.
-- Auth: staging is gated by CF Access (service token auto-staged from 1Password); prod is unauthenticated.
+- Auth: staging is gated by CF Access (service token from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` when both
+  are exported, otherwise auto-staged from 1Password); prod is unauthenticated. Exported, the two variables make the
+  script restart without them in its environment, with one notice line on stderr, so no child it starts can read them.
 - Backport: the `main → dev` backport concept applies only to prod (the release branch can land edits on `main` that did
   not round-trip to `dev`); staging deploys from `dev` directly so the gate SKIPs there.
 
@@ -34,7 +36,7 @@ scripts/release/postflight.sh --env prod all
 
 The script (`scripts/release/postflight.sh`) covers the automatable post-deploy gates: `deploy.yml` conclusion,
 container app readiness, front-page and leaderboard renders, the registry-fast-path `/api/score` smoke, the live MCP
-suite via `scripts/release/mcp-smoke.sh`, the cache-purge confirmation for `/skill` artifacts, and the prod-only
+suite via `scripts/release/mcp-smoke.sh`, the cache-purge confirmation for the skill package, and the prod-only
 `main → dev` backport signal.
 
 The production live-DO smoke against a non-registry binary requires a browser. The real Turnstile site key + secret gate
@@ -44,27 +46,28 @@ The script reports that gate as a SKIP with the manual recipe; the gate body in 
 
 Sub-commands let you re-run one verification in isolation. Each is parameterized on `--env`:
 
-| Sub-command | What it checks                                                                                                                   | Source of truth                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `deploy`    | `deploy.yml` on the env's branch (`dev` for staging, `main` for prod): conclusion=success                                        | `gh run view`                          |
-| `container` | Env container app (`agentnative-site[-staging]-sandbox`) state is `ready`                                                        | `bunx wrangler containers list`        |
-| `pages`     | `<env-url>/`, `/scorecards`, and `/api/score` registry-hit all return expected                                                   | `curl`                                 |
-| `retired`   | Retired paths answer 404 with no redirect, and the published inbound links 301 to a pinned destination; run after the zone purge | `curl`                                 |
-| `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                             | `curl`                                 |
-| `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                            | `scripts/release/mcp-smoke.sh`         |
-| `purge`     | `<env-url>/skill.json` version matches `src/data/skill/skill.json`                                                               | `curl`                                 |
-| `backport`  | Merged PR to `dev` with `--release-slug` in its title (prod only; SKIPs on staging)                                              | `gh pr list --base dev --state merged` |
-| `all`       | Every above (live-DO smoke is documented manually below)                                                                         |                                        |
+| Sub-command | What it checks                                                                                                                                       | Source of truth                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `deploy`    | `deploy.yml` on the env's branch (`dev` for staging, `main` for prod): conclusion=success                                                            | `gh run view`                          |
+| `container` | Env container app (`agentnative-site[-staging]-sandbox`) state is `ready`                                                                            | `bunx wrangler containers list`        |
+| `pages`     | `<env-url>/`, `/scorecards`, `/api/score` registry-hit, and `/api/web-audit/version` all return expected                                             | `curl`                                 |
+| `retired`   | Retired paths answer 404 with no redirect, and the published inbound links 301 to a pinned destination; run after the zone purge                     | `curl`                                 |
+| `sitemap`   | Every `<loc>` in `<env-url>/sitemap.xml` returns 200                                                                                                 | `curl`                                 |
+| `mcp`       | `<env-url>/mcp` initialize + `tools/list` + registry-tier symmetry + live audit against `$MCP_BINARY`                                                | `scripts/release/mcp-smoke.sh`         |
+| `purge`     | `<env-url>/skill.json` version matches `skill/agent-native-cli/VERSION`; archive hashes to `source.digest`; index entry and pointer equal the record | `curl`                                 |
+| `backport`  | `--release-slug`'s backport on `dev`, by its `chore(release):` subject (prod only; SKIPs on staging)                                                 | `git log`, `gh pr list`                |
+| `all`       | Every above (live-DO smoke is documented manually below)                                                                                             |                                        |
 
 Flags:
 
 - `--env staging|prod` — target environment (default: `prod`)
 - `--repo OWNER/REPO` — override the auto-detected nameWithOwner
-- `--release-slug <slug>`: the string the backport gate looks for in merged `dev` PR titles; pass the release tag
-  (`v<version>`) to find the PR `scripts/sync-dev-after-release.sh` opens (default: the tag the newest
-  `release/v<version>` branch merged into `main` names)
+- `--release-slug <slug>`: the release the backport gate looks for; pass the release tag (`v<version>`) to match the
+  backport `scripts/sync-dev-after-release.sh` writes (default: the tag the newest `release/v<version>` branch merged
+  into `main` names)
 - `--mcp-binary <binary>` — override the live-audit binary (default: `${MCP_BINARY:-figlet}`)
-- `--staging-url <url>` — override the staging Worker URL (default: `STAGING_URL_DEFAULT` in `scripts/release/release.env`)
+- `--staging-url <url>` — override the staging Worker URL (default: `STAGING_URL_DEFAULT` in
+  `scripts/release/release.env`)
 - `--prod-url <url>` — override the prod URL (default: `PROD_URL_DEFAULT` in `scripts/release/release.env`)
 
 ## Checklist
@@ -127,30 +130,35 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
   ```bash
   ENV_URL=https://anc.dev   # or https://agentnative-site-staging.brettdavies.workers.dev for staging
   # When staging, also: -H "CF-Access-Client-Id: $CFID" -H "CF-Access-Client-Secret: $CFSEC" (from 1Password)
+  # and, for the version smoke, which reads no flags: export CF_ACCESS_CLIENT_ID="$CFID" CF_ACCESS_CLIENT_SECRET="$CFSEC"
 
   # Accept: text/html is required — curl's default Accept negotiates markdown on
-  # extensionless URLs (same as the scripted gate_pages() in postflight.sh).
-  curl -fSsL -H 'Accept: text/html' "${ENV_URL}/" | grep -q '<title>' && echo "home: ok"
-  curl -fSsL -H 'Accept: text/html' "${ENV_URL}/scorecards" | grep -q 'leaderboard-table' && echo "leaderboard: ok"
-  curl -fSsL "${ENV_URL}/api/score" -X POST \
+  # extensionless URLs (same as the scripted gate_pages() in postflight.sh). Each
+  # body is captured first: with pipefail set, `curl | grep -q` fails on a healthy page.
+  home=$(curl -fSs -H 'Accept: text/html' "${ENV_URL}/") && grep -q 'hero__title' <<<"$home" && echo "home: ok"
+  board=$(curl -fSs -H 'Accept: text/html' "${ENV_URL}/scorecards") && grep -q 'lrow' <<<"$board" && echo "leaderboard: ok"
+  curl -fSs "${ENV_URL}/api/score" -X POST \
     -H 'Content-Type: application/json' \
     -d '{"target":"ripgrep","turnstile_token":"x"}' \
     | jq '.kind, .tier, .anc_version, .spec_version'
   # expect: "cli", "registry", <anc_version>, <spec_version>
+  scripts/smoke-web-audit-version.sh "$ENV_URL"
+  # expect: PASS and the signal's four fields
   ```
 
-  All three must succeed. The registry-hit `/api/score` POST confirms the read tier composes `lookupOnly`'s curated
+  All four must succeed. The registry-hit `/api/score` POST confirms the read tier composes `lookupOnly`'s curated
   branch correctly through the env's bindings.
 
-- [ ] **Cache-purge after deploys that change `/skill`, `/skill.json`, `/skill.md`.** Cloudflare's edge cache holds
-  these for the configured TTL; manual purge brings the new version live immediately. Token in 1Password
-  (`scripts/staging-cache-smoke.sh` references the item). After purge, confirm the served version matches the bumped
-  source:
+- [ ] **Cache-purge after deploys that change the skill package.** Cloudflare's edge cache holds the five mutable skill
+  URLs (`/skill`, `/skill.json`, `/skill.md`, `/.well-known/agent-skills/index.json`, and the version pointer) for the
+  configured TTL; a manual purge brings the new version live immediately (the list and token in
+  [`RELEASES.md` § Skill releases](./RELEASES.md#skill-releases) step 4). The `purge` gate then checks that the served
+  record's version equals `skill/agent-native-cli/VERSION` at HEAD, the archive at `source.url` hashes to
+  `source.digest` with no `Content-Encoding`, the index entry equals the record, and the pointer equals the version. A
+  record the gate cannot read fails it:
 
   ```bash
-  curl -fsSL "${ENV_URL}/skill.json" | jq -r '.version'
-  jq -r '.version' src/data/skill/skill.json
-  # both must match
+  scripts/release/postflight.sh --env prod purge
   ```
 
 - [ ] **og:video is enabled in production (manual, prod only).** Run on the release that first ships og:video, after its
@@ -165,8 +173,8 @@ manual recipe below skips the headers; for prod the recipe runs unauthenticated.
 
   The curated pass that ran with the deploy did so while the switch was off and asked for nothing, so the manual pass
   renders the curated clips now instead of at Sunday's cron. It answers 200 with `{enabled, requested, fresh, skipped}`,
-  where `requested` counts the cards it asked for. `jq -e` fails the step unless `enabled` is `true`: an isolate that
-  has not picked up the new switch yet answers `enabled: false` and asks for nothing, and a rerun a few seconds later
+  where `requested` counts the cards it asked for. `jq -e` fails the step unless `enabled` is `true`: a running isolate
+  that has not picked up the new switch yet answers `enabled: false` and asks for nothing, and a rerun a few seconds later
   reaches the new one. `WEB_RESCORE_SECRET` is in the 1Password item
   `CF Worker Secret - WEB_RESCORE_SECRET (agentnative-site)`. Allow a few minutes for the clips before the playback
   check below.
@@ -225,8 +233,9 @@ closed. The committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the 
 Runs against both envs:
 
 - Staging (`https://agentnative-site-staging.brettdavies.workers.dev/mcp`) — gated by CF Access. The orchestrator
-  auto-stages the service-token headers from 1Password; `scripts/release/mcp-smoke.sh` reads `CF_ACCESS_CLIENT_ID` /
-  `CF_ACCESS_CLIENT_SECRET` from the env when present and attaches them to every curl invocation.
+  auto-stages the service token from 1Password and hands it to `scripts/release/mcp-smoke.sh` on a pipe. Run on its
+  own, the smoke takes `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` from the environment, restarting itself to
+  move them onto a pipe, and attaches them to every curl invocation.
 - Prod (`https://anc.dev/mcp`) — unauthenticated (no CF Access on the custom domain).
 
 Driven by `scripts/release/postflight.sh --env <staging|prod> mcp`, which delegates to `scripts/release/mcp-smoke.sh
@@ -255,13 +264,13 @@ binary without bypass (asserts `source=live-cache`). Both paths must produce the
     | jq '{server: .result.serverInfo.name, instructions: (.result.instructions | contains("2026-07-28"))}'
   # expect: server: "anc", instructions: true
 
-  # Legacy tools/list — 13 tools
+  # Legacy tools/list — 14 tools
   curl -fsSL -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     https://anc.dev/mcp \
     | jq '.result.tools | length'
-  # expect: 13
+  # expect: 14
 
   META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"postflight","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}'
   curl -fsSL -H 'Content-Type: application/json' \
@@ -270,12 +279,12 @@ binary without bypass (asserts `source=live-cache`). Both paths must produce the
     -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{${META}}}" \
     https://anc.dev/mcp \
     | jq '{count: (.result.tools | length), ttlMs: .result.ttlMs, cacheScope: .result.cacheScope}'
-  # expect: count: 13, ttlMs: 3600000, cacheScope: "public"
+  # expect: count: 14, ttlMs: 300000, cacheScope: "public"
   ```
 
   A 503 / kill-switch envelope means the production `MCP_ENABLED` secret is unset or not `"true"`. Fix it with
   `wrangler secret put MCP_ENABLED` and no `--env` flag, because production is the top-level config and there is no
-  `env.production` block; the value takes effect on the next request to a fresh isolate, with no redeploy. A non-13 tool
+  `env.production` block; the value takes effect on the next request to a fresh isolate, with no redeploy. A non-14 tool
   count is a tool-wiring regression that escaped preflight — block and roll back if it cannot be hotfixed quickly.
 
 - [ ] **Symmetry contract: registry tier returns matching envelopes from both scorecard tools.** Same shape as
@@ -343,17 +352,18 @@ directly from `dev` — there is no `main → dev` flow to verify.
   release branch lands edits on `main` that never round-trip to `dev` (the `CHANGELOG.md` section, RELEASES.md
   meta-edits). The script copies `CHANGELOG.md` from `main`, so the next release's overlay keeps it rather than deleting
   it as a `main`-only file, and adopts every other release-only edit whose `dev` copy still matches the previous `v*`
-  tag. It writes no `package.json` version: the tag is the version. It lists
-  the contested paths both branches changed since that tag and leaves them out; name the ones to take with
-  `--only PATH`, or take them all with `--include-contested`. It then opens a PR titled
-  `chore(release): sync dev after v<version>`; merge it once CI is green. That keeps the next release's preflight diff-B
-  quiet, so a real missed change stands out instead of hiding in expected divergence noise. Never merge `main` into
-  `dev` or push to `dev` directly (see
+  tag. It writes no `package.json` version: the tag is the version. It lists the contested paths both branches changed
+  since that tag and leaves them out; name the ones to take with `--only PATH`, or take them all with
+  `--include-contested`. It then opens a PR titled `chore(release): sync dev after v<version>`; merge it once CI is
+  green. That keeps the next release's preflight diff-B quiet, so a real missed change stands out instead of hiding in
+  expected divergence noise. Never merge `main` into `dev` or push to `dev` directly (see
   [`RELEASES.md` § After merge](./RELEASES.md#after-merge-tag-then-sync-dev-with-the-release)).
 
-  The gate (`scripts/release/postflight.sh --env prod --release-slug v<version> backport`) is signal-agnostic about
-  which files moved: it looks for the merged PR alone, matching `--release-slug` against merged `dev` PR titles, since
-  "which files" varies release-to-release.
+  The gate (`scripts/release/postflight.sh --env prod --release-slug v<version> backport`) reads the backport's
+  subject, not the files it moved, since "which files" varies release-to-release. It passes on
+  `chore(release): sync dev after v<version>` or `chore(release): backport v<version> artifacts to dev`, found in
+  `origin/dev`'s first-parent history or among merged `dev` PR titles. A title that only mentions the version does not
+  count.
 
 ## Related docs
 

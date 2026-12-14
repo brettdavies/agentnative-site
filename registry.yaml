@@ -219,15 +219,6 @@ tools:
     install: brew install jq
     description: Command-line JSON processor
 
-  - name: xsv
-    repo: BurntSushi/xsv
-    binary: xsv
-    language: Rust
-    tier: workhorse
-    creator: Andrew Gallant
-    install: brew install xsv
-    description: A fast CSV command-line toolkit
-
   # View & inspect
   - name: bat
     repo: sharkdp/bat
@@ -959,7 +950,7 @@ tools:
     install: brew install vhs
     description: Your CLI home video recorder
 
-  # Brett Davies (brettdavies) — 3 tools
+  # Brett Davies (brettdavies) — 2 tools
   - name: anc
     repo: brettdavies/agentnative-cli
     binary: anc
@@ -968,15 +959,6 @@ tools:
     creator: Brett Davies
     install: brew install brettdavies/tap/agentnative
     description: Audit CLI tools against the agent-native standard
-
-  - name: bird
-    repo: brettdavies/bird
-    binary: bird
-    language: Rust
-    tier: notable
-    creator: Brett Davies
-    install: brew install brettdavies/tap/bird
-    description: Rust CLI for the X (Twitter) API
 
   - name: xr
     repo: brettdavies/xurl-rs

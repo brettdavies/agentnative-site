@@ -10,6 +10,7 @@ import { type Rich, richMarkdown } from './rich-text';
 import { freshnessMarkdown } from './summary-freshness';
 import { type WebSummaryInput, webSummaryView } from './summary-input';
 import { GLOBAL_LABEL, RELATIVE_SUBLABEL, statusLabel, TIER_LABELS } from './summary-labels';
+import { registryNoticeMarkdown } from './summary-registry';
 import type { DeclaredHostsView, TrailEntryView } from './summary-trail';
 import type { SummaryCategory, SummaryItem, SummaryRow } from './summary-types';
 
@@ -112,14 +113,20 @@ export function buildWebSummaryMarkdown(input: WebSummaryInput): string {
   const lines: string[] = [];
   if (input.links) {
     lines.push(
-      resultFrontMatter({ target: input.domain, lane: 'web', tier: input.spine?.tier ?? 'cache', links: input.links }),
+      resultFrontMatter({
+        target: input.domain,
+        lane: 'web',
+        tier: input.spine?.tier ?? 'cache',
+        links: input.links,
+        page: input.page,
+      }),
     );
   }
   const clause = model.hostsClause === null ? '' : richMarkdown(model.hostsClause);
   lines.push(
     `# ${model.name} — Agent-Readiness Audit`,
     '',
-    `Website: [${model.targetUrl}](${model.targetUrl})`,
+    `Website: [${model.targetUrl}](${model.targetUrl})${model.auditedAt === null ? '' : ` (audited at ${model.auditedAt})`}`,
     '',
     `**Score:** ${model.relative}% (${RELATIVE_SUBLABEL}${clause})`,
     `**Global:** ${model.global}% ${GLOBAL_LABEL}`,
@@ -127,6 +134,8 @@ export function buildWebSummaryMarkdown(input: WebSummaryInput): string {
   );
   if (model.notRunNote !== null) lines.push(richMarkdown(model.notRunNote), '');
   lines.push(freshnessMarkdown(freshnessState, model.registryFingerprint), '');
+  const registryNotice = registryNoticeMarkdown(input.registryCurrency, input.domain, origin);
+  if (registryNotice !== null) lines.push(registryNotice, '');
   renderDeclaredHosts(model.declaredHostsView, lines);
   for (const category of model.categories) renderCategory(category, lines);
 

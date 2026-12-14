@@ -101,10 +101,13 @@ export const NA_REASON_ONLY_WHEN_APPLICABLE: Readonly<Record<NaReason, boolean>>
 
 /**
  * A note a passing row carries about how it passed, a closed set agents
- * branch on. `superseded`: the server card has the SEP-1649 shape, which
- * earns full credit while SEP-2127 is the shape to move to.
+ * branch on. `superseded`: the row passed on what a newer spec replaces,
+ * which earns full credit while the newer one is what to move to: a server
+ * card in the SEP-1649 shape, or an ARD manifest found only at the legacy
+ * location. `representative-queries`: an ARD entry carries fewer than 2 or
+ * more than 5 representativeQueries, which ARD v0.91 §4.2 says it SHOULD.
  */
-export const ROW_ADVISORIES = ['superseded'] as const;
+export const ROW_ADVISORIES = ['superseded', 'representative-queries'] as const;
 export type RowAdvisory = (typeof ROW_ADVISORIES)[number];
 
 /** RFC-2119 normative keywords carried per check. */

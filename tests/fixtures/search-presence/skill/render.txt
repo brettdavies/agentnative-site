@@ -1,0 +1,44 @@
+## Search presence: anc.dev
+
+Run 2026-12-10 09:00 UTC.
+
+### Findings by severity
+
+1 at or above `fail`. 1 fail, 1 pass
+
+#### Fail (1)
+
+| Code | Subject | Finding | Next step |
+| --- | --- | --- | --- |
+| U1 |  | Listed URLs answer 200: 1 of 242 checked: https://anc.dev/score/gone (404) |  |
+
+### Request indexing
+
+Search Console's API reads index state and cannot request indexing. Open each link, run the live test, and click Request indexing; the daily allowance belongs to the Google account and is small, so work down the list in order.
+
+#### Backlog
+
+Every sitemap URL, from the newest inspection of each (coverage); a page leaves this list once Google's record clears.
+
+Not checked this run: coverage did not finish, or did not read Google (F1 says why).
+
+### Changed since the last run
+
+No earlier run to compare with.
+
+<details><summary>Evidence</summary>
+
+Steps: audit ran, coverage ran.
+
+```json
+{
+ "audit": {
+  "row_counts": {
+   "fail": 1,
+   "pass": 1
+  }
+ }
+}
+```
+
+</details>

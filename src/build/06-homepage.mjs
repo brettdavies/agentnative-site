@@ -18,13 +18,17 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AUDIT_PATH, auditPath, leaderboardPath, scorePath } from '../shared/audit-routes.ts';
 import { bandOf, principleTier, renderMeter } from '../shared/scorecard-format.mjs';
+import { HOME_HEAD_TITLE } from '../shared/search-head.ts';
 import { buildWebHeroCardEmptyState, buildWebHeroCardFromSnapshot } from '../shared/web-hero-card.mjs';
+import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 import { renderAuditForm } from './audit-form.mjs';
 import { extractDescription, extractFirstParagraph, extractIntroSummary, extractTitle } from './content.mjs';
+import { newestDate } from './content-dates.mjs';
 import { renderMarkdown } from './render.mjs';
-import { emitShell, WEBMCP_SCRIPT } from './shell.mjs';
+import { emitShell } from './shell.mjs';
 import { composeTwin, countWord, escHtml } from './util.mjs';
 
 const BOARD_ROWS = 5;
@@ -258,11 +262,24 @@ ${buildWebCheckRows()}
  * @param {string} args.distDir
  * @param {string} args.contentDir
  * @param {string} args.themeInit
- * @param {Array<{n: number, title: string, shortDesc: string}>} args.principles
+ * @param {Array<{n: number, title: string, shortDesc: string, sourceDate: string}>} args.principles
  * @param {Array} args.leaderboard — ranked entries from computeLeaderboard()
- * @returns {Promise<{introTitle: string, introSummary: string, introSource: string, specContextSource: string, useSource: string, introLede: string}>}
+ * @param {string} args.boardDate — the CLI board's content date (08-scorecards-emit.mjs)
+ * @param {(...paths: string[]) => string} args.fileDate newest last-commit day
+ *   among files (content-dates.mjs loadFileDates)
+ * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
+ * @returns {Promise<{introTitle: string, introSummary: string, introSource: string, specContextSource: string, useSource: string, introLede: string, dateModified: string}>}
  */
-export async function emitHomepage({ distDir, contentDir, themeInit, principles, leaderboard }) {
+export async function emitHomepage({
+  distDir,
+  contentDir,
+  themeInit,
+  principles,
+  leaderboard,
+  boardDate,
+  fileDate,
+  pageDate,
+}) {
   if (!Array.isArray(leaderboard) || leaderboard.length === 0) {
     throw new Error('emitHomepage: leaderboard is empty — board data must be computed before the homepage emits');
   }
@@ -295,25 +312,40 @@ export async function emitHomepage({ distDir, contentDir, themeInit, principles,
     webHeroHtml = buildWebHeroCardEmptyState();
   }
 
+  // This module and the shared form author the hero, web-check, and twin copy.
+  const inputDay = newestDate([
+    boardDate,
+    ...principles.map((p) => p.sourceDate),
+    fileDate(
+      join(contentDir, '_intro.md'),
+      join(contentDir, '_use.md'),
+      heroSnapshotPath,
+      fileURLToPath(import.meta.url),
+      fileURLToPath(new URL('./audit-form.mjs', import.meta.url)),
+    ),
+  ]);
+  const head = { title: introTitle, headTitle: HOME_HEAD_TITLE, description: introDescription, canonicalPath: '/' };
+  const dateModified = pageDate(head, inputDay);
+
   const indexBody = buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml);
   await writeFile(
     join(distDir, 'index.html'),
     emitShell({
-      title: introTitle,
-      description: introDescription,
-      canonicalPath: '/',
+      ...head,
       bodyHtml: indexBody,
       themeInitJs: themeInit,
       isIndex: true,
+      lane: 'both',
       // Homepage carries the audit entry form; /js/audit-entry.js loads
       // Turnstile on the first interaction and takes the submit click.
       extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT],
+      dateModified,
     }),
   );
 
   // index.md — content-only markdown twin, prefixed with title/description/
-  // url frontmatter so agents fetching it get the same metadata the HTML
-  // carries in <head>. The entry form is interactive (button-based
+  // url/dateModified frontmatter so agents fetching it get the same metadata
+  // the HTML carries in <head>. The entry form is interactive (button-based
   // chip examples); content extractors and agents fetching the twin need
   // the same examples surfaced as inline code so the homepage contract
   // holds without JavaScript.
@@ -342,10 +374,7 @@ export async function emitHomepage({ distDir, contentDir, themeInit, principles,
     ...principles.map((p) => `- [${p.title}](/p${p.n}) — ${p.shortDesc}`),
     '',
   ];
-  await writeFile(
-    join(distDir, 'index.md'),
-    composeTwin({ title: introTitle, description: introDescription, canonicalPath: '/' }, indexMdLines.join('\n')),
-  );
+  await writeFile(join(distDir, 'index.md'), composeTwin({ ...head, dateModified }, indexMdLines.join('\n')));
 
-  return { introTitle, introSummary, introSource, specContextSource, useSource, introLede };
+  return { introTitle, introSummary, introSource, specContextSource, useSource, introLede, dateModified };
 }

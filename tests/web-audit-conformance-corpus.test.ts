@@ -7,14 +7,15 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { generateCorpus, loadRegistry, type RegexParityFixture } from '../scripts/web-audit/conformance-corpus';
+import { SCENARIOS } from '../scripts/web-audit/conformance-scenarios';
 import {
   CORPUS_DIR,
-  generateCorpus,
-  loadRegistry,
-  REGISTRY_PATH,
+  REGENERATE_COMMAND,
   SCENARIOS_DIR,
-} from '../scripts/web-audit/conformance-corpus';
-import { SCENARIOS } from '../scripts/web-audit/conformance-scenarios';
+  WEB_AUDIT_REGISTRY_PATH,
+} from '../src/build/web-audit-contract-paths.mjs';
+import { type ArdManifestWith, ardManifestProblems } from '../src/worker/audit-web/handlers/ard-manifest';
 import { scoreWebAudit, universeMaxOf } from '../src/worker/audit-web/score';
 import type { WebScorecard } from '../src/worker/audit-web/scorecard';
 
@@ -31,6 +32,31 @@ function committedFiles(): Map<string, string> {
   walk(CORPUS_DIR, '');
   return out;
 }
+
+const ARD_IDENTIFIERS_ACCEPTED = [
+  'urn:air:example.com:weather',
+  'urn:air:anc.dev:mcp:anc',
+  'urn:air:example.com:caf%C3%A9',
+  "urn:air:example.com:a/b._~!$&'()*+,;=@-z",
+];
+
+const ARD_IDENTIFIERS_REJECTED = [
+  'urn:air:example.com:café',
+  'urn:air:bücher.example:weather',
+  'urn:air:example.com:😀',
+  'urn:air::weather',
+  'urn:air:example.com:',
+  'urn:air:example.com::mcp',
+  'urn:air:example.com:weather:',
+  'urn:air:example.com:weather:mcp:extra',
+  'urn:ai:example.com:weather',
+  'URN:AIR:example.com:weather',
+  'urn:air:my_host.example:weather',
+  'urn:air:example.com:a%2',
+  'urn:air:example.com:a%zz',
+  'urn:air:example.com:weather\n',
+  '\nurn:air:example.com:weather',
+];
 
 describe('web-audit conformance corpus', () => {
   const registry = loadRegistry();
@@ -70,10 +96,10 @@ describe('web-audit conformance corpus', () => {
     expect([...committed.keys()].sort()).toEqual(generatedNames);
     for (const name of generatedNames) {
       if (committed.get(name) !== generated.get(name)) {
-        throw new Error(`${name} is stale; run bun scripts/web-audit/gen-fixtures.ts and commit the result`);
+        throw new Error(`${name} is stale; run ${REGENERATE_COMMAND} and commit the result`);
       }
     }
-  });
+  }, 30_000);
 
   // Saving an audit stamps the registry fingerprint; the engine never does,
   // so the Rust port reproduces the goldens without hashing a registry.
@@ -127,6 +153,88 @@ describe('web-audit conformance corpus', () => {
     }
   });
 
+  // The fold is part of the port's contract: which name the scorecard carries, where the checks ran, and which hosts
+  // the record answers for.
+  test('each pair golden records the site name, the origin audited, and the folded hosts', () => {
+    const APEX = ['example.com', 'www.example.com'];
+    const OVERLONG_LABEL_HOST = `${'a'.repeat(64)}.example.com`;
+    const OVERLONG_NAME_HOST = `${['a', 'b', 'c', 'd'].map((c) => c.repeat(63)).join('.')}.example.com`;
+    const expected: Record<string, { name: string; target_url: string; site_hosts: string[] | null } | 'unreachable'> =
+      {
+        'pair-apex-folds-to-www': { name: 'example.com', target_url: 'https://www.example.com/', site_hosts: APEX },
+        'pair-www-folds-to-apex': { name: 'example.com', target_url: 'https://example.com/', site_hosts: APEX },
+        'pair-sibling-redirects-to-audited-host': {
+          name: 'example.com',
+          target_url: 'https://example.com/',
+          site_hosts: APEX,
+        },
+        'pair-fold-post-redirect-across-pair': {
+          name: 'example.com',
+          target_url: 'https://www.example.com/',
+          site_hosts: APEX,
+        },
+        'pair-third-host-redirect': { name: 'example.com', target_url: 'https://example.com/', site_hosts: null },
+        'pair-both-roots-answer': { name: 'example.com', target_url: 'https://example.com/', site_hosts: null },
+        'pair-www-audited-while-apex-unreachable': {
+          name: 'www.example.com',
+          target_url: 'https://www.example.com/',
+          site_hosts: null,
+        },
+        'pair-apex-unreachable-www-answers': 'unreachable',
+        'pair-ipv4-literal-no-pair': { name: '1.2.3.4', target_url: 'https://1.2.3.4/', site_hosts: null },
+        'pair-ipv6-literal-no-pair': { name: '[2600::1]', target_url: 'https://[2600::1]/', site_hosts: null },
+        'pair-port-kept-on-both-hosts': {
+          name: 'example.com:8443',
+          target_url: 'https://example.com:8443/',
+          site_hosts: ['example.com:8443', 'www.example.com:8443'],
+        },
+        'pair-overlong-label-no-pair': {
+          name: OVERLONG_LABEL_HOST,
+          target_url: `https://${OVERLONG_LABEL_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-overlong-name-no-pair': {
+          name: OVERLONG_NAME_HOST,
+          target_url: `https://${OVERLONG_NAME_HOST}/`,
+          site_hosts: null,
+        },
+        'pair-underscore-label-no-pair': {
+          name: 'a_b.example.com',
+          target_url: 'https://a_b.example.com/',
+          site_hosts: null,
+        },
+        'pair-www-single-label-pairs-as-is': {
+          name: 'www.example',
+          target_url: 'https://www.example/',
+          site_hosts: null,
+        },
+      };
+    expect(
+      Object.keys(SCENARIOS)
+        .filter((name) => name.startsWith('pair-'))
+        .sort(),
+    ).toEqual(Object.keys(expected).sort());
+    for (const [name, want] of Object.entries(expected)) {
+      const golden = JSON.parse(readFileSync(join(SCENARIOS_DIR, name, 'scorecard.json'), 'utf8')) as
+        | WebScorecard
+        | { unreachable: string };
+      if (want === 'unreachable') {
+        expect({ name, reason: 'unreachable' in golden ? golden.unreachable : null }).toEqual({
+          name,
+          reason: expect.stringContaining('www.example.com answered.'),
+        });
+        continue;
+      }
+      if ('unreachable' in golden) throw new Error(`${name} ended unreachable`);
+      expect({
+        name,
+        tool: golden.tool.name,
+        target_url: golden.target_url,
+        site_hosts: golden.site_hosts ?? null,
+      }).toEqual({ name, tool: want.name, target_url: want.target_url, site_hosts: want.site_hosts });
+    }
+  });
+
   test('two generations produce identical bytes (determinism)', async () => {
     const first = await generateCorpus(registry);
     const second = await generateCorpus(registry);
@@ -134,10 +242,30 @@ describe('web-audit conformance corpus', () => {
     for (const [name, content] of first) {
       if (second.get(name) !== content) throw new Error(`${name} differs between two generations`);
     }
+  }, 30_000);
+
+  test('regex-parity.json holds the ARD identifier pattern under the u flag, with the verdicts the handler gives', () => {
+    const { probes, patterns } = JSON.parse(committedFiles().get('regex-parity.json') ?? 'null') as RegexParityFixture;
+    const ard = registry.checks.find((check) => check.id === 'ard')?.with as unknown as ArdManifestWith;
+    const rows = patterns.filter((row) => row.field === 'identifier_pattern');
+    expect(rows.map(({ check_id, pattern, flags }) => ({ check_id, pattern, flags }))).toEqual([
+      { check_id: 'ard', pattern: ard.identifier_pattern, flags: 'u' },
+    ]);
+    const cases = [
+      ...ARD_IDENTIFIERS_ACCEPTED.map((identifier) => ({ identifier, accepted: true })),
+      ...ARD_IDENTIFIERS_REJECTED.map((identifier) => ({ identifier, accepted: false })),
+    ];
+    for (const { identifier, accepted } of cases) {
+      const table = rows[0].results[probes.indexOf(identifier)];
+      const handler = !ardManifestProblems({ entries: [{ identifier }] }, ard).some((problem) =>
+        problem.includes('is not an ARD URN'),
+      );
+      expect({ identifier, table, handler }).toEqual({ identifier, table: accepted, handler: accepted });
+    }
   });
 
   test('the registry carries no lookaround or backreference (the CLI compiles every pattern)', () => {
-    const source = readFileSync(REGISTRY_PATH, 'utf8');
+    const source = readFileSync(WEB_AUDIT_REGISTRY_PATH, 'utf8');
     expect(source).not.toMatch(/\(\?[=!<]/);
     for (const check of registry.checks) {
       const expectBlock = (check.with as { expect?: Record<string, unknown> }).expect ?? {};
@@ -146,6 +274,7 @@ describe('web-audit conformance corpus', () => {
         (expectBlock.header_regex as { pattern?: string } | undefined)?.pattern,
         expectBlock.body_regex,
         expectBlock.body_not_regex,
+        (check.with as { identifier_pattern?: string }).identifier_pattern,
       ].filter((p): p is string => typeof p === 'string');
       for (const pattern of patterns) {
         expect({ id: check.id, pattern }).not.toMatchObject({ pattern: expect.stringMatching(/\(\?[=!<]|\\[1-9]/) });

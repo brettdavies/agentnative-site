@@ -109,8 +109,9 @@ version.
 
 <!-- canonical:end versioning-site -->
 
-The stamp names a release; no page displays it. The footer and `/changelog` show the vendored spec's version (see
-[`AGENTS.md` § Authoritative scope](./AGENTS.md#authoritative-scope)).
+The stamp names a release; no page displays it. The footer shows the spec version the site's principle pages are
+reconciled to (see [`AGENTS.md` § Authoritative scope](./AGENTS.md#authoritative-scope)), and `/changelog` heads each
+release's entry with the day it merged.
 
 ## Releasing dev to main
 
@@ -154,15 +155,20 @@ trash <each main-only file listed above>
 #    changed shape on dev. This runs BEFORE the strip below: each script is
 #    itself a guarded path, so stripping first would delete the tool that has
 #    not run yet. Delete a script when its feature ships. See § Withheld
-#    features for what is held back and why.
-scripts/release/withhold-telemetry-lake.py
+#    features for what is held back and why. On exit 1, stop: the fix goes on
+#    dev by PR, because step 3b strips the script from this branch, and the
+#    cut restarts from step 1 with the new <dev-sha>.
+scripts/release/withhold-search-presence.py
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
 #     among them. The set resolves from the workflow; never restate it inline,
-#     because every hand-kept copy drifted from what CI enforces.
+#     because every hand-kept copy drifted from what CI enforces. An empty
+#     pattern matches every path, so each command that reads GUARDED checks it
+#     with `: "${GUARDED:?}"` before its pipeline starts, which stops the whole
+#     command when the helper printed nothing.
 GUARDED="$(scripts/release/guarded-paths.sh)"
-git ls-files | grep -E "$GUARDED" | xargs -r trash
-git add -A                                                      # stages adds, mods, AND deletions
+: "${GUARDED:?}" && git ls-files | grep -E "$GUARDED" | xargs -r trash \
+  && git add -A                                                 # stages adds, mods, AND deletions
 
 # 4. Build this release's CHANGELOG.md section from the PRs merged into dev since the
 #    previous release synced back. The overlay commit carries no per-PR history, so the
@@ -172,24 +178,50 @@ git add -A                                                      # stages adds, m
 scripts/generate-changelog.py --from-dev-prs
 git add -A
 
+# 4b. Write this release's /changelog entry by hand in content/changelog.md, curated
+#     from the section step 4 wrote. The page records what changed on anc.dev:
+#     - Head it `## YYYY-MM-DD` with the date on the CHANGELOG.md heading step 4 wrote,
+#       the UTC day of the cut. If the merge lands on a later UTC day, change the
+#       heading before merging. A release on a day that has a heading joins it.
+#     - Sort bullets under `### Added`, `### Changed`, `### Fixed`, `### Removed`, in
+#       that order and each only when it has items, one to six bullets for the day.
+#     - Keep what a visitor, an agent, or a CLI author reading a scorecard can see. Drop
+#       CI, release tooling, runbooks, tests, refactors, unpublished docs, attributions,
+#       PR and compare links, and anything this release does not ship, § Withheld
+#       features included. Describe a hardening change by what now holds.
+#     - Merge related bullets, say what changed in plain words, and link the page where
+#       it shows by relative path (`/audit`, `/p3`); tests/content-changelog.test.ts
+#       fails an absolute link to the site's own host.
+#     - When the release changes content/principles/VERSION, name the new spec version
+#       and link the principle pages it touched.
+#     - A release with nothing visible adds no entry.
+#     Release branches carry no prose stack, so before step 6 copy the file over
+#     content/changelog.md in a checkout of dev, run scripts/prose-check.sh there, and
+#     restore that checkout. Preflight's diff-B lists content/changelog.md for review
+#     beside the withheld paths; that is expected. Edit this file only on release
+#     branches; § After merge says why.
+$EDITOR content/changelog.md
+git add -A
+
 # 5. Verify before committing.
-#    A: staged tree equals dev's minus the changelog, the stripped guarded paths, and
-#       whatever step 3b withheld. Anything else printed here is a mistake; the
-#       withheld paths are expected and listed in § Withheld features.
-git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
-  | grep -Ev '^CHANGELOG\.md$' \
+#    A: staged tree equals dev's minus CHANGELOG.md, content/changelog.md, the stripped
+#       guarded paths, and whatever step 3 withheld. Anything else printed here is a
+#       mistake. The paths step 3 withheld print here too, each listed by the script as
+#       it deleted it, and the "unexpected delta" line after them is then expected.
+: "${GUARDED:?}" && git diff --cached --name-only <dev-sha> | grep -Ev "$GUARDED" \
+  | grep -Ev '^(CHANGELOG|content/changelog)\.md$' \
   && echo "unexpected delta above; investigate" || echo "(clean: only intended deltas)"
 #    B: no guarded path in the release tree.
-git diff --cached --name-only origin/main | grep -E "$GUARDED" \
+: "${GUARDED:?}" && git diff --cached --name-only origin/main | grep -E "$GUARDED" \
   && echo "LEAKED a guarded path: reset and redo" || echo "(no guarded paths)"
 #    D: what this release ADDS to main. The leak check screens against the registered
 #       set, so it is blind to a category nobody registered yet; that blind spot is how
 #       docs/TODOS.md and docs/designs/ reached an open release with a green guard-docs.
-#       Every docs/ entry and every added markdown file needs a reason to ship, or it
+#       Every entry under docs/ and every added markdown file needs a reason to ship, or it
 #       needs registering in the workflow's extra_paths and removing from the branch.
 #       `--no-renames` lists a doc moved from one main carries as added; rename detection
 #       would report it as R, and the A filter would drop it.
-git diff --cached --no-renames --diff-filter=A --name-only origin/main | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?}" && git diff --cached --no-renames --diff-filter=A --name-only origin/main | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # 6. Commit the overlay as one commit sitting directly on top of main.
 git commit
@@ -252,16 +284,23 @@ script that removes files `main` does not have would be dead weight there. Runni
 from deleting a tool that has not run yet. The script is the record of what is held back, so the removal is applied
 rather than re-derived by hand at each cut, and it is deliberately brittle: an exact match that no longer matches is a
 hard error, because a silently skipped edit ships the feature. After applying, it greps the tree for every marker the
-feature owns and fails on any survivor, which catches a miss whichever edit caused it. It also fails when a removal
-takes a `describe` or `test` the feature does not own, so an edit that matches too much cannot strip unrelated tests
-from `main`. `--check` runs the same removals in memory, reports without writing, and exits non-zero while anything is
-still pending.
+feature owns and fails on any survivor, which catches a miss whichever edit caused it. The grep reads `.github/`, where
+a workflow would start the feature, and otherwise skips hidden, gitignored and binary files. It also skips `bun.lock`,
+`node_modules`, `dist`, the script itself, the guarded paths, and top-level `scorecards/*.json`: a scorecard is audit
+data about a third-party CLI, so its evidence strings can name a marker without carrying any of the feature. The script
+also fails when a removal takes a `describe` or `test` the feature does not own, so an edit that matches too much cannot
+strip unrelated tests from `main`. A script that only deletes whole files has no edit to match; it fails instead on a
+test file its deletion globs match that names none of the feature's paths. A grep that cannot run is a hard error, never
+a clean tree. `--check` runs the same removals in memory and the same grep on the tree they would leave, reports without
+writing, exits 1 on a survivor, a test the feature does not own, or a grep that could not run, and exits 2 while
+anything is still pending. Exit 2 with a file list is the expected result before the cut and predicts a cut that passes.
 
-| Feature        | Script                                       | Held back because                                                                                                                                                                      |
-| -------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telemetry lake | `scripts/release/withhold-telemetry-lake.py` | The stall alert calls `notify()`, which returns `unprovisioned` while no `EMAIL` binding exists, and the privacy posture page describes telemetry the release would not be collecting. |
+| Feature | Script | Held back because |
+| --- | --- | --- |
+| Search-presence monitor | `scripts/release/withhold-search-presence.py` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
 
-Delete the script in the same PR that clears the blocker; from the next cut the feature ships with everything else.
+Delete the script, its test, its `guard-main-docs` entry, its release step 3 line and its row here in the same PR that
+clears the blocker; from the next cut the feature ships with everything else.
 Expect the withheld paths to show up in preflight's diff-B gate, which reports every divergence from `dev` outside the
 guarded set: that gate is how a withholding stays visible rather than becoming invisible drift.
 
@@ -270,7 +309,7 @@ guarded set: that gate is how a withholding stays visible rather than becoming i
 The overlay is the release construction for this repo. Cherry-picking the dev squash-commits onto the `origin/main` base
 is the exception, kept only for a release with a stated reason it cannot overlay; the per-PR changelog is not such a
 reason, since `--from-dev-prs` builds it from `dev` either way. A cherry-pick release ships no single `dev` commit's
-tree, so step 1 names it after the newest commit it picks (`site-version.sh --commit <newest picked sha>`), and
+tree, so step 1 names it after the newest commit it picks (`site-version.sh --commit <newest-picked-sha>`), and
 preflight's diff-B then lists the `dev` changes it leaves out. When cherry-picking, run the triple-diff verification:
 
 ```bash
@@ -280,31 +319,47 @@ git log --oneline dev --not origin/main
 # 3. Cherry-pick the ones to ship. Docs commits stay on dev.
 git cherry-pick <sha1> <sha2> ...
 
-# 4. Triple-diff verification.
+# 4. Triple-diff verification. An empty pattern matches every path, so each
+#    check that reads GUARDED stops on `: "${GUARDED:?}"` when it is empty.
 GUARDED="$(scripts/release/guarded-paths.sh)"
 
 git diff origin/main..HEAD --stat                                              # A: ship surface
-git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
+: "${GUARDED:?}" && git diff HEAD..origin/dev --name-only | grep -Ev "$GUARDED" || echo "(none)"   # B: no missed picks
 git diff origin/dev..origin/main --stat | tail -5                              # C: phantom-commits sanity
 
 # Re-confirm no guarded paths leaked.
-git diff origin/main..HEAD --name-only \
+: "${GUARDED:?}" && git diff origin/main..HEAD --name-only \
   | grep -E "$GUARDED" \
   && echo "LEAKED: reset and redo" || echo "(clean)"
 
 # D: what this release ADDS to main (see step 5 above for why).
 # `--no-renames` lists a doc moved from one main carries as added; rename detection
 # would report it as R, and the A filter would drop it.
-git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
+: "${GUARDED:?}" && git diff --no-renames origin/main..HEAD --diff-filter=A --name-only | grep -E '(^docs/|\.md$)' | grep -Ev "$GUARDED" || echo "(none unguarded)"
 
 # Patch-id cherry check (noisy in squash-merge workflow; triage per-line).
 git cherry HEAD origin/dev | grep '^+' || echo "(none)"
 ```
 
-Cherry-picks of PRs that touched guarded paths hit modify/delete or rename/delete conflicts, since those paths live on
-`dev` but are blocked from `main`: mark each unmerged guarded path deleted in the index
-(`git update-index --remove $(git diff --name-only --diff-filter=U)`), trash the orphan worktree files, and
-`git cherry-pick --continue --no-edit`. Steps 4 to 9 of the overlay recipe then apply unchanged, including the staging
+Cherry-picks of PRs that touched guarded paths hit modify/delete, rename/delete, or rename/rename conflicts, since those
+paths live on `dev` but are blocked from `main`. Trash each unmerged guarded path's worktree file first, if one is on
+disk, then mark it deleted in the index:
+
+```bash
+# An empty pattern matches every path, so `:?` stops the listing if the helper printed nothing.
+GUARDED="$(scripts/release/guarded-paths.sh)"
+git diff --name-only --diff-filter=U | grep -E "${GUARDED:?}" | while IFS= read -r p; do
+  { [ ! -e "$p" ] && [ ! -L "$p" ] || trash "$p"; } && git update-index --remove "$p"
+done
+git cherry-pick --continue --no-edit
+```
+
+The order matters: while a file is still on disk, `git update-index --remove` stages its content as an addition, and the
+guarded path ships in the release commit. A path both sides renamed away (`DD` in `git status`) has no file on disk, so
+it goes straight to the index; the `-L` test still trashes a dangling symlink, which `-e` alone would leave on disk to
+be staged. A conflict on any path outside the guarded set stays unmerged, and `--continue` stops on it for a person to
+resolve. If `--continue` still lists a guarded path, trash its file if one is on disk, run `git update-index --remove`
+on the path, and run `--continue` again. Steps 4 to 9 of the overlay recipe then apply unchanged, including the staging
 deploy of the release commit.
 
 → Triple-diff false-positive triage:
@@ -336,8 +391,9 @@ scripts/sync-dev-after-release.sh v<version>
 
 The script checks that the tag is reachable from `origin/main` and that the GitHub Release is published. It copies
 `CHANGELOG.md` verbatim from `origin/main`, and with `SITE_VERSION_BASE` set it writes no version into `package.json`.
-It then classifies every other path `main` and `dev` disagree about, guarded paths excepted, against the previous
-`v*` tag:
+It stops with exit 1 when `scripts/release/guarded-paths.sh` prints no pattern, since an empty pattern matches every
+path and the sync would carry nothing back. It then classifies every other path `main` and `dev` disagree about, guarded
+paths excepted, against the previous `v*` tag:
 
 - **release-prep**: `dev`'s copy still matches the previous tag, so only the release changed it. Adopted.
 - **contested**: both branches changed it since the previous tag. Listed and left out; `--include-contested` adopts
@@ -347,11 +403,19 @@ It then classifies every other path `main` and `dev` disagree about, guarded pat
 discovered path; the script syncs `CHANGELOG.md` either way. Resolve anything left out by hand. Discovery needs a
 previous `v*` tag, so the first tagged release syncs `CHANGELOG.md` only.
 
+`content/changelog.md` must reach `dev` every release: the next overlay writes `dev`'s copy over `main`'s, so an entry
+the backport leaves out disappears from `/changelog`. It is release-prep while only release branches edit it; a `dev` PR
+that edits it makes the next dry run list it as contested. Then read
+`git diff origin/dev origin/main -- content/changelog.md`. When it shows only this release's entry, adopt the file with
+`--only content/changelog.md`, naming beside it every other path the dry run lists under `syncing` except
+`CHANGELOG.md`. When it shows more, `main`'s copy lacks a `dev` edit: leave the file out, and add this release's entry
+to `dev`'s copy in the sync PR before merging it.
+
 After committing, when the sync carried `CHANGELOG.md` and `git-cliff` is on `PATH`, the script runs
 `scripts/generate-changelog.py --dry-run --tag v<version>` and warns with the generator's own reason if the regenerated
 changelog would differ (a PR body edited after the release, or a difference in line wrapping only). The warning does not
 block the backport. The script then opens a PR against `dev` titled `chore(release): sync dev after v<version>`; merge
-it once CI is green. The postflight backport gate finds that merged PR by title:
+it once CI is green. The postflight backport gate finds the backport by that subject:
 `scripts/release/postflight.sh --env prod --release-slug v<version> backport`. Never merge `main` into `dev` or push to
 `dev` directly: the squash-merged histories share no recent ancestry, so the merge conflicts on every file both sides
 touched, and a direct push bypasses `dev`'s required checks.
@@ -480,7 +544,7 @@ A `paths-ignore` filter on the `push` trigger skips deploy when a commit only to
 
 - **Base**: `python:3.12-slim-trixie` + Cloudflare Sandbox SDK + PMs (cargo-binstall, pip, uv, npm, bun, upstream Go).
 - **Image**: `registry.cloudflare.com/<account-id>/anc-sandbox:<git-sha>`. Build decoupled from deploy.
-- **Instance type**: staging `standard-2` (1 vCPU, 6 GiB RAM, 12 GB disk); prod `basic` (1/4 vCPU). Promotion: release
+- **Instance type**: staging and prod `standard-2` (1 vCPU, 6 GiB RAM, 12 GB disk). Promotion: release
   PR + soak.
 - **Rationale + version-pin matrix**:
   [`docs/solutions/tooling-decisions/cloudflare-sandbox-python-3.12-base-2026-05-19.md`](docs/solutions/tooling-decisions/cloudflare-sandbox-python-3.12-base-2026-05-19.md).
@@ -505,11 +569,17 @@ gh release download v<version> -R brettdavies/agentnative-cli -p sha256sum.txt -
 or the two pin different archives. `scripts/release/preflight.sh coord` fails while a pinned image bakes a different anc
 than the Dockerfile.
 
+`results[].status` in `src/worker/score/scorecard-shape.ts` lists anc's status values, and a run reporting any other
+value fails. Compare it with the new release's `schema/scorecard.schema.json`, and add a new status in the same PR.
+
 ```bash
 # from a clean working tree on dev
 GIT_SHA=$(git rev-parse --short HEAD)
 bun x wrangler containers build -p -t "anc-sandbox:$GIT_SHA" docker/sandbox/
 ```
+
+A command audit sets `AGENTNATIVE_REPO` and `AGENTNATIVE_HOME_CONFIG` (`src/worker/score/sandbox-exec.ts`), and anc ignores
+a variable it does not recognize. Check both names against the new anc before bumping.
 
 Update **only `env.staging.containers[0].image`** in `wrangler.jsonc` with the new tag. Commit Dockerfile change +
 staging-pin update together. PR to `dev`.
@@ -567,7 +637,7 @@ command above.
 #### og:video setup
 
 Run once per environment before the og:video code first deploys there, whether by a staging dispatch of a branch or by
-the merge, because the site Worker's deploy fails without its `og-rendered` queue:
+the merge, because the deploy of the site Worker fails without its `og-rendered` queue:
 
 ```bash
 scripts/og/setup.sh staging
@@ -664,7 +734,7 @@ different durable object namespace`.
 bun x wrangler deployments list --env staging | head -20
 
 # 2. Verify /api/score works against a curated slug.
-curl -fSsL -H "Content-Type: application/json" \
+curl -fSs -H "Content-Type: application/json" \
   -H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" \
   -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
   -d '{"target":"ripgrep","turnstile_token":"x"}' \
@@ -779,17 +849,17 @@ Four-layer cost-cap stance, ordered by speed-to-act:
 
    ```bash
    # Staging
-   wrangler kv key put --binding=SCORE_KV --env staging scoring_disabled true
+   wrangler kv key put --remote --binding=SCORE_KV --env staging scoring_disabled true
 
    # Production
-   wrangler kv key put --binding=SCORE_KV scoring_disabled true
+   wrangler kv key put --remote --binding=SCORE_KV scoring_disabled true
    ```
 
    Recovery time is bounded by the in-isolate cache TTL (30 s) and the KV global propagation (≤60 s). Reset by deleting
    the key:
 
    ```bash
-   wrangler kv key delete --binding=SCORE_KV --env staging scoring_disabled
+   wrangler kv key delete --remote --binding=SCORE_KV --env staging scoring_disabled
    ```
 
    The operator-facing playbook lives in the monitoring runbook; this section names the procedure.
@@ -911,7 +981,7 @@ wrangler secret put MCP_ENABLED                  # enter `false` when prompted
 # Re-enable.
 wrangler secret put MCP_ENABLED                  # enter `true` when prompted
 
-# Disable only the cost-bearing tool (cost emergency); reads stay live.
+# Disable only score_cli (MCP-only); reads stay live.
 wrangler secret put MCP_LIVE_SCORING_ENABLED     # enter `false`
 wrangler secret put MCP_LIVE_SCORING_ENABLED     # enter `true` to restore
 ```
@@ -919,8 +989,10 @@ wrangler secret put MCP_LIVE_SCORING_ENABLED     # enter `true` to restore
 Both are env-scoped: pass `--env staging` to flip staging only, and omit `--env` entirely for production, which is the
 top-level config with no `env.production` block. Propagation is bounded by the secret-read TTL on the next request to a
 fresh isolate; warm isolates pick up the new value when the underlying env mapping refreshes. Recovery from a
-surface-level emergency uses `MCP_ENABLED`; recovery from a cost-level emergency uses `MCP_LIVE_SCORING_ENABLED` and
-keeps the read tier serving cached scorecards.
+surface-level emergency uses `MCP_ENABLED`. A cost-level emergency uses `scoring_disabled` (see
+[Cost guardrails](#cost-guardrails)), the `SCORE_KV` switch that stops every live CLI audit, `score_cli` included;
+`MCP_LIVE_SCORING_ENABLED` is the MCP-only switch that stops `score_cli` and leaves `/api/score` running. Both keep the
+read tier serving cached scorecards.
 
 `OG_VIDEO_ENABLED` stops every og:video render request (audit hooks and the curated pass) without a deploy; pages keep
 naming the clips that exist. It is a secret on the site Worker in both environments, read as `=== 'true'`, so unset is
@@ -1013,37 +1085,108 @@ gh api -X PUT repos/brettdavies/agentnative-site/rulesets/<id> \
 
 ## Skill releases
 
-`/skill.json` and `/skill` advertise the `agent-native-cli` skill, hosted at
-[`brettdavies/agentnative-skill`](https://github.com/brettdavies/agentnative-skill). Site vendors the manifest in
-`src/data/skill/skill.json`; the skill repo holds the actual content.
+The `agent-native-cli` skill lives in this repo under `skill/agent-native-cli/`. The build packs its git-tracked files
+into one deterministic archive and publishes it with its record: `/skill.json` (the record), `/skill` (the install
+page), `/.well-known/agent-skills/index.json` (the discovery index), and
+`/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` plus its `VERSION` pointer (the package). The archive's
+bytes depend on the tracked tree and its index modes alone, so one tree always has one SHA-256. Surface contract in
+`DESIGN.md` §3.9.
+
+### The versioning contract
+
+The skill's version lives in `skill/agent-native-cli/VERSION`, one SemVer line, and is independent of the site's release
+stamp and of the spec the bundle vendors. The skill has no tags or GitHub Releases of its own: its release notes are the
+site release's `skill`-scoped changelog bullets.
+
+A PR that changes any tracked file under `skill/agent-native-cli/` bumps `VERSION` in the same PR, files its change
+under the PR's `## Changelog` section, and uses the commit scope `skill` (`feat(skill):`, `fix(skill):`). Preflight
+refuses a release whose package changed without a higher version.
+
+The rules cover only the surfaces the contract names. The contract is what hosts, `anc skill install`, and agents
+running an installed copy rely on:
+
+- **The archive:** one `.tar.gz` whose root holds `SKILL.md`, at `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz`,
+  named by the record's `source.url`, `source.digest`, and `source.size`. The installer extracts it into the host's
+  skills directory as `agent-native-cli`.
+- **Skill identity:** the `name: agent-native-cli` field of `SKILL.md`'s frontmatter, which hosts find the skill by and
+  which names the install directory.
+- **The record:** the `/skill.json` keys at `schema_version` 1. A key is only ever added.
+- **Update check:** `bin/check-update`'s path; its output, one `UPGRADE_AVAILABLE <old> <new>` line or nothing; its exit
+  code, 0 in every case; its `AGENTNATIVE_SKILL_DIR`, `AGENTNATIVE_SKILL_REMOTE_URL`, and `AGENTNATIVE_SKILL_STATE_DIR`
+  overrides; and the `update-snoozed` and `disabled` files an agent writes under `$HOME/.cache/agent-native-cli/`, as
+  `references/update-check.md` describes.
+- **Version file and pointer:** `VERSION`, one SemVer line at the archive root, and the same line at
+  `/.well-known/agent-skills/agent-native-cli/VERSION`, which every installed copy's `bin/check-update` fetches and
+  compares with its own.
+- **Vendored spec:** `spec/`, holding the spec release `spec/VERSION` names, and its principles and their MUSTs. A
+  re-vendor that renames or removes a principle, or tightens a MUST existing consumers meet, is a break; one that adds
+  requirements without tightening an existing tier is an addition; prose-only edits are neither, whatever level the spec
+  release itself took.
+
+The names, layout, wording, and examples of `getting-started.md`, `references/`, and `templates/` are not contract, nor
+is the wording of `SKILL.md`'s body, the `description` field's wording while it keeps the skill findable for the tasks it
+covers, the code inside `templates/`, or `bin/check-update`'s cache file and TTLs.
+
+| Bump  | Holds                                                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------- |
+| Patch | Doc updates, internal cleanups, non-substantive template edits, a vendored patch-level spec bump            |
+| Minor | New templates, reference docs, or bundle files (additions), a vendored spec bump that adds requirements     |
+| Major | A contract surface removed, renamed, or retyped, or a vendored spec bump that tightens MUSTs consumers meet |
+
+Before 1.0, a break or an addition moves the middle number and a fix moves the last: `0.6.0` becomes `0.7.0` or
+`0.6.1`.
 
 ### Release procedure
 
-1. **Cut the skill release** (in `agentnative-skill`): edit, commit, tag `v0.x.y`, push `dev --follow-tags`.
-   Fast-forward `main` to the new tag and push:
+1. **Change the package** in a PR to `dev`: edit under `skill/agent-native-cli/`, bump `skill/agent-native-cli/VERSION`
+   by the table above, and commit with the `skill` scope. CI builds the package and runs the package tests.
+2. **Staging.** The `dev` merge deploys the candidate package to staging.
+3. **Release `dev` → `main`** through the standard `release/*` flow above. Preflight's `build` group compares the
+   build's `version` and `source.digest` with production's `/skill.json`. It passes when both are equal or the version is
+   higher by SemVer, and fails with `skill-package-changed-without-version-bump`, `skill-version-decreased`, or
+   `skill-tree-dirty` (an uncommitted edit under `skill/agent-native-cli/`). With production unreachable it compares the
+   release branch's `skill/agent-native-cli/` with `origin/main`'s and never skips. Its `dist` group checks the deployed
+   staging build's record version and archive SHA-256 against the source.
+4. **Cache-purge** after the deploy, through the Cloudflare cache-purge API (token in 1Password). The purge stays a
+   manual step; no repo script calls it. Purge these five mutable URLs:
+
+   - `https://anc.dev/skill.json`
+   - `https://anc.dev/skill`
+   - `https://anc.dev/skill.md`
+   - `https://anc.dev/.well-known/agent-skills/index.json`
+   - `https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION`
+
+   With a Cloudflare API token that holds Cache Purge on the `anc.dev` zone in `CF_API_TOKEN` and the zone ID in
+   `CF_ZONE_ID`:
 
    ```bash
-   git checkout main && git merge --ff-only v0.x.y && git push origin main
+   curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+     -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" \
+     --data '{"files":["https://anc.dev/skill.json","https://anc.dev/skill","https://anc.dev/skill.md",
+       "https://anc.dev/.well-known/agent-skills/index.json",
+       "https://anc.dev/.well-known/agent-skills/agent-native-cli/VERSION"]}'
    ```
 
-2. **Bump the manifest in this repo (only when user-facing fields changed)**: edit `src/data/skill/skill.json` to bump
-   `version` and update any per-host install commands, description, or other surface fields.
-3. **PR to `dev`**: CI runs unit + worker tests on the bumped manifest. Squash-merge on green.
-4. **Release `dev` → `main`** via the standard `release/*` flow above. Site deploys to `anc.dev`.
-5. **Cache-purge** `/skill`, `/skill.json`, `/skill.md` via the Cloudflare cache-purge API (token in 1Password).
-   First-deploy-after-rename: also purge `/install`, `/install.json`, `/install.md` once.
-6. **Verify**: `curl -s https://anc.dev/skill.json | jq -r .version` matches the new version. Run the Playwright `skill`
-   project (`bun x playwright test --project=skill`) against the live host.
+   The archive at `<version>.tar.gz` is immutable and is not purged: its URL names its version.
+5. **Verify** with `scripts/release/postflight.sh --env prod purge`. It checks that the served record's `version` equals
+   `skill/agent-native-cli/VERSION` at HEAD, that the archive at `source.url` hashes to `source.digest` with no
+   `Content-Encoding`, that the index entry equals the record, and that the version pointer equals the version.
+
+### Rollback
+
+- A rollback across a skill version purges the same five mutable URLs as a release.
+- A version that ever reached production is never reused: a fix after a bad release is a higher version. Preflight
+  compares with what production serves now, so after a rollback it cannot see the version the rollback removed. Before
+  choosing a version, list those that reached `main` and pick one above all of them:
+
+  ```bash
+  git log --format= -p origin/main -- skill/agent-native-cli/VERSION | grep -E '^\+[0-9]'
+  ```
+
+- Once `anc` 0.8.0 ships, the hosted install is fixed forward and never rolled back past: a record older than the
+  archive shape is git-shaped, and every 0.8.0 install refuses it with `record-invalid`.
 
 → Rationale: [`RELEASES-RATIONALE.md` § Skill releases](./RELEASES-RATIONALE.md#skill-releases).
-
-### Skill-availability probe
-
-`.github/workflows/skill-availability.yml` runs
-`git ls-remote --exit-code https://github.com/brettdavies/agentnative-skill.git HEAD` daily at 13:00 UTC and on
-`workflow_dispatch`. Catches visibility regressions (repo deletion, accidental flip back to private, branch rename).
-After flipping the skill repo public, run `gh workflow run skill-availability.yml` once to seed a green run on the
-schedule.
 
 ## Related docs
 

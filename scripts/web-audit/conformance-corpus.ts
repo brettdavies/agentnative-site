@@ -7,20 +7,19 @@
 // module emits into the corpus directory.
 
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { relative } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry } from '../../src/build/13-web-audit-registry.mjs';
 import type { ExpectBlock } from '../../src/worker/audit-web/assert';
 import { runWebAudit } from '../../src/worker/audit-web/engine';
 import { ALWAYS_ADMIT_BUDGET } from '../../src/worker/audit-web/follow-requests';
+import type { ArdManifestWith } from '../../src/worker/audit-web/handlers/ard-manifest';
 import type { WebAuditRegistry, WebSiteType } from '../../src/worker/audit-web/registry';
+import type { HopRequest } from '../../src/worker/audit-web/request-hop';
 import type { NaReason, ScorecardStatus, WebScorecard } from '../../src/worker/audit-web/scorecard';
+import { requestsJson, scheduleIndependentRequests } from './conformance-requests';
 import { SCENARIOS } from './conformance-scenarios';
-
-export const REPO_ROOT = join(import.meta.dir, '..', '..');
-export const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml');
-export const CORPUS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'web-audit-conformance');
-export const SCENARIOS_DIR = join(CORPUS_DIR, 'scenarios');
+import { CORPUS_DIR, WEB_AUDIT_REGISTRY_PATH, REPO_ROOT } from '../../src/build/web-audit-contract-paths.mjs';
 
 /** The clock every scenario runs under; the engine's deadline never fires. */
 const FIXED_NOW_MS = Date.UTC(2026, 0, 1);
@@ -56,7 +55,7 @@ export type Scenario = {
 };
 
 export function loadRegistry(): WebAuditRegistry {
-  return normalizeWebAuditRegistry(yaml.load(readFileSync(REGISTRY_PATH, 'utf8')) as object) as WebAuditRegistry;
+  return normalizeWebAuditRegistry(yaml.load(readFileSync(WEB_AUDIT_REGISTRY_PATH, 'utf8')) as object) as WebAuditRegistry;
 }
 
 function normalizeUrl(raw: string): string {
@@ -121,18 +120,24 @@ function toResponse(spec: ExchangeResponse): Response {
   return new Response(body, { status: spec.status, headers: spec.headers });
 }
 
-export type StubLog = { unmatched: string[] };
+export type StubLog = {
+  unmatched: string[];
+  /** Every request the stub received, recorded before matching, so an unmatched one still counts. */
+  sent?: HopRequest[];
+};
 
 /** The stub fetch for a scenario: first matching exchange wins, else the unmatched policy. */
 export function stubFetchFor(scenario: Scenario, log: StubLog): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const body = init?.body === undefined || init?.body === null ? undefined : String(init.body);
     const seen: SeenRequest = {
       method: (init?.method ?? 'GET').toUpperCase(),
       url: normalizeUrl(rawUrl),
       headers: lowercaseHeaders(init?.headers),
-      body: init?.body === undefined || init?.body === null ? '' : String(init.body),
+      body: body ?? '',
     };
+    log.sent?.push({ ...seen, body });
     const hit = scenario.exchanges.find((exchange) => matches(exchange.request, seen));
     if (hit) return toResponse(hit.response);
     log.unmatched.push(`${seen.method} ${seen.url}`);
@@ -154,15 +159,28 @@ export function normalizeScorecard(scorecard: WebScorecard, registry: WebAuditRe
   return { ...scorecard, results };
 }
 
-export type ScenarioRun = { output: string; unmatched: string[] };
+export type ScenarioRun = {
+  output: string;
+  unmatched: string[];
+  /** Every request the run sent, in the order it sent them, repeats included. */
+  requests: HopRequest[];
+};
 
-export async function runScenario(name: string, scenario: Scenario, registry: WebAuditRegistry): Promise<ScenarioRun> {
-  const log: StubLog = { unmatched: [] };
+/** Runs a scenario at `concurrency`, or at the engine's default when absent. */
+export async function runScenario(
+  name: string,
+  scenario: Scenario,
+  registry: WebAuditRegistry,
+  concurrency?: number,
+): Promise<ScenarioRun> {
+  const sent: HopRequest[] = [];
+  const log: StubLog = { unmatched: [], sent };
   const audit = runWebAudit({
     url: scenario.target,
     registry,
     siteType: scenario.site_type,
     specVersion: scenario.spec_version,
+    concurrency,
     followDeclarations: scenario.follow_declarations ?? true,
     domainBudget: ALWAYS_ADMIT_BUDGET,
     fetchOptions: { fetchImpl: stubFetchFor(scenario, log) },
@@ -177,9 +195,15 @@ export async function runScenario(name: string, scenario: Scenario, registry: We
   if (log.unmatched.length > 0 && !scenario.allow_unmatched) {
     throw new Error(`scenario ${name} hit its unmatched policy: ${log.unmatched.join(', ')}`);
   }
-  if (unreachable !== null) return { output: `${JSON.stringify({ unreachable }, null, 2)}\n`, unmatched: log.unmatched };
+  if (unreachable !== null) {
+    return { output: `${JSON.stringify({ unreachable }, null, 2)}\n`, unmatched: log.unmatched, requests: sent };
+  }
   if (scorecard === null) throw new Error(`scenario ${name} produced neither a scorecard nor an unreachable event`);
-  return { output: `${JSON.stringify(normalizeScorecard(scorecard, registry), null, 2)}\n`, unmatched: log.unmatched };
+  return {
+    output: `${JSON.stringify(normalizeScorecard(scorecard, registry), null, 2)}\n`,
+    unmatched: log.unmatched,
+    requests: sent,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -189,8 +213,9 @@ export async function runScenario(name: string, scenario: Scenario, registry: We
 /**
  * One fixed probe table for every registry pattern: ASCII and non-ASCII
  * digits and letters, case-fold pairs, every line terminator JavaScript
- * treats specially, the empty string, and the literal tokens the
- * registry's patterns look for.
+ * treats specially, the empty string, the literal tokens the registry's
+ * patterns look for, and ARD identifiers on both sides of each rule of the
+ * identifier pattern.
  */
 export const REGEX_PROBES: readonly string[] = [
   '',
@@ -331,28 +356,68 @@ export const REGEX_PROBES: readonly string[] = [
   'acceptuser-agent',
   'user-agentaccept',
   '*',
+  'urn:air:example.com:weather',
+  'urn:air:anc.dev:mcp:anc',
+  'urn:air:example.com:caf%C3%A9',
+  "urn:air:example.com:a/b._~!$&'()*+,;=@-z",
+  'urn:air:example.com:café',
+  'urn:air:bücher.example:weather',
+  'urn:air:example.com:😀',
+  'urn:air::weather',
+  'urn:air:example.com:',
+  'urn:air:example.com::mcp',
+  'urn:air:example.com:weather:',
+  'urn:air:example.com:weather:mcp:extra',
+  'urn:ai:example.com:weather',
+  'URN:AIR:example.com:weather',
+  'urn:air:my_host.example:weather',
+  'urn:air:example.com:a%2',
+  'urn:air:example.com:a%zz',
+  'urn:air:example.com:weather\n',
+  '\nurn:air:example.com:weather',
+  'Content-Signal: /blog/ ai-train=no',
+  'content-signal:/\tsearch=yes',
+  'Content-Signal: /blog/',
+  'Content-Signal: /blog/\nsearch=yes',
+  '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  '<sitemapindex>',
+  '<sm:urlset/>',
+  '<rss version="2.0">',
+  '<feed\n  xmlns="http://www.w3.org/2005/Atom">',
+  '<feed-list>',
+  'https://example.com/',
+  '  http://example.com/a?b=1&c=2  ',
+  'Sitemap: https://example.com/sitemap.xml',
+  '<!DOCTYPE html>',
+  '<html lang="en">',
+  '<!-- x -->\n<html>',
+  '<html:link rel="alternate"/>',
+  '# <html>',
 ];
 
-type RegexField = 'content_type' | 'header_regex' | 'body_regex' | 'body_not_regex';
+type RegexField = 'content_type' | 'header_regex' | 'body_regex' | 'body_not_regex' | 'identifier_pattern';
 
 export type RegexParityEntry = {
   check_id: string;
   field: RegexField;
   pattern: string;
-  flags: 'i' | 'im';
+  flags: 'i' | 'im' | 'u';
   results: boolean[];
 };
 
 export type RegexParityFixture = { probes: string[]; patterns: RegexParityEntry[] };
 
-/** Every registry pattern under the flags assert.ts compiles it with, crossed with the probe table. */
+/** Every registry pattern under the flags the engine compiles it with, crossed with the probe table. */
 export function regexParityFixture(registry: WebAuditRegistry): RegexParityFixture {
   const patterns: RegexParityEntry[] = [];
-  const push = (check_id: string, field: RegexField, pattern: string, flags: 'i' | 'im'): void => {
+  const push = (check_id: string, field: RegexField, pattern: string, flags: RegexParityEntry['flags']): void => {
     const re = new RegExp(pattern, flags);
     patterns.push({ check_id, field, pattern, flags, results: REGEX_PROBES.map((probe) => re.test(probe)) });
   };
   for (const check of registry.checks) {
+    if (check.handler === 'ard-manifest') {
+      push(check.id, 'identifier_pattern', (check.with as unknown as ArdManifestWith).identifier_pattern, 'u');
+    }
     const expect = (check.with as { expect?: ExpectBlock }).expect;
     if (!expect) continue;
     if (expect.content_type !== undefined) push(check.id, 'content_type', expect.content_type, 'i');
@@ -462,12 +527,13 @@ and \`tests/web-audit-conformance-corpus.test.ts\` fails when the two disagree.
 ## Layout
 
 \`\`\`text
-tests/fixtures/web-audit-conformance/
+${relative(REPO_ROOT, CORPUS_DIR)}/
   README.md                        this file
   regex-parity.json                every registry pattern x a fixed probe table -> RegExp boolean
   scores.json                      every scenario's scores and row statuses, one line per row
   scenarios/<name>/scenario.json   input: target, site type, exchanges, unmatched policy
   scenarios/<name>/scorecard.json  output: the engine's scorecard, normalized as described below
+  scenarios/<name>/requests.json   output: every request the engine sent, each once, sorted as described below
 \`\`\`
 
 ## scenario.json
@@ -498,7 +564,7 @@ always recorded as \`TimeoutError: deadline exceeded\`. Redirects are ordinary e
 header) that the guarded fetch above the seam follows with a new request, except where the engine keeps a probe off
 hosts nothing confirmed. The guarded fetch sends nothing over \`http\`: a request URL on \`http\` never reaches the seam
 and reads as a failure with the error \`not requested: not https\`, and a redirect to \`http\` it would otherwise follow
-is not taken, so the probe's answer is that redirect's status and headers with an empty body and the error \`redirect
+is not taken, so the probe's answer is the status and headers of that redirect with an empty body and the error \`redirect
 refused: <status> to <location>: not https\`. A request to the MCP endpoint on the audited origin (discovery's
 common-path POSTs and every probe of that endpoint) takes only hops that keep the scheme, host, and port: discovery
 records a redirect to another origin with its target and declares the target, and any other probe reads it as a
@@ -506,6 +572,30 @@ refused redirect. A probe of an endpoint on a declared host takes no redirect at
 document on that endpoint's origin (a registry path written with \`{mcp_origin}\`, which the engine replaces with the
 endpoint's scheme, host, and port). The GET an API anchor host off the audited origin receives takes only hops that
 keep the scheme, host, and port, and a redirect to another origin is its answer.
+
+Every run of a bare host or its \`www.\` sibling also requests the other host's root with a GET that takes no redirect,
+so the strict scenarios list that request as an exchange. When either root's first redirect (the request is made over
+\`https\`) lands on the other host of the pair, the two hosts are one site: the scorecard's \`tool.name\` is the bare host,
+\`target_url\` is the origin the checks ran at, and \`site_hosts\` lists the bare host then the \`www.\` host. Every path
+the run requests, the discovery documents and the MCP endpoint included, is then requested at the \`target_url\` origin,
+and a redirect between the two hosts of a folded site is a hop that stays on the site. A pair that does not fold records
+no \`site_hosts\`, and the sibling's answer plays no further part in the run. A run whose host gives no answer at all
+ends unreachable, and when the sibling's root answered, the reason names that host.
+
+## requests.json
+
+Every request the engine sent for the scenario, recorded where the stub fetch receives it, before matching. An engine
+under comparison sends the same set, whatever order its requests complete in.
+
+- \`method\`: uppercase.
+- \`url\`: as the URL parser writes it.
+- \`headers\`: lowercase names, sorted by name.
+- \`body\`: the raw string, or \`null\` for a request with none.
+
+Entries are sorted by the request memo's identity key, \`requestIdentityKey\` in
+\`src/worker/audit-web/request-hop.ts\`: the JSON array \`[method, url, [[name, value], ...], body]\`, compared by UTF-16
+code unit. Generation fails when a scenario sends one request twice, and when its scorecard or request set at
+concurrency 1 differs from the default run.
 
 ## scorecard.json
 
@@ -526,7 +616,7 @@ Each row's \`hosts\` lists the distinct hosts its raw evidence items were reques
 requested because it is not \`https\`, reached no host. An item with a string \`url\` counts that URL's host; one with no
 \`url\` and a non-empty string \`host\` counts that value, which is how a row a declared host kept from being evaluated
 names that host. The host is the WHATWG URL \`host\`, which keeps a non-default port (\`example.com:8443\`), so an engine
-whose URL library drops the port must add it back. An item whose \`url\` does not parse contributes nothing, and a row
+whose URL library drops the port must add it back. An item whose \`url\` fails to parse contributes nothing, and a row
 with no counting item has \`hosts: []\`. \`host\` is present, holding the same value, exactly when \`hosts\` has one entry.
 A row that evaluates several targets (the API rows when the api-catalog lists API anchors: one per declared
 description, one per anchor host) marks each target's items with its outcome, and when those items name more than one
@@ -535,9 +625,9 @@ host each \`hosts\` entry also carries \`status\`: the worst outcome among that 
 was evaluated. The row's own status is the same rule over all its targets.
 
 \`declared_hosts\` holds one entry per URL the target's discovery documents declare off its origin, in declaration
-order (the AI catalog's card entries, the card under the discovered endpoint, then the well-known cards; the endpoints a
-followed card document names come right after that document's entry), then the api-catalog's anchors in linkset order
-(\`api-anchor\`; one with no \`service-desc\` other than an MCP surface reads \`not-followed\` with reason
+order (the ARD manifest's card entries, the card under the discovered endpoint, then the well-known cards; the
+endpoints a followed card document names come right after that document's entry), then the api-catalog's anchors in
+\`linkset\` order (\`api-anchor\`; one with no \`service-desc\` other than an MCP surface reads \`not-followed\` with reason
 \`no-service-desc\`), then the description each API anchor declares (\`api-description\`) in the same order, then the
 targets the common-path POSTs were redirected to off the origin, in probe order and with the redirecting path as
 their \`surface\`, never in the order requests complete. A URL declared twice keeps its first entry. Endpoints are tried
@@ -557,7 +647,8 @@ moves a score or a row status into a short diff of one file instead of a change 
 
 \`probes\` is one fixed string table; \`patterns\` lists every \`content_type\`, \`header_regex\`, \`body_regex\`
 and \`body_not_regex\` value in the normalized registry with the flags \`assert.ts\` compiles it under (\`i\` for
-the first two, \`im\` for the body patterns) and \`results[i] = new RegExp(pattern, flags).test(probes[i])\`.
+the first two, \`im\` for the body patterns), plus each \`identifier_pattern\` with the \`u\` flag the
+\`ard-manifest\` handler compiles it under, and \`results[i] = new RegExp(pattern, flags).test(probes[i])\`.
 
 ## Scenarios
 
@@ -577,8 +668,11 @@ export async function generateCorpus(registry: WebAuditRegistry): Promise<Map<st
     const scenario = SCENARIOS[name];
     validateScenario(name, scenario, ids);
     const run = await runScenario(name, scenario, registry);
+    const serial = await runScenario(name, scenario, registry, 1);
+    const requests = scheduleIndependentRequests(name, run, serial);
     files.set(`scenarios/${name}/scenario.json`, scenarioJson(scenario));
     files.set(`scenarios/${name}/scorecard.json`, run.output);
+    files.set(`scenarios/${name}/requests.json`, requestsJson(requests));
     scores.push([name, scoreIndexEntry(run.output)]);
   }
   files.set('regex-parity.json', `${JSON.stringify(regexParityFixture(registry), null, 2)}\n`);

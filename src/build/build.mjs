@@ -1,14 +1,16 @@
 // Orchestrator — turn content/ into dist/.
 //
 // Pipeline:
-//   0. Regenerate src/worker/spec-version.gen.ts from VERSION files.
+//   0. Regenerate src/worker/spec-version.gen.ts from VERSION files and
+//      src/shared/principle-names.gen.mjs from the principle page titles.
 //   1. Copy static assets + bundle client JS (→ css/, fonts/, js/,
 //      og-image.png, robots.txt).
 //   2. sortedGlob principle files in numeric order.
 //   3. Render each principle; pin H1 id to the locked filename slug.
 //   4. Emit per-principle HTML pages wrapped in the production shell.
-//   5. Emit each principle's markdown twin: title/description/url
-//      frontmatter plus the authored source with links absolutified.
+//   5. Emit each principle's markdown twin: title/description/url/
+//      dateModified frontmatter plus the authored source with links
+//      absolutified.
 //   6. Build homepage — hero (title + lede) + principle listing (links to
 //      /p{N} pages). No inline principle content on the index page.
 //   7. Render audit.md + about.md + the rest of content/*.md into sub-pages
@@ -17,7 +19,7 @@
 //      + scorecards/*.json. Emits dist/registry-index.json consumed by
 //      stage 11.
 //   9. Emit llms.txt + llms-full.txt.
-//  10. Emit sitemap.xml.
+//  10. Emit sitemap.xml, each <lastmod> the page's content date.
 //  11. Emit dist/_internal/mcp-catalog.json — denormalized projection of
 //      registry-index + principles + vendored spec for the Worker's MCP
 //      module. Public path 404s; Worker reads via env.ASSETS.fetch.
@@ -27,19 +29,24 @@
 //  13. Minify dist/ HTML, JSON, and CSS as a unified post step.
 //
 // Fail-fast: the invariant check throws on violation so CI/`bun run build`
-// exits non-zero. Regression tests are the verification net.
+// exits non-zero. Regression tests are the verification net. A shallow clone
+// is refused before any stage runs, because every page's date comes from git
+// history (content-dates.mjs). No page's date is earlier than the day its
+// <title> or meta description last changed (head-dates.mjs).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API_SCORE_PATH, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
 import { principleTier } from '../shared/scorecard-format.mjs';
+import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // Pipeline-stage modules sort in execution order via numeric filename
 // prefixes (00-… → 06-…). Numbering is decorative; build() below is the
 // actual order-enforcer. Shared helpers (content.mjs, render.mjs,
 // shell.mjs, util.mjs, etc.) stay unnumbered because they don't represent
 // a single pipeline stage.
 import { generateSpecVersionModule } from './00-spec-version-gen.mjs';
+import { generatePrincipleNamesModule } from './00a-principle-names-gen.mjs';
 import { copyAssets } from './01-assets.mjs';
 import { emitHomepage } from './06-homepage.mjs';
 import { emitSubPages } from './07-subpages.mjs';
@@ -49,13 +56,18 @@ import { buildSitemap } from './10-sitemap.mjs';
 import { emitMcpCatalog } from './11-mcp-catalog.mjs';
 import { emitAgentReadiness, emitDiscovery } from './11a-discovery-emit.mjs';
 import { minifyDist } from './12-minify-dist.mjs';
-import { emitWebAuditRegistry, emitWebRemediation } from './13-web-audit-registry.mjs';
+import { emitWebAuditContractFingerprint, emitWebAuditRegistry, emitWebRemediation } from './13-web-audit-registry.mjs';
 import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs';
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
+import { ContentDateError, loadFileDates } from './content-dates.mjs';
+import { loadHeadDates } from './head-dates.mjs';
 import { renderMarkdown } from './render.mjs';
-import { emitShell, emitShellTemplate, WEBMCP_SCRIPT } from './shell.mjs';
+import { emitShell, emitShellTemplate } from './shell.mjs';
+import { skillMdDescription } from './skill.mjs';
+import { buildSkillPackage, emitSkillPackage, SKILL_PACKAGE_DIR } from './skill-package.mjs';
 import { composeTwin, escHtml, parseFilename, sortedGlob } from './util.mjs';
+import { WEB_AUDIT_REGISTRY_PATH, WEB_AUDIT_REMEDIATION_PATH } from './web-audit-contract-paths.mjs';
 
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..', '..');
 const CONTENT_DIR = join(REPO_ROOT, 'content');
@@ -120,11 +132,12 @@ export async function runInvariantChecks(distDir, principleSlugs, principleSourc
   }
 
   // 4. dist/p<n>.md == composeTwin(frontmatter, content/principles/p<n>-*.md).
-  // Twin-source equivalence: the twin is exactly the title/description/url
-  // frontmatter block plus the source with site-relative links absolutified.
+  // Twin-source equivalence: the twin is exactly the title/description/url/
+  // dateModified frontmatter block plus the source with site-relative links
+  // absolutified.
   // Re-deriving through the same composeTwin the emitter uses means emit and
   // check cannot drift, and any copy-edit that drifts the body still fails.
-  for (const { n, sourcePath } of principleSources) {
+  for (const { n, sourcePath, dateModified } of principleSources) {
     const distContent = await readFile(join(distDir, `p${n}.md`), 'utf8');
     const sourceContent = await readFile(sourcePath, 'utf8');
     const expected = composeTwin(
@@ -132,6 +145,7 @@ export async function runInvariantChecks(distDir, principleSlugs, principleSourc
         title: extractTitle(sourceContent),
         description: extractDescription(sourceContent),
         canonicalPath: `/p${n}`,
+        dateModified,
       },
       sourceContent,
     );
@@ -159,7 +173,8 @@ export async function runInvariantChecks(distDir, principleSlugs, principleSourc
   }
 }
 
-export async function build() {
+export async function build({ pageDate = loadHeadDates() } = {}) {
+  const fileDate = loadFileDates(REPO_ROOT);
   await ensureDir(DIST_DIR);
 
   // 0. Regenerate src/worker/spec-version.gen.ts from VERSION files BEFORE
@@ -168,6 +183,9 @@ export async function build() {
   // verbatim into the bundle even when the VERSION files have advanced. The
   // drift test (tests/spec-version-gen.test.ts) is the second guardrail.
   await generateSpecVersionModule();
+  // The renderers imported principle-names.gen.mjs before this line, so a stale
+  // copy stops the build here instead of rendering the old names.
+  await generatePrincipleNamesModule();
 
   // 1. Copy static assets + bundle client JS. themeInit inlined into every shell.
   // bundleClient also emits /js/live-score.js used by the homepage form.
@@ -194,7 +212,22 @@ export async function build() {
     const title = extractTitle(source);
     const description = extractDescription(source);
     const shortDesc = extractDefinitionParagraph(source);
-    principles.push({ n, slug, title, description, source, html, filename: file, shortDesc });
+    const sourceDate = fileDate(file);
+    const dateModified = pageDate({ canonicalPath: `/p${n}`, title, description }, sourceDate);
+    const datePublished = fileDate.published(file);
+    principles.push({
+      n,
+      slug,
+      title,
+      description,
+      source,
+      html,
+      filename: file,
+      shortDesc,
+      sourceDate,
+      dateModified,
+      datePublished,
+    });
   }
 
   // 4. Per-principle pages — the rendered markdown wrapped in the reading
@@ -202,7 +235,7 @@ export async function build() {
   // prev/next pager. The markdown twin keeps the authored source bytes
   // behind its frontmatter block.
   for (const [i, p] of principles.entries()) {
-    const { n, title, description, source } = p;
+    const { n, title, description, source, dateModified, datePublished } = p;
     const tier = principleTier(n);
     const shortTitle = (t) => escHtml(t.replace(/^P\d+:\s*/, ''));
 
@@ -236,30 +269,53 @@ export async function build() {
       bodyHtml: `<article class="container doc">${head}${body}${pager}</article>`,
       themeInitJs: themeInit,
       extraScripts: [WEBMCP_SCRIPT],
+      dateModified,
+      datePublished,
     });
     await writeFile(join(DIST_DIR, `p${n}.html`), page);
 
-    // 5. Markdown twin — title/description/url frontmatter plus the authored
-    // bytes with site-relative links absolutified, so `Accept: text/markdown`
+    // 5. Markdown twin — title/description/url/dateModified frontmatter plus
+    // the authored bytes with site-relative links absolutified, so `Accept: text/markdown`
     // agents fetching /p<n>.md get a self-describing, self-contained document.
     // Source authors `[text](/p3)`; the twin emits `[text](https://anc.dev/p3)`.
-    await writeFile(join(DIST_DIR, `p${n}.md`), composeTwin({ title, description, canonicalPath: `/p${n}` }, source));
+    await writeFile(
+      join(DIST_DIR, `p${n}.md`),
+      composeTwin({ title, description, canonicalPath: `/p${n}`, dateModified }, source),
+    );
   }
+
+  // 5b. Skill package — the archive, the version pointer, and the private
+  // file copy, built once from the tracked skill tree. The record, the
+  // discovery index, and the MCP skills extension all read this one result.
+  const skillPackage = await buildSkillPackage(REPO_ROOT);
+  await emitSkillPackage(skillPackage, DIST_DIR);
 
   // 6. Scorecard surface — leaderboard, per-tool pages, badges, coverage,
   // skill. Runs BEFORE the homepage because the homepage board panes render
   // the computed leaderboard rows.
-  const { leaderboard, scorecardPaths, badgePaths, coverageMarkdown, skillData, skillMarkdown } =
-    await emitScorecardSurface({
-      distDir: DIST_DIR,
-      registryPath: REGISTRY_PATH,
-      hintsPath: HINTS_PATH,
-      coverageMatrixPath: COVERAGE_MATRIX_PATH,
-      skillDataPath: SKILL_DATA_PATH,
-      scorecardsDir: SCORECARDS_DIR,
-      themeInit,
-      laneInit,
-    });
+  const {
+    leaderboard,
+    boardDate,
+    pageDates,
+    scorecardPaths,
+    badgePaths,
+    coverageMarkdown,
+    skillRecord,
+    skillMarkdown,
+  } = await emitScorecardSurface({
+    distDir: DIST_DIR,
+    registryPath: REGISTRY_PATH,
+    hintsPath: HINTS_PATH,
+    coverageMatrixPath: COVERAGE_MATRIX_PATH,
+    skillDataPath: SKILL_DATA_PATH,
+    skillVersionPath: join(REPO_ROOT, SKILL_PACKAGE_DIR, 'VERSION'),
+    skillPackage,
+    scorecardsDir: SCORECARDS_DIR,
+    themeInit,
+    laneInit,
+    fileDate,
+    pageDate,
+  });
 
   // 6a. Web seed — the domain list feeding the 11d runtime projection.
   // Every web board surface renders from R2 at request time; the build
@@ -268,12 +324,22 @@ export async function build() {
   for (const w of webSeed.warnings) console.warn(`warning: ${w}`);
 
   // 6b. Homepage — instrument hero + toggle-driven boards + spec index.
-  const { introTitle, introSummary, introSource, specContextSource, useSource } = await emitHomepage({
+  const {
+    introTitle,
+    introSummary,
+    introSource,
+    specContextSource,
+    useSource,
+    dateModified: homepageDate,
+  } = await emitHomepage({
     distDir: DIST_DIR,
     contentDir: CONTENT_DIR,
     themeInit,
     principles,
     leaderboard,
+    boardDate,
+    fileDate,
+    pageDate,
   });
 
   // 7. content-driven sub-pages (HTML + MD twin via shared pipeline).
@@ -281,6 +347,8 @@ export async function build() {
     distDir: DIST_DIR,
     contentDir: CONTENT_DIR,
     themeInit,
+    fileDate,
+    pageDate,
   });
 
   // 9. llms.txt + llms-full.txt (includes scorecard + skill sections).
@@ -294,8 +362,9 @@ export async function build() {
     principles,
     subPageData,
     leaderboard,
+    webSeedEntries: webSeed.entries,
     coverageMarkdown,
-    skillData,
+    skillRecord,
     skillMarkdown,
   });
 
@@ -309,13 +378,37 @@ export async function build() {
   await ensureDir(join(DIST_DIR, '_internal'));
   await writeFile(join(DIST_DIR, '_internal', 'score-live-shell.html'), emitShellTemplate({ themeInitJs: themeInit }));
 
+  // 9c. Web-audit fix skills — one content page per check at /fix/<id>
+  // (+ .md twin), generated from the registry + remediation catalog. Runs
+  // BEFORE the sitemap, which lists every page it emits, and before the
+  // agent-readiness stage, whose agent-skills discovery index lists the
+  // pages with digests.
+  const webAuditSkillStats = await emitWebAuditSkillPages({
+    distDir: DIST_DIR,
+    registryPath: WEB_AUDIT_REGISTRY_PATH,
+    remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    themeInit,
+    fileDate,
+    pageDate,
+  });
+
   // 10. Sitemap (includes scorecard paths). /install (CLI) and /skill (skill
   // bundle) are indexed for humans; /skill.json carries X-Robots-Tag: noindex
   // so it stays out of the sitemap.
   // Both lanes list their result pages: a seeded host's page is indexable
   // (the result route drops noindex for a seed member), so leaving it out is
   // the difference between a crawlable corpus and pages nothing points at. An
-  // on-demand host keeps noindex and stays unlisted.
+  // on-demand host keeps noindex and stays unlisted. A seeded host's page
+  // renders from R2 at request time, so the build has no date for it and
+  // lists it without <lastmod>.
+  const lastmods = new Map([
+    ['/', homepageDate],
+    ...principles.map((p) => [`/p${p.n}`, p.dateModified]),
+    ...subPageData.map((page) => [`/${page.name}`, page.dateModified]),
+    ...pageDates,
+    ...webSeed.entries.map((entry) => [scorePath(entry.domain), null]),
+    ...webAuditSkillStats.pageDates,
+  ]);
   const sitemap = buildSitemap({
     principleNumbers: principles.map((p) => p.n),
     extraPaths: [
@@ -327,7 +420,9 @@ export async function build() {
       '/web-scorecard-schema',
       ...scorecardPaths,
       ...webSeed.entries.map((entry) => scorePath(entry.domain)),
+      ...webAuditSkillStats.fixPaths,
     ],
+    lastmodOf: (path) => lastmods.get(path),
   });
   await writeFile(join(DIST_DIR, 'sitemap.xml'), sitemap);
 
@@ -347,23 +442,14 @@ export async function build() {
   // in 11a-discovery-emit.mjs.
   const discoveryStats = await emitDiscovery({ distDir: DIST_DIR });
 
-  // 11a-bis. Web-audit fix skills — one content page per check at
-  // /web-audit/skill/<id> (+ .md twin), generated from the registry +
-  // remediation catalog. Runs BEFORE the agent-readiness stage because
-  // the agent-skills discovery index lists these pages with digests.
-  const webAuditSkillStats = await emitWebAuditSkillPages({
-    distDir: DIST_DIR,
-    registryPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml'),
-    remediationPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml'),
-    themeInit,
-  });
-
   // 11b. Agent-readiness discovery surfaces — .well-known/{api-catalog,
-  // oauth-*, agent-skills/index.json} + auth.md. MCP descriptor aliases are
+  // agent-skills/index.json} + auth.md. MCP descriptor aliases are
   // Worker-served from dist/_internal/mcp-server-card.json (SEP-1649 canonical path).
   const agentReadinessStats = await emitAgentReadiness({
     distDir: DIST_DIR,
     webAuditSkills: webAuditSkillStats.pages,
+    skillRecord,
+    skillDescription: skillMdDescription(skillPackage),
   });
 
   // 11c. Web-audit registry — normalized JSON projection of the vendored
@@ -371,8 +457,7 @@ export async function build() {
   // env.ASSETS.fetch. Same /_internal/ privacy posture as the MCP catalog.
   // The server card check's required fields come from the vendored schema.
   const webAuditRegistryStats = await emitWebAuditRegistry({
-    registryPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml'),
-    cardSchemaPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'server-card.schema.json'),
+    registryPath: WEB_AUDIT_REGISTRY_PATH,
     distDir: DIST_DIR,
   });
 
@@ -380,10 +465,13 @@ export async function build() {
   // validated 1:1 against the registry check ids, read per-isolate by the
   // get_web_remediation MCP tool.
   const webRemediationStats = await emitWebRemediation({
-    remediationPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml'),
-    registryPath: join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml'),
+    remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    registryPath: WEB_AUDIT_REGISTRY_PATH,
     distDir: DIST_DIR,
   });
+
+  // 11c-ter. The vendoring contract's fingerprint, which the version signal serves.
+  await emitWebAuditContractFingerprint({ distDir: DIST_DIR });
 
   // 11d. Web-seed projection. Consumes the seed loaded at stage 6a and
   // emits the runtime domain list the Worker's rescore Workflow and
@@ -397,7 +485,7 @@ export async function build() {
   await runInvariantChecks(
     DIST_DIR,
     LOCKED_SLUGS,
-    principles.map((p) => ({ n: p.n, sourcePath: p.filename })),
+    principles.map((p) => ({ n: p.n, sourcePath: p.filename, dateModified: p.dateModified })),
   );
 
   // 13. Minify dist/ HTML, JSON, and CSS. Runs after invariants so the
@@ -432,6 +520,12 @@ export async function build() {
 }
 
 if (import.meta.main) {
-  const summary = await build();
-  console.log('build complete:', summary);
+  try {
+    const summary = await build();
+    console.log('build complete:', summary);
+  } catch (err) {
+    if (!(err instanceof ContentDateError)) throw err;
+    console.error(`error: ${err.message}`);
+    process.exit(1);
+  }
 }

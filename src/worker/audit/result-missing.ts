@@ -1,8 +1,13 @@
 // The result pages for a target with no result: the shell they share, and the
 // page for a target the public audit refuses for good.
 
-import type { Representation } from '../../shared/audit-routes';
-import { type LocalTargetError, localTargetBodyHtml, localTargetMarkdown } from '../audit-web/local-target';
+import type { Lane, Representation } from '../../shared/audit-routes';
+import {
+  type LocalTargetError,
+  localTargetBodyHtml,
+  localTargetDescription,
+  localTargetMarkdown,
+} from '../audit-web/local-target';
 import { applyHeaders } from '../headers';
 import { loadShellTemplate, substituteShell } from '../shell-template';
 
@@ -24,11 +29,12 @@ export async function refusedTarget(
   if (representation === 'json') return applyHeaders(new Response(JSON.stringify({ error }), { status: 404 }), opts);
   if (representation === 'md') return applyHeaders(new Response(localTargetMarkdown(error), { status: 404 }), opts);
   return missingPage(env, opts, {
-    title: 'Refused — anc.dev',
-    description: error.message,
+    title: 'Refused',
+    description: localTargetDescription(error),
     breadcrumb: error.value,
     markdownTwinPath: legacy ? undefined : `${pathname}/md`,
     body: localTargetBodyHtml(error),
+    lane: 'web',
   });
 }
 
@@ -36,7 +42,14 @@ export async function refusedTarget(
 export async function missingPage(
   env: ShellEnv,
   opts: Parameters<typeof applyHeaders>[1],
-  page: { title: string; description: string; breadcrumb: string; markdownTwinPath: string | undefined; body: string },
+  page: {
+    title: string;
+    description: string;
+    breadcrumb: string;
+    markdownTwinPath: string | undefined;
+    body: string;
+    lane: Lane | null;
+  },
 ): Promise<Response> {
   let template: string;
   try {

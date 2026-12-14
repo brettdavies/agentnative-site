@@ -103,6 +103,18 @@ describe('the Declared hosts slot', () => {
     expect(sectionMd(md, '## Declared hosts').match(/^- /gm)).toHaveLength(STRIPE_TRAIL.length);
   });
 
+  for (const [omitted, note] of [
+    [1, '1 more declared URL is not listed.'],
+    [3995, '3995 more declared URLs are not listed.'],
+  ] as const) {
+    test(`a trail that left ${omitted} out says so on the page and the twin`, () => {
+      const scorecard = { ...stripeShaped(), declared_hosts_omitted: omitted };
+      expect(textOf(page(scorecard))).toContain(`credited to stripe.dev. ${note}`);
+      expect(sectionMd(twin(scorecard), '## Declared hosts')).toContain(note);
+      expect(page(stripeShaped())).not.toContain('more declared URL');
+    });
+  }
+
   const STATES: Array<[string, () => Scorecard, TransientReason | undefined, string]> = [
     ['the follow field missing', preProvenance, undefined, 'Declared hosts: not recorded for this audit.'],
     [
@@ -174,6 +186,8 @@ describe('trail entries', () => {
       host: 'refused.example.net',
       outcome: 'reciprocity-refused',
     }),
+    // A stored record can carry the legacy manifest path and the
+    // admitted_by value `ai-catalog`, which reads as the ARD manifest.
     entry({
       surface: '/.well-known/ai-catalog.json#/entries/0/data',
       url: 'https://cat.example.net/',
@@ -189,13 +203,13 @@ describe('trail entries', () => {
     }),
     {
       kind: 'card-document',
-      surface: '/.well-known/ai-catalog.json#/entries/1',
+      surface: '/.well-known/ard.json#/entries/1',
       url: 'https://cards.example.net/card',
       host: 'cards.example.net',
       outcome: 'blocked',
     },
     entry({
-      surface: '/.well-known/ai-catalog.json#/entries/2/data',
+      surface: '/.well-known/ard.json#/entries/2/data',
       url: 'https://{tenant}.example.org/mcp',
       host: '{tenant}.example.org',
       outcome: 'not-followed',
@@ -281,22 +295,22 @@ describe('trail entries', () => {
         attention: 'yes',
       },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: 'cat.example.net',
         outcome: 'evaluated',
-        why: "confirmed by cat.example.net's ai-catalog",
+        why: "confirmed by cat.example.net's ARD manifest",
         attention: null,
       },
       { surface: 'redirect from /mcp', host: 'mcp.redirected.net', outcome: 'no answer', why: null, attention: 'yes' },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: 'cards.example.net',
         outcome: 'not probed: private or IP address',
         why: null,
         attention: null,
       },
       {
-        surface: 'ai-catalog entry',
+        surface: 'ARD manifest entry',
         host: '{tenant}.example.org',
         outcome: 'not followed: templated URL',
         why: null,
@@ -389,11 +403,11 @@ describe('trail entries', () => {
     const html = page(scorecard());
     const guidance = [...html.matchAll(/<p class="declared-hosts__guidance">(.*?)<\/p>/g)].map((m) => textOf(m[1]));
     expect(guidance).toEqual([
-      'To be evaluated, refused.example.net publishes one of these naming https://refused.example.net/mcp: a SEP-2127 server card at https://refused.example.net/mcp/server-card, an entry in https://refused.example.net/.well-known/ai-catalog.json, or RFC 9728 metadata at https://refused.example.net/.well-known/oauth-protected-resource/mcp.',
+      'To be evaluated, refused.example.net publishes one of these naming https://refused.example.net/mcp: a SEP-2127 server card at https://refused.example.net/mcp/server-card, an entry in https://refused.example.net/.well-known/ard.json, or RFC 9728 metadata at https://refused.example.net/.well-known/oauth-protected-resource/mcp.',
     ]);
     for (const carrier of html.matchAll(/data-copy-text="([^"]*)"/g)) expect(carrier[1]).not.toContain('refused');
     expect(twin(scorecard())).toContain(
-      '  To be evaluated, refused.example.net publishes one of these naming `https://refused.example.net/mcp`: a SEP-2127 server card at `https://refused.example.net/mcp/server-card`, an entry in `https://refused.example.net/.well-known/ai-catalog.json`, or RFC 9728 metadata at `https://refused.example.net/.well-known/oauth-protected-resource/mcp`.',
+      '  To be evaluated, refused.example.net publishes one of these naming `https://refused.example.net/mcp`: a SEP-2127 server card at `https://refused.example.net/mcp/server-card`, an entry in `https://refused.example.net/.well-known/ard.json`, or RFC 9728 metadata at `https://refused.example.net/.well-known/oauth-protected-resource/mcp`.',
     );
   });
 
@@ -552,6 +566,33 @@ describe('the score note and closing note', () => {
     const singleMd = twin(single);
     expect(singleMd).toContain('**Score:** 70% (relative to the checks that apply to this site)');
     expect(singleMd).not.toContain('and the hosts it declares');
+  });
+});
+
+describe('the Website link in the score note', () => {
+  test('carries the no-referrer-when-downgrade policy so the audited site sees which scorecard sent the visitor', async () => {
+    const scorecard = stripeShaped();
+    const note = (await parseHtml(page(scorecard))).querySelector('.result-score__note');
+    const link = note?.querySelector(`a[href="${scorecard.target_url}"]`);
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute('referrerpolicy')).toBe('no-referrer-when-downgrade');
+  });
+
+  test('is followed only for a curated site with a headline of 70 or more', async () => {
+    const siteLinkRels = async (relative: number, seeded?: boolean) => {
+      const scorecard = { ...stripeShaped(), score: { relative, global: 26 } };
+      const links = (await parseHtml(buildWebSummaryBody({ ...input(scorecard), seeded }))).querySelectorAll('a');
+      return Array.from(links)
+        .filter((a) => a.getAttribute('href')?.startsWith('https://stripe.dev'))
+        .map((a) => a.getAttribute('rel'));
+    };
+    expect(await siteLinkRels(100, true)).toEqual([null]);
+    expect(await siteLinkRels(70, true)).toEqual([null]);
+    expect(await siteLinkRels(69, true)).toEqual(['nofollow']);
+    for (const relative of [100, 70, 69]) {
+      expect(await siteLinkRels(relative, false)).toEqual(['nofollow']);
+      expect(await siteLinkRels(relative)).toEqual(['nofollow']);
+    }
   });
 });
 
@@ -746,5 +787,52 @@ describe('a host carrying a backtick, which the URL parser accepts', () => {
       origin: 'https://anc.dev',
     }) as { results: Array<{ id: string; access_remedy?: string }> };
     expect(read.results.find((r) => r.id === 'json-errors')?.access_remedy).toBe(REMEDY);
+  });
+});
+
+describe('a folded site names the bare host and says where it was audited', () => {
+  const rows = () => [
+    row('robots', 'pass', { evidence: 'https://www.n.test/robots.txt -> 200', ...at('www.n.test') }),
+    row('llms-txt', 'pass', { evidence: 'https://n.test/llms.txt -> 200', ...at('n.test') }),
+    row('sitemap', 'n_a', { na_reason: 'optional-absent', ...at('www.n.test') }),
+  ];
+  const folded = (): Scorecard =>
+    scorecardOf('www.n.test', rows(), {
+      tool: { name: 'n.test', url: 'https://n.test/' },
+      site_hosts: ['n.test', 'www.n.test'],
+    });
+  const unfolded = (): Scorecard => scorecardOf('www.n.test', rows());
+
+  test('the page names the bare host in its website line and adds the audited-at clause', () => {
+    const note = textOf(page(folded()).slice(page(folded()).indexOf('result-score__note')));
+    expect(note).toContain('Website https://n.test/ (audited at www.n.test).');
+  });
+
+  test('the markdown twin carries the same clause', () => {
+    expect(twin(folded())).toContain('Website: [https://n.test/](https://n.test/) (audited at www.n.test)');
+    expect(twin(folded())).toContain('# n.test — Agent-Readiness Audit');
+  });
+
+  test('a site audited at its bare host adds no clause', () => {
+    const card = scorecardOf('n.test', rows(), {
+      tool: { name: 'n.test', url: 'https://n.test/' },
+      site_hosts: ['n.test', 'www.n.test'],
+    });
+    expect(textOf(page(card))).not.toContain('audited at');
+    expect(twin(card)).not.toContain('audited at');
+  });
+
+  test('an unfolded www site names itself and adds no clause', () => {
+    expect(textOf(page(unfolded()))).toContain('Website https://www.n.test/.');
+    expect(textOf(page(unfolded()))).not.toContain('audited at');
+    expect(twin(unfolded())).not.toContain('audited at');
+  });
+
+  test('a row whose evidence came from the other host of the pair reads as evaluated at the audited host', () => {
+    expect(textOf(page(folded()))).not.toMatch(/evaluated at/i);
+    expect(twin(folded())).not.toMatch(/evaluated at/i);
+    // The same rows with no recorded fold name the second host.
+    const control = scorecardOf('www.n.test', rows());
+    expect(textOf(page(control))).toContain('Evaluated at n.test');
   });
 });

@@ -15,6 +15,9 @@
 //   ## Scorecards
 //   - [Leaderboard](/scorecards.md)
 //
+//   ## Website scorecards
+//   - [example.com](/score/example.com/md)
+//
 // llms-full.txt layout (A5 format): each section is
 //   # <Title>
 //
@@ -38,9 +41,11 @@ import { resolveBaseUrl } from './util.mjs';
  * @param {Array<{ n: number, slug: string, title: string }>} args.principles
  * @param {Array<{ name: string, title: string }>=} args.subPages
  * @param {Array<{ name: string, path: string }>=} args.scorecardLinks
- * @param {Array<{ name: string, path: string }>=} args.skillLinks
- * @param {Array<{ label: string, path: string }>=} args.programmaticAccess
- *        Optional Programmatic access section (U6 of the MCP plan).
+ * @param {Array<{ name: string, path: string }>=} args.websiteScorecardLinks
+ * @param {Array<{ name: string, path: string, note?: string }>=} args.skillLinks
+ * @param {Array<{ label: string, path: string, postEndpoint?: string }>=} args.programmaticAccess
+ *        Optional Programmatic access section. An entry with `postEndpoint`
+ *        links the document at `path` and names that endpoint in its notes.
  *        When provided, renders between the summary and Principles.
  * @param {string=} args.baseUrl
  */
@@ -50,6 +55,7 @@ export function buildLlmsIndex({
   principles,
   subPages = [],
   scorecardLinks = [],
+  websiteScorecardLinks = [],
   skillLinks = [],
   programmaticAccess = [],
   baseUrl,
@@ -65,7 +71,8 @@ export function buildLlmsIndex({
     lines.push('## Programmatic access');
     lines.push('');
     for (const entry of programmaticAccess) {
-      lines.push(`- [${entry.label}](${base}${entry.path})`);
+      const notes = entry.postEndpoint ? `: \`POST ${base}${entry.postEndpoint}\`` : '';
+      lines.push(`- [${entry.label}](${base}${entry.path})${notes}`);
     }
     lines.push('');
     lines.push(
@@ -96,7 +103,7 @@ export function buildLlmsIndex({
     lines.push('## Skill');
     lines.push('');
     for (const s of skillLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
+      lines.push(`- [${s.name}](${base}${s.path})${s.note ? `: ${s.note}` : ''}`);
     }
   }
   if (scorecardLinks.length > 0) {
@@ -104,6 +111,14 @@ export function buildLlmsIndex({
     lines.push('## Scorecards');
     lines.push('');
     for (const s of scorecardLinks) {
+      lines.push(`- [${s.name}](${base}${s.path})`);
+    }
+  }
+  if (websiteScorecardLinks.length > 0) {
+    lines.push('');
+    lines.push('## Website scorecards');
+    lines.push('');
+    for (const s of websiteScorecardLinks) {
       lines.push(`- [${s.name}](${base}${s.path})`);
     }
   }

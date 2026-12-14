@@ -35,7 +35,7 @@
 //
 // The slice keeps the card it read for the endpoint it admitted (the card
 // document that named it, or the card that admitted it, at <endpoint> +
-// card suffix or listed in the host's AI catalog, whichever stands
+// card suffix or listed in the host's ARD manifest, whichever stands
 // higher), so the card check can score a card published on the endpoint's
 // host rather than the audited origin.
 
@@ -82,16 +82,18 @@ export const FOLLOW_SLICE_MS = 6_000;
 // A streamable-HTTP endpoint may hold a GET open as an event stream; the
 // GET only looks for a redirect and a challenge, so a hang must not spend
 // the slice reciprocity needs.
-const ENDPOINT_GET_TIMEOUT_MS = 3_000;
-const CARD_DOCUMENT_TIMEOUT_MS = 3_000;
+export const ENDPOINT_GET_TIMEOUT_MS = 3_000;
+export const CARD_DOCUMENT_TIMEOUT_MS = 3_000;
 
 export interface FollowInput {
   /** The audited origin, scheme + host + trailing slash. */
   base: string;
+  /** The origins that make up the audited site, when the site is more than `base`. */
+  siteOrigins?: readonly string[];
   enabled: boolean;
   /** A card already named an endpoint on the audited origin, which no declared host can displace. */
   entryEndpointDeclared: boolean;
-  discovery: Pick<WebAuditDiscoveryConfig, 'ai_catalog' | 'card_suffix'>;
+  discovery: Pick<WebAuditDiscoveryConfig, 'ard' | 'ard_legacy' | 'card_suffix'>;
   budget: DomainBudget;
   timeoutMs: number;
   deadlineAt: number;
@@ -189,7 +191,9 @@ export function openFollow(input: FollowInput): FollowSession {
       : { kind: 'mcp-endpoint', url: resolveUrl(fetched.url, named), source: declaration.url };
     return {
       entry: trailEntry(declaration, { final_url: finalUrl, outcome: 'followed' }),
-      named: [primary, ...otherRemotes(card, declaration.url, fetched.url)].filter((d) => declaresHost(d, input.base)),
+      named: [primary, ...otherRemotes(card, declaration.url, fetched.url)].filter((d) =>
+        declaresHost(d, input.base, input.siteOrigins),
+      ),
       card: retainedCard(fetched.url, fetched.response),
     };
   };
@@ -252,9 +256,9 @@ export function openFollow(input: FollowInput): FollowSession {
   };
 
   const settleBatch = async (batch: readonly McpDeclaration[]): Promise<void> => {
-    const declared = unique(batch.filter((declaration) => declaresHost(declaration, input.base))).filter(
-      (declaration) => !walked.has(declarationKey(declaration)),
-    );
+    const declared = unique(
+      batch.filter((declaration) => declaresHost(declaration, input.base, input.siteOrigins)),
+    ).filter((declaration) => !walked.has(declarationKey(declaration)));
     const firstEndpoint = declared.findIndex(
       (declaration) => declaration.kind === 'mcp-endpoint' && settledUpfront(declaration, input) === null,
     );
@@ -287,7 +291,9 @@ export function openFollow(input: FollowInput): FollowSession {
       // The audited site's own MCP endpoint displaces only other MCP endpoints, never an API host.
       const upfront = (declaration: ApiDeclaration) =>
         settledUpfront(declaration, { enabled: input.enabled, entryEndpointDeclared: false });
-      const declared = unique(declarations.filter((declaration) => declaresHost(declaration, input.base)));
+      const declared = unique(
+        declarations.filter((declaration) => declaresHost(declaration, input.base, input.siteOrigins)),
+      );
       settled = settled.then(() =>
         timed(async () => {
           api = await settleApiDeclarations(requests, declared, upfront);

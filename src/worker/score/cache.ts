@@ -24,12 +24,19 @@ import { emitLog } from '../telemetry/log';
 
 export type CacheEnv = { SCORE_CACHE: R2Bucket };
 
+/** The package-manager identity a binary record was installed from. */
+export type CachedInstall = { pm: string; package: string };
+
 export type CachedScorecard = {
   spec_version: string;
   anc_version: string;
   /** Empty only on a branch record, which carries `source_sha` instead. */
   tool_version: string;
   source_sha?: string;
+  /** On a branch record, the repo's default branch when GitHub reported it at write time. */
+  default_branch?: string;
+  /** Absent on a record written without one and on a source clone; the page links to nothing then. */
+  install?: CachedInstall;
   scorecard: unknown;
 };
 
@@ -48,33 +55,94 @@ export function keyFor(target: string, specVersion: string): string {
 }
 
 export async function get(env: CacheEnv, key: string): Promise<CachedScorecard | null> {
-  // R2's `get(key)` returns an `R2ObjectBody | null`; the body is
-  // consumed via `.json()` / `.text()` / etc. This differs from KV's
-  // `get(key, "json")` shape — historically a footgun when porting
-  // helpers between the two binding types.
-  let obj: R2ObjectBody | null;
+  let body: StoredBody;
   try {
-    obj = await env.SCORE_CACHE.get(key);
+    body = await readStoredBody(env, key);
   } catch (err) {
     // R2 read failure: treat as miss + log. Never throw — the live path
     // can still produce a result for the user.
     emitLog({ scope: 'cache.get' }, { key, error: errMsg(err) });
     return null;
   }
-  if (obj === null) return null;
+  return recordOf(env, key, body);
+}
 
-  let raw: unknown;
+/**
+ * A read R2 could not answer, which is not a key holding nothing. A page that
+ * reports the two alike tells a reader that a tool has never been audited and
+ * invites a fresh audit of one already stored.
+ */
+export class CliCacheUnavailableError extends Error {
+  constructor(
+    readonly key: string,
+    cause: unknown,
+  ) {
+    super(`cli cache unreadable for ${key}: ${errMsg(cause)}`);
+    this.name = 'CliCacheUnavailableError';
+  }
+}
+
+// R2 answers an internal error with "please try again". The fetch and the
+// body read retry; only a body read in full that fails to parse or fails the
+// shape check is conclusive.
+const GET_BACKOFF_MS = [50, 200] as const;
+
+/**
+ * The strict read, for a path that answers a reader. Throws
+ * `CliCacheUnavailableError` once R2 has failed every attempt, so the caller
+ * can say the record could not be read instead of claiming it does not exist.
+ */
+export async function getForRequest(env: CacheEnv, key: string): Promise<CachedScorecard | null> {
+  let last: unknown;
+  for (let attempt = 0; attempt <= GET_BACKOFF_MS.length; attempt++) {
+    let body: StoredBody;
+    try {
+      body = await readStoredBody(env, key);
+    } catch (err) {
+      last = err;
+      const backoff = GET_BACKOFF_MS[attempt];
+      if (backoff !== undefined) await new Promise((r) => setTimeout(r, backoff));
+      continue;
+    }
+    return recordOf(env, key, body);
+  }
+  emitLog({ scope: 'cache.get' }, { key, error: errMsg(last), attempts: GET_BACKOFF_MS.length + 1 });
+  throw new CliCacheUnavailableError(key, last);
+}
+
+/** One stored object: its parsed body, a body read in full that is not JSON, or null for an absent key. */
+export type StoredBody = { parsed: unknown } | { malformed: SyntaxError } | null;
+
+/**
+ * Read and parse one object. Throws when R2 cannot be read, a body stream
+ * that fails partway through included: that record is unread, not corrupt.
+ */
+export async function readStoredBody(env: { SCORE_CACHE: R2Bucket }, key: string): Promise<StoredBody> {
+  const obj = await env.SCORE_CACHE.get(key);
+  if (obj === null) return null;
   try {
-    raw = await obj.json();
+    return { parsed: await obj.json() };
   } catch (err) {
+    // workerd rejects a body read in full that is not JSON with a SyntaxError
+    // and a failed body read with a TypeError.
+    if (err instanceof SyntaxError) return { malformed: err };
+    throw err;
+  }
+}
+
+function recordOf(env: CacheEnv, key: string, body: StoredBody): CachedScorecard | null {
+  if (body === null) return null;
+
+  if ('malformed' in body) {
     // Malformed JSON body: treat as corrupted + best-effort delete.
-    emitLog({ scope: 'cache.get' }, { key, error: `json_parse: ${errMsg(err)}` });
+    emitLog({ scope: 'cache.get' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {
       // delete failed — entry will age out via the 7-day R2 lifecycle.
     });
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedScorecard(raw)) {
     // Schema-corrupted entry: log, best-effort delete, treat as miss. A
     // future request will recompute and overwrite.
@@ -96,6 +164,8 @@ export async function put(
   toolVersion: string,
   specVersion: string,
   sourceSha?: string,
+  defaultBranch?: string | null,
+  install?: CachedInstall,
 ): Promise<boolean> {
   if (!ancVersion) throw new Error('cache.put: ancVersion required (refusal-to-cache-half-state)');
   if (!toolVersion && !sourceSha) {
@@ -108,6 +178,8 @@ export async function put(
     anc_version: ancVersion,
     tool_version: toolVersion,
     ...(sourceSha ? { source_sha: sourceSha } : {}),
+    ...(defaultBranch ? { default_branch: defaultBranch } : {}),
+    ...(install ? { install } : {}),
     scorecard,
   };
 

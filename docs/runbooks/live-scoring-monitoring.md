@@ -203,7 +203,7 @@ easier to tighten later than to recover from a missed incident.
 | Pre-hit rate                        | < 40% with `cache_pre_attempted>0` | < 20% with `cache_pre_attempted>0` | Cache shape candidate (defer action to U10)                    |
 | GitHub 403 rate on outbound         | any                                | sustained > 5 min                  | `wrangler tail`, `api.github.com` Status                       |
 | Sandbox p99 duration                | > 45 s                             | > 60 s                             | Observability `duration` filtered to `tier === 'live'`         |
-| Active sandbox instance count       | -                                  | At configured ceiling for > 5 min  | Containers dashboard (`max_instances: 3` per `wrangler.jsonc`) |
+| Active sandbox instance count       | -                                  | At configured ceiling for > 5 min  | Containers dashboard (`max_instances: 10` per `wrangler.jsonc`) |
 
 Rate-limit + Turnstile alarms presume traffic is non-trivial. Below ~50 requests in the window, treat ratios as noisy
 and rely on absolute counts.
@@ -238,10 +238,10 @@ Raw wrangler path (equivalent; what the wrapper calls under the hood):
 
 ```bash
 # Flip ON.
-bun x wrangler kv key put --binding=SCORE_KV --env staging scoring_disabled true
+bun x wrangler kv key put --remote --binding=SCORE_KV --env staging scoring_disabled true
 
 # Flip OFF.
-bun x wrangler kv key delete --binding=SCORE_KV --env staging scoring_disabled
+bun x wrangler kv key delete --remote --binding=SCORE_KV --env staging scoring_disabled
 ```
 
 The Worker caches the flag in-isolate for 30 s, and KV propagates globally within ~60 s, so allow up to a minute for the
@@ -322,10 +322,11 @@ within the last 7 days). Pre-hit rate craters across all inputs.
 Diagnostic:
 
 ```bash
-# Confirm R2 is reachable from your laptop and the bucket has objects.
-bun x wrangler r2 object list anc-score-cache-staging --prefix=scores/ | head -20
+# Confirm R2 is reachable from your laptop and the bucket has objects: read evidence.object_count.
+# Needs CLOUDFLARE_API_TOKEN, because wrangler has no command that lists R2 objects.
+scripts/monitoring/check-r2-cache.sh --env staging
 
-# Confirm the lifecycle rule is intact.
+# Confirm the lifecycle rule is intact. Runs on a wrangler login alone.
 bun x wrangler r2 bucket lifecycle list anc-score-cache-staging
 ```
 
@@ -359,7 +360,7 @@ reference points, not contracts; tune as soak data arrives.
 
 - Wrangler dashboard request count for the last 24 h. Baseline expected: low (this is staging, gated by CF Access). A
   jump means traffic shape changed or a test harness ran loose.
-- Active sandbox container instance count. Ceiling is `max_instances: 3` per `wrangler.jsonc`. Sustained at-ceiling
+- Active sandbox container instance count. Ceiling is `max_instances: 10` per `wrangler.jsonc`. Sustained at-ceiling
   means traffic is exceeding the container budget; the kill-switch flip is the safety valve.
 - R2 storage size for `anc-score-cache-staging` `scores/` prefix. Should plateau because of the 7-day lifecycle. Steady
   growth means lifecycle is broken; see the R2 cache failure entry above.
@@ -403,8 +404,9 @@ health, recent Worker deploys, error-tier sample). Pick by audience.
 
 The read-only wrappers (`check-kill-switch.sh`, `check-r2-cache.sh`, `check-recent-deploys.sh`,
 `check-error-tier-sample.sh`) each emit one `{check, env, status, checked_at, evidence}` JSON object on stdout. Exit
-code mirrors status (`0` ok or dry-run, `1` warn, `2` alarm, `3` prerequisite missing, `4` error). Three of four use
-wrangler's existing auth flow; the AE SQL wrapper needs `CF_ACCOUNT_ID` + `CF_API_TOKEN` env vars. All four accept
+code mirrors status (`0` ok or dry-run, `1` warn, `2` alarm, `3` prerequisite missing, `4` error). Two of four use
+wrangler's existing auth flow; `check-r2-cache.sh` needs `CLOUDFLARE_API_TOKEN` for its object listing, and the AE SQL
+wrapper needs `CF_ACCOUNT_ID` + `CF_API_TOKEN` env vars. All four accept
 `--dry-run`, which emits the same envelope with `status: "dry-run"` and an `evidence.would_run` array listing the remote
 commands the script would fire.
 

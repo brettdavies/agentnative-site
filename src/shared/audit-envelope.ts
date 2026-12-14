@@ -38,6 +38,9 @@ export type AuditTier = 'registry' | 'cache' | 'live';
 
 export type AuditFreshness = { cached: boolean; scored_at: string | null; refresh_after: string | null };
 
+/** What to do next: `command` is a verbatim call that runs headless as written, `docs` an absolute URL. */
+export type NextStep = { action: 'call_tool'; command: string; docs: string };
+
 export type AuditEnvelope = {
   kind: Lane;
   tier: AuditTier;
@@ -54,6 +57,12 @@ export type AuditEnvelope = {
   source_sha?: string;
   target_url?: string;
   summary_html?: string;
+  /** Website only, computed when served: the scorecard records a registry other than the current one, or none. */
+  registry_outdated?: boolean;
+  /** Website only, computed when served: the prefix of the registry anc.dev scores under now. */
+  current_registry_fingerprint?: string;
+  /** Website only, present when `registry_outdated` is true: the call that re-runs the audit. */
+  next_step?: NextStep;
 };
 
 /** A web record younger than this serves from cache; it is also the refresh window `refresh_after` advertises. */
@@ -184,7 +193,9 @@ export type RegistryEnvelopeInput = {
  * score beside an attached scorecard is that scorecard's own, so the
  * headline number and `scorecard.badge.score_pct` cannot disagree inside
  * one envelope; the entry's score stands in only when no scorecard is
- * attached.
+ * attached. `scored_at` is that scorecard's run start, and `refresh_after`
+ * stays null because a curated result changes with the registry, not on a
+ * clock.
  */
 export function buildRegistryEnvelope(input: RegistryEnvelopeInput): AuditEnvelope {
   const { entry, origin } = input;
@@ -193,7 +204,7 @@ export function buildRegistryEnvelope(input: RegistryEnvelopeInput): AuditEnvelo
     tier: 'registry',
     target: entry.name,
     ...urlsFor(origin, entry.name),
-    freshness: freshnessFor('cli', true, null),
+    freshness: { cached: true, scored_at: cliScoredAt({ scorecard: input.scorecard }), refresh_after: null },
     spec_version: input.specVersion,
     scorecard: input.scorecard ?? null,
   };
@@ -283,7 +294,6 @@ function inlineSummaryHtml(target: string, record: CliRecordLike): string {
     version: record.tool_version,
     spine: { target, lane: 'cli', tier: 'live', freshnessHtml, linked: false, control: null },
     hideBadgeEmbed: true,
-    showBadgePreview: false,
   });
 }
 
@@ -305,6 +315,12 @@ export function transientWebEnvelope(envelope: AuditEnvelope, summaryHtml: strin
   return { ...envelope, ...NO_URLS, summary_html: summaryHtml };
 }
 
+/** The origin a website scorecard's checks ran against, which differs from its record's key URL on a folded site. */
+function auditedOriginOf(scorecard: unknown): string | undefined {
+  const value = (scorecard as { target_url?: unknown } | null | undefined)?.target_url;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
 /** A live or cached website result. */
 export function buildWebEnvelope(input: WebEnvelopeInput): AuditEnvelope {
   const { record, origin, target } = input;
@@ -317,7 +333,7 @@ export function buildWebEnvelope(input: WebEnvelopeInput): AuditEnvelope {
     freshness: freshnessFor('web', cached, record.scored_at),
     spec_version: record.spec_version,
     scorecard: record.scorecard,
-    target_url: record.target_url,
+    target_url: auditedOriginOf(record.scorecard) ?? record.target_url,
   };
   const pct = scorePctOf(record.scorecard);
   if (pct !== undefined) envelope.score_pct = pct;

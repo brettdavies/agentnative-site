@@ -1,0 +1,12 @@
+{
+  "error": {
+    "reason": "usage-error",
+    "exit_code": 2,
+    "message": "pass --origin (the site, e.g. https://example.com) or --config",
+    "next_step": {
+      "action": "fix-input",
+      "command": "",
+      "docs": ""
+    }
+  }
+}

@@ -10,11 +10,13 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { RETIRED_REDIRECTS } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../src/shared/mcp-discovery';
+import { SKILL_VERSION_POINTER_PATH, skillArchivePath } from '../src/shared/skill-package-routes';
 import { classifyGatewayRequest, detectPreference } from '../src/worker/accept';
 import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass } from '../src/worker/headers';
 import worker from '../src/worker/index';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
+import { SITEMAP_GUESS_PATHS } from '../src/worker/sitemap';
 
 function req(url: string, accept?: string, ua?: string): Request {
   const headers: Record<string, string> = {};
@@ -367,7 +369,7 @@ describe('applyHeaders — HTML branch', () => {
         '</.well-known/api-catalog>; rel="api-catalog", ' +
         '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json", ' +
         '</mcp/server-card>; rel="service-desc"; type="application/mcp-server-card+json", ' +
-        '</.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", ' +
+        '</.well-known/ard.json>; rel="ard"; type="application/ai-catalog+json", ' +
         '</mcp-skill>; rel="service-doc", ' +
         '</.well-known/ai.txt>; rel="service-meta"',
     );
@@ -1064,6 +1066,118 @@ describe('worker.fetch — CN rewrite + asset lookup', () => {
   });
 });
 
+describe('skill package files', () => {
+  const ARCHIVE = skillArchivePath('0.6.0');
+  const POINTER = SKILL_VERSION_POINTER_PATH;
+  const BYTES = '\u001f\u008bgzip bytes';
+
+  function stamped(path: string) {
+    return applyHeaders(new Response('x'), {
+      request: req(`https://anc.dev${path}`),
+      servedMarkdown: false,
+      pathname: path,
+    });
+  }
+
+  test('the archive: gzip type, no Content-Encoding, CORS, noindex, immutable, no twin headers', () => {
+    const res = stamped(ARCHIVE);
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+    expect(res.headers.get('Link')).toBeNull();
+    expect(res.headers.get('X-Llms-Txt')).toBeNull();
+    expect(res.headers.get('Vary')).toBeNull();
+    expect(res.headers.get('Content-Security-Policy')).toBeNull();
+  });
+
+  test('a Content-Encoding the asset layer set is removed from the archive', () => {
+    const res = applyHeaders(new Response('x', { headers: { 'Content-Encoding': 'gzip' } }), {
+      request: req(`https://anc.dev${ARCHIVE}`),
+      servedMarkdown: false,
+      pathname: ARCHIVE,
+    });
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+  });
+
+  test('an archive path that answers 404 keeps the asset layer content type and is not cached as immutable', () => {
+    const res = applyHeaders(new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/html' } }), {
+      request: req(`https://anc.dev${skillArchivePath('9.9.9')}`),
+      servedMarkdown: false,
+      pathname: skillArchivePath('9.9.9'),
+    });
+    expect(res.headers.get('Content-Type')).toBe('text/html');
+    expect(res.headers.get('Cache-Control')).not.toContain('immutable');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+  });
+
+  test('the version pointer: plain text, short cache, CORS, noindex, no twin headers', () => {
+    const res = stamped(POINTER);
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    expect(res.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(res.headers.get('Cache-Control')).toContain('stale-while-revalidate=60');
+    expect(res.headers.get('Cloudflare-CDN-Cache-Control')).toBeNull();
+    expect(res.headers.get('Link')).toBeNull();
+    expect(res.headers.get('X-Llms-Txt')).toBeNull();
+    expect(res.headers.get('Vary')).toBeNull();
+  });
+
+  test('both paths are pinned to one representation', () => {
+    expect(isRepresentationPinned(ARCHIVE)).toBe(true);
+    expect(isRepresentationPinned(POINTER)).toBe(true);
+  });
+
+  test.each([
+    ['no Accept header', undefined, undefined],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+    ['an agent User-Agent', undefined, UA.claudeUser],
+  ])('the archive answers its own bytes under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [ARCHIVE]: BYTES });
+    const res = await worker.fetch(req(`https://anc.dev${ARCHIVE}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.headers.get('X-Echo-Path')).toBe(ARCHIVE);
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(await res.text()).toBe(BYTES);
+  });
+
+  test.each([
+    ['no Accept header', undefined, undefined],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+    ['an agent User-Agent', undefined, UA.claudeUser],
+  ])('the version pointer answers its own bytes as text/plain under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [POINTER]: '0.6.0\n' });
+    const res = await worker.fetch(req(`https://anc.dev${POINTER}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Echo-Path')).toBe(POINTER);
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(await res.text()).toBe('0.6.0\n');
+  });
+
+  test('HEAD on the archive carries the same headers', async () => {
+    const env = makeEnv({ [ARCHIVE]: BYTES });
+    const res = await worker.fetch(
+      new Request(`https://anc.dev${ARCHIVE}`, { method: 'HEAD' }),
+      env,
+      {} as ExecutionContext,
+    );
+    expect(res.headers.get('Content-Type')).toBe('application/gzip');
+    expect(res.headers.get('Content-Encoding')).toBeNull();
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
+  });
+
+  test('a version with no archive answers 404', async () => {
+    const env = makeEnv({}, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${skillArchivePath('9.9.9')}`), env, {} as ExecutionContext);
+    expect(res.status).toBe(404);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Shared negotiation predicate. The CN rewrite and the Vary writer must
 // classify the same path set; expectations derive from the exported
@@ -1113,7 +1227,7 @@ describe('negotiation predicate — CN rewrite and applyHeaders agree', () => {
 
 // ---------------------------------------------------------------------------
 // Agent-readiness discovery surfaces. Worker tests cover descriptor aliases
-// (all paths serve the same /.well-known/mcp body) plus OAuth metadata.
+// (all paths serve the same /.well-known/mcp body).
 // ---------------------------------------------------------------------------
 
 describe('worker.fetch — agent-readiness discovery surfaces', () => {
@@ -1164,75 +1278,6 @@ describe('worker.fetch — agent-readiness discovery surfaces', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/json; charset=utf-8');
     expect(await res.text()).toBe('{"skills":[]}');
-  });
-
-  test('GET /.well-known/oauth-protected-resource rewrites resource + documentation URLs', async () => {
-    const seed = JSON.stringify({
-      resource: 'https://anc.dev/mcp',
-      authorization_servers: ['https://anc.dev'],
-      resource_documentation: 'https://anc.dev/auth.md',
-    });
-    const env = makeEnv({ '/.well-known/oauth-protected-resource': seed });
-    const res = await worker.fetch(
-      req('https://staging.example/.well-known/oauth-protected-resource'),
-      env,
-      {} as ExecutionContext,
-    );
-    const body = JSON.parse(await res.text()) as {
-      resource: string;
-      authorization_servers: string[];
-      resource_documentation: string;
-    };
-    expect(body.resource).toBe('https://staging.example/mcp');
-    expect(body.authorization_servers).toEqual(['https://staging.example']);
-    expect(body.resource_documentation).toBe('https://staging.example/auth.md');
-  });
-
-  test('GET /.well-known/oauth-authorization-server rewrites issuer + agent_auth URLs', async () => {
-    const seed = JSON.stringify({
-      issuer: 'https://anc.dev',
-      token_endpoint: 'https://anc.dev/oauth2/token',
-      jwks_uri: 'https://anc.dev/.well-known/jwks.json',
-      service_documentation: 'https://anc.dev/auth.md',
-      agent_auth: {
-        skill: 'https://anc.dev/auth.md',
-        register_uri: 'https://anc.dev/auth.md',
-        anonymous: { claim_uri: 'https://anc.dev/auth.md' },
-      },
-    });
-    const env = makeEnv({ '/.well-known/oauth-authorization-server': seed });
-    const res = await worker.fetch(
-      req('https://staging.example/.well-known/oauth-authorization-server'),
-      env,
-      {} as ExecutionContext,
-    );
-    const body = JSON.parse(await res.text()) as {
-      issuer: string;
-      service_documentation: string;
-      agent_auth: { skill: string; anonymous: { claim_uri: string } };
-    };
-    expect(body.issuer).toBe('https://staging.example');
-    expect(body.service_documentation).toBe('https://staging.example/auth.md');
-    expect(body.agent_auth.skill).toBe('https://staging.example/auth.md');
-    expect(body.agent_auth.anonymous.claim_uri).toBe('https://staging.example/auth.md');
-  });
-
-  test('POST /oauth2/token returns a typed public-catalog error', async () => {
-    const env = makeEnv({});
-    const res = await worker.fetch(
-      new Request('https://anc.dev/oauth2/token', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      }),
-      env,
-      {} as ExecutionContext,
-    );
-    expect(res.status).toBe(400);
-    const body = JSON.parse(await res.text()) as { error: string; mcp_endpoint: string };
-    expect(body.error).toBe('public_catalog');
-    expect(body.mcp_endpoint).toBe('https://anc.dev/mcp');
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   });
 });
 
@@ -1389,5 +1434,50 @@ describe('worker.fetch — agent-friendly 404', () => {
     const md = await res.text();
     expect(md).toContain('[Sitemap](https://agentnative-site-staging.workers.dev/sitemap.xml)');
     expect(md).not.toContain('https://anc.dev');
+  });
+});
+
+// includeSubDomains and preload are left off: each commits more than this host
+// to HTTPS, which is the domain owner's call.
+describe('worker.fetch — Strict-Transport-Security', () => {
+  beforeEach(() => {
+    _resetIndexCache();
+  });
+
+  test.each([
+    ['a page', 'https://anc.dev/p1'],
+    ['a canonical-host redirect', 'https://www.anc.dev/p1'],
+    ['the protocol endpoint', 'https://anc.dev/mcp'],
+    ['a static asset', 'https://anc.dev/fonts/inter.woff2'],
+  ])('%s over https carries max-age only', async (_name, url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+  });
+
+  // HSTS covers every port of a host, so a local https check must not pin
+  // every localhost dev server to https for a year.
+  test.each([
+    'http://anc.dev/p1',
+    'http://localhost:8787/p1',
+    'https://localhost:8787/p1',
+    'https://127.0.0.1:8787/p1',
+    'https://[::1]:8787/p1',
+  ])('%s carries none', async (url) => {
+    const res = await worker.fetch(req(url), makeEnv(), {} as ExecutionContext);
+    expect(res.headers.get('strict-transport-security')).toBeNull();
+  });
+});
+
+// Crawlers guess these names for a site's sitemap; each names the one sitemap.
+describe('worker.fetch — sitemap names crawlers guess', () => {
+  test.each(['/sitemap.xml.gz', '/sitemaps.xml'])('%s answers 301 to /sitemap.xml', async (path) => {
+    const env = makeEnv({}, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${path}`), env, {} as ExecutionContext);
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('/sitemap.xml');
+  });
+
+  test('no guess is also a retired path, so one table answers each path', () => {
+    expect([...SITEMAP_GUESS_PATHS].filter((path) => Object.hasOwn(RETIRED_REDIRECTS, path))).toEqual([]);
   });
 });

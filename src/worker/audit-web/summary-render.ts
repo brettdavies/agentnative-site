@@ -15,6 +15,8 @@
 import { escHtml } from '../../shared/esc-html';
 import { bandOf } from '../../shared/meter';
 import { renderBigScore, renderResultSpine, type SpineInput } from '../../shared/result-spine';
+import { clearsScoreFloor } from '../../shared/score-floor';
+import { WEBMCP_SCRIPT } from '../../shared/webmcp-script';
 import type { WebAuditFreshness } from './cache';
 import { WEB_CTA_NOTE_HOSTS_HTML, WEB_CTA_NOTE_HTML } from './copy';
 import { notRunCategoryNote, notRunCount } from './provenance-copy';
@@ -22,6 +24,7 @@ import { richHtml } from './rich-text';
 import { freshnessHtml, registrySentence } from './summary-freshness';
 import { type WebSummaryInput, webSummaryView } from './summary-input';
 import { RELATIVE_LABEL, RELATIVE_SUBLABEL, STATUS_ORDER } from './summary-labels';
+import { registryNoticeHtml } from './summary-registry';
 import { renderItems, renderLane } from './summary-render-checks';
 import { declaredHostsHtml } from './summary-render-hosts';
 import { transientReasonHtml } from './summary-transient';
@@ -62,10 +65,13 @@ function categoryPill(category: SummaryCategory): CategoryPill {
   return { cls: 'warn', text: 'partial' };
 }
 
-function scoreNoteHtml(model: WebSummaryModel): string {
+function scoreNoteHtml(model: WebSummaryModel, seeded: boolean): string {
   const clause = model.hostsClause === null ? '' : richHtml(model.hostsClause);
   const notRun = model.notRunNote === null ? '' : ` ${richHtml(model.notRunNote)}`;
-  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}">${escHtml(model.targetUrl)}</a>.${notRun}</p>`;
+  const auditedAt = model.auditedAt === null ? '' : ` (audited at ${escHtml(model.auditedAt)})`;
+  // Anyone can request an audit of any site, so a score alone earns no followed link.
+  const rel = seeded && clearsScoreFloor(model.relative) ? '' : ' rel="nofollow"';
+  return `<p class="result-score__note">${escHtml(RELATIVE_SUBLABEL)}${clause}; global measures it against a maximally agent-ready site. Website <a href="${escHtml(model.targetUrl)}"${rel} referrerpolicy="no-referrer-when-downgrade">${escHtml(model.targetUrl)}</a>${auditedAt}.${notRun}</p>`;
 }
 
 function categoryHtml(category: SummaryCategory, index: number): string {
@@ -120,13 +126,13 @@ export function buildWebSummaryBody(input: WebSummaryInput): string {
         control: null,
       });
 
-  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${renderBigScore(
+  let html = `<article class="container scorecard-page" data-web-audit-result>${renderResultSpine(spine)}${registryNoticeHtml(input.registryCurrency, input.domain)}${renderBigScore(
     {
       pct: model.relative,
       label: RELATIVE_LABEL,
       secondary: { value: String(model.global), label: 'global-ready' },
     },
-  )}${scoreNoteHtml(model)}
+  )}${scoreNoteHtml(model, input.seeded === true)}
 ${auditContextEl(model, freshness)}
 ${declaredHostsHtml(model.declaredHostsView)}<section class="pscore scorecard-audits" aria-labelledby="pscore-heading">
   <h2 id="pscore-heading">Checks by category</h2>
@@ -141,7 +147,7 @@ ${model.categories.map((category, i) => categoryHtml(category, i + 1)).join('')}
     html += `<section class="scorecard-cta">
   <p class="scorecard-cta__note">${model.hostsClause === null ? WEB_CTA_NOTE_HTML : WEB_CTA_NOTE_HOSTS_HTML}</p>
 </section>
-<script defer src="/js/webmcp.js"></script>
+<script defer src="${WEBMCP_SCRIPT}"></script>
 `;
   }
   html += '</article>';

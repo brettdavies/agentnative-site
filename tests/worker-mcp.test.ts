@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FOLLOW_SLICE_MS } from '../src/worker/audit-web/follow';
-import { FOLLOW_DISCLOSURE } from '../src/worker/audit-web/follow-disclosure';
+import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../src/worker/audit-web/follow-disclosure';
 import { MAX_FOLLOW_REQUESTS, MAX_FOLLOWED_HOSTS } from '../src/worker/audit-web/follow-requests';
 import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
 import type { McpEnv } from '../src/worker/mcp/server';
@@ -27,6 +27,8 @@ import {
   deepFindFirst,
   modernResourcesReadBody,
   modernResourcesReadHeaders,
+  modernServerDiscoverBody,
+  modernServerDiscoverHeaders,
   modernToolCallBody,
   modernToolCallBodyMissingCapabilities,
   modernToolCallHeaders,
@@ -34,19 +36,16 @@ import {
   modernToolsListHeaders,
 } from './helpers/mcp-modern';
 import {
+  CANONICAL_TEST_ORIGIN,
   getJsonToolContent,
   type JsonRpcBody,
   mcpInitialize,
   mcpRpc,
   mcpRpcExpect200,
   resetMcpTestState,
+  STAGING_TEST_ORIGIN,
 } from './helpers/mcp-rpc';
-import {
-  EXPECTED_TOOL_COUNT,
-  EXPECTED_TOOL_NAMES,
-  EXPECTED_TOOL_TITLES,
-  NON_READ_TOOL_NAMES,
-} from './helpers/mcp-tools';
+import { EXPECTED_TOOL_COUNT, EXPECTED_TOOL_NAMES, EXPECTED_TOOL_TITLES } from './helpers/mcp-tools';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -182,6 +181,28 @@ function getJsonContent(body: JsonRpcBody): unknown {
   return getJsonToolContent(body);
 }
 
+// Written out rather than imported: a test that reads the constant it checks
+// cannot notice the constant changing.
+function expectedServerInfo(origin: string) {
+  return {
+    name: 'anc',
+    version: '0.1.0',
+    title: 'anc.dev agent-native standard',
+    description: 'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards',
+    websiteUrl: `${origin}/mcp-skill`,
+    icons: [
+      { src: `${origin}/apple-touch-icon-180.png`, mimeType: 'image/png', sizes: ['180x180'] },
+      { src: `${origin}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+    ],
+  };
+}
+
+async function discoverServerInfo(env: McpEnv, origin?: string): Promise<unknown> {
+  const body = await mcpRpcExpect200(env, modernServerDiscoverBody(), modernServerDiscoverHeaders(), { origin });
+  expect(body.error).toBeUndefined();
+  return (body.result?._meta as Record<string, unknown> | undefined)?.['io.modelcontextprotocol/serverInfo'];
+}
+
 beforeEach(() => {
   resetMcpTestState();
 });
@@ -197,6 +218,30 @@ describe('MCP handshake', () => {
     expect(result.error).toBeUndefined();
     expect(result.result?.serverInfo?.name).toBe('anc');
     expect(result.result?.serverInfo?.version).toBe('0.1.0');
+  });
+
+  test('initialize returns the server title, description, website, and icons in serverInfo', async () => {
+    const result = await initialize(makeEnv());
+    expect(result.error).toBeUndefined();
+    expect(result.result?.serverInfo).toEqual(expectedServerInfo(CANONICAL_TEST_ORIGIN));
+  });
+
+  test('server/discover and tools/list carry the same serverInfo under the result _meta key', async () => {
+    const env = makeEnv();
+    expect(await discoverServerInfo(env)).toEqual(expectedServerInfo(CANONICAL_TEST_ORIGIN));
+    const list = await mcpRpcExpect200(env, modernToolsListBody(), modernToolsListHeaders());
+    expect((list.result?._meta as Record<string, unknown> | undefined)?.['io.modelcontextprotocol/serverInfo']).toEqual(
+      expectedServerInfo(CANONICAL_TEST_ORIGIN),
+    );
+  });
+
+  test('serverInfo website and icon URLs follow the origin the request arrived on, on both lanes', async () => {
+    const env = makeEnv();
+    const canonical = await mcpInitialize(env, { origin: CANONICAL_TEST_ORIGIN });
+    expect(canonical.result?.serverInfo).toEqual(expectedServerInfo(CANONICAL_TEST_ORIGIN));
+    const legacy = await mcpInitialize(env, { origin: STAGING_TEST_ORIGIN });
+    expect(legacy.result?.serverInfo).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
+    expect(await discoverServerInfo(env, STAGING_TEST_ORIGIN)).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
   });
 
   test('initialize advertises declared spec revision in instructions', async () => {
@@ -224,6 +269,9 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     expect(instructions.length).toBeGreaterThan(0);
     expect(instructions).toContain(`${EXPECTED_TOOL_COUNT} tools`);
     expect(instructions).toContain('5 resources');
+    expect(instructions).toContain(
+      "and the web leaderboard with list_website_audits; change a site's leaderboard listing with set_website_public_listing, only when the user asks; read the standard with",
+    );
     expect(instructions).toContain('60 requests per 60 seconds');
     expect(instructions).toContain('5 fresh audits per 60 minutes');
     expect(instructions).toContain('2026-07-28');
@@ -231,32 +279,32 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     expect(instructions).toContain('Connect now at https://anc.dev/mcp');
   });
 
-  test('instructions surfaces protocol identifiers (MIME types + RPC method names)', async () => {
+  test('instructions point at the schema listings, and the guide carries the Accept negotiation MIME types', async () => {
     const env = makeEnv();
     const result = await initialize(env);
     const instructions = result.result?.instructions ?? '';
-    expect(instructions).toContain('application/json');
-    expect(instructions).toContain('text/event-stream');
     expect(instructions).toContain('tools/list');
     expect(instructions).toContain('resources/templates/list');
+    const skill = await readFile(join(import.meta.dir, '..', 'content/mcp-skill.md'), 'utf8');
+    expect(skill.replace(/\s+/g, ' ')).toContain(
+      '**Accept-header negotiation.** Server picks between `application/json` and `text/event-stream`. JSON wins ties',
+    );
   });
 
-  test('instructions disclose third-party probing with the follow caps, word for word as the tool does', async () => {
+  test('instructions say which tools browse the CLI registry and which lists the web leaderboard', async () => {
+    const result = await initialize(makeEnv());
+    const instructions = result.result?.instructions ?? '';
+    expect(instructions).toContain(
+      'Browse the CLI registry with list_tools, search_tools, and get_tool, and the web leaderboard with list_website_audits',
+    );
+  });
+
+  test('instructions disclose third-party probing in the short form, and only the parameter carries the full one', async () => {
     const env = makeEnv();
     const result = await initialize(env);
     const instructions = result.result?.instructions ?? '';
-    expect(instructions).toContain(FOLLOW_DISCLOSURE);
-    expect(instructions).toContain(
-      'at most 4 off-origin hosts with at most 12 follow-phase document requests inside a 6-second follow window',
-    );
-    expect(instructions).toContain("following lengthens an audit's wall time");
-    expect(instructions).toContain(
-      "following is also capped at about 30 audits per hour per declared registrable domain; an audit past that cap leaves that domain's hosts unprobed",
-    );
-    expect(instructions).toContain(
-      'when the site has a saved scorecard from the last 24 hours that audit is returned without replacing it, with no scorecard_url, markdown_url, or json_url',
-    );
-    expect(instructions).toContain('only the following of declared hosts (WEB_AUDIT_FOLLOW_ENABLED)');
+    expect(instructions).toContain(FOLLOW_DISCLOSURE_SHORT);
+    expect(instructions).not.toContain(FOLLOW_DISCLOSURE);
   });
 
   test('the published docs state the follow caps the engine and the declared-domain budget enforce', async () => {
@@ -275,11 +323,16 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     expect(await flat('content/_audit-web.md')).toContain(perDomain);
   });
 
-  test('the disclosure and the client skill say anc sends no plaintext request', async () => {
+  test('the follow_declarations parameter and the client skill say anc sends no plaintext request', async () => {
     const sentence =
       'anc sends no plaintext request: an http URL, declared or linked, and any redirect to http, is never requested.';
-    const result = await initialize(makeEnv());
-    expect(result.result?.instructions ?? '').toContain(sentence);
+    const listed = await rpc(makeEnv(), { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const followDeclarations = (
+      listed.result?.tools?.find((t) => t.name === 'audit_website')?.inputSchema as
+        | { properties?: Record<string, { description?: string }> }
+        | undefined
+    )?.properties?.follow_declarations;
+    expect(followDeclarations?.description ?? '').toContain(sentence);
     const skill = await readFile(join(import.meta.dir, '..', 'content/mcp-skill.md'), 'utf8');
     expect(skill.replace(/\s+/g, ' ')).toContain(sentence);
   });
@@ -293,14 +346,14 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     }
   });
 
-  test('instructions names both rate-limit bindings + both kill switches', async () => {
-    const env = makeEnv();
-    const result = await initialize(env);
-    const instructions = result.result?.instructions ?? '';
-    expect(instructions).toContain('MCP_LIMITER');
-    expect(instructions).toContain('MCP_AUDIT_LIMITER');
-    expect(instructions).toContain('MCP_ENABLED');
-    expect(instructions).toContain('MCP_LIVE_SCORING_ENABLED');
+  test('the guide names both rate-limit bindings, and the audit tools name their kill switches', async () => {
+    const skill = await readFile(join(import.meta.dir, '..', 'content/mcp-skill.md'), 'utf8');
+    expect(skill).toContain('MCP_LIMITER');
+    expect(skill).toContain('MCP_AUDIT_LIMITER');
+    const listed = await rpc(makeEnv(), { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const description = (name: string) => listed.result?.tools?.find((t) => t.name === name)?.description ?? '';
+    expect(description('audit_website')).toContain('MCP_ENABLED');
+    expect(description('score_cli')).toContain('MCP_LIVE_SCORING_ENABLED');
   });
 });
 
@@ -316,17 +369,6 @@ describe('MCP tools/list', () => {
     annotations?: Record<string, unknown>;
     inputSchema?: unknown;
   }
-
-  const READ_ONLY_ANNOTATIONS = { readOnlyHint: true };
-
-  // score_cli and audit_website reach external systems and write cache /
-  // leaderboard state, so readOnlyHint is false and openWorldHint true.
-  const NON_READ_ANNOTATIONS = {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: true,
-  };
 
   test('returns the full tool surface in registration order', async () => {
     const env = makeEnv();
@@ -362,16 +404,13 @@ describe('MCP tools/list', () => {
     }
   });
 
-  test('titles match the catalog and annotations pin each tool read-only posture', async () => {
+  test('titles match the catalog', async () => {
     const env = makeEnv();
     await initialize(env);
     const result = await rpc(env, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const tools = (result.result?.tools ?? []) as ListedTool[];
     for (const tool of tools) {
       expect(tool.title).toBe(EXPECTED_TOOL_TITLES[tool.name]);
-      expect(tool.annotations).toEqual(
-        NON_READ_TOOL_NAMES.has(tool.name) ? NON_READ_ANNOTATIONS : READ_ONLY_ANNOTATIONS,
-      );
     }
   });
 });
@@ -578,6 +617,64 @@ describe('MCP score_cli kill switch (real implementation lands in U5a)', () => {
   });
 });
 
+describe('MCP get_scorecard on a curated slug', () => {
+  test('freshness.scored_at is the attached scorecard run start and refresh_after is null', async () => {
+    const env = makeEnv();
+    const assets = env.ASSETS;
+    const startedAt = '2026-10-28T15:52:55.243773537Z';
+    env.ASSETS = {
+      async fetch(req: Request) {
+        if (new URL(req.url).pathname === '/score/ripgrep.json') {
+          const baked = {
+            spec_version: SPEC_VERSION,
+            scorecard: { badge: { score_pct: 85 }, run: { started_at: startedAt } },
+          };
+          return new Response(JSON.stringify(baked), { status: 200 });
+        }
+        return assets.fetch(req);
+      },
+    } as unknown as Fetcher;
+    await initialize(env);
+    const result = await rpc(env, {
+      jsonrpc: '2.0',
+      id: 32,
+      method: 'tools/call',
+      params: { name: 'get_scorecard', arguments: { slug: 'ripgrep' } },
+    });
+    const body = getJsonContent(result) as { tier: string; freshness: unknown };
+    expect(body.tier).toBe('registry');
+    expect(body.freshness).toEqual({ cached: true, scored_at: startedAt, refresh_after: null });
+  });
+
+  test('a registry entry with no scorecard asset keeps scored_at null', async () => {
+    const env = makeEnv();
+    await initialize(env);
+    const result = await rpc(env, {
+      jsonrpc: '2.0',
+      id: 33,
+      method: 'tools/call',
+      params: { name: 'get_scorecard', arguments: { slug: 'ripgrep' } },
+    });
+    const body = getJsonContent(result) as { freshness: unknown };
+    expect(body.freshness).toEqual({ cached: true, scored_at: null, refresh_after: null });
+  });
+});
+
+describe("MCP lookups by key read only the table's own keys", () => {
+  test('get_scorecard with a slug that names an inherited object property is refused as unrecognized input', async () => {
+    const env = makeEnv();
+    await initialize(env);
+    const result = await rpc(env, {
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: { name: 'get_scorecard', arguments: { slug: 'constructor' } },
+    });
+    expect(result.result?.isError).toBe(true);
+    expect(getJsonContent(result)).toEqual({ error: 'invalid_input', code: 'unrecognized_input' });
+  });
+});
+
 describe('MCP resources/list + templates/list', () => {
   test('resources/list returns exactly one concrete resource anc://registry', async () => {
     const env = makeEnv();
@@ -721,7 +818,7 @@ describe('MCP modern-era wire (no initialize)', () => {
     expect(body.error).toBeUndefined();
     const tools = body.result?.tools ?? [];
     expect(tools.length).toBe(EXPECTED_TOOL_COUNT);
-    expect(deepFindFirst(body, 'ttlMs')).toBe(3_600_000);
+    expect(deepFindFirst(body, 'ttlMs')).toBe(300_000);
     expect(deepFindFirst(body, 'cacheScope')).toBe('public');
   });
 

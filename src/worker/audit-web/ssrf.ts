@@ -5,10 +5,11 @@
 //   - allows only http/https schemes,
 //   - canonicalizes the host to a normalized IP BEFORE range-checking
 //     (decimal / octal / hex / short dotted IPv4 literal forms,
-//     IPv4-mapped IPv6, bracketed IPv6),
+//     IPv6 spellings that carry an IPv4 address, bracketed IPv6),
 //   - blocks private RFC1918, loopback, link-local, unique-local, CGNAT,
-//     unspecified, and cloud-metadata destinations plus the well-known
-//     metadata hostnames (localhost, *.internal),
+//     unspecified, other non-global, and cloud-metadata destinations, any
+//     IPv6 address outside global unicast, plus the well-known metadata
+//     hostnames (localhost, *.internal),
 //   - follows redirects manually with a hop cap, re-validating each
 //     Location target through the same canonicalization + range check,
 //   - can keep the hops on the request's own origin, so a probe's method
@@ -31,6 +32,7 @@
 import { AUDIT_USER_AGENT } from '../../shared/user-agents';
 import type { ProbeResponse } from './assert';
 import { answerOf, bodyOf, failedHop, type HopContext, isRedirect, type RequestMemo, takeHop } from './request-hop';
+import { sameSiteOrigin } from './site-origins';
 
 export { REDIRECT_STATUSES } from './request-hop';
 
@@ -75,6 +77,12 @@ export type GuardedFetchOptions = {
    * Location); `'refuse'` makes it a failure naming its target.
    */
   crossOriginRedirects?: 'return' | 'refuse';
+  /**
+   * The origins that make up the audited site. A hop between two of them
+   * keeps the origin for `crossOriginRedirects`; a hop to or from any other
+   * origin leaves it, and every hop is validated as a public destination.
+   */
+  siteOrigins?: readonly string[];
   /** Injection point for tests; production uses global fetch. */
   fetchImpl?: typeof fetch;
   /** The audit's request memo: an identical request reads the answer already received. */
@@ -82,10 +90,10 @@ export type GuardedFetchOptions = {
 };
 
 /** The fetch options an audit hands every probe: the caller's transport plus the audit's request memo. */
-export type AuditFetchOptions = Pick<GuardedFetchOptions, 'fetchImpl' | 'maxRedirects' | 'memo'>;
+export type AuditFetchOptions = Pick<GuardedFetchOptions, 'fetchImpl' | 'maxRedirects' | 'memo' | 'siteOrigins'>;
 
-const DEFAULT_TIMEOUT_MS = 8_000;
-const DEFAULT_MAX_REDIRECTS = 4;
+export const DEFAULT_TIMEOUT_MS = 8_000;
+export const DEFAULT_MAX_REDIRECTS = 4;
 
 // AUDIT_USER_AGENT is sent on every probe that does not set its own
 // User-Agent. A request with no UA at all is the strongest bot-block signal
@@ -110,15 +118,25 @@ export function isEdgeErrorStatus(status: number | null): boolean {
 }
 
 // Blocked IPv4 ranges as [base, prefixBits]. The metadata IP
-// 169.254.169.254 sits inside 169.254.0.0/16.
+// 169.254.169.254 sits inside 169.254.0.0/16. Azure's 168.63.129.16 sits in
+// public space, so it is listed alone.
 const BLOCKED_IPV4_RANGES: Array<[number, number]> = [
   [ipv4('0.0.0.0'), 8],
   [ipv4('10.0.0.0'), 8],
   [ipv4('100.64.0.0'), 10],
   [ipv4('127.0.0.0'), 8],
+  [ipv4('168.63.129.16'), 32],
   [ipv4('169.254.0.0'), 16],
   [ipv4('172.16.0.0'), 12],
+  [ipv4('192.0.0.0'), 24],
+  [ipv4('192.0.2.0'), 24],
+  [ipv4('192.88.99.0'), 24],
   [ipv4('192.168.0.0'), 16],
+  [ipv4('198.18.0.0'), 15],
+  [ipv4('198.51.100.0'), 24],
+  [ipv4('203.0.113.0'), 24],
+  [ipv4('224.0.0.0'), 4],
+  [ipv4('240.0.0.0'), 4],
 ];
 
 function ipv4(dotted: string): number {
@@ -224,16 +242,81 @@ function formatIpv4(value: number): string {
   return [24, 16, 8, 0].map((shift) => (value >>> shift) & 0xff).join('.');
 }
 
-function blockedIpv6Reason(bytes: Uint8Array): string | null {
-  const allZero = bytes.every((b) => b === 0);
-  if (allZero) return 'ipv6 unspecified address (::)';
-  const isLoopback = bytes.slice(0, 15).every((b) => b === 0) && bytes[15] === 1;
-  if (isLoopback) return 'ipv6 loopback (::1)';
-  if ((bytes[0] & 0xfe) === 0xfc) return 'ipv6 unique-local (fc00::/7)';
-  if (bytes[0] === 0xfe && (bytes[1] & 0xc0) === 0x80) return 'ipv6 link-local (fe80::/10)';
-  const v4 = embeddedIpv4(bytes);
-  const reason = v4 === null ? null : blockedIpv4Reason(v4);
+type Ipv6Prefix = { octets: Uint8Array; bits: number };
+
+function prefixOf(literal: string, bits: number): Ipv6Prefix {
+  const octets = parseIpv6Literal(literal);
+  if (octets === null) throw new Error(`not an IPv6 prefix: ${literal}`);
+  return { octets, bits };
+}
+
+function inPrefix(bytes: Uint8Array, { octets, bits }: Ipv6Prefix): boolean {
+  for (let i = 0, left = bits; left > 0; i += 1, left -= 8) {
+    const mask = left >= 8 ? 0xff : (0xff << (8 - left)) & 0xff;
+    if ((bytes[i] & mask) !== (octets[i] & mask)) return false;
+  }
+  return true;
+}
+
+const GLOBAL_UNICAST = prefixOf('2000::', 3);
+
+function refused(label: string, literal: string, bits: number): Ipv6Prefix & { reason: string } {
+  return { ...prefixOf(literal, bits), reason: `ipv6 ${label} (${literal}/${bits})` };
+}
+
+// Prefixes that hold no public audit target. The local-use block is refused
+// whole: RFC 8215 keeps it off the global Internet, and RFC 6052 lets it lay an
+// IPv4 address out at several offsets. 2001::/23 is IANA's special-purpose block,
+// Teredo included.
+const REFUSED_IPV6_PREFIXES = [
+  refused('unique-local', 'fc00::', 7),
+  refused('link-local', 'fe80::', 10),
+  refused('NAT64 local-use', '64:ff9b:1::', 48),
+  refused('special-purpose', '2001::', 23),
+  refused('documentation', '2001:db8::', 32),
+  refused('documentation', '3fff::', 20),
+];
+
+// Prefixes whose addresses carry an IPv4 address, with the byte it starts at. A
+// host behind a translator or tunnel answers for that address, so it takes the
+// IPv4 range check, and a public one stays reachable.
+const IPV4_CARRYING_PREFIXES: ReadonlyArray<Ipv6Prefix & { ipv4At: number }> = [
+  { ...prefixOf('::ffff:0:0', 96), ipv4At: 12 }, // IPv4-mapped
+  { ...prefixOf('::', 96), ipv4At: 12 }, // IPv4-compatible
+  { ...prefixOf('::ffff:0:0:0', 96), ipv4At: 12 }, // IPv4-translated (RFC 2765)
+  { ...prefixOf('64:ff9b::', 96), ipv4At: 12 }, // NAT64 well-known (RFC 6052)
+  { ...prefixOf('2002::', 16), ipv4At: 2 }, // 6to4 (RFC 3056)
+];
+
+function readIpv4(bytes: Uint8Array, at: number): number {
+  return ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+}
+
+// RFC 5214 marks the interface identifier, not the prefix, so any global /64 can
+// carry one. The first byte's mask ignores the universal and group bits.
+function hasIsatapIdentifier(bytes: Uint8Array): boolean {
+  return (bytes[8] & 0xfc) === 0 && bytes[9] === 0 && bytes[10] === 0x5e && bytes[11] === 0xfe;
+}
+
+function carriedIpv4Reason(value: number): string | null {
+  const reason = blockedIpv4Reason(value);
   return reason ? `ipv4-in-ipv6: ${reason}` : null;
+}
+
+function blockedIpv6Reason(bytes: Uint8Array): string | null {
+  if (bytes.every((b) => b === 0)) return 'ipv6 unspecified address (::)';
+  if (bytes.slice(0, 15).every((b) => b === 0) && bytes[15] === 1) return 'ipv6 loopback (::1)';
+  for (const prefix of REFUSED_IPV6_PREFIXES) {
+    if (inPrefix(bytes, prefix)) return prefix.reason;
+  }
+  const carrier = IPV4_CARRYING_PREFIXES.find((form) => inPrefix(bytes, form));
+  if (carrier !== undefined) {
+    const reason = carriedIpv4Reason(readIpv4(bytes, carrier.ipv4At));
+    // A 6to4 address is global unicast, so its interface identifier still takes the ISATAP read.
+    if (reason !== null || !inPrefix(bytes, GLOBAL_UNICAST)) return reason;
+  }
+  if (!inPrefix(bytes, GLOBAL_UNICAST)) return 'ipv6 outside global unicast (2000::/3)';
+  return hasIsatapIdentifier(bytes) ? carriedIpv4Reason(readIpv4(bytes, 12)) : null;
 }
 
 /** The address inside an IPv4-mapped (::ffff:a.b.c.d) or IPv4-compatible (::a.b.c.d) literal, or null. */
@@ -265,6 +348,9 @@ export function blockedHostReason(rawHostname: string): string | null {
   if (v6) return blockedIpv6Reason(v6);
   const v4 = parseIpv4Literal(hostname);
   if (v4 !== null) return blockedIpv4Reason(v4);
+  // A dotless name is an intranet name to a resolver's search list; anc web
+  // classes it local without resolving it, and the site refuses it the same way.
+  if (!hostname.includes('.')) return 'single-label hostname is not a public host';
   return null;
 }
 
@@ -422,7 +508,8 @@ export async function guardedFetch(
         } catch {
           return fail(`blocked: unparseable redirect target ${redirect}`);
         }
-        const offOrigin = opts.crossOriginRedirects !== undefined && next.origin !== origin;
+        const offOrigin =
+          opts.crossOriginRedirects !== undefined && !sameSiteOrigin(next.origin, origin, opts.siteOrigins);
         if (offOrigin && opts.crossOriginRedirects === 'refuse') {
           return fail(`redirect refused: ${answer.status} to ${redirect}`);
         }

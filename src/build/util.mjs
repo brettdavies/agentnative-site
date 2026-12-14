@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as yaml from 'js-yaml';
+import { isDay } from '../shared/page-date';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
+import { renderFrontmatter } from '../shared/twin-frontmatter';
 
 const PRINCIPLE_FILENAME_RE = /^p(\d+)-([a-z0-9-]+)\.md$/;
 
@@ -181,6 +182,19 @@ export function canonicalBaseUrl(baseUrl) {
 }
 
 /**
+ * Rewrite every non-ASCII character of a JSON text as a `\\uXXXX` escape. The
+ * result parses to the same value and carries only ASCII bytes, which the
+ * operational discovery documents must (a client that decodes them as Latin-1
+ * would otherwise show mojibake).
+ *
+ * @param {string} json
+ * @returns {string}
+ */
+export function escapeNonAscii(json) {
+  return json.replace(/[\u0080-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
+/**
  * Produce an ISO-8601 Z-suffixed timestamp one year from now. Used by
  * the security.txt emitter (RFC 9116 `Expires:` field requires a future
  * timestamp; per the RFC the field SHOULD be at most one year from
@@ -221,23 +235,6 @@ export function absolutifyMarkdownLinks(markdown, baseUrl) {
 }
 
 /**
- * Render the YAML frontmatter block prepended to every authored markdown
- * twin. `title`/`description` come from the page's content extractors and
- * `url` is the canonical HTML URL, so an agent fetching the twin gets the
- * same metadata the HTML page carries in <head>.
- *
- * @param {{ title: string, description: string, url: string }} meta
- * @returns {string} `---\n<yaml>---\n\n` — closing fence plus one blank
- *          line before the body.
- */
-export function renderFrontmatter({ title, description, url }) {
-  // lineWidth: -1 disables yaml's line folding so a long description stays
-  // one physical `description:` line instead of a `>-` block scalar.
-  const dumped = yaml.dump({ title, description, url }, { lineWidth: -1 });
-  return `---\n${dumped}---\n\n`;
-}
-
-/**
  * Compose a complete markdown-twin string: frontmatter block followed by
  * the link-absolutified body. Emitters and the principle byte-equivalence
  * invariant both call this, so there is exactly one definition of a
@@ -249,20 +246,36 @@ export function renderFrontmatter({ title, description, url }) {
  * they follow the build's target host. On a production build the two
  * coincide; on a staging build they must not.
  *
- * @param {{ title: string, description: string, canonicalPath: string }} meta
+ * @param {{ title: string, description: string, canonicalPath: string, dateModified: string }} meta
+ *   `dateModified` is the page's `YYYY-MM-DD` content date (content-dates.mjs).
  * @param {string} bodyMarkdown
  * @param {string=} baseUrl — explicit override for the navigational half
  * @returns {string}
  */
-export function composeTwin({ title, description, canonicalPath }, bodyMarkdown, baseUrl) {
-  // The description is body prose (extractDescription) and can carry
-  // authored site-relative links; the twin surface promises every link
-  // self-resolves, so absolutify it like the body.
-  return (
-    renderFrontmatter({
-      title,
-      description: absolutifyMarkdownLinks(description, baseUrl),
-      url: `${canonicalBaseUrl()}${canonicalPath}`,
-    }) + absolutifyMarkdownLinks(bodyMarkdown, baseUrl)
-  );
+export function composeTwin(meta, bodyMarkdown, baseUrl) {
+  return renderFrontmatter(twinMeta(meta, baseUrl)) + absolutifyMarkdownLinks(bodyMarkdown, baseUrl);
+}
+
+/**
+ * A built page's twin metadata: the canonical `url`, and a description
+ * whose links resolve, for a twin whose front matter its body builder
+ * writes (a result twin's block also names the page's representations).
+ *
+ * @param {{ title: string, description: string, canonicalPath: string, dateModified: string }} meta
+ * @param {string=} baseUrl — explicit override for the description's links
+ * @returns {import('../shared/twin-frontmatter.ts').TwinMeta}
+ */
+export function twinMeta({ title, description, canonicalPath, dateModified }, baseUrl) {
+  if (!isDay(dateModified)) {
+    throw new Error(`twinMeta: ${canonicalPath} needs a YYYY-MM-DD dateModified; got "${dateModified}"`);
+  }
+  // A description is plain text, so this changes nothing today; it keeps the
+  // twin surface's promise that every link self-resolves for a description
+  // that does carry a site-relative one.
+  return {
+    title,
+    description: absolutifyMarkdownLinks(description, baseUrl),
+    url: `${canonicalBaseUrl()}${canonicalPath}`,
+    dateModified,
+  };
 }

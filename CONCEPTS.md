@@ -20,11 +20,35 @@ retries with explicit mutation boundaries, composable predictable commands, boun
 discoverable skill bundle. A scorecard asserts which principles a tool meets and at what score. The canonical principle
 text is the vendored spec; site copy is written from it deliberately, not imported at build time.
 
+### Flag-name reading rule
+
+The standard's rule for matching a flag named in a requirement against a tool's help: a single-dash spelling stands in
+for the double-dash name only in a help that declares no double-dash names, and a single letter meets a requirement only
+when its help definition states that requirement's meaning. Every **Agent-native principle** that names a flag is read
+through it, and the site states it once and links to it from each principle rather than restating it per page.
+
+### Reconciled spec version
+
+The spec version the site's hand-written principle copy has been checked against, bullet by bullet, and brought in line
+with; it is the version the footer and the social card claim. It moves only after that reconciliation, so it may trail
+the version of the vendored spec snapshot but never leads it, and it is independent of the spec version each
+**Scorecard** records about the auditor that produced it.
+
 ### Badge
 
 The agent-native badge a tool earns when its scorecard clears the credit-weighted pass threshold. It is the headline
 compliance signal on a tool's scorecard and the mark a project displays to claim agent-native status. The threshold is a
 scoring-policy value, not fixed in this glossary.
+
+### Score floor
+
+The one headline score a scorecard must reach for every decision that turns on a floor, held in `SCORE_FLOOR_PCT`
+(`src/shared/score-floor.ts`) beside the predicate `clearsScoreFloor`. Its readers: the **Badge** copy and band color,
+the leaderboard callout, whether an on-demand website result is indexed, whether a curated site's result follows its
+link to the site, which website results the sitemap lists, and whether a scorecard carries a star rating. Each reader
+adds its own conditions to the shared number, and a headline that is not a number never clears it. The CLI writes a
+scorecard's `badge.eligible` against its own copy of the floor, which on-demand CLI indexing reads; a test holds that
+copy, the vendored spec's floor, and the constant to one value.
 
 ## Visitor preference
 
@@ -87,9 +111,12 @@ and a target can never shadow one.
 
 `/scoring?target=<t>`, the single page both lanes run on. The Worker paints it from the target alone; the client owns
 every state after that, spending a stashed admission token, probing without one, or waiting for the reader to press
-Start, then rendering the stream and forwarding to the result. With no target it serves a pointer to the audit page, and
-a refused target serves that pointer with the reason. The page exists for one run, so it is neither cached at the edge
-nor indexed, and it never loads the in-page tool script: a tool that could reach it could make it transact.
+Start, then rendering the stream and forwarding to the result. A result with no page of its own carries no
+`scorecard_url` and renders inline on this page instead of forwarding, and a refresh in the same tab restores it. That
+covers a website audit that saved no scorecard, a binary that shadows a curated slug, a binary the result route refuses,
+and an errored live CLI run. With no target it serves a pointer to the audit page, and a refused target serves that
+pointer with the reason. The page exists for one run, so it is neither cached at the edge nor indexed, and it never
+loads the in-page tool script: a tool that could reach it could make it transact.
 
 ### Result envelope
 
@@ -99,13 +126,28 @@ the freshness pair, the spec version it was scored under, and the scorecard itse
 CLI result, and a website result each have their own builder, and all three produce this shape. Distinct from the
 scorecard, which is the audit's own output and rides inside the envelope as a single field.
 
+### Visitor-started audit
+
+An audit run the site executes because a request asked for one: through the audit form, `score_cli`, or `audit_website`.
+A request answered from an existing scorecard before a run starts is not one, nor is a request that attaches to a run
+already in progress, nor a rescore, which is the site's own run. A visitor-started audit can still end on an existing
+scorecard, when discovery resolves the target to one the site holds. On production each one emails the operator, up to a
+daily cap.
+
+### View tally
+
+The site's two-day count of what the operator's daily summary reports: scorecard page views per scorecard and client
+class, requests answered from an existing scorecard without a new run, the sitemap walks' requests, and the day's
+visitor-started audits. A view is a `GET` that was answered with a scorecard page or its markdown twin; a request from
+one of the site's own sitemap walks is not a view.
+
 ## Live scoring
 
 ### anc100
 
-The curated registry of CLI tools used as the canonical scoring corpus. Lives in `registry.yaml` at the repo root and is
-the source of truth for the leaderboard, per-tool scorecard pages, and the live-scoring sandbox's install table. Each
-row is a registry entry. The name is fixed; the actual count drifts above and below 100 as tools join and leave.
+The curated registry of CLI tools used as the canonical scoring corpus. It is the source of truth for the leaderboard,
+per-tool scorecard pages, and the live-scoring sandbox's install table. Each row is a registry entry. The name is fixed;
+the actual count drifts above and below 100 as tools join and leave.
 
 ### Registry entry
 
@@ -135,19 +177,31 @@ install spec before dispatching to the container.
 ### Score (verb) / Scoring
 
 Producing a scorecard by running `anc audit` against a tool. Score happens at two scales: batch scoring (the build-time
-pipeline in `docker/score/` that scores the whole anc100 list once per release) and live scoring (per-request, on user
-input, in the live-scoring sandbox).
+pipeline that scores the whole anc100 list once per release) and live scoring (per-request, on user input, in the
+live-scoring sandbox).
 
 ### Scorecard
 
 The structured JSON `anc audit` produces for a single tool, asserting which of the 8 agent-native principles the tool's
 CLI meets and at what score. Each principle has weighted checks; the badge surfaces the percentage pass rate. Committed
-scorecards live under `scorecards/` in the repo; live-scoring scorecards stream back to the user and are cached in R2.
+scorecards ship with the site; live-scoring scorecards stream back to the user and are kept in the **Live cache**.
+
+### Live cache
+
+Where the **Live-scoring sandbox** keeps the scorecards it produces, so a repeat request for the same **Target** returns
+the stored **Scorecard** without running the sandbox again. A branch-scoped target's entry is a snapshot for its result
+page; a new request for it always runs the sandbox.
+
+An entry is keyed by the target and the spec version the site was built with, not by the anc version that wrote it, so
+an anc upgrade that leaves the spec version alone keeps serving results the earlier anc wrote until they expire. Entries
+expire a fixed time after they are written, and a hit does not extend one. A **Registry entry** that carries a committed
+scorecard wins over the live cache. The MCP audit tool reports a cache hit as its own source, distinct from a fresh
+audit and from a registry scorecard. Only staging lets an MCP audit skip the cache; on any environment, a re-audit from
+a result page skips it and runs the sandbox.
 
 ### Install spec
 
-The resolved, executable form of a user's input after the Worker's resolution layer (`src/worker/score/resolve-spec.ts`)
-runs. Names a package manager (`brew`, `cargo-binstall`, `bun`, `pip`, `uv`, `npm`, `go`, `direct`, `git-clone`), a
+The resolved, executable form of a user's input after the Worker's resolution layer runs. Names a package manager, a
 package or URL, and the binary the post-install check verifies on `PATH`. The Durable Object only ever sees an install
 spec, never the raw user input.
 
@@ -189,19 +243,21 @@ declaration.
 
 ### Tri-state outcome
 
-The web audit's distinction for a probed surface: absent (not there), broken (present but invalid), or not applicable.
-Broken is priced worse than absent because a malformed surface actively misleads agents; an optional surface that is
-absent counts as not applicable, never as a miss.
+The web audit's distinction for a probed surface that does not pass: absent (not there), broken (present but invalid),
+noncompliant (usable by an agent but violating a spec detail), or not applicable. Noncompliant earns a quarter of a
+pass's credit, so showing an imperfect surface beats withdrawing it. Broken is priced worse than absent because a
+malformed surface actively misleads agents; an optional surface that is absent counts as not applicable, never as a
+miss.
 
 ### Relative score / Global score
 
 The two scores one web-audit run produces, each covering what an agent at the audit's vantage can verify. Relative (the
 headline) measures the site against only the checks that apply to it, so a site perfect for its type approaches the
 maximum; the web leaderboard ranks by it. Global measures the same outcomes against the most a single site could earn:
-every registry check outside a group of alternatives, not-applicable ones included, plus each alternative design the
-site presents, or the largest when it presents none. A check the audit could not reach (sign-in blocked it, or a host is
-private or unreachable) earns nothing, is excluded from relative, and stays in global; a check the audit reached scores
-on the answer it got, so a lane a server refuses without asking for sign-in reads as it does on an open server.
+every check in the registry outside a group of alternatives, not-applicable ones included, plus each alternative design
+the site presents, or the largest when it presents none. A check the audit could not reach (sign-in blocked it, or a
+host is private or unreachable) earns nothing, is excluded from relative, and stays in global; a check the audit reached
+scores on the answer it got, so a lane a server refuses without asking for sign-in reads as it does on an open server.
 Alternatives are designs, never access limits: the only group is MCP access, whose sign-in checks count for a site that
 presents the protected design (a token-less handshake, or the request that found the endpoint when neither handshake
 drew a 401 or a result, drew a 401 its RFC 9728 metadata backs) or one with no MCP endpoint. Exposing and nailing more
@@ -236,10 +292,11 @@ state until the next rescore rebuilds it.
 
 ### Board view
 
-The two ways `/web` (and its markdown twin) render the ranked list: the curated view shows only the leaderboard
-aggregate's registry-seeded rows; the all view, the default, adds every other non-expired cached audit — sites a user
-submitted on demand rather than the registry — read live rather than from the aggregate. The homepage pane and the MCP
-board listing always render curated only; there is no all-view equivalent for either.
+The two ways the website board at `/scorecards` (and its markdown twin) renders the ranked list: the curated view shows
+only the leaderboard aggregate's registry-seeded rows; the all view, the default, adds the non-expired, public-vantage
+audits of user-submitted sites that opted in to public listing, read live rather than from the aggregate. The MCP board
+listing offers both views, defaults to curated, and caps the user-submitted rows at 100. The homepage pane is curated
+only.
 
 ### Public listing
 
@@ -264,10 +321,21 @@ it, that re-audit replaces the result as any audit would.
 
 ### Web rescore
 
-The batch process that re-audits every curated board domain and rebuilds the leaderboard aggregate. It runs on a weekly
-schedule and after each deploy; only one batch runs at a time, so overlapping triggers coalesce rather than
-double-spending the audit budget. It is what keeps the board's live scores fresh without committing any scorecard
-snapshots. Distinct from an on-demand audit of a single domain, which caches its own result without starting a batch.
+The batch process that re-audits the curated board domains that are due (never audited, not audited within the batch's
+rotation window, or scored under another registry; all of them after a registry or follow-switch change) and rebuilds
+the leaderboard aggregate. It takes them in rounds of up to 20, starting with the oldest, and rebuilds after each round
+until every due domain has had one attempt. It runs on a weekly schedule and after each deploy; only one batch runs at a
+time, so overlapping triggers coalesce rather than double-spending the audit budget. It is what keeps the board's live
+scores fresh without committing any scorecard snapshots. Distinct from an on-demand audit of a single domain, which
+caches its own result without starting a batch.
+
+### Site fold
+
+A bare host and its `www.` host treated as one audited site because the first redirect from either root lands on the
+other. The audit resolves the pair before it probes, checks the host the redirect lands on, and stores one scorecard
+under the bare host with both hosts in `site_hosts`; `/score/www.<domain>` then answers a 301 to the bare host's page. A
+`www.` host with no such redirect is its own site. Distinct from a declared host, which is a different site the audited
+site names.
 
 ### Declared host
 
@@ -287,9 +355,10 @@ distinct hosts and requests. Exhaustion resolves dependent rows to not-applicabl
 
 The proof required before the audit sends an MCP wire probe to a declared host off the entry origin: an artifact the
 endpoint's own host publishes naming that exact endpoint, either a SEP-2127 card at `<endpoint>/server-card`, an entry
-in that host's own AI catalog, or RFC 9728 protected-resource metadata whose `resource` is the endpoint. A 405, an
-`Allow` header, or a JSON-RPC envelope admits nothing, since any POST-only route answers that way. Every failure mode
-collapses into one outcome, reciprocity refused, so a caller cannot distinguish them.
+in that host's own ARD manifest (at `/.well-known/ard.json`, or at the legacy `/.well-known/ai-catalog.json` when the
+first holds none), or RFC 9728 protected-resource metadata whose `resource` is the endpoint. A 405, an `Allow` header,
+or a JSON-RPC envelope admits nothing, since any POST-only route answers that way. Every failure mode collapses into one
+outcome, reciprocity refused, so a caller cannot distinguish them.
 
 ### Endpoint of record
 
@@ -298,9 +367,10 @@ followed remote. Other remotes are recorded in the declared-hosts trail as not f
 
 ### Declared-hosts trail
 
-The scorecard's top-level list of every declared host and its outcome: followed, reciprocity refused, not followed,
-blocked, unreachable, or budget exceeded. It is the reader's explanation for why an entry site carries rows evaluated at
-another host.
+The scorecard's top-level list of declared URLs and each one's outcome: followed, reciprocity refused, not followed,
+blocked, unreachable, or budget exceeded. Every entry the audit followed or requested, or that a result row can name, is
+kept, plus at most five others; `declared_hosts_omitted` counts the rest. It is the reader's explanation for why an
+entry site carries rows evaluated at another host.
 
 ### Registry fingerprint
 
@@ -308,7 +378,9 @@ The hash of the normalized web-audit registry, minus its site-only fields, toget
 rescore Workflow compares it, and the follow kill-switch state it records beside it, against the values it stored on its
 last run to decide whether the curated seeds must reflow. The switch stays out of the hash, so staging and production
 agree on the fingerprint. Its first 12 characters are stamped on each saved scorecard as the registry it was scored
-under.
+under. When that stamp differs from the current one or is missing, web result responses (`/score/<target>/json`,
+`POST /api/score`, `get_website_audit`, `audit_website`) and `list_website_audits` rows carry `registry_outdated: true`,
+a flag computed on each read and never stored, and the result page and website board say the same in words.
 
 ### Watched source
 
@@ -353,29 +425,31 @@ rests on.
 The era path for clients that skip the handshake and address the server directly, carrying the protocol revision in an
 `MCP-Protocol-Version` header, the operation in `Mcp-Method`, and client capabilities in `_meta` inside JSON-RPC params.
 Two behaviors exist only here: a rate-limit key narrows to the named tool when `Mcp-Name` identifies a registered one,
-and list and read results carry the server's cache hints (`ttlMs`, `cacheScope`). This is the lane the site's declared
-spec revision describes.
+and list and read results carry the server's cache hints (`ttlMs`, `cacheScope`). Nothing publishes a list change, so
+list freshness rides the hints: five minutes for the three list methods, one hour for resource reads. This is the lane
+the site's declared spec revision describes.
 
 ### MCP server card
 
 The machine-readable descriptor of the MCP endpoint, following the SEP-2127 shape: a static document naming the server
 in reverse-DNS form, its title, description, and version, and its one `streamable-http` remote, the MCP endpoint. It is
 served at `<endpoint>/server-card` (`/mcp/server-card`, the location SEP-2127 reserves) as
-`application/mcp-server-card+json`, and the AI catalog at `/.well-known/ai-catalog.json` lists it, which is how a client
+`application/mcp-server-card+json`, and the ARD manifest at `/.well-known/ard.json` lists it, which is how a client
 finds it without guessing. It describes identity and connection only; the server's tools and resources stay subject to
 runtime listing. The card validates against the vendored extension schema. Its version matches the `serverInfo` the
 endpoint reports, and its name is that server name under the reverse-DNS namespace of the canonical host (`dev.anc/anc`
 for `serverInfo.name` `anc`). The SEP-1649 card at `/.well-known/mcp/server-card.json` is superseded by it and is still
-served, carrying the protocol revision, the transport, and the no-authentication declaration; the legacy alias paths
-permanently redirect to that path.
+served, carrying the protocol revision, the transport, the no-authentication declaration, and the capabilities object
+the handshake reports on both lanes (no list-change notifications, no prompts); the legacy alias paths permanently
+redirect to that path.
 
 ### Discovery surface
 
 Any machine-readable endpoint that lets an agent find and use the MCP endpoint without reading the HTML site: the MCP
-server card and the AI catalog that lists it, the OAuth metadata, the JWKS, the RFC 9727 api-catalog, the agent-skills
-index, and the AI-signal lines in `robots.txt` / `ai.txt`. The family is served by the Worker and is the agent-facing
-twin of the human navigation; every entry points at the same MCP endpoint, so drift between them breaks discoverability.
-DNS-AID is the DNS-layer counterpart, discoverable before any HTTP fetch.
+server card and the ARD manifest that lists it, the RFC 9727 api-catalog, the agent-skills index, and the AI-signal
+lines in `robots.txt` / `ai.txt`. The family is served by the Worker and is the agent-facing twin of the human
+navigation; every entry points at the same MCP endpoint, so drift between them breaks discoverability. DNS-AID is the
+DNS-layer counterpart, discoverable before any HTTP fetch.
 
 ### DNS-AID
 
@@ -430,6 +504,17 @@ never ship and any feature held back from that release, and merges to main as on
 recent history, so the overlay asserts the end state instead of merging. A file that exists only on main is deleted by
 the next overlay unless it was synced back to dev after its release, which is why the changelog has to reach dev.
 
+### Image promotion
+
+The release step that moves production's live-scoring container to the image staging already runs. Staging's image pin
+advances first and soaks; the release that ships the change adds one commit to its **Release overlay** pointing
+production's pin at the same image, and checks on a release refuse two pins that name different images. A low-risk image
+change may move both pins together in one change instead. The promoted pin reaches dev after the release like any other
+change made only on main, or the next overlay carries the old pin back.
+
+A promotion that changes the anc version but not the spec version leaves the **Live cache** holding results the earlier
+anc wrote, so showing that the promoted image runs needs a target the cache does not hold, or a re-audit.
+
 ### Deploy stamp
 
 The site's release version, `<base>.<epoch>-g<sha7>`: a major.minor base that only a maintainer raises, the committer
@@ -439,3 +524,9 @@ branch name, GitHub Release, and changelog heading; no page displays it, and the
 
 A stamp names a commit, so it holds only when the release's tree is that commit's: every step of the cut reads the one
 recorded commit, never dev's current tip.
+
+### Retired path
+
+A URL the site once served that now answers the site's 404 or a permanent redirect to its replacement, never a 200; the
+release's retired gate checks each listed path, and one sample of each family rule, against the live edge. A rule that
+retires a whole family of paths answers 301 for members and 404 for the rest.

@@ -21,7 +21,7 @@
 #
 # Usage:
 #   GUARDED="$(scripts/release/guarded-paths.sh)"
-#   git diff origin/main..HEAD --name-only | grep -E "$GUARDED"
+#   : "${GUARDED:?}" && git diff origin/main..HEAD --name-only | grep -E "$GUARDED"
 #
 # Exit 1 when nothing resolves, so a missing workflow cannot pass as "clean".
 

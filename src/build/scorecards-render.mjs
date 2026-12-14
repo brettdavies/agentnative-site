@@ -16,6 +16,7 @@ import {
 } from '../shared/scorecard-format.mjs';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { renderSurfaceSeg } from '../shared/surface-seg.mjs';
+import { badgeSize, renderBadgeSvg } from './badge.mjs';
 
 const BADGE_FLOOR_DISPLAY_PCT = BADGE_ELIGIBILITY_FLOOR_PCT;
 
@@ -160,7 +161,7 @@ export function buildScorecardBody(tool, scorecard, topIssues, principleScore, r
     principleScore,
     version: resolvedVersion,
     metadata,
-    showBadgePreview: true,
+    badgePreview: badgeSize(renderBadgeSvg(scorecard.badge.score_pct / 100, scorecard.spec_version)),
   });
 }
 
@@ -213,9 +214,9 @@ export function buildLeaderboardMarkdown(leaderboard) {
 /**
  * Build per-tool scorecard markdown twin. Thin wrapper over the shared
  * `buildScorecardMarkdown` — same single-source-of-truth pattern as the
- * HTML body above.
+ * HTML body above. `page` is the metadata its front matter opens with.
  */
-export function buildScorecardMarkdown(tool, scorecard, _topIssues, principleScore, resolvedVersion, metadata) {
+export function buildScorecardMarkdown(tool, scorecard, _topIssues, principleScore, resolvedVersion, metadata, page) {
   return sharedBuildScorecardMarkdown(tool, scorecard, {
     principleScore,
     version: resolvedVersion,
@@ -223,5 +224,6 @@ export function buildScorecardMarkdown(tool, scorecard, _topIssues, principleSco
     links: curatedLinks(tool),
     lane: 'cli',
     tier: 'registry',
+    page,
   });
 }

@@ -8,17 +8,23 @@
 //
 // Mocks mirror the binding shape per the cloudflare-workers-do-mock-
 // must-mirror-binding-shape solutions doc: SCORE.idFromName → get →
-// {fetch} chain so getRandom resolves the same way it would in workerd.
+// {fetch} chain so the dispatch resolves the same way it would in workerd.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
+import type { AuditNoticeCaller } from '../src/worker/audit/notice';
+import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
+import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { _resetHintsIndexCache } from '../src/worker/score/orchestrate';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { fakeJobNamespace } from './helpers/audit-job-state';
+import { memoryKv } from './helpers/domain-budget-fakes';
 import { getJsonToolContent, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -85,6 +91,7 @@ interface DoFetchSpy {
   calls: Array<{ url: string; body: string }>;
   response: Response;
   idFromNameCalls: number;
+  idFromNameArgs: string[];
 }
 
 interface CacheStub {
@@ -99,6 +106,8 @@ interface MakeEnvOpts {
   scoreBinding?: boolean;
   doResponse?: Response;
   cacheContent?: Record<string, unknown>;
+  /** Every stored record's body fails partway through the read, as a broken stream does. */
+  cacheBodyFails?: boolean;
   // Bind MCP_CACHE_BYPASS_ALLOWED on the synthetic env. Pass "true" to enable
   // the score_cli `bypass_cache` arg; pass undefined / a different string to
   // verify the silent-ignore behavior that protects prod (where the binding is
@@ -128,6 +137,7 @@ function makeEnv(opts: MakeEnvOpts = {}): {
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
     idFromNameCalls: 0,
+    idFromNameArgs: [],
   };
 
   const cacheStore = new Map<string, string>();
@@ -141,8 +151,9 @@ function makeEnv(opts: MakeEnvOpts = {}): {
   const scoreBinding =
     opts.scoreBinding !== false
       ? ({
-          idFromName(_name: string) {
+          idFromName(name: string) {
             doSpy.idFromNameCalls += 1;
+            doSpy.idFromNameArgs.push(name);
             return { name: 'stub' };
           },
           get(_id: unknown) {
@@ -189,12 +200,15 @@ function makeEnv(opts: MakeEnvOpts = {}): {
         if (!value) return null;
         return {
           async json() {
+            if (opts.cacheBodyFails) throw new TypeError('Network connection lost.');
             return JSON.parse(value);
           },
         };
       },
       async put() {},
-      async delete() {},
+      async delete(key: string) {
+        cacheStore.delete(key);
+      },
     } as unknown as R2Bucket,
     SCORE: scoreBinding,
     AUDIT_JOB: opts.jobs,
@@ -206,6 +220,9 @@ function makeEnv(opts: MakeEnvOpts = {}): {
       async put(key: string, value: string) {
         kvStub.putCalls += 1;
         kvStub.store.set(key, value);
+      },
+      async delete(key: string) {
+        kvStub.store.delete(key);
       },
     } as unknown as KVNamespace,
     MCP_LIVE_SCORING_ENABLED: liveScoringEnabled ? 'true' : 'false',
@@ -261,12 +278,14 @@ beforeEach(() => {
   resetMcpTestState();
   _resetRegistryIndexCache();
   _resetHintsIndexCache();
+  _resetKillSwitchCache();
 });
 
 afterEach(() => {
   resetMcpTestState();
   _resetRegistryIndexCache();
   _resetHintsIndexCache();
+  _resetKillSwitchCache();
 });
 
 async function callGetScorecard(env: McpEnv, args: Record<string, unknown>): Promise<JsonRpcResult> {
@@ -350,6 +369,23 @@ describe('get_scorecard: the shared envelope', () => {
     expect(body).not.toHaveProperty('next_tool');
   });
 
+  test('a stored record that cannot be read is cache_unavailable, not a miss, and stays stored', async () => {
+    const key = `scores/somelib/${SPEC_VERSION}.json`;
+    const { env, cache } = makeEnv({
+      cacheBodyFails: true,
+      cacheContent: {
+        [key]: { spec_version: SPEC_VERSION, scorecard: {}, anc_version: ANC_VERSION, tool_version: '1.0.0' },
+      },
+    });
+    const result = await callGetScorecard(env, { install: 'npm install -g somelib' });
+    expect(result.result?.isError).toBe(true);
+    const text = result.result?.content?.[0]?.text ?? '';
+    expect(text).toStartWith('cache_unavailable: the stored scorecard for somelib could not be read right now;');
+    expect(text).toContain('Retry get_scorecard in 30 seconds.');
+    expect(text).not.toContain('found');
+    expect(cache.store.has(key)).toBe(true);
+  });
+
   test('a miss with nothing in flight still points at score_cli', async () => {
     const { env } = makeEnv();
     const body = getJsonContent(await callGetScorecard(env, { install: 'npm install -g somelib' })) as Record<
@@ -362,15 +398,49 @@ describe('get_scorecard: the shared envelope', () => {
 });
 
 describe('score_cli: MCP_LIVE_SCORING_ENABLED kill switch', () => {
-  test('disabled returns isError: false + audited: false + disabled message; downstream never runs', async () => {
+  test('disabled returns isError: false, audited: false, next_tool get_scorecard; downstream never runs', async () => {
     const { env, doSpy, kv } = makeEnv({ liveScoringEnabled: false });
     const result = await callScoreCli(env, { slug: 'curl' }, '198.51.100.7');
     expect(result.result?.isError).toBeFalsy();
-    const body = getJsonContent(result) as { audited: boolean; message: string };
-    expect(body.audited).toBe(false);
-    expect(body.message.toLowerCase()).toContain('disabled');
+    expect(getJsonContent(result)).toEqual({
+      audited: false,
+      message:
+        'live scoring is currently disabled by the operator; cached scorecards remain available via get_scorecard.',
+      next_tool: 'get_scorecard',
+    });
     expect(doSpy.calls.length).toBe(0);
     expect(kv.getCalls).toBe(0);
+  });
+});
+
+describe('score_cli: SCORE_KV scoring_disabled kill switch', () => {
+  test('scoring_disabled on runs no container audit and answers as the MCP live-scoring switch does', async () => {
+    const offEnv = makeEnv({ liveScoringEnabled: false }).env;
+    const switchedOff = getJsonContent(
+      await callScoreCli(offEnv, { install: 'npm install -g newcli' }, '198.51.100.7'),
+    );
+
+    const kv: KvStub = { store: new Map([['scoring_disabled', 'true']]), getCalls: 0, putCalls: 0 };
+    const { env, doSpy } = makeEnv({ kv });
+    const result = await callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
+
+    expect(result.result?.isError).toBeFalsy();
+    expect(getJsonContent(result)).toEqual(switchedOff);
+    expect(doSpy.calls.length).toBe(0);
+    expect(kv.store.size).toBe(1);
+  });
+});
+
+describe('score_cli: the hourly window under one write per key per second', () => {
+  test('two score_cli audits from one IP inside one second both run', async () => {
+    const { env, doSpy } = makeEnv();
+    const log: string[] = [];
+    env.SCORE_KV = memoryKv(log, { sameKeyWriteClock: () => Date.now() });
+    await callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
+    const second = await callScoreCli(env, { install: 'npm install -g othercli' }, '198.51.100.7');
+    expect(second.result?.isError).toBeFalsy();
+    expect(doSpy.calls.length).toBe(2);
+    expect(log.filter((line) => line.startsWith('kv:put mcp_audit:')).length).toBe(2);
   });
 });
 
@@ -410,6 +480,30 @@ describe('score_cli: lookupOnly cache-state outcomes', () => {
     expect(body.source).toBe('live-cache');
     expect(body.next_tool).toBe('get_scorecard');
     expect(doSpy.calls.length).toBe(0);
+  });
+});
+
+describe('score_cli: a stored record that cannot be read', () => {
+  test('is cache_unavailable and runs no audit, spends no budget, and stays stored', async () => {
+    const key = `scores/somelib/${SPEC_VERSION}.json`;
+    const audit: RateStub = { calls: 0, shouldSucceed: true };
+    const { env, doSpy, kv, cache } = makeEnv({
+      auditLimiter: audit,
+      cacheBodyFails: true,
+      cacheContent: {
+        [key]: { spec_version: SPEC_VERSION, scorecard: {}, anc_version: SPEC_VERSION, tool_version: '1.0.0' },
+      },
+    });
+    const result = await callScoreCli(env, { install: 'npm install -g somelib' }, '198.51.100.7');
+    expect(result.result?.isError).toBe(true);
+    expect(result.result?.content?.[0]?.text).toStartWith(
+      'cache_unavailable: the stored scorecard for somelib could not be read right now;',
+    );
+    expect(result.result?.content?.[0]?.text).toContain('Retry score_cli in 30 seconds.');
+    expect(doSpy.calls.length).toBe(0);
+    expect(audit.calls).toBe(0);
+    expect(kv.putCalls).toBe(0);
+    expect(cache.store.has(key)).toBe(true);
   });
 });
 
@@ -553,8 +647,8 @@ describe('score_cli: KV-backed per-hour window', () => {
     const { env, doSpy } = makeEnv({ auditLimiter: audit, kv });
     const result = await callScoreCli(env, { install: 'npm install -g newlib2' }, ip);
     expect(result.result?.isError).toBeFalsy();
-    expect(kv.putCalls).toBe(1);
     const bucket = Math.floor(Date.now() / 3_600_000);
+    expect([...kv.store.keys()]).toEqual([`mcp_audit:${ip}:${bucket}`]);
     const stored = kv.store.get(`mcp_audit:${ip}:${bucket}`);
     expect(stored).toBe('1');
     expect(doSpy.calls.length).toBe(1);
@@ -600,11 +694,11 @@ describe('score_cli: happy path fresh audit', () => {
     expect(body.source_sha).toBe('e'.repeat(40));
   });
 
-  test('DO dispatch uses getRandom pool pattern (idFromName called once per request)', async () => {
+  test('a fresh audit dispatches to the Durable Object named for its target', async () => {
     const audit: RateStub = { calls: 0, shouldSucceed: true };
     const { env, doSpy } = makeEnv({ auditLimiter: audit });
     await callScoreCli(env, { install: 'npm install -g pooltest' }, '198.51.100.10');
-    expect(doSpy.idFromNameCalls).toBe(1);
+    expect(doSpy.idFromNameArgs).toEqual(['pooltest']);
   });
 
   test('DO body carries spec + sha256 of raw input as hash', async () => {
@@ -777,5 +871,277 @@ describe('score_cli: a run already in flight', () => {
     expect(result.result?.isError).toBe(true);
     expect(getJsonContent(result)).toMatchObject({ error: 'chain_no_resolve', stage: 'attached' });
     expect(doSpy.calls.length).toBe(0);
+  });
+
+  // Two calls for one input must share one container run: the second is
+  // answered from the first run's result, whichever gate it reaches first.
+  function gatedScore(env: McpEnv): { release: () => void } {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const inner = env.SCORE as DurableObjectNamespace;
+    env.SCORE = {
+      idFromName: (name: string) => inner.idFromName(name),
+      get: (id: DurableObjectId) => ({
+        async fetch(req: Request): Promise<Response> {
+          const res = await inner.get(id).fetch(req);
+          await gate;
+          return res;
+        },
+      }),
+    } as unknown as DurableObjectNamespace;
+    return { release };
+  }
+
+  test('two calls for one input while the first is running dispatch one container run', async () => {
+    const jobs = fakeJobNamespace();
+    const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
+    const { env, doSpy } = makeEnv({ jobs, kv });
+    const { release } = gatedScore(env);
+    const first = callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
+    await new Promise((r) => setTimeout(r, 50));
+    const flagsDuringRun = [...kv.store.keys()].filter((k) => k.startsWith('inflight:')).sort();
+    const second = callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.8');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect({
+      containerRuns: doSpy.calls.length,
+      flagsDuringRun,
+      flagsAfter: [...kv.store.keys()].filter((k) => k.startsWith('inflight:')),
+    }).toEqual({
+      containerRuns: 1,
+      flagsDuringRun: ['inflight:cli:newcli', 'inflight:cli:npm install -g newcli'],
+      flagsAfter: [],
+    });
+    expect(getJsonContent(a)).toMatchObject({ audited: true, source: 'fresh-audit' });
+    expect(getJsonContent(b)).toMatchObject({
+      audited: true,
+      attached: true,
+      scorecard_url: 'https://anc.dev/score/newcli',
+    });
+  });
+
+  test('a job another run holds is awaited, not run again, when its flag is not yet visible', async () => {
+    const jobs = fakeJobNamespace();
+    const job = jobs.get(jobs.idFromName('cli:npm install -g newcli'));
+    const claim = await job.claim(AT, 90_000);
+    if (!claim.claimed) throw new Error('expected a fresh claim');
+    await job.append(claim.run, { type: 'accepted', lane: 'cli', target: 'npm install -g newcli', started_at: AT });
+    const { env, doSpy } = makeEnv({ jobs });
+    setTimeout(() => void job.append(claim.run, complete), 20);
+    const result = await callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
+    expect(doSpy.calls.length).toBe(0);
+    expect(getJsonContent(result)).toMatchObject({
+      audited: true,
+      attached: true,
+      scorecard_url: 'https://anc.dev/score/newcli',
+    });
+  });
+
+  test('a run that fails ends its job with the failure, so the caller attached to it is answered', async () => {
+    const jobs = fakeJobNamespace();
+    const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
+    const { env, doSpy } = makeEnv({
+      jobs,
+      kv,
+      doResponse: new Response(JSON.stringify({ error: 'chain_resolved_install_failed', details: 'apt not on path' }), {
+        status: 200,
+      }),
+    });
+    const { release } = gatedScore(env);
+    const first = callScoreCli(env, { install: 'npm install -g errlib' }, '198.51.100.7');
+    await new Promise((r) => setTimeout(r, 50));
+    const second = callScoreCli(env, { install: 'npm install -g errlib' }, '198.51.100.8');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect(doSpy.calls.length).toBe(1);
+    expect(a.result?.isError).toBe(true);
+    expect(b.result?.isError).toBe(true);
+    expect(getJsonContent(b)).toMatchObject({ error: 'chain_resolved_install_failed', stage: 'attached' });
+    expect([...kv.store.keys()].filter((k) => k.startsWith('inflight:'))).toEqual([]);
+  });
+});
+
+describe('score_cli: the operator audit email', () => {
+  const IP = '198.51.100.7';
+
+  function notifying(opts: MakeEnvOpts = {}) {
+    const sent: SentMessage[] = [];
+    const made = makeEnv(opts);
+    const tally = fakeTallyNamespace();
+    Object.assign(made.env, {
+      TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: tally,
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    });
+    const answers = async () => (await tally.today()).answers;
+    return { ...made, sent, subjects: () => sent.map((m) => m.subject), answers };
+  }
+
+  function mcpCaller(declared: string | null = null) {
+    const queued: Promise<unknown>[] = [];
+    const caller: AuditNoticeCaller = {
+      client: { derived: { clientClass: 'unknown', agentName: null }, declared },
+      waitUntil: (task) => {
+        queued.push(task);
+      },
+    };
+    return { caller, queued };
+  }
+
+  // One call under the context the dispatch enters, with the queued email settled.
+  async function callAs(env: McpEnv, args: Record<string, unknown>, declared: string | null = null) {
+    const { caller, queued } = mcpCaller(declared);
+    const result = await runWithMcpCaller(caller, () => callScoreCli(env, args, IP));
+    await Promise.all(queued);
+    return result;
+  }
+
+  const cachedRecord = {
+    [`scores/cachedlib/${SPEC_VERSION}.json`]: {
+      spec_version: SPEC_VERSION,
+      scorecard: { tool: { binary: 'cachedlib' }, results: [] },
+      anc_version: SPEC_VERSION,
+      tool_version: '1.0.0',
+    },
+  };
+
+  test('a fresh run sends one email naming the tool', async () => {
+    const { env, sent, subjects } = notifying();
+    const result = await callAs(env, { install: 'npm install -g newcli' });
+    expect(getJsonContent(result)).toMatchObject({ source: 'fresh-audit' });
+    expect(subjects()).toEqual(['anc.dev audit: npm install -g newcli no score (CLI, MCP, fresh)']);
+    expect(sent[0]?.text).toContain('\nsurface: MCP score_cli\n');
+  });
+
+  test('an answer from the registry and one from the cache each count one CLI MCP answer', async () => {
+    const { env, answers } = notifying({ cacheContent: cachedRecord });
+    await callAs(env, { slug: 'curl' });
+    await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(await answers()).toEqual([{ lane: 'cli', surface: 'mcp', count: 2 }]);
+  });
+
+  test('a call that attaches to a run in flight counts one answer, found by its flag or by its job', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const failed = {
+      type: 'error',
+      error: { code: 'timeout', message: 'too slow', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const flagged: Array<[string, string]> = [
+      ['inflight:cli:npm install -g somelib', JSON.stringify({ started_at: at, job: 'cli:npm install -g somelib' })],
+    ];
+    for (const seed of [flagged, []]) {
+      const jobs = fakeJobNamespace();
+      const job = jobs.get(jobs.idFromName('cli:npm install -g somelib'));
+      const claim = await job.claim(at, 90_000);
+      if (!claim.claimed) throw new Error('expected a fresh claim');
+      const { env, answers, doSpy } = notifying({ jobs, kv: { store: new Map(seed), getCalls: 0, putCalls: 0 } });
+      setTimeout(() => void job.append(claim.run, failed), 20);
+      const result = await callAs(env, { install: 'npm install -g somelib' });
+      expect(getJsonContent(result)).toMatchObject({ stage: 'attached' });
+      expect(doSpy.calls.length).toBe(0);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'mcp', count: 1 }]);
+    }
+  });
+
+  test('a fresh run and a run whose discovery finds a cached scorecard count nothing', async () => {
+    const { env, answers } = notifying({ cacheContent: cachedRecord });
+    await callAs(env, { install: 'npm install -g newcli' });
+    // The read ahead of the gates misses and the read after discovery hits.
+    const bucket = env.SCORE_CACHE as R2Bucket;
+    const get = bucket.get.bind(bucket);
+    let reads = 0;
+    bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+    const result = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(result)).toMatchObject({ source: 'live-cache' });
+    expect(await answers()).toEqual([]);
+  });
+
+  test('an answer from the registry or the cache sends nothing', async () => {
+    const { env, sent } = notifying({ cacheContent: cachedRecord });
+    const registry = await callAs(env, { slug: 'curl' });
+    const cached = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(registry)).toMatchObject({ source: 'registry' });
+    expect(getJsonContent(cached)).toMatchObject({ source: 'live-cache' });
+    expect(sent).toEqual([]);
+  });
+
+  test('a run whose discovery finds a cached scorecard sends one email marked cached', async () => {
+    const { env, subjects, doSpy } = notifying({ cacheContent: cachedRecord });
+    // The read ahead of the gates misses and the read after discovery hits.
+    const bucket = env.SCORE_CACHE as R2Bucket;
+    const get = bucket.get.bind(bucket);
+    let reads = 0;
+    bucket.get = ((key: string) => (reads++ === 0 ? Promise.resolve(null) : get(key))) as R2Bucket['get'];
+    const result = await callAs(env, { install: 'npm install -g cachedlib' });
+    expect(getJsonContent(result)).toMatchObject({ audited: false, source: 'live-cache' });
+    expect(doSpy.calls.length).toBe(0);
+    expect(subjects()).toEqual(['anc.dev audit: npm install -g cachedlib no score (CLI, MCP, cached)']);
+  });
+
+  test('a call that attaches to a run in flight sends nothing', async () => {
+    const at = '2026-09-11T00:00:00.000Z';
+    const jobs = fakeJobNamespace();
+    const job = jobs.get(jobs.idFromName('cli:npm install -g somelib'));
+    const claim = await job.claim(at, 90_000);
+    if (!claim.claimed) throw new Error('expected a fresh claim');
+    const failed = {
+      type: 'error',
+      error: { code: 'timeout', message: 'too slow', cta: 'retry' },
+    } as const satisfies AuditEvent;
+    const kv: KvStub = {
+      store: new Map([
+        ['inflight:cli:npm install -g somelib', JSON.stringify({ started_at: at, job: 'cli:npm install -g somelib' })],
+      ]),
+      getCalls: 0,
+      putCalls: 0,
+    };
+    const { env, sent, doSpy } = notifying({ jobs, kv });
+    setTimeout(() => void job.append(claim.run, failed), 20);
+    const result = await callAs(env, { install: 'npm install -g somelib' });
+    expect(getJsonContent(result)).toMatchObject({ stage: 'attached' });
+    expect(doSpy.calls.length).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('the release smoke client runs its audit and sends nothing', async () => {
+    const { env, sent, doSpy } = notifying();
+    await callAs(env, { install: 'npm install -g newcli' }, 'anc-mcp-smoke');
+    expect(doSpy.calls.length).toBe(1);
+    expect(sent).toEqual([]);
+  });
+
+  test('a run that throws still sends one email naming the failure', async () => {
+    const { env, subjects } = notifying();
+    env.SCORE = {
+      idFromName: () => ({ name: 'stub' }),
+      get: () => ({
+        async fetch(): Promise<Response> {
+          throw new Error('sandbox exploded');
+        },
+      }),
+    } as unknown as DurableObjectNamespace;
+    const result = await callAs(env, { install: 'npm install -g newcli' });
+    expect(result.result?.isError).toBe(true);
+    expect(subjects()).toEqual([
+      'anc.dev audit: npm install -g newcli ended error: incomplete_response_contract (CLI, MCP)',
+    ]);
+  });
+
+  test('a send that never settles does not delay the answer', async () => {
+    const { env } = notifying();
+    Object.assign(env, { EMAIL: { send: () => new Promise(() => {}) } });
+    const { caller, queued } = mcpCaller();
+    const answer = runWithMcpCaller(caller, () => callScoreCli(env, { install: 'npm install -g newcli' }, IP));
+    const first = await Promise.race([answer, new Promise((resolve) => setTimeout(() => resolve('no answer'), 1000))]);
+    expect(first).not.toBe('no answer');
+    expect(queued).toHaveLength(1);
   });
 });

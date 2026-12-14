@@ -5,7 +5,7 @@ the skill bundle, and any future channel. Each channel inherits from this docume
 and artifacts in its own `PRODUCT.md`.
 
 > **Source of truth: `agentnative-spec/BRAND.md`.** This file is vendored into each channel repo (`agentnative-site`,
-> `agentnative-cli`, `agentnative-skill`) via `scripts/sync-prose-tooling.sh`. Edits in
+> `agentnative-cli`) via `scripts/sync-prose-tooling.sh`. Edits in
 > a consumer repo will be overwritten on the next sync. File issues and PRs against this repo.
 
 ## Brand identity
@@ -80,12 +80,12 @@ The shared identity above applies to every channel. Each channel adds register a
 
 Each channel's repo carries its own narrow stack on top of this universal `BRAND.md`. The canonical layout:
 
-| Channel      | `PRODUCT.md` location          | Deep tier-3                                            | Vale rule pack            | How `BRAND.md` arrives          |
-| ------------ | ------------------------------ | ------------------------------------------------------ | ------------------------- | ------------------------------- |
-| Spec         | `agentnative-spec/PRODUCT.md`  | `principles/`, `docs/architecture/`, `docs/decisions/` | `styles/spec/` (dev-only) | (origin — this repo)            |
-| Site         | `agentnative-site/PRODUCT.md`  | `DESIGN.md` (root)                                     | (none yet)                | `scripts/sync-prose-tooling.sh` |
-| CLI (`anc`)  | `agentnative-cli/PRODUCT.md`   | `src/` (Rust source IS the artifact)                   | (planned)                 | `scripts/sync-prose-tooling.sh` |
-| Skill bundle | `agentnative-skill/PRODUCT.md` | `bundle/`                                              | (planned)                 | `scripts/sync-prose-tooling.sh` |
+| Channel      | `PRODUCT.md` location               | Deep tier-3                                            | Vale rule pack            | How `BRAND.md` arrives          |
+| ------------ | ----------------------------------- | ------------------------------------------------------ | ------------------------- | ------------------------------- |
+| Spec         | `agentnative-spec/PRODUCT.md`       | `principles/`, `docs/architecture/`, `docs/decisions/` | `styles/spec/` (dev-only) | (origin — this repo)            |
+| Site         | `agentnative-site/PRODUCT.md`       | `DESIGN.md` (root)                                     | (none yet)                | `scripts/sync-prose-tooling.sh` |
+| CLI (`anc`)  | `agentnative-cli/PRODUCT.md`        | `src/` (Rust source IS the artifact)                   | (planned)                 | `scripts/sync-prose-tooling.sh` |
+| Skill bundle | `agentnative-site/skill/PRODUCT.md` | `skill/agent-native-cli/`                              | (planned)                 | (the site's copy covers it)     |
 
 Every channel has earned a `PRODUCT.md` today: each holds channel-specific decisions (visual system, error rubric,
 instructional voice, etc.) that the universal `BRAND.md` cannot carry.
@@ -97,7 +97,7 @@ artifacts and historical plans live under `docs/`.
 
 ## Sync
 
-This document is the source of truth. Each consumer channel (`agentnative-site`, `agentnative-cli`, `agentnative-skill`)
+This document is the source of truth. Each consumer channel (`agentnative-site`, `agentnative-cli`)
 vendors a copy via its own `scripts/sync-prose-tooling.sh`, decoupled from `scripts/sync-spec.sh` (which vendors
 `principles/p*-*.md`, `VERSION`, and `CHANGELOG.md` into each consumer's `spec/`). The split exists because brand prose
 and the principle contract release on different cadences.

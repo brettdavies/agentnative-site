@@ -5,6 +5,7 @@
 
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 
 async function copyBinary(src, dest) {
   await mkdir(join(dest, '..'), { recursive: true });
@@ -63,14 +64,21 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public/og-image.png'), join(distDir, 'og-image.png'));
 
   // 5. Favicon set. SVG is the primary surface (modern browsers); the
-  // 32×32 PNG is a fallback for older Safari, and apple-touch-icon-180
-  // covers iOS Home Screen pinning. See scripts/favicon/generate.ts.
+  // 32×32 PNG is a fallback for older Safari, apple-touch-icon-180 covers
+  // iOS Home Screen pinning, and favicon.ico answers the conventional
+  // request no <link> names. See scripts/favicon/generate.ts.
   await copyBinary(join(repoRoot, 'public/favicon.svg'), join(distDir, 'favicon.svg'));
+  await copyBinary(join(repoRoot, 'public/favicon.ico'), join(distDir, 'favicon.ico'));
   await copyBinary(join(repoRoot, 'public/favicon-32.png'), join(distDir, 'favicon-32.png'));
   await copyBinary(join(repoRoot, 'public/apple-touch-icon-180.png'), join(distDir, 'apple-touch-icon-180.png'));
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
+
+  // IndexNow host-verification key file: the protocol fetches <key>.txt from
+  // the host root and compares its body to the key, so the bytes ship as-is.
+  const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
+  await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
 
   // 7. Client JS.
   const themeJs = await bundleClient(join(repoRoot, 'src/client/theme.ts'), join(distDir, 'js/theme.js'));
@@ -83,9 +91,9 @@ export async function copyAssets({ repoRoot, distDir }) {
     join(repoRoot, 'src/client/leaderboard.ts'),
     join(distDir, 'js/leaderboard.js'),
   );
-  const webmcpJs = await bundleClient(join(repoRoot, 'src/client/webmcp.ts'), join(distDir, 'js/webmcp.js'));
-  // Result-page Re-audit control (countdown to refresh_after, then the same
-  // transact click as the entry form) and the ?v= forwarding-query strip.
+  const webmcpJs = await bundleClient(join(repoRoot, 'src/client/webmcp.ts'), join(distDir, WEBMCP_SCRIPT));
+  // Result-page Re-audit control: a countdown to refresh_after, then the same
+  // transact click as the entry form.
   const reauditJs = await bundleClient(join(repoRoot, 'src/client/reaudit.ts'), join(distDir, 'js/reaudit.js'));
   // Progress page (/scoring): the stashed click or a probe, the stream, the
   // forward. The Worker-rendered page loads it; no build shell does.

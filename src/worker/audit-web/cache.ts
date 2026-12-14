@@ -17,7 +17,9 @@
 // new `audits/web/` prefix, which defaults to no expiry.
 
 import { type AuditFreshness, freshnessFor, WEB_AUDIT_STALE_AFTER_MS } from '../../shared/audit-envelope';
+import { readStoredBody, type StoredBody } from '../score/cache';
 import { emitLog, type LogScope } from '../telemetry/log';
+import { readSiteHosts } from './provenance';
 import { isRegistryFingerprintPrefix } from './registry';
 import type { WebVantage } from './scorecard';
 
@@ -46,6 +48,12 @@ export type WebAggregateEntry = {
   description: string;
   score_pct: number;
   score: { relative: number; global: number };
+  /**
+   * When the row's audit ran, copied from its per-domain record. Absent on
+   * a stored row the rescore has not rebuilt and on a record without one; a
+   * row without it dates nothing.
+   */
+  scored_at?: string;
 };
 
 export type CachedWebAggregate = {
@@ -199,14 +207,15 @@ export class WebCacheUnavailableError extends Error {
 
 // R2 answers an internal error with "please try again", and it means it: the
 // four that produced a 404 on a live scorecard were spread over 38 seconds on
-// one key. Only the fetch retries; a parse or shape failure is conclusive.
+// one key. The fetch and the body read retry; only a body read in full that
+// fails to parse or fails the shape check is conclusive.
 const GET_BACKOFF_MS = [50, 200] as const;
 
-async function getObject(env: WebCacheEnv, key: string): Promise<R2ObjectBody | null> {
+async function getBody(env: WebCacheEnv, key: string): Promise<StoredBody> {
   let last: unknown;
   for (let attempt = 0; attempt <= GET_BACKOFF_MS.length; attempt++) {
     try {
-      return await env.SCORE_CACHE.get(key);
+      return await readStoredBody(env, key);
     } catch (err) {
       last = err;
       const backoff = GET_BACKOFF_MS[attempt];
@@ -218,10 +227,10 @@ async function getObject(env: WebCacheEnv, key: string): Promise<R2ObjectBody | 
 }
 
 /**
- * The tolerant read, for the batch and background paths: a cache it cannot
- * read is one they re-derive anyway, so an unreadable key degrades to a miss
- * rather than failing a rescore cycle or an aggregate rebuild. A path that
- * answers a reader wants `getForRequest` instead.
+ * The tolerant read, for a path that re-derives a record it cannot read, such
+ * as a rescore cycle: an unreadable key degrades to a miss rather than failing
+ * the cycle. A path that answers a reader, or writes a snapshot built from its
+ * reads, wants `getForRequest` instead.
  */
 export async function get(env: WebCacheEnv, key: string): Promise<CachedWebAudit | null> {
   try {
@@ -238,18 +247,16 @@ export async function get(env: WebCacheEnv, key: string): Promise<CachedWebAudit
  * instead of claiming the audit does not exist.
  */
 export async function getForRequest(env: WebCacheEnv, key: string): Promise<CachedWebAudit | null> {
-  const obj = await getObject(env, key);
-  if (obj === null) return null;
+  const body = await getBody(env, key);
+  if (body === null) return null;
 
-  let raw: unknown;
-  try {
-    raw = await obj.json();
-  } catch (err) {
-    emitLog({ scope: 'web-cache.get' }, { key, error: `json_parse: ${errMsg(err)}` });
+  if ('malformed' in body) {
+    emitLog({ scope: 'web-cache.get' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {});
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedWebAudit(raw)) {
     emitLog({ scope: 'web-cache.get' }, { key, error: 'corrupted_payload' });
     env.SCORE_CACHE.delete(key).catch(() => {});
@@ -291,6 +298,23 @@ export async function put(
 }
 
 /**
+ * Delete the stored audit for a target at a spec version. A missing object is
+ * a success. Never throws: a failure logs under `web-cache.delete` and
+ * resolves false, so a caller whose write already landed can leave the record
+ * for the next audit to remove.
+ */
+export async function remove(env: WebCacheEnv, url: string, specVersion: string): Promise<boolean> {
+  const key = await keyFor(url, specVersion);
+  try {
+    await env.SCORE_CACHE.delete(key);
+    return true;
+  } catch (err) {
+    emitLog({ scope: 'web-cache.delete' }, { key, error: errMsg(err) });
+    return false;
+  }
+}
+
+/**
  * A shallow copy of a stored scorecard with `public_listing` set to `value`.
  * Shared by the preserving writer and both inbound surfaces so the object
  * persisted to R2 and the one echoed back in a patch response can never take
@@ -315,7 +339,26 @@ export async function patchStoredPublicListing(
   cached: CachedWebAudit,
   value: boolean,
 ): Promise<boolean> {
-  const scorecard = scorecardWithPublicListing(cached.scorecard, value);
+  return patchStoredScorecard(
+    env,
+    cached,
+    scorecardWithPublicListing(cached.scorecard, value),
+    'web-cache.patchStoredPublicListing',
+  );
+}
+
+/**
+ * Rewrite a stored audit around a changed scorecard, with `scored_at` carried
+ * forward from the stored entry (only an entry that never carried a stamp
+ * gets one now) and the board metadata derived from the new scorecard. Never
+ * throws: a write failure logs under `scope` and resolves false.
+ */
+export async function patchStoredScorecard(
+  env: WebCacheEnv,
+  cached: CachedWebAudit,
+  scorecard: unknown,
+  scope: LogScope,
+): Promise<boolean> {
   const payload = {
     spec_version: cached.spec_version,
     target_url: cached.target_url,
@@ -323,7 +366,7 @@ export async function patchStoredPublicListing(
     scored_at: cached.scored_at ?? new Date().toISOString(),
   };
   const key = await keyFor(cached.target_url, cached.spec_version);
-  return writeAuditObject(env, key, payload, 'web-cache.patchStoredPublicListing');
+  return writeAuditObject(env, key, payload, scope);
 }
 
 /**
@@ -359,6 +402,7 @@ function boardMetadataOf(targetUrl: string, scorecard: unknown, scoredAt: string
     score?: { relative?: unknown; global?: unknown };
     public_listing?: unknown;
     registry_fingerprint?: unknown;
+    site_hosts?: unknown;
   } | null;
   const domain = new URL(targetUrl).host;
   const toolName = sc?.tool?.name;
@@ -377,6 +421,8 @@ function boardMetadataOf(targetUrl: string, scorecard: unknown, scoredAt: string
       ? sc.registry_fingerprint
       : UNKNOWN_REGISTRY,
   };
+  const siteHosts = readSiteHosts(sc?.site_hosts);
+  if (siteHosts.length > 0) meta.site_hosts = siteHosts.join(' ');
   if (typeof sc?.score_pct === 'number') meta.score_pct = String(sc.score_pct);
   if (typeof sc?.score?.relative === 'number') meta.relative = String(sc.score.relative);
   if (typeof sc?.score?.global === 'number') meta.global = String(sc.score.global);
@@ -407,16 +453,31 @@ export type ListAllWebAuditsOpts = {
   maxAgeMs?: number;
 };
 
+export type WebAuditIndex = {
+  /** Listed rows, with folded-in hosts and rows past the display window removed. */
+  rows: WebListedAudit[];
+  /** The registry fingerprint prefix each per-domain record at the spec version records, by key; null when it records none. */
+  fingerprints: Map<string, string | null>;
+};
+
 /**
  * Enumerate every cached per-domain audit at `specVersion` from R2 custom
- * metadata alone. Skips aggregate keys, other spec versions, excluded
- * (seeded/curated) domains, entries past the display window, and entries
- * whose metadata is missing or unparseable (pre-metadata writes self-heal
- * on their next audit). Best-effort like the rest of this module: a list
- * failure logs and returns what was collected, never throws.
+ * metadata alone. Skips aggregate keys, other spec versions, entries past the
+ * display window, and entries whose metadata is missing or unparseable
+ * (pre-metadata writes self-heal on their next audit). A host that a folded
+ * site's `site_hosts` names is dropped, collected from every object before the
+ * display-age filter runs, so a leftover record of the folded-in host stays off
+ * the listing whatever happens to the site's own row. `fingerprints` covers
+ * every per-domain record, filtered or not. Best-effort like the rest of this
+ * module: a list failure logs and returns what was collected, never throws.
  */
-export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsOpts): Promise<WebListedAudit[]> {
-  const out: WebListedAudit[] = [];
+export async function listWebAuditIndex(
+  env: WebCacheEnv,
+  opts: Omit<ListAllWebAuditsOpts, 'excludeDomains'>,
+): Promise<WebAuditIndex> {
+  const entries: WebListedAudit[] = [];
+  const fingerprints = new Map<string, string | null>();
+  const foldedAway = new Set<string>();
   const maxAgeMs = opts.maxAgeMs ?? WEB_ALL_BOARD_DISPLAY_MAX_AGE_MS;
   const now = opts.now ?? Date.now();
   let cursor: string | undefined;
@@ -425,18 +486,36 @@ export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsO
       const page = await env.SCORE_CACHE.list({ prefix: 'audits/web/', include: ['customMetadata'], cursor });
       for (const obj of page.objects) {
         if (!isPerDomainAuditKey(obj.key, opts.specVersion)) continue;
+        fingerprints.set(obj.key, recordedFingerprint(obj.customMetadata));
+        for (const host of foldedHostsOf(obj.customMetadata)) foldedAway.add(host);
         const entry = parseListedMetadata(obj.customMetadata);
-        if (!entry) continue;
-        if (opts.excludeDomains.has(entry.domain)) continue;
-        if (isStale(entry.scored_at, maxAgeMs, now)) continue;
-        out.push(entry);
+        if (entry) entries.push(entry);
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
   } catch (err) {
     emitLog({ scope: 'web-cache.listAllWebAudits' }, { error: errMsg(err) });
   }
-  return out;
+  const rows = entries.filter((entry) => !foldedAway.has(entry.domain) && !isStale(entry.scored_at, maxAgeMs, now));
+  return { rows, fingerprints };
+}
+
+/**
+ * The rows of `listWebAuditIndex` less the excluded (seeded/curated) domains.
+ */
+export async function listAllWebAudits(env: WebCacheEnv, opts: ListAllWebAuditsOpts): Promise<WebListedAudit[]> {
+  const { rows } = await listWebAuditIndex(env, opts);
+  return rows.filter((entry) => !opts.excludeDomains.has(entry.domain));
+}
+
+/**
+ * The hosts a folded site's record folds into the site: every host its
+ * `site_hosts` metadata names but its own domain. A host here has no record of
+ * its own to list, whether or not its leftover record was deleted.
+ */
+function foldedHostsOf(meta: Record<string, string> | undefined): string[] {
+  if (!meta?.site_hosts) return [];
+  return meta.site_hosts.split(' ').filter((host) => host.length > 0 && host !== meta.domain);
 }
 
 /**
@@ -468,8 +547,13 @@ function parseListedMetadata(meta: Record<string, string> | undefined): WebListe
     // A missing key coerces to false: an unmigrated object reads as not-listed.
     public_listing: meta.public_listing === 'true',
     vantage: meta.vantage === 'local' ? 'local' : 'public',
-    registry_fingerprint: isRegistryFingerprintPrefix(meta.registry_fingerprint) ? meta.registry_fingerprint : null,
+    registry_fingerprint: recordedFingerprint(meta),
   };
+}
+
+function recordedFingerprint(meta: Record<string, string> | undefined): string | null {
+  const value = meta?.registry_fingerprint;
+  return isRegistryFingerprintPrefix(value) ? value : null;
 }
 
 function numberField(raw: string | undefined): number | null {
@@ -484,24 +568,22 @@ export async function getAggregate(
   specVersion: string,
 ): Promise<CachedWebAggregate | null> {
   const key = aggregateKeyFor(kind, specVersion);
-  let obj: R2ObjectBody | null;
+  let body: StoredBody;
   try {
-    obj = await env.SCORE_CACHE.get(key);
+    body = await readStoredBody(env, key);
   } catch (err) {
     emitLog({ scope: 'web-cache.getAggregate' }, { key, error: errMsg(err) });
     return null;
   }
-  if (obj === null) return null;
+  if (body === null) return null;
 
-  let raw: unknown;
-  try {
-    raw = await obj.json();
-  } catch (err) {
-    emitLog({ scope: 'web-cache.getAggregate' }, { key, error: `json_parse: ${errMsg(err)}` });
+  if ('malformed' in body) {
+    emitLog({ scope: 'web-cache.getAggregate' }, { key, error: `json_parse: ${errMsg(body.malformed)}` });
     env.SCORE_CACHE.delete(key).catch(() => {});
     return null;
   }
 
+  const raw = body.parsed;
   if (!isCachedWebAggregate(raw)) {
     emitLog({ scope: 'web-cache.getAggregate' }, { key, error: 'corrupted_payload' });
     env.SCORE_CACHE.delete(key).catch(() => {});

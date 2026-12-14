@@ -26,16 +26,17 @@ import {
   scoreMarkdownPath,
 } from '../../shared/audit-routes';
 import { escHtml } from '../../shared/esc-html';
-import {
-  LANE_EXPECTATION,
-  localTargetNextHtml,
-  scoringHeadingHtml,
-  scoringTitle,
-  TITLE_SUFFIX,
-} from '../../shared/scoring-copy';
+import { LANE_EXPECTATION, localTargetNextHtml, scoringHeadingHtml, scoringTitle } from '../../shared/scoring-copy';
+import { fitDescription } from '../../shared/search-head';
 import { detectPreference } from '../accept';
-import { type LocalTargetError, localTargetMarkdown, refusalForHost } from '../audit-web/local-target';
+import {
+  type LocalTargetError,
+  localTargetDescription,
+  localTargetMarkdown,
+  refusalForHost,
+} from '../audit-web/local-target';
 import { loadWebAuditRegistry, type WebAuditRegistryEnv } from '../audit-web/registry';
+import { richMarkdown } from '../audit-web/rich-text';
 import { applyHeaders } from '../headers';
 import { loadShellTemplate, substituteShell } from '../shell-template';
 
@@ -99,6 +100,7 @@ export async function handleScoringPage(request: Request, env: ScoringPageEnv): 
     canonicalPath: SCORING_PATH,
     breadcrumb: 'Scoring',
     body: page.body,
+    lane: accepted?.lane,
   });
   const status = refused || refusal ? 400 : 200;
   return transient(
@@ -172,7 +174,9 @@ async function progressPage(
   const kind = lane === 'cli' ? 'CLI' : 'website';
   return {
     title: scoringTitle(state, target),
-    description: refusal ? refusal.message : `The live ${kind} audit of ${target}.`,
+    description: refusal
+      ? localTargetDescription(refusal)
+      : fitDescription(`The live ${kind} audit of ${target}.`, `The live ${kind} audit in progress.`),
     body,
   };
 }
@@ -182,7 +186,7 @@ function pointerPage(refused: string | null): Page {
     ? `\n  <p class="live-score__status live-score__status--error" role="alert">${escHtml(refused)}</p>`
     : '';
   return {
-    title: `Audit progress${TITLE_SUFFIX}`,
+    title: 'Audit progress',
     description: 'The progress page for an audit started from the audit page.',
     body: `<article class="container scorecard-page">
   <header class="scorecard-header">
@@ -205,7 +209,8 @@ function pointerMarkdown(origin: string, accepted: Accepted | null, refused: str
   if (refused) lines.push(refused, '');
   if (accepted) {
     const saved = `${origin}${scoreMarkdownPath(accepted.target)}`;
-    lines.push(`The saved result for \`${accepted.target}\`, once the audit finishes, is at [${saved}](${saved}).`, '');
+    const code = richMarkdown([{ code: accepted.target }]);
+    lines.push(`The saved result for ${code}, once the audit finishes, is at [${saved}](${saved}).`, '');
   }
   lines.push(
     `From an agent, read results with the \`get_scorecard\` (CLI tools) or \`get_website_audit\` (websites) MCP tool at \`${origin}/mcp\`.`,

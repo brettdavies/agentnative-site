@@ -13,11 +13,13 @@
 #   surface   Establish surface: dev's commits since the last release synced back, files changed
 #             since its tag, breaking markers. SKIPs while the repo has no `v*` tag. Not
 #             env-dependent.
-#   coord     Cross-repo coordination — vendored spec VERSION, skill manifest version, Dockerfile
+#   coord     Cross-repo coordination — vendored spec VERSION, Dockerfile
 #             anc release URL + tarball sha, and (when docker is available) the anc each wrangler.jsonc
 #             container pin bakes (production and staging) vs the Dockerfile's, plus the staging pin's
 #             anc vocabulary vs the Worker's invocation site. Not env-dependent.
-#   build     bun run build + scorecard corpus integrity + badge SVGs + markdown twins. Local only.
+#   build     bun run build + the skill package identity gate (a changed package needs a higher
+#             skill/agent-native-cli/VERSION than production serves) + scorecard corpus integrity
+#             + badge SVGs + markdown twins. Local only.
 #   do-smoke  Live-scoring DO smoke against the --env target.
 #               - staging: hits agentnative-site-staging through CF Access (reads the service
 #                 token from 1Password via the /1password skill).
@@ -31,7 +33,8 @@
 #             (asserts source=live-cache). Both paths must produce their expected outcome; the
 #             cache-miss leg requires MCP_CACHE_BYPASS_ALLOWED bound at the Worker (staging-only).
 #   dist      Distribution surfaces against the --env target: the
-#             skill.json served version vs source. The X-Robots-Tag: noindex check runs only in
+#             skill.json served version vs skill/agent-native-cli/VERSION, and the served archive's SHA-256
+#             vs the record's digest. The X-Robots-Tag: noindex check runs only in
 #             staging mode (the staging-host guard does not fire for localhost in local mode).
 #   e2e       The four live-staging Playwright projects against the --env target: staging-mcp,
 #             edge-hit, web-audit, web-audit-webkit. These are the browser-level and edge-level
@@ -66,6 +69,13 @@
 #   --staging-url <url>  Override staging URL (default: STAGING_URL_DEFAULT from release.env)
 #   --local-url <url>    Override local wrangler dev URL (default: http://localhost:8787)
 #
+# Environment:
+#   PRODUCTION_URL       Production origin the build gate reads /skill.json from (default: https://anc.dev)
+#   CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET
+#                        Not read: the gates read the service token from 1Password. Exported, they make
+#                        the script restart without them in its environment, with one notice line on
+#                        stderr, so no child can read them
+#
 # Exit codes:
 #   0 = all gates passed (or skipped with reason)
 #   1 = one or more gates failed
@@ -81,16 +91,45 @@
 # uses --env staging|prod with the same shape.
 
 set -euo pipefail
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
+{ set +ax; } 2>/dev/null
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# A name the caller exports stays exported when assigned, and these hold the token.
+export -n ACCESS_HEADERS cid csec
+
+# Shared output helpers, gate counters, dependency checks ------------------
+#
+# Each gate reads the token from 1Password and gives it only to the child that
+# needs it. _lib.sh comes first, by parameter expansion rather than dirname,
+# because sourcing it restarts this script without a token the caller exported,
+# which would otherwise stay readable in this process's /proc/<pid>/environ, and
+# no child may start before that.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
+# shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
+. "$RELEASE_DIR/_lib.sh"
+
+# An older _lib.sh takes --with-access-token for the script to delegate to, runs
+# nothing, and reports no failure, and one without take_access_token leaves the
+# Access token in the environment.
+declare -F take_access_token surface_reachable >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
+
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
 # CF Service Token - Staging CLI (agentnative-site)
 readonly OP_ITEM_TOKEN="iuutxdlnh3ujmylvzmuflraeia"
 readonly DEFAULT_LOCAL_URL="http://localhost:8787"
+readonly SKILL_TREE="skill/agent-native-cli"
+PRODUCTION_URL="${PRODUCTION_URL:-https://anc.dev}"
 
-# Shared output helpers, gate counters, dependency checks ------------------
-
-. "$REPO_ROOT/scripts/release/_lib.sh"
+. "$REPO_ROOT/scripts/release/skill-hash.sh"
 
 # Argument parsing -----------------------------------------------------------
 
@@ -173,6 +212,12 @@ esac
   exit 2
 }
 
+# Playwright prints a failed request's headers, and a failed gate's tail reaches
+# the operator's terminal and any agent transcript reading it.
+redact_access_cookie() {
+  sed -E 's/(CF_Authorization=)[^;[:space:]]+/\1<redacted>/g'
+}
+
 # 1Password helpers (read-only) ---------------------------------------------
 
 read_op_field() {
@@ -183,19 +228,16 @@ read_op_field() {
   "$OP_SKILL/read_field.sh" "$1" "$2" 2>/dev/null
 }
 
-# Stages CF Access service-token headers into a curl config file. Caller passes the
-# config path; the function fills it with `header = "..."` lines. Values flow through
-# bash-builtin printf — no argv leak.
+# Holds the CF Access service token in ACCESS_HEADERS as curl config lines, handed to curl
+# through a process substitution, because an EXIT trap cannot clean up a file after a
+# SIGKILL, and config lines never reach argv. An empty config is a no-op.
+ACCESS_HEADERS=""
 stage_cf_access_headers() {
-  local cfg="$1"
-  : >"$cfg"
-  chmod 600 "$cfg"
   local cid csec
   cid=$(read_op_field "$OP_ITEM_TOKEN" client_id) || return 1
   csec=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || return 1
   [[ -n "$cid" && -n "$csec" ]] || return 1
-  printf 'header = "CF-Access-Client-Id: %s"\n' "$cid" >>"$cfg"
-  printf 'header = "CF-Access-Client-Secret: %s"\n' "$csec" >>"$cfg"
+  printf -v ACCESS_HEADERS 'header = "CF-Access-Client-Id: %s"\nheader = "CF-Access-Client-Secret: %s"\n' "$cid" "$csec"
 }
 
 # Gate: drift (delegated to drift.sh) ----------------------------------------
@@ -322,25 +364,6 @@ gate_coord() {
     gate_fail "vendored VERSION files" "missing or unreadable (spec=$spec_v anc=$anc_v principles=$principles_v worker=$worker_v)"
   fi
 
-  # Skill manifest version vs latest agent-native-skill release.
-  if have_bin gh; then
-    local manifest_v latest_v
-    manifest_v=$(jq -r '.version' "$REPO_ROOT/src/data/skill/skill.json" 2>/dev/null || true)
-    latest_v=$(gh api repos/brettdavies/agentnative-skill/releases/latest --jq .tag_name 2>/dev/null \
-      | sed 's/^v//' || true)
-    if [[ -n "$manifest_v" && -n "$latest_v" ]]; then
-      if [[ "$manifest_v" == "$latest_v" ]]; then
-        gate_pass "skill.json version ($manifest_v) matches latest agentnative-skill release"
-      else
-        gate_fail "skill.json version drift" "skill.json=$manifest_v vs upstream latest=$latest_v (RELEASES.md § Skill releases)"
-      fi
-    else
-      gate_skip "skill.json version vs upstream" "could not read both (manifest=$manifest_v latest=$latest_v)"
-    fi
-  else
-    gate_skip "skill.json upstream version check" "gh not on PATH"
-  fi
-
   # Dockerfile release URL + sha verification. The sha is the one on the first
   # sha256sum -c line after the anc tarball URL; the file's first digest is
   # the base image's.
@@ -421,14 +444,14 @@ gate_coord() {
 
   # Staging container pin: baked anc binary vocabulary vs Worker invocation site.
   if have_bin docker; then
-    local worker_cmd
+    local worker_cmd baked_help
     worker_cmd=$(grep -oE 'anc (audit|check)' "$REPO_ROOT/src/worker/score/sandbox-exec.ts" 2>/dev/null \
       | head -1 | awk '{print $2}' || true)
     if [[ -n "$staging_pin" && -n "$worker_cmd" ]]; then
       if docker image inspect "$staging_pin" >/dev/null 2>&1 \
         || docker pull "$staging_pin" >/dev/null 2>&1; then
-        if docker run --rm --entrypoint /usr/local/bin/anc "$staging_pin" --help 2>/dev/null \
-          | grep -qE "^  $worker_cmd "; then
+        if baked_help=$(docker run --rm --entrypoint /usr/local/bin/anc "$staging_pin" --help 2>/dev/null) \
+          && grep -qE "^  $worker_cmd " <<<"$baked_help"; then
           gate_pass "staging container pin baked anc supports '$worker_cmd' (Worker invocation)"
         else
           gate_fail "staging container baked anc vocabulary" \
@@ -445,6 +468,157 @@ gate_coord() {
   fi
 }
 
+# Skill package identity ------------------------------------------------------
+# A package that differs from the one production serves must carry a higher
+# VERSION: the same version names the same bytes everywhere an installer or an
+# edge cache has seen it. The gate reads the build this run just made, never a
+# dist/ an earlier checkout left behind.
+
+# semver_cmp A B: prints -1, 0, or 1 as A is lower than, equal to, or higher
+# than B by SemVer 2.0.0 precedence (build metadata ignored).
+semver_cmp() {
+  local LC_ALL=C a=${1%%+*} b=${2%%+*} a_pre="" b_pre="" i x y n
+  local -a ac bc ap bp
+  [[ "$a" == *-* ]] && a_pre=${a#*-}
+  [[ "$b" == *-* ]] && b_pre=${b#*-}
+  IFS=. read -r -a ac <<<"${a%%-*}"
+  IFS=. read -r -a bc <<<"${b%%-*}"
+  for i in 0 1 2; do
+    if ((10#${ac[i]:-0} > 10#${bc[i]:-0})); then
+      echo 1
+      return
+    fi
+    if ((10#${ac[i]:-0} < 10#${bc[i]:-0})); then
+      echo -1
+      return
+    fi
+  done
+  if [[ -z "$a_pre" && -z "$b_pre" ]]; then
+    echo 0
+    return
+  fi
+  if [[ -z "$a_pre" ]]; then
+    echo 1
+    return
+  fi
+  if [[ -z "$b_pre" ]]; then
+    echo -1
+    return
+  fi
+  IFS=. read -r -a ap <<<"$a_pre"
+  IFS=. read -r -a bp <<<"$b_pre"
+  n=${#ap[@]}
+  ((${#bp[@]} > n)) && n=${#bp[@]}
+  for ((i = 0; i < n; i++)); do
+    x=${ap[i]-}
+    y=${bp[i]-}
+    if [[ -z "$x" ]]; then
+      echo -1
+      return
+    fi
+    if [[ -z "$y" ]]; then
+      echo 1
+      return
+    fi
+    if [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ ]]; then
+      if ((10#$x > 10#$y)); then
+        echo 1
+        return
+      fi
+      if ((10#$x < 10#$y)); then
+        echo -1
+        return
+      fi
+    elif [[ "$x" =~ ^[0-9]+$ ]]; then
+      echo -1
+      return
+    elif [[ "$y" =~ ^[0-9]+$ ]]; then
+      echo 1
+      return
+    elif [[ "$x" > "$y" ]]; then
+      echo 1
+      return
+    elif [[ "$x" < "$y" ]]; then
+      echo -1
+      return
+    fi
+  done
+  echo 0
+}
+
+# next_skill_versions BASE: prints the patch and the minor bump above BASE, or
+# nothing when BASE is not a numeric X.Y.Z.
+next_skill_versions() {
+  local base=${1%%[-+]*} major minor patch
+  IFS=. read -r major minor patch <<<"$base"
+  [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 0
+  echo "$major.$minor.$((10#$patch + 1)) $major.$((10#$minor + 1)).0"
+}
+
+# skill_verdict CMP SAME_DIGEST BASELINE_LABEL BASELINE_V BUILT_V: reports one
+# gate result from the comparison of the release's package with a baseline.
+skill_verdict() {
+  local cmp=$1 same_digest=$2 label=$3 base_v=$4 built_v=$5
+  local patch="" minor="" choose="a higher version"
+  read -r patch minor <<<"$(next_skill_versions "$base_v")"
+  [[ -n "$patch" ]] && choose="$patch for a fix(skill) PR or $minor for a feat(skill) PR"
+  local fix="bump $SKILL_TREE/VERSION to $choose (the skill SemVer contract), merge it to dev, then run preflight again (RELEASES.md § Skill releases)"
+  if [[ "$cmp" == "1" ]]; then
+    gate_pass "skill package version $built_v is higher than $label ($base_v)"
+  elif [[ "$cmp" == "0" && "$same_digest" == "1" ]]; then
+    gate_pass "skill package unchanged from $label at version $built_v"
+  elif [[ "$cmp" == "0" ]]; then
+    gate_fail "skill-package-changed-without-version-bump" \
+      "this release builds $built_v with a different package than $label serves at $base_v; $fix"
+  else
+    gate_fail "skill-version-decreased" \
+      "this release builds $built_v, below $label at $base_v; $fix"
+  fi
+}
+
+gate_skill_package() {
+  local dirty
+  dirty=$(git -C "$REPO_ROOT" diff --name-only HEAD -- "$SKILL_TREE" 2>/dev/null || true)
+  if [[ -n "$dirty" ]]; then
+    gate_fail "skill-tree-dirty" \
+      "uncommitted edits under $SKILL_TREE ($(count_and_list "$dirty")); commit them with the VERSION bump in a fix(skill) or feat(skill) PR to dev, or run git restore $SKILL_TREE to drop them, then run preflight again"
+    return
+  fi
+
+  local built_v built_d
+  built_v=$(jq -r '.version // empty' "$REPO_ROOT/dist/skill.json" 2>/dev/null || true)
+  built_d=$(jq -r '.source.digest // empty' "$REPO_ROOT/dist/skill.json" 2>/dev/null || true)
+  if [[ -z "$built_v" || -z "$built_d" ]]; then
+    gate_fail "skill-record-unreadable" "dist/skill.json carries no version or source.digest after the build"
+    return
+  fi
+
+  local prod prod_v prod_d
+  if prod=$(curl -fsSL -m 10 "${PRODUCTION_URL}/skill.json" 2>/dev/null) \
+    && prod_v=$(jq -r '.version // empty' <<<"$prod" 2>/dev/null) && [[ -n "$prod_v" ]]; then
+    prod_d=$(jq -r '.source.digest // empty' <<<"$prod" 2>/dev/null || true)
+    local same=0
+    [[ -n "$prod_d" && "$prod_d" == "$built_d" ]] && same=1
+    skill_verdict "$(semver_cmp "$built_v" "$prod_v")" "$same" "production" "$prod_v" "$built_v"
+    return
+  fi
+
+  # Production did not answer. The release branch's package is compared with
+  # origin/main's instead, so the gate never skips: it is the only enforcement
+  # of the version rule.
+  if ! git -C "$REPO_ROOT" rev-parse --verify --quiet origin/main >/dev/null; then
+    gate_fail "skill-baseline-unreadable" \
+      "production did not answer at ${PRODUCTION_URL}/skill.json and origin/main is not fetched; fetch origin and run preflight again"
+    return
+  fi
+  local main_v same=0
+  main_v=$(git -C "$REPO_ROOT" show "origin/main:$SKILL_TREE/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+  if git -C "$REPO_ROOT" diff --quiet origin/main HEAD -- "$SKILL_TREE" 2>/dev/null; then
+    same=1
+  fi
+  skill_verdict "$(semver_cmp "$built_v" "${main_v:-0.0.0}")" "$same" "origin/main (production unreachable)" "${main_v:-none}" "$built_v"
+}
+
 # Gate: build ----------------------------------------------------------------
 
 gate_build() {
@@ -459,6 +633,8 @@ gate_build() {
     gate_fail "bun run build" "non-zero exit; see $build_log"
     return
   fi
+
+  gate_skill_package
 
   # WARNINGS_JSON should be {"scorecardOrphans":[],"registryOrphans":[]}
   local warnings
@@ -539,14 +715,9 @@ gate_do_smoke() {
     fi
   fi
 
-  # Staging mode: stage CF Access headers. Local mode: empty cfg (curl -K
-  # with an empty file is a no-op).
-  local cfg
-  cfg=$(mktemp)
   if [[ "$ENV_AUTH_NEEDED" -eq 1 ]]; then
-    if ! stage_cf_access_headers "$cfg"; then
+    if ! stage_cf_access_headers; then
       gate_skip "live-scoring DO smoke" "could not stage CF Access service token from 1Password ($OP_ITEM_TOKEN)"
-      rm -f "$cfg"
       return
     fi
   fi
@@ -554,10 +725,9 @@ gate_do_smoke() {
   # POST a non-registry github-url and assess.
   local repo body
   repo=$(do_fixture_repo "$BINARY")
-  body=$(curl -fsSL -K "$cfg" -H 'Content-Type: application/json' \
+  body=$(curl -q -fsS -K <(printf '%s' "$ACCESS_HEADERS") -H 'Content-Type: application/json' \
     -d "{\"target\":\"https://github.com/${repo}\",\"turnstile_token\":\"x\"}" \
     "${ENV_URL}/api/score" 2>/dev/null || true)
-  rm -f "$cfg"
 
   if [[ -z "$body" ]]; then
     gate_fail "live-scoring DO smoke" "no response body (network, CF Access, or Worker down?)"
@@ -574,8 +744,8 @@ gate_do_smoke() {
 
   # The envelope mints an absolute URL on the origin it was served from, so the
   # gate asserts the path it ends with rather than pinning a host.
-  if [[ "$ok" == "true" && -n "$binary_resp" && -n "$anc_v" && -n "$tier" \
-    && "$scorecard_url" == */score/"${binary_resp}" ]]; then
+  if [[ "$ok" == "true" && -n "$binary_resp" && -n "$anc_v" && -n "$tier" &&
+    "$scorecard_url" == */score/"${binary_resp}" ]]; then
     gate_pass "$ENV /api/score returned a $tier scorecard for $binary_resp (anc $anc_v, $scorecard_url)"
   else
     gate_fail "$ENV /api/score response shape" \
@@ -587,8 +757,7 @@ gate_do_smoke() {
 
 # Thin wrapper around scripts/release/mcp-smoke.sh, which holds the actual
 # gate logic and is shared with postflight.sh. Target picked via $ENV.
-#   - staging: mcp-smoke.sh reads CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET
-#     from the env, which we stage from 1Password.
+#   - staging: mcp-smoke.sh gets the service token from 1Password on a pipe.
 #   - local:   no auth; we verify $ENV_URL reachability before delegating.
 gate_mcp() {
   require_bin curl
@@ -609,23 +778,22 @@ gate_mcp() {
     return
   fi
 
-  # Staging: stage CF Access from 1Password and delegate.
-  local cid csec
-  cid=$(read_op_field "$OP_ITEM_TOKEN" client_id) || true
-  csec=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || true
-  if [[ -z "$cid" || -z "$csec" ]]; then
+  # Staging: stage CF Access from 1Password and delegate. The locals carry the names
+  # --with-access-token hands over.
+  local CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
+  CF_ACCESS_CLIENT_ID=$(read_op_field "$OP_ITEM_TOKEN" client_id) || true
+  CF_ACCESS_CLIENT_SECRET=$(read_op_field "$OP_ITEM_TOKEN" client_secret) || true
+  if [[ -z "$CF_ACCESS_CLIENT_ID" || -z "$CF_ACCESS_CLIENT_SECRET" ]]; then
     header "Live MCP surface against $ENV_URL"
     gate_skip "all MCP gates" \
       "could not stage CF Access service token from 1Password ($OP_ITEM_TOKEN)"
     return
   fi
-  export CF_ACCESS_CLIENT_ID="$cid"
-  export CF_ACCESS_CLIENT_SECRET="$csec"
 
   # Staging is the canonical release-smoke surface; --full-cache-coverage
   # ensures the live container DO path is exercised every run instead of
   # silently passing on a live-cache short-circuit.
-  delegate_to_subscript "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$ENV_URL" \
+  delegate_to_subscript --with-access-token "$REPO_ROOT/scripts/release/mcp-smoke.sh" "$ENV_URL" \
     --mcp-binary "$MCP_BINARY" --full-cache-coverage
 }
 
@@ -645,27 +813,37 @@ gate_dist() {
     fi
   fi
 
-  local cfg
-  cfg=$(mktemp)
   if [[ "$ENV_AUTH_NEEDED" -eq 1 ]]; then
-    if ! stage_cf_access_headers "$cfg"; then
+    if ! stage_cf_access_headers; then
       gate_skip "all dist gates" "could not stage CF Access service token from 1Password"
-      rm -f "$cfg"
       return
     fi
   fi
 
-  # Skill manifest version matches source.
-  local served_v src_v
-  served_v=$(curl -fsSL -K "$cfg" "${ENV_URL}/skill.json" 2>/dev/null \
-    | jq -r '.version // empty' 2>/dev/null || true)
-  src_v=$(jq -r '.version' "$REPO_ROOT/src/data/skill/skill.json" 2>/dev/null || true)
+  # The served record's version matches VERSION at HEAD, and the served
+  # archive hashes to the record's digest.
+  local record served_v src_v served_d archive_path archive_d
+  record=$(curl -q -fsS -K <(printf '%s' "$ACCESS_HEADERS") "${ENV_URL}/skill.json" 2>/dev/null || true)
+  served_v=$(jq -r '.version // empty' <<<"$record" 2>/dev/null || true)
+  served_d=$(jq -r '.source.digest // empty' <<<"$record" 2>/dev/null || true)
+  src_v=$(git -C "$REPO_ROOT" show "HEAD:$SKILL_TREE/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
   if [[ -n "$served_v" && "$served_v" == "$src_v" ]]; then
-    gate_pass "skill.json served version ($served_v) matches source"
+    gate_pass "skill.json served version ($served_v) matches $SKILL_TREE/VERSION"
   elif [[ -n "$served_v" && -n "$src_v" ]]; then
     gate_fail "skill.json served vs source" "served=$served_v source=$src_v (cache may need purge)"
   else
-    gate_skip "skill.json served vs source" "could not read one (served=$served_v source=$src_v)"
+    gate_fail "skill.json served vs source" "could not read one (served=${served_v:-none} source=${src_v:-none}); check that ${ENV_URL}/skill.json answers"
+  fi
+  archive_path=$(jq -r '.source.url // empty' <<<"$record" 2>/dev/null | sed -E 's#^https?://[^/]+##' || true)
+  if [[ -n "$served_d" && -n "$archive_path" ]]; then
+    archive_d=$(curl -q -fsS -K <(printf '%s' "$ACCESS_HEADERS") "${ENV_URL}${archive_path}" 2>/dev/null | sha256_hex || true)
+    if [[ "sha256:$archive_d" == "$served_d" ]]; then
+      gate_pass "served skill archive hashes to the record digest ($served_d)"
+    else
+      gate_fail "served skill archive" "digest sha256:${archive_d:-none} from ${ENV_URL}${archive_path} vs record $served_d"
+    fi
+  else
+    gate_fail "served skill archive" "the record names no archive (url=${archive_path:-none} digest=${served_d:-none})"
   fi
 
   # X-Robots-Tag: noindex check. Staging-only: the staging-host guard in
@@ -673,7 +851,7 @@ gate_dist() {
   # wrangler dev (host=localhost) does not.
   if [[ "$ENV_AUTH_NEEDED" -eq 1 ]]; then
     local robots
-    robots=$(curl -sSI -K "$cfg" "${ENV_URL}/" 2>/dev/null \
+    robots=$(curl -q -sSI -K <(printf '%s' "$ACCESS_HEADERS") "${ENV_URL}/" 2>/dev/null \
       | grep -i '^x-robots-tag:' | head -1 || true)
     if [[ "$robots" == *"noindex"* ]]; then
       gate_pass "staging Worker emits X-Robots-Tag: noindex on /"
@@ -684,8 +862,6 @@ gate_dist() {
     gate_skip "X-Robots-Tag noindex check" \
       "local mode — the staging-host guard does not fire for localhost"
   fi
-
-  rm -f "$cfg"
 }
 
 # Gate: e2e (live-staging Playwright projects) -------------------------------
@@ -739,7 +915,7 @@ gate_e2e() {
     gate_pass "${#E2E_PROJECTS[@]} live projects, $passed tests passing (${E2E_PROJECTS[*]})"
   else
     gate_fail "live e2e suites" "passed=${passed:-0} failed=${failed:-0} exit=$status"
-    printf '%s\n' "$out" | tail -25 | sed 's/^/    /'
+    printf '%s\n' "$out" | tail -25 | redact_access_cookie | sed 's/^/    /'
   fi
 
   gate_og_cards "$cid" "$csec"
@@ -750,7 +926,8 @@ gate_e2e() {
 gate_og_cards() {
   local cid="$1" csec="$2"
 
-  if ! (cd "$REPO_ROOT" && bun x wrangler whoami 2>/dev/null | grep -q 'You are logged in'); then
+  if ! (cd "$REPO_ROOT" && whoami_out=$(bun x wrangler whoami 2>/dev/null) \
+    && grep -q 'You are logged in' <<<"$whoami_out"); then
     gate_skip "og-cards smoke" "wrangler is not logged in; the smoke deploys a fixture Worker on anc.dev"
     return
   fi
@@ -782,7 +959,7 @@ gate_og_cards() {
   fi
 
   gate_fail "og-cards smoke" "passed=${passed:-0} failed=${failed:-0} exit=$status"
-  printf '%s\n' "$out" | tail -25 | sed 's/^/    /'
+  printf '%s\n' "$out" | tail -25 | redact_access_cookie | sed 's/^/    /'
 }
 
 # Gate: changelog-sections ---------------------------------------------------

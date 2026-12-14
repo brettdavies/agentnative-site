@@ -15,6 +15,7 @@ import {
 } from '../src/worker/telemetry/lake-freshness';
 import { captureLogs, type LogCapture } from './helpers/log-capture';
 import { fakeKv, type SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 const NOW = Date.parse('2026-09-02T06:00:00Z');
 const HOUR_MS = 3_600_000;
@@ -34,9 +35,7 @@ function lakeBucket(pages: LakeObject[][], listCalls: ListCall[] = []): R2Bucket
   } as unknown as R2Bucket;
 }
 
-function alertEnv(
-  sent: SentMessage[],
-): Pick<LakeFreshnessEnv, 'EMAIL' | 'ALERT_EMAIL_FROM' | 'ALERT_EMAIL_TO' | 'SCORE_KV'> {
+function alertEnv(sent: SentMessage[]): Pick<LakeFreshnessEnv, 'EMAIL' | 'SCORE_KV'> {
   return {
     EMAIL: {
       send: async (m: SentMessage) => {
@@ -44,8 +43,6 @@ function alertEnv(
         return {};
       },
     },
-    ALERT_EMAIL_FROM: 'alerts@example.com',
-    ALERT_EMAIL_TO: 'ops@example.com',
     SCORE_KV: fakeKv(),
   };
 }
@@ -369,6 +366,42 @@ describe('scheduled() cron dispatch', () => {
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
       expect(lines[0].error).toBe('ingest_prefix_unrecorded');
+    } finally {
+      logSpy.restore();
+    }
+  });
+
+  function dailyTick(env: Env) {
+    return worker.scheduled?.(
+      { scheduledTime: Date.now(), cron: LAKE_FRESHNESS_CRON, noRetry: () => {} } as ScheduledController,
+      env,
+      {} as ExecutionContext,
+    );
+  }
+
+  test('the daily tick runs the freshness check and the views digest', async () => {
+    const logSpy = captureLogs();
+    try {
+      await dailyTick({ TELEMETRY_ENVIRONMENT: 'staging', VIEW_TALLY: fakeTallyNamespace() } as unknown as Env);
+      expect(statusLines(logSpy)).toHaveLength(1);
+      expect(scopedLines(logSpy, 'notify.views-digest')).toHaveLength(1);
+    } finally {
+      logSpy.restore();
+    }
+  });
+
+  test('a freshness check that throws still runs the views digest', async () => {
+    const logSpy = captureLogs();
+    try {
+      const env = {
+        TELEMETRY_ENVIRONMENT: 'staging',
+        VIEW_TALLY: fakeTallyNamespace(),
+        get TELEMETRY_LAKE(): never {
+          throw new Error('lake binding exploded');
+        },
+      } as unknown as Env;
+      await expect(dailyTick(env)).rejects.toThrow('lake binding exploded');
+      expect(scopedLines(logSpy, 'notify.views-digest')).toHaveLength(1);
     } finally {
       logSpy.restore();
     }

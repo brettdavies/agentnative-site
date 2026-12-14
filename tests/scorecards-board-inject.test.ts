@@ -4,12 +4,16 @@
 // into the asset and must never be touched by the inject.
 
 import { describe, expect, test } from 'bun:test';
-import { aggregateKeyFor, type WebAggregateEntry } from '../src/worker/audit-web/cache';
+import { aggregateKeyFor, keyFor, type WebAggregateEntry } from '../src/worker/audit-web/cache';
+import { registryFingerprintPrefix, type WebAuditRegistry } from '../src/worker/audit-web/registry';
 import worker, { type Env } from '../src/worker/index';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 
+// The build dates the page; the day here is that build date.
+const BUILD_DAY = '2026-10-01';
+
 const SCORECARDS_SHELL = `<!doctype html>
-<html><head><title>ANC 100</title></head>
+<html><head><title>ANC 100</title><meta property="article:modified_time" content="${BUILD_DAY}"><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"ANC 100","dateModified":"${BUILD_DAY}"}]}</script></head>
 <body>
   <div class="scope">
     <div class="seg" role="radiogroup" aria-label="Leaderboard surface" data-surface-board-seg>
@@ -29,7 +33,14 @@ const SCORECARDS_SHELL = `<!doctype html>
   </div>
 </body></html>`;
 
-const SCORECARDS_MD = `# ANC 100
+const SCORECARDS_MD = `---
+title: ANC 100
+description: Leaderboard.
+url: https://anc.dev/scorecards
+dateModified: '${BUILD_DAY}'
+---
+
+# ANC 100
 
 | # | Tool | Tier | Lang | Score | Principles |
 |---|------|------|------|-------|------------|
@@ -40,7 +51,7 @@ const SCORECARDS_MD = `# ANC 100
 {{WEB_BOARD_ROWS}}
 `;
 
-function boardEntry(domain: string, globalScore: number): WebAggregateEntry {
+function boardEntry(domain: string, globalScore: number, scoredAt?: string): WebAggregateEntry {
   return {
     domain,
     url: `https://${domain}/`,
@@ -48,12 +59,20 @@ function boardEntry(domain: string, globalScore: number): WebAggregateEntry {
     description: `about ${domain}`,
     score_pct: globalScore + 5,
     score: { relative: globalScore + 5, global: globalScore },
+    ...(scoredAt === undefined ? {} : { scored_at: scoredAt }),
   };
 }
 
+type BoardEnvOpts = {
+  /** The registry the assets binding serves; absent, the registry cannot be read. */
+  registry?: object;
+  /** The per-domain audits list() enumerates, curated rows' records included. */
+  listed?: Array<{ key: string; customMetadata: Record<string, string> }>;
+};
+
 // A fresh env per test: loadWebSeed caches by env identity, so a shared one
 // would carry seed state between cases.
-function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
+function makeEnv(aggregate: WebAggregateEntry[] | null, opts: BoardEnvOpts = {}): Env {
   const store = new Map<string, string>();
   if (aggregate) {
     store.set(
@@ -72,6 +91,9 @@ function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
           });
         }
         if (path === '/_internal/web-seed.json') return new Response('[]', { status: 200 });
+        if (path === '/_internal/web-audit-registry.json' && opts.registry) {
+          return new Response(JSON.stringify(opts.registry), { status: 200 });
+        }
         return new Response(SCORECARDS_SHELL, {
           status: 200,
           headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -90,11 +112,11 @@ function makeEnv(aggregate: WebAggregateEntry[] | null): Env {
       },
       async put() {},
       async delete() {},
-      // The all view enumerates user-submitted audits. An empty page keeps
-      // that path exercised, where a missing list() is swallowed by its own
-      // catch and logs on every request instead.
+      // Every view enumerates the stored audits. An empty page keeps that path
+      // exercised, where a missing list() is swallowed by its own catch and
+      // logs on every request instead.
       async list() {
-        return { objects: [], truncated: false };
+        return { objects: opts.listed ?? [], truncated: false };
       },
     } as unknown as R2Bucket,
   } as unknown as Env;
@@ -257,6 +279,61 @@ describe('merged leaderboard: the markdown twin', () => {
   });
 });
 
+describe('merged leaderboard: rows scored under another registry', () => {
+  const REGISTRY = { version: 1, category_order: [], categories: {}, checks: [] };
+  const OTHER_PREFIX = '3f2a9c1b7e40';
+
+  async function flaggedEnv(registryReadable = true): Promise<Env> {
+    const current = await registryFingerprintPrefix(REGISTRY as unknown as WebAuditRegistry);
+    const keyOf = (domain: string) => keyFor(`https://${domain}/`, SPEC_VERSION);
+    return makeEnv([boardEntry('older.dev', 80), boardEntry('current.dev', 70), boardEntry('unread.dev', 60)], {
+      registry: registryReadable ? REGISTRY : undefined,
+      listed: [
+        { key: await keyOf('older.dev'), customMetadata: { registry_fingerprint: OTHER_PREFIX } },
+        { key: await keyOf('current.dev'), customMetadata: { registry_fingerprint: current } },
+        {
+          key: `audits/web/${'a'.repeat(64)}/${SPEC_VERSION}.json`,
+          customMetadata: {
+            domain: 'user.dev',
+            name: 'user.dev',
+            scored_at: new Date().toISOString(),
+            score_pct: '50',
+            relative: '50',
+            global: '40',
+            public_listing: 'true',
+            registry_fingerprint: 'unknown',
+          },
+        },
+      ],
+    });
+  }
+
+  test('the HTML row of an outdated audit carries the mark and says so to assistive tech; a current or unread row does not', async () => {
+    const html = await fetchBoard(await flaggedEnv());
+    const webPane = html.slice(html.indexOf('data-s="web"'));
+    expect(webPane).toContain('<span class="name-sub">80% global · older rules</span>');
+    expect(webPane).toContain(
+      'aria-label="older.dev, relative score 85 percent, global score 80 percent, rank 1, scored under older check rules"',
+    );
+    expect(webPane).toContain('<span class="name-sub">70% global</span>');
+    expect(webPane).toContain('<span class="name-sub">60% global</span>');
+    expect(webPane).toContain('<span class="name-sub">40% global · older rules</span>');
+    expect((webPane.match(/older rules/g) ?? []).length).toBe(2);
+  });
+
+  test('an unreadable current registry flags no row, stamped or not', async () => {
+    expect(await fetchBoard(await flaggedEnv(false))).not.toContain('older rules');
+  });
+
+  test('the twin marks the same rows', async () => {
+    const md = await fetchBoard(await flaggedEnv(), 'https://anc.dev/scorecards.md');
+    expect(md).toContain('| 1 | [older.dev](https://anc.dev/score/older.dev) · older rules | 80% | 85% | curated |');
+    expect(md).toContain('| 2 | [current.dev](https://anc.dev/score/current.dev) | 70% | 75% | curated |');
+    expect(md).toContain('| 3 | [unread.dev](https://anc.dev/score/unread.dev) | 60% | 65% | curated |');
+    expect(md).toContain('| 4 | [user.dev](https://anc.dev/score/user.dev) · older rules | 40% | 50% | on-demand |');
+  });
+});
+
 describe('merged leaderboard: the rewritten response', () => {
   test('drops the asset validators, which no longer describe the body', async () => {
     const env = makeEnv(null);
@@ -282,5 +359,32 @@ describe('merged leaderboard: the rewritten response', () => {
     const env = makeEnv(null);
     (env as { SCORE_CACHE?: unknown }).SCORE_CACHE = undefined;
     expect(await fetchBoard(env)).toContain('Scoring in progress');
+  });
+});
+
+describe('merged leaderboard: the page date', () => {
+  /** The day the page states in its JSON-LD, its article:modified_time, and its twin. */
+  async function statedDates(env: Env) {
+    const html = await fetchBoard(env);
+    const md = await fetchBoard(env, 'https://anc.dev/scorecards.md');
+    return {
+      jsonLd: html.match(/"dateModified":"([^"]+)"/)?.[1],
+      meta: html.match(/article:modified_time" content="([^"]+)"/)?.[1],
+      twin: md.match(/^dateModified: '([^']+)'$/m)?.[1],
+    };
+  }
+
+  test('takes the newest board row when it is newer than the build date', async () => {
+    const env = makeEnv([
+      boardEntry('old.dev', 60, '2026-09-01T00:00:00.000Z'),
+      boardEntry('new.dev', 70, '2026-11-05T23:30:00.000Z'),
+      boardEntry('legacy.dev', 80),
+    ]);
+    expect(await statedDates(env)).toEqual({ jsonLd: '2026-11-05', meta: '2026-11-05', twin: '2026-11-05' });
+  });
+
+  test('keeps the build date when every row is older or undated', async () => {
+    const env = makeEnv([boardEntry('old.dev', 60, '2026-09-01T00:00:00.000Z'), boardEntry('legacy.dev', 80)]);
+    expect(await statedDates(env)).toEqual({ jsonLd: BUILD_DAY, meta: BUILD_DAY, twin: BUILD_DAY });
   });
 });

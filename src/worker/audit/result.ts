@@ -41,6 +41,7 @@ import {
   curatedEntryForBinary,
   hasScorecard,
   type RegistryEntryLike,
+  scorePctOf,
 } from '../../shared/audit-envelope';
 import {
   auditPath,
@@ -53,18 +54,23 @@ import {
   scoreJsonPath,
   scoreMarkdownPath,
   scorePath,
+  sitePairOf,
   splitRepresentation,
   suggestTargets,
 } from '../../shared/audit-routes';
 import { escHtml } from '../../shared/esc-html';
 import { resultAlternateLinks } from '../../shared/result-head';
 import { type ReauditControl, type ResultTier, type SpineInput, shortDate } from '../../shared/result-spine';
+import { clearsScoreFloor } from '../../shared/score-floor';
 import { brandName, cliOgIdentity, scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgUrl } from '../../shared/score-og';
-import { buildScorecardBody, buildScorecardMarkdown } from '../../shared/scorecard-format.mjs';
+import { buildScorecardBody, buildScorecardMarkdown, toolLink } from '../../shared/scorecard-format.mjs';
+import { isOwnCliTarget, type ReviewInput, scorecardReviewJsonLd } from '../../shared/scorecard-review';
+import { fitDescription, headTitle } from '../../shared/search-head';
 import { CANONICAL_SITE_URL } from '../../shared/site-url';
+import type { TwinMeta } from '../../shared/twin-frontmatter';
 import { detectResultPreference } from '../accept';
+import { presentsAppSurface } from '../audit-web/app-surface';
 import {
-  canonicalTargetOf,
   getAggregate,
   WebCacheUnavailableError,
   getForRequest as webCacheGet,
@@ -72,18 +78,29 @@ import {
 } from '../audit-web/cache';
 import { webEnvelope } from '../audit-web/core';
 import { normalizeScorecardCategories } from '../audit-web/display';
+import { inSelfZone } from '../audit-web/follow-trail';
 import { refusalForHost } from '../audit-web/local-target';
 import { loadWebAuditRegistry } from '../audit-web/registry';
+import { registryCurrency } from '../audit-web/registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from '../audit-web/remediation';
+import { richMarkdown } from '../audit-web/rich-text';
 import { loadWebSeed, type WebSeedEntry } from '../audit-web/seed';
 import { freshnessHtml, freshnessState } from '../audit-web/summary-freshness';
 import type { WebSummaryInput } from '../audit-web/summary-input';
 import { buildWebSummaryMarkdown } from '../audit-web/summary-markdown';
+import { scoresOf, type WebScorecardShape } from '../audit-web/summary-model';
 import { buildWebSummaryBody } from '../audit-web/summary-render';
+import { resolveWebTarget, targetOfHost, type WebResolution } from '../audit-web/web-target';
 import { applyHeaders, type CacheClassSpec, resultCacheClass } from '../headers';
 import { curatedCardOf, pageClip, withOgVideo } from '../og/page-clip';
 import type { OgVideoEnv } from '../og/render-request';
-import { get as cliCacheGet, keyFor as cliKeyFor } from '../score/cache';
+import {
+  type CachedInstall,
+  type CachedScorecard,
+  CliCacheUnavailableError,
+  getForRequest as cliCacheGet,
+  keyFor as cliKeyFor,
+} from '../score/cache';
 import { readCuratedEnvelope } from '../score/core';
 import { loadRegistryIndex, type RegistryIndex } from '../score/registry-lookup';
 import { loadShellTemplate, substituteShell } from '../shell-template';
@@ -153,6 +170,21 @@ function redirect(location: string): Response {
   return new Response(null, { status: 301, headers: { Location: location, ...REDIRECT_HEADERS } });
 }
 
+/**
+ * A `www.<a>` request for a folded site: the same representation of the
+ * site's own page. The answer carries the `www.<a>` page tag in the HIT-min
+ * class, so a dropped fold purges it and a browser revalidates it every time;
+ * the JSON representation carries the CORS header every JSON answer does.
+ */
+function foldRedirect(ctx: RenderContext, name: string): Response {
+  const location = pathFor(name, ctx.served.representation);
+  const headed = finish(ctx, new Response(null, { status: 301, headers: { Location: location } }), ctx.representation);
+  // The answer has no body, and its alternates would point at pages that redirect again.
+  headed.headers.delete('Link');
+  headed.headers.delete('Content-Type');
+  return headed;
+}
+
 /** Strip a trailing `.html` and trailing slashes so host-shaped paths never reach the assets binding's rewriting. */
 function canonicalizeResultPathname(pathname: string): string {
   let out = pathname;
@@ -191,12 +223,16 @@ type Rendered = {
   envelope: AuditEnvelope;
   tier: ResultTier;
   spine: SpineInput;
-  /** Server-rendered HTML body and markdown twin for the envelope. */
+  /** Server-rendered HTML body and markdown twin for the envelope; the twin's front matter names the page. */
   html: () => Promise<string>;
-  markdown: () => Promise<string>;
-  /** The page's `<meta name="robots">` equivalent: branch pages are unlisted. */
+  markdown: (page: TwinMeta) => Promise<string>;
+  /** The page's `<meta name="robots">` equivalent. */
   noindex: boolean;
+  /** What the page's Review would rate; read only for the HTML page, and absent on a lane that rates nothing. */
+  reviewSubject?: () => Promise<ReviewSubject | null>;
 };
+
+type ReviewSubject = Pick<ReviewInput, 'headline' | 'own' | 'item'>;
 
 async function serveResult(request: Request, env: ResultEnv, deps: ResultDeps, served: Served): Promise<Response> {
   const url = new URL(request.url);
@@ -228,7 +264,7 @@ async function serveResult(request: Request, env: ResultEnv, deps: ResultDeps, s
   };
 
   if (classified.lane === 'web') return serveWeb(ctx, classified.target);
-  if (classified.kind === 'cli-branch') return serveBranch(ctx, classified.target);
+  if (classified.kind === 'cli-branch') return serveBranch(ctx, classified.target, classified.branch);
   return serveCli(ctx, classified.target);
 }
 
@@ -254,19 +290,28 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       refusal.error,
     );
   }
-  const inFlight = await inFlightResponse(ctx, 'web', host);
-  if (inFlight) return inFlight;
-  const canonical = canonicalTargetOf(new URL(`https://${host}/`));
-  let record: Awaited<ReturnType<typeof webCacheGet>>;
+  const requested = targetOfHost(host);
+  let resolution: WebResolution;
   try {
-    record = await webCacheGet(ctx.env, await webKeyFor(canonical, SPEC_VERSION));
+    resolution = await resolveWebTarget(ctx.env, requested, 'strict');
   } catch (err) {
     // A read that failed is not an audit that never ran. Saying "no audit
     // exists" here retires a URL the sitemap and the board both advertise.
+    // The resolver reads the bare host's record, so that is the one that failed.
+    if (err instanceof WebCacheUnavailableError) return cacheUnavailable(ctx, sitePairOf(host)?.apex ?? host);
+    throw err;
+  }
+  if (resolution.target.host !== host) return foldRedirect(ctx, resolution.target.host);
+  let record: Awaited<ReturnType<typeof webCacheGet>>;
+  try {
+    const inFlight = await inFlightResponse(ctx, 'web', host);
+    if (inFlight) return inFlight;
+    record = await webCacheGet(ctx.env, await webKeyFor(requested.canonical, SPEC_VERSION));
+  } catch (err) {
     if (err instanceof WebCacheUnavailableError) return cacheUnavailable(ctx, host);
     throw err;
   }
-  if (!record) return missing(ctx, host, 'web');
+  if (!record) return (await curatedTwinRedirect(ctx, host)) ?? missing(ctx, host, 'web');
 
   const envelope = await webEnvelope(ctx.env, { tier: 'cache', host, record, origin: ctx.origin });
   const now = ctx.deps.now?.() ?? Date.now();
@@ -283,9 +328,13 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
     linked: true,
     control,
   };
-  // Listing follows provenance: a seeded host is indexable, an on-demand
-  // one is not; the same seed entry names the page.
+  const currentRegistry = envelope.current_registry_fingerprint;
+  const recordedRegistry = (record.scorecard as { registry_fingerprint?: unknown } | null)?.registry_fingerprint;
+  const currency = currentRegistry === undefined ? undefined : registryCurrency(recordedRegistry, currentRegistry);
+  // A seeded host's page is indexable; an on-demand host's page is once its
+  // headline score reaches the floor. The same seed entry names the page.
   const seedEntry = await seedEntryFor(ctx.env, host);
+  const targetUrl = (record.scorecard as { tool?: { url?: string } } | null)?.tool?.url ?? record.target_url;
   const summaryInput = async (): Promise<WebSummaryInput> => {
     const [remediationLoad, registryLoad] = await Promise.allSettled([
       loadWebRemediationCatalog(ctx.env),
@@ -300,11 +349,11 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
         normalized = record.scorecard;
       }
     }
-    const targetUrl = (normalized as { tool?: { url?: string } }).tool?.url ?? record.target_url;
     return {
       scorecard: normalized as WebSummaryInput['scorecard'],
       domain: host,
       name: seedEntry?.name,
+      seeded: seedEntry !== undefined,
       targetUrl,
       remediation,
       registry: registryLoad.status === 'fulfilled' ? registryLoad.value : undefined,
@@ -313,24 +362,49 @@ async function serveWeb(ctx: RenderContext, host: string): Promise<Response> {
       now,
       spine,
       links: { scorecard: envelope.scorecard_url, markdown: envelope.markdown_url, json: envelope.json_url },
+      registryCurrency: currency,
     };
   };
   return respond(ctx, {
     envelope,
     tier: 'cache',
     spine,
-    noindex: seedEntry === undefined,
+    noindex: webPageNoindex(seedEntry !== undefined, record.scorecard),
+    // Rated as a WebApplication only where the audit found an API, an MCP server, or a sign-in surface.
+    reviewSubject: async () => {
+      const registry = await loadWebAuditRegistry(ctx.env).catch(() => null);
+      if (!presentsAppSurface(record.scorecard, registry)) return null;
+      return {
+        headline: webHeadline(record.scorecard),
+        own: inSelfZone(new URL(`https://${host}/`).hostname),
+        item: { lane: 'web', name: seedEntry?.name ?? host, url: targetUrl },
+      };
+    },
     html: async () => buildWebSummaryBody(await summaryInput()),
-    markdown: async () => buildWebSummaryMarkdown(await summaryInput()),
+    markdown: async (page) => buildWebSummaryMarkdown({ ...(await summaryInput()), page }),
   });
 }
 
-async function serveBranch(ctx: RenderContext, target: string): Promise<Response> {
+/** A website page's headline, read through the function the page prints it with. */
+function webHeadline(scorecard: unknown): unknown {
+  return typeof scorecard === 'object' && scorecard !== null ? scoresOf(scorecard as WebScorecardShape).relative : 0;
+}
+
+/**
+ * A page showing 70 is indexable and one showing 69 is not. A score that is
+ * not a number fails closed.
+ */
+function webPageNoindex(seeded: boolean, scorecard: unknown): boolean {
+  if (seeded) return false;
+  return !clearsScoreFloor(webHeadline(scorecard));
+}
+
+async function serveBranch(ctx: RenderContext, target: string, branch: string): Promise<Response> {
   const inFlight = await inFlightResponse(ctx, 'cli', target);
   if (inFlight) return inFlight;
   const registry = await registryOrNull(ctx.env);
-  const record = await cliCacheGet(ctx.env, cliKeyFor(target, SPEC_VERSION));
-  if (!record) return missing(ctx, target, 'cli');
+  const record = await readCliRecord(ctx, target);
+  if (record instanceof Response) return record;
   const sourceSha = (record as { source_sha?: unknown }).source_sha;
   const envelope = buildCliEnvelope({
     tier: 'cache',
@@ -344,7 +418,10 @@ async function serveBranch(ctx: RenderContext, target: string): Promise<Response
   const sha = envelope.source_sha ? envelope.source_sha.slice(0, 7) : null;
   const scored = sha ? `Scored at <code>${escHtml(sha)}</code>` : 'Scored';
   const freshness = `${scored}${date ? ` on ${escHtml(date)}` : ''}. Re-audit runs a fresh audit.`;
-  return respondCli(ctx, envelope, record, {
+  // Only a repo's default branch is indexable, and a record that does not
+  // name it stays out of the index.
+  const noindex = !earnedBadge(record) || record.default_branch !== branch;
+  return respondCli(ctx, envelope, record, noindex, {
     target,
     lane: 'cli',
     tier: 'cache',
@@ -371,13 +448,14 @@ async function serveCli(ctx: RenderContext, target: string): Promise<Response> {
 
   const inFlight = await inFlightResponse(ctx, 'cli', target);
   if (inFlight) return inFlight;
-  const record = await cliCacheGet(ctx.env, cliKeyFor(target, SPEC_VERSION));
-  if (!record) return missing(ctx, target, 'cli');
+  const record = await readCliRecord(ctx, target);
+  if (record instanceof Response) return record;
   const envelope = buildCliEnvelope({ tier: 'cache', target, record, registry, origin: ctx.origin });
   const date = shortDate(cliScoredAt(record));
   const version = record.tool_version ? `v${escHtml(record.tool_version)}` : '';
   const freshness = `Scored${version ? ` ${version}` : ''}${date ? ` on ${escHtml(date)}` : ''}. Re-audit runs a fresh audit.`;
-  return respondCli(ctx, envelope, record, {
+  const noindex = !earnedBadge(record);
+  return respondCli(ctx, envelope, record, noindex, {
     target,
     lane: 'cli',
     tier: 'cache',
@@ -385,6 +463,23 @@ async function serveCli(ctx: RenderContext, target: string): Promise<Response> {
     linked: true,
     control: { kind: 'refresh', target, lane: 'cli' },
   });
+}
+
+/** The stored CLI record, or the response for one that is missing or could not be read. */
+async function readCliRecord(ctx: RenderContext, target: string): Promise<CachedScorecard | Response> {
+  let record: CachedScorecard | null;
+  try {
+    record = await cliCacheGet(ctx.env, cliKeyFor(target, SPEC_VERSION));
+  } catch (err) {
+    if (err instanceof CliCacheUnavailableError) return cacheUnavailable(ctx, target);
+    throw err;
+  }
+  return record ?? missing(ctx, target, 'cli');
+}
+
+/** The same field that decides whether the page offers the badge embed. */
+function earnedBadge(record: { scorecard: unknown }): boolean {
+  return (record.scorecard as { badge?: { eligible?: boolean } }).badge?.eligible === true;
 }
 
 async function seedEntryFor(env: ResultEnv, host: string): Promise<WebSeedEntry | undefined> {
@@ -419,6 +514,22 @@ export async function badgeAliasRedirect(pathname: string, env: ResultEnv): Prom
   const alias = curatedEntryForBinary(slug, registry);
   if (!hasScorecard(alias) || alias.name === slug) return null;
   return redirect(badgePath(alias.name));
+}
+
+/**
+ * `/score/<cli>.md` parses as the website `<cli>.md`, and crawlers request it
+ * for a curated CLI's markdown twin. With no website audit stored for that
+ * host, a curated CLI by that name or binary alias is the document the path
+ * names. The bare path only: its `/md` and `/json` forms name a website.
+ */
+async function curatedTwinRedirect(ctx: RenderContext, host: string): Promise<Response | null> {
+  if (!ctx.negotiated || ctx.served.legacy || !host.endsWith('.md')) return null;
+  const registry = await registryOrNull(ctx.env);
+  if (!registry) return null;
+  const stem = host.slice(0, -'.md'.length);
+  const slugEntry = Object.hasOwn(registry.by_slug, stem) ? registry.by_slug[stem] : undefined;
+  const entry = hasScorecard(slugEntry) ? slugEntry : curatedEntryForBinary(stem, registry);
+  return hasScorecard(entry) ? redirect(scoreMarkdownPath(entry.name)) : null;
 }
 
 async function registryOrNull(env: ResultEnv): Promise<RegistryIndex | null> {
@@ -483,28 +594,40 @@ function unavailable(ctx: RenderContext): Response {
 // Rendering
 // ---------------------------------------------------------------------------
 
-// A live or branch result is on-demand, so its page is unlisted.
 async function respondCli(
   ctx: RenderContext,
   envelope: AuditEnvelope,
-  record: { tool_version: string; anc_version: string; spec_version: string; scorecard: unknown },
+  record: {
+    tool_version: string;
+    anc_version: string;
+    spec_version: string;
+    install?: CachedInstall;
+    scorecard: unknown;
+  },
+  noindex: boolean,
   spine: SpineInput,
 ): Promise<Response> {
   const scorecard = record.scorecard as Parameters<typeof buildScorecardBody>[1];
   const tool = {
     name: (scorecard as { tool?: { name?: string } }).tool?.name ?? spine.target,
     binary: (scorecard as { tool?: { binary?: string } }).tool?.binary ?? spine.target,
+    ...(record.install ? { packageRef: record.install } : {}),
   };
   const links = { scorecard: envelope.scorecard_url, markdown: envelope.markdown_url, json: envelope.json_url };
   return respond(ctx, {
     envelope,
     tier: 'cache',
     spine,
-    noindex: true,
-    html: async () =>
-      buildScorecardBody(tool, scorecard, { version: record.tool_version, spine, showBadgePreview: false }),
-    markdown: async () =>
+    noindex,
+    reviewSubject: async () => ({
+      headline: scorePctOf(record.scorecard),
+      own: isOwnCliTarget(spine.target, record.install?.package),
+      item: { lane: 'cli', name: tool.name, url: toolLink(tool)?.url ?? null },
+    }),
+    html: async () => buildScorecardBody(tool, scorecard, { version: record.tool_version, spine }),
+    markdown: async (page) =>
       buildScorecardMarkdown(tool, scorecard, {
+        page,
         version: record.tool_version,
         baseUrl: ctx.origin,
         links,
@@ -520,9 +643,19 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
   if (representation === 'json') {
     return finish(ctx, jsonResponse(envelopeJsonBody(rendered.envelope), noindex), 'json', { noindex });
   }
+  const { target, lane } = rendered.spine;
+  const pct = rendered.envelope.score_pct;
+  const title = `${target} — ${lane === 'web' ? 'Agent-Readiness Audit' : 'Agent-Native Scorecard'}`;
+  const verdict =
+    lane === 'web'
+      ? `${pct ?? 0}% for agent-readiness against the agentnative web audit (spec ${rendered.envelope.spec_version}).`
+      : `${pct ?? 0}% against the agent-native CLI standard (spec ${rendered.envelope.spec_version}).`;
+  const description = fitDescription(`${target} scored ${verdict}`, `Scored ${verdict}`);
+  // Everything the page shows comes from this one scoring, so its day dates the page.
+  const dateModified = shortDate(rendered.envelope.freshness.scored_at);
   if (representation === 'md') {
-    const body = await rendered.markdown();
-    return finish(ctx, new Response(body, { status: 200 }), 'md', { noindex });
+    const page = { title, description, url: `${CANONICAL_SITE_URL}${scorePath(target)}`, dateModified };
+    return finish(ctx, new Response(await rendered.markdown(page), { status: 200 }), 'md', { noindex });
   }
   let template: string;
   try {
@@ -533,13 +666,6 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
       headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
     });
   }
-  const { target, lane } = rendered.spine;
-  const pct = rendered.envelope.score_pct;
-  const title = `${target} — ${lane === 'web' ? 'Agent-Readiness Audit' : 'Agent-Native Scorecard'}`;
-  const description =
-    lane === 'web'
-      ? `${target} scored ${pct ?? 0}% for agent-readiness against the agentnative web audit (spec ${rendered.envelope.spec_version}).`
-      : `${target} scored ${pct ?? 0}% against the agent-native CLI standard (spec ${rendered.envelope.spec_version}).`;
   const body = `${await rendered.html()}${controlAssets(ctx, rendered.spine)}`;
   const scorePct = typeof pct === 'number' ? pct : null;
   const friendly = lane === 'web' ? ((await seedEntryFor(ctx.env, target))?.name ?? null) : null;
@@ -553,8 +679,11 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
   });
   const ogKey = scoreOgKey({ scorePct, specVersion: rendered.envelope.spec_version, edition });
   const clip = await pageClip(ctx.env, target, ogKey);
+  const subject = (await rendered.reviewSubject?.()) ?? null;
+  const review = subject && scorecardReviewJsonLd({ ...subject, indexable: !noindex, auditDay: dateModified });
   const html = substituteShell(template, {
     title,
+    headTitle: headTitle(title, target),
     description,
     canonicalPath: scorePath(target),
     breadcrumb: target,
@@ -564,6 +693,9 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogImage: scoreOgUrl(CANONICAL_SITE_URL, target, ogKey),
     ogImageAlt: scoreOgAlt({ name: identity.name, lane, scorePct, specVersion: rendered.envelope.spec_version }),
     ogVideoHtml: clip.metaHtml,
+    dateModified,
+    lane,
+    review,
   });
   return finish(
     ctx,
@@ -712,12 +844,8 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
     return applyHeaders(new Response(JSON.stringify(body), { status: 404 }), opts);
   }
   if (input.rep === 'md') {
-    const lines = [
-      `# No audit exists for \`${input.target}\` yet.`,
-      '',
-      `[Audit \`${input.target}\`](${origin}${audit})`,
-      '',
-    ];
+    const code = richMarkdown([{ code: input.target }]);
+    const lines = [`# No audit exists for ${code} yet.`, '', `Start one: [Audit ${code}](${origin}${audit})`, ''];
     if (suggestions.length > 0) {
       lines.push('## Did you mean?', '', ...suggestions.map((s) => `- [${s}](${origin}${scorePath(s)})`), '');
     }
@@ -734,10 +862,11 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
 <p class="live-score-summary__meta"><a class="btn btn--primary" href="${escHtml(audit)}">Audit <code>${escHtml(input.target)}</code></a></p></header>${did}
 </article>`;
   return missingPage(env, opts, {
-    title: 'Not audited yet — anc.dev',
+    title: 'Not audited yet',
     description: message,
     breadcrumb: input.target,
     markdownTwinPath: input.legacy ? undefined : `${pathname}/md`,
     body,
+    lane: input.lane,
   });
 }

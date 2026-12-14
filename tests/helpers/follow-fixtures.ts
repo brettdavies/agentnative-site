@@ -12,7 +12,8 @@ export const TARGET = 'https://example.com/';
 export const CARD_TYPE = 'application/mcp-server-card+json';
 
 export const DISCOVERY = {
-  ai_catalog: '/.well-known/ai-catalog.json',
+  ard: '/.well-known/ard.json',
+  ard_legacy: '/.well-known/ai-catalog.json',
   card_suffix: '/server-card',
   well_known: ['/.well-known/mcp.json', '/.well-known/mcp/server-card.json'],
   common_paths: ['/mcp'],
@@ -82,12 +83,12 @@ export function cardDocument(card: unknown): Response {
   return new Response(JSON.stringify(card), { status: 200, headers: { 'content-type': CARD_TYPE } });
 }
 
-export function aiCatalog(...entries: unknown[]): Response {
-  return json({ specVersion: '1.0', entries });
+export function ardManifest(...entries: unknown[]): Response {
+  return json({ entries });
 }
 
 export function cardEntry(fields: Record<string, unknown>) {
-  return { identifier: 'urn:air:example:mcp', type: CARD_TYPE, ...fields };
+  return { identifier: 'urn:air:example:mcp', displayName: 'Example MCP', type: CARD_TYPE, ...fields };
 }
 
 export function initializeResult(): Response {
@@ -136,6 +137,19 @@ export async function audit(fetchImpl: typeof fetch, extra: Partial<RunWebAuditI
 /** Requests that would only follow admission: wire probes. */
 export function wireProbesTo(seen: readonly Seen[], host: string): Seen[] {
   return seen.filter((r) => (r.method === 'POST' || r.method === 'OPTIONS') && new URL(r.url).host === host);
+}
+
+/**
+ * Requests to hosts the audited site did not publish: everything but the audited host, DNS lookups, and the
+ * root request that resolves whether the host and its www or bare sibling are one site.
+ */
+export function requestsToOtherHosts(seen: readonly Seen[], site = 'example.com'): Seen[] {
+  const sibling = site.startsWith('www.') ? site.slice('www.'.length) : `www.${site}`;
+  return seen.filter((r) => {
+    const url = new URL(r.url);
+    if (url.host === site || r.url.includes('dns')) return false;
+    return !(url.host === sibling && r.method === 'GET' && url.pathname === '/');
+  });
 }
 
 export function requestsTo(seen: readonly Seen[], host: string): Seen[] {

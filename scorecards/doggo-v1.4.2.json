@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "results": [
     {
       "id": "p3-must-top-level-examples",
@@ -14,22 +14,22 @@
     },
     {
       "id": "p3-must-version",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`--version` works but no short alias responded (tried -V, -v, -version). Adding one shortens version probes for agents.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "high",
       "tier": "must",
       "audit_id": "p3-version"
     },
     {
       "id": "p3-should-version-short",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "warn",
-      "evidence": "`--version` works but no short alias responded (tried -V, -v, -version). Adding one shortens version probes for agents.",
+      "evidence": "`--help` declares no short alias for `--version` (-V, -v, -version), so none was run. Declaring one shortens version probes for agents.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p3-version"
@@ -348,7 +348,7 @@
       "group": "P7",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/run/start/stream); vacuous skip for the conditional SHOULD.",
+      "evidence": "no long-running subcommand detected (serve/daemon/watch/tail/monitor/follow/stream), and the top-level help describes no server or watcher, the two signals P7 names; vacuous skip for the conditional SHOULD.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p7-timeout-behavioral"
@@ -370,14 +370,14 @@
       "group": "P4",
       "layer": "behavioral",
       "status": "fail",
-      "evidence": "stderr was empty on bad invocation. Argument parsers must explain why the input was rejected — silent failure forces the agent to guess.",
+      "evidence": "stderr was empty on bad invocation, and stdout held no structured error (a JSON object carrying a discriminant, a type identifier, and a message). Argument parsers must explain why the input was rejected — silent failure forces the agent to guess.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p4-actionable-errors"
     },
     {
       "id": "p2-must-json-errors",
-      "label": "Errors emit JSON envelope with discriminant + type id + message roles under `--output json`",
+      "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
       "status": "fail",
@@ -388,7 +388,7 @@
     },
     {
       "id": "p4-should-json-error-output",
-      "label": "`--output json` produces JSON-formatted errors",
+      "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
       "status": "warn",
@@ -403,7 +403,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "success-mode probe (`--help --json`) produced no parseable JSON; cannot compare envelope shapes.",
+      "evidence": "success-mode probe (`--help` under `--json`) produced no parseable JSON; cannot compare envelope shapes.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -454,7 +454,7 @@
     },
     {
       "id": "p5-must-force-yes",
-      "label": "Destructive subcommands require `--force` or `--yes`",
+      "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
       "status": "skip",
@@ -488,8 +488,8 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 11,
-    "warn": 14,
+    "pass": 12,
+    "warn": 13,
     "fail": 2,
     "opt_out": 0,
     "n_a": 3,
@@ -512,19 +512,19 @@
   },
   "audience": "agent-optimized",
   "audit_profile": null,
-  "spec_version": "0.6.0",
+  "spec_version": "0.8.0",
   "tool": {
     "name": "doggo",
     "binary": "doggo",
     "version": "1.4.2 - 2026-10-22T06:18:44Z"
   },
   "anc": {
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "run": {
     "invocation": "anc audit --command doggo --output json",
-    "started_at": "2026-10-28T15:55:15.661885904Z",
-    "duration_ms": 127,
+    "started_at": "2026-12-10T04:14:20.375832849Z",
+    "duration_ms": 105,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -537,7 +537,7 @@
   },
   "badge": {
     "eligible": false,
-    "score_pct": 67,
+    "score_pct": 69,
     "embed_markdown": null,
     "scorecard_url": "https://anc.dev/score/doggo",
     "badge_url": "https://anc.dev/badge/doggo.svg",

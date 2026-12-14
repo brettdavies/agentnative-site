@@ -19,6 +19,10 @@ The principle is framework-agnostic. `clap`'s `after_help` is the worked example
 `Example` (Go), `argparse`'s `epilog` (Python), `docopt`'s usage block, and the `Examples:` convention in `gh` /
 `kubectl`.
 
+Flag names below follow the [flag-name reading rule](/about#flag-names): a single-dash spelling stands in for a
+double-dash name only in a help that declares no double-dash names, and a single letter counts only through its help
+definition.
+
 **MUST:**
 
 - Every subcommand that takes its own arguments or options ships at least one concrete invocation example showing the
@@ -66,8 +70,10 @@ The principle is framework-agnostic. `clap`'s `after_help` is the worked example
     stop    Stop the server
   ```
 
-  The bare invocation line, which documents what the tool does with no arguments, is the one entry that legitimately
-  carries the binary name alone.
+  The bare invocation line, which documents what the tool does when no command is named, is the one entry that
+  legitimately carries the binary name. It MAY add argument placeholders written as `[x]`, `<x>`, or an all-caps
+  metavariable (`opencode [project]`, `tool FILE`), because those name no command. An entry with a command word, such as
+  `opencode run [message..]` or `tool run FILE`, is not that line.
 
 **MAY:**
 

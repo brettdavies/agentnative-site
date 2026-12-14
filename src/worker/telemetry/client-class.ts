@@ -19,7 +19,16 @@
 
 import { MAX_HEADER_LENGTH } from './user-agent';
 
-export type ClientClass = 'browser' | 'ai-fetcher' | 'ai-crawler' | 'search-crawler' | 'cli-client' | 'unknown';
+export const CLIENT_CLASSES = [
+  'browser',
+  'ai-fetcher',
+  'ai-crawler',
+  'search-crawler',
+  'cli-client',
+  'unknown',
+] as const;
+
+export type ClientClass = (typeof CLIENT_CLASSES)[number];
 
 type TokenTable = ReadonlyArray<readonly [token: string, name: string]>;
 
@@ -62,7 +71,9 @@ const SEARCH_CRAWLER_TOKENS = [
 // The trailing `/` anchors tokens that are ambiguous bare (`java/`, not
 // `java`). `anc-web-audit/` is the site's own auditor, whose full string is
 // `AUDIT_USER_AGENT` in src/shared/user-agents.ts; it is matched by product
-// token like every other entry.
+// token like every other entry. `anc-sitemap-walk/` (the release postflight)
+// and `search-presence/` (the search-presence skill) GET every scorecard, and
+// the view tally counts them apart from views.
 const CLI_CLIENT_TOKENS = [
   ['curl/', 'curl'],
   ['wget/', 'wget'],
@@ -78,6 +89,8 @@ const CLI_CLIENT_TOKENS = [
   ['postmanruntime/', 'PostmanRuntime'],
   ['axios/', 'axios'],
   ['anc-web-audit/', 'anc-web-audit'],
+  ['anc-sitemap-walk/', 'anc-sitemap-walk'],
+  ['search-presence/', 'search-presence'],
 ] as const satisfies TokenTable;
 
 export type AgentName =

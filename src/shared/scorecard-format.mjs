@@ -3,7 +3,8 @@
 // Cloudflare runtime).
 //
 // Single source of truth for:
-//   - Principle name + group constants (PRINCIPLE_NAMES, PRINCIPLE_GROUPS, BONUS_GROUPS)
+//   - Principle name + group constants (PRINCIPLE_NAMES, generated from the principle page
+//     titles; PRINCIPLE_GROUPS; BONUS_GROUPS)
 //   - groupToPrincipleNum derivation
 //   - topIssues extractor (FAIL > WARN, capped)
 //   - The CLI result body and markdown twin every CLI result page renders,
@@ -17,11 +18,14 @@
 // code both depend on `shared/`, never the other way around.
 
 import { escHtml } from './esc-html.ts';
+import { PRINCIPLE_NAMES } from './principle-names.gen.mjs';
 import { renderBigScore, renderResultSpine, resultFrontMatter, shortDate } from './result-spine.ts';
+import { SCORE_FLOOR_PCT } from './score-floor.ts';
 import { CANONICAL_SITE_URL } from './site-url';
 
 export { escHtml } from './esc-html.ts';
 export { bandOf, renderMeter } from './meter.ts';
+export { PRINCIPLE_NAMES };
 
 /**
  * Headline obligation tier for a principle. P1-P7 carry MUST-tier
@@ -35,18 +39,6 @@ export { bandOf, renderMeter } from './meter.ts';
 export function principleTier(n) {
   return n === 8 ? 'SHOULD' : 'MUST';
 }
-
-/** Map of principle group code → human-readable name. */
-export const PRINCIPLE_NAMES = {
-  P1: 'Non-Interactive by Default',
-  P2: 'Structured, Parseable Output',
-  P3: 'Progressive Help Discovery',
-  P4: 'Fail-Fast, Actionable Errors',
-  P5: 'Safe Retries & Mutation Boundaries',
-  P6: 'Composable, Predictable Command Structure',
-  P7: 'Bounded, High-Signal Responses',
-  P8: 'Discoverable Through Agent Skill Bundles',
-};
 
 export const PRINCIPLE_GROUPS = Object.keys(PRINCIPLE_NAMES);
 
@@ -163,10 +155,10 @@ export function formatAuditTableMarkdownLines(checks, opts = {}) {
 // and a live page stay structurally aligned.
 // -------------------------------------------------------------------
 
-// Badge eligibility floor (percent). Authoritative for the rendered
-// "badge floor is N%" copy; the cohort-band fills in src/build/badge.mjs
-// import this same constant so the floor + color bands never drift.
-export const BADGE_ELIGIBILITY_FLOOR_PCT = 70;
+// Badge eligibility floor (percent): the shared score floor, under the name
+// the badge copy, the band colors in src/build/badge.mjs, and the leaderboard
+// callout import.
+export const BADGE_ELIGIBILITY_FLOOR_PCT = SCORE_FLOOR_PCT;
 
 // Evidence prefix the CLI emits for any check suppressed by `--audit-profile`.
 // Mirrors `SUPPRESSION_EVIDENCE_PREFIX` in agentnative/src/principles/registry.rs
@@ -210,6 +202,16 @@ function suppressionCategory(check) {
   return check.evidence.slice(AUDIT_PROFILE_SUPPRESSION_PREFIX.length);
 }
 
+// Hidden from view, not from the accessibility tree: each cell keeps a
+// column header a screen reader can announce.
+const AUDIT_TABLE_HEAD = `      <thead class="visually-hidden">
+        <tr>
+          <th scope="col">Status</th>
+          <th scope="col">Check</th>
+          <th scope="col">Evidence</th>
+        </tr>
+      </thead>`;
+
 /**
  * Render an array of checks as `<tr>` rows for an audit table. Same
  * markup the static `/score/<tool>` page emits.
@@ -221,7 +223,7 @@ export function renderAuditRows(checks) {
   return checks
     .map((check) => {
       const category = suppressionCategory(check);
-      const rowClass = category ? 'audit audit--skip audit--suppressed' : `audit audit--${check.status}`;
+      const rowClass = category ? 'audit audit--skip audit--suppressed' : `audit audit--${escHtml(check.status)}`;
       const label = category ? `N/A by ${escHtml(category)}` : escHtml(statusLabel(check.status));
       const evidence = check.evidence ? escHtml(check.evidence) : '';
       return `        <tr class="${rowClass}">
@@ -409,12 +411,13 @@ ${rows.join('\n')}
 function renderEligibleEmbed(tool, scorecard, opts) {
   const pct = scorecard.badge.score_pct;
   const embedMd = scorecard.badge.embed_markdown;
-  const preview = opts.showBadgePreview
-    ? `\n  <p class="scorecard-embed__preview">Preview: <img src="/badge/${escHtml(tool.name)}.svg" alt="agent-native badge for ${escHtml(tool.name)}" /></p>`
+  const size = opts.badgePreview;
+  const preview = size
+    ? `\n  <p class="scorecard-embed__preview">Preview: <img src="/badge/${escHtml(tool.name)}.svg" alt="agent-native badge for ${escHtml(tool.name)}" width="${size.width}" height="${size.height}" /></p>`
     : '';
   return `<section class="scorecard-embed scorecard-embed--eligible">
   <h2>Embed the badge</h2>
-  <p>This score (${pct}%) clears the <a href="/badge">badge floor</a> (${BADGE_ELIGIBILITY_FLOOR_PCT}%). Copy this into your README:</p>
+  <p>This score (${escHtml(pct)}%) clears the <a href="/badge">badge floor</a> (${BADGE_ELIGIBILITY_FLOOR_PCT}%). Copy this into your README:</p>
   <pre tabindex="0"><code>${escHtml(embedMd)}</code></pre>${preview}
 </section>
 `;
@@ -427,10 +430,66 @@ function renderBelowFloorHint(pct, hasIssues) {
     : ' See the full audit results below for the gaps.';
   return `<section class="scorecard-embed scorecard-embed--below">
   <h2>Embed the badge</h2>
-  <p>The <a href="/badge">badge floor</a> is ${BADGE_ELIGIBILITY_FLOOR_PCT}%; this scorecard is at ${pct}% (${gap} point${gap === 1 ? '' : 's'} below). Once the score clears the floor, the embed snippet will appear here.${issuesPointer}</p>
+  <p>The <a href="/badge">badge floor</a> is ${BADGE_ELIGIBILITY_FLOOR_PCT}%; this scorecard is at ${escHtml(pct)}% (${gap} point${gap === 1 ? '' : 's'} below). Once the score clears the floor, the embed snippet will appear here.${issuesPointer}</p>
 </section>
 `;
 }
+
+const NPM_NAME = /^(?:@[A-Za-z0-9][A-Za-z0-9._~-]*\/)?[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+const PYPI_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const GO_MODULE = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:\/[A-Za-z0-9][A-Za-z0-9._~+-]*)+$/;
+
+// Per package manager: the shape of a bare package name and its public page.
+// A name that carries a version pin, extras, a flag, or a tap prefix fails
+// the shape, so the page links nothing rather than a guess.
+const PACKAGE_PAGES = {
+  'cargo-binstall': { name: /^[A-Za-z][A-Za-z0-9_-]*$/, url: (n) => `https://crates.io/crates/${n}` },
+  npm: { name: NPM_NAME, url: (n) => `https://www.npmjs.com/package/${n}` },
+  bun: { name: NPM_NAME, url: (n) => `https://www.npmjs.com/package/${n}` },
+  pip: { name: PYPI_NAME, url: (n) => `https://pypi.org/project/${n}/` },
+  uv: { name: PYPI_NAME, url: (n) => `https://pypi.org/project/${n}/` },
+  brew: { name: /^[a-z0-9][a-z0-9._+@-]*$/, url: (n) => `https://formulae.brew.sh/formula/${n}` },
+  go: { name: GO_MODULE, url: (n) => `https://pkg.go.dev/${n}` },
+};
+
+// `@` stays literal: it is a legal path character and the canonical npm and
+// Homebrew URLs carry it.
+const pathOf = (name) =>
+  name
+    .split('/')
+    .map((seg) => encodeURIComponent(seg).replaceAll('%40', '@'))
+    .join('/');
+
+/**
+ * The public registry page of the package a CLI was installed from, or null
+ * when the identity is not a bare package name on a supported manager.
+ *
+ * @param {{ pm?: unknown, package?: unknown } | null | undefined} install
+ * @returns {string | null}
+ */
+export function packagePageUrl(install) {
+  if (typeof install?.pm !== 'string' || typeof install.package !== 'string') return null;
+  if (!Object.hasOwn(PACKAGE_PAGES, install.pm)) return null;
+  const page = PACKAGE_PAGES[install.pm];
+  return page.name.test(install.package) ? page.url(pathOf(install.package)) : null;
+}
+
+/**
+ * The one link a scorecard prints for its tool: the repository, else the
+ * homepage, else the package page; null when the tool has none. The page and
+ * the reviewed item's `url` both read it, so the two name the same place.
+ *
+ * @param {{ repo?: string, url?: string, packageRef?: { pm: string, package: string } }} tool
+ * @returns {{ kind: 'repo' | 'source' | 'package', url: string, text: string } | null}
+ */
+export function toolLink(tool) {
+  if (tool.repo) return { kind: 'repo', url: `https://github.com/${tool.repo}`, text: tool.repo };
+  if (tool.url) return { kind: 'source', url: tool.url, text: tool.url };
+  const pageUrl = packagePageUrl(tool.packageRef);
+  return pageUrl ? { kind: 'package', url: pageUrl, text: pageUrl } : null;
+}
+
+const TOOL_LINK_LABEL = { repo: 'Repo', source: 'Source', package: 'Package' };
 
 /**
  * Build the per-tool scorecard page body HTML. One renderer for both a
@@ -448,6 +507,7 @@ function renderBelowFloorHint(pct, hasIssues) {
  *   install?: string,
  *   repo?: string,
  *   url?: string,
+ *   packageRef?: { pm: string, package: string },
  * }} tool
  * @param {object} scorecard — schema 0.5/0.6/0.7 parsed JSON
  * @param {{
@@ -457,7 +517,7 @@ function renderBelowFloorHint(pct, hasIssues) {
  *   metadata?: { tool?: object, anc?: object, run?: object, target?: object },
  *   spine?: import('./result-spine.ts').SpineInput,
  *   hideBreadcrumb?: boolean,
- *   showBadgePreview?: boolean,
+ *   badgePreview?: { width: number, height: number },
  *   ctaNoteHtml?: string,
  *   hideBadgeEmbed?: boolean,
  *   hideReproduce?: boolean,
@@ -483,27 +543,30 @@ export function buildScorecardBody(tool, scorecard, opts = {}) {
   const spine = opts.spine ?? curatedSpine(tool, meta, !opts.hideBreadcrumb);
   let html = renderResultSpine(spine);
 
-  // The brief: description, tier badge, language tag, and repo/url link
-  // are emitted only when present on the `tool` object, so the live path
-  // (no registry editorial fields) stays clean without branches in the
-  // caller.
+  // The brief: description, tier badge, language tag, and the repo, homepage,
+  // or package-page link (first one present) are emitted only when present on
+  // the `tool` object, so the live path (no registry editorial fields) stays
+  // clean without branches in the caller.
   const metaParts = [];
   if (tool.tier)
     metaParts.push(`<span class="tier-badge tier-badge--${escHtml(tool.tier)}">${escHtml(tool.tier)}</span>`);
   if (tool.language) metaParts.push(`<span>${escHtml(tool.language)}</span>`);
-  if (tool.repo) metaParts.push(`<a href="https://github.com/${escHtml(tool.repo)}">${escHtml(tool.repo)}</a>`);
-  else if (tool.url) metaParts.push(`<a href="${escHtml(tool.url)}">${escHtml(tool.url)}</a>`);
+  const link = toolLink(tool);
+  if (link) {
+    const referrer = link.kind === 'source' ? ' referrerpolicy="no-referrer-when-downgrade"' : '';
+    metaParts.push(`<a href="${escHtml(link.url)}" rel="nofollow"${referrer}>${escHtml(link.text)}</a>`);
+  }
 
   // Summary chips: MUST/SHOULD coverage, non-pass counts, audit stamp.
   const chips = [];
   const cov = scorecard.coverage_summary;
   if (cov?.must)
     chips.push(
-      `<span class="chip ${cov.must.verified === cov.must.total ? 'chip--ok' : 'chip--warn'}">MUST ${cov.must.verified} / ${cov.must.total}</span>`,
+      `<span class="chip ${cov.must.verified === cov.must.total ? 'chip--ok' : 'chip--warn'}">MUST ${escHtml(cov.must.verified)} / ${escHtml(cov.must.total)}</span>`,
     );
   if (cov?.should)
     chips.push(
-      `<span class="chip ${cov.should.verified === cov.should.total ? 'chip--ok' : 'chip--warn'}">SHOULD ${cov.should.verified} / ${cov.should.total}</span>`,
+      `<span class="chip ${cov.should.verified === cov.should.total ? 'chip--ok' : 'chip--warn'}">SHOULD ${escHtml(cov.should.verified)} / ${escHtml(cov.should.total)}</span>`,
     );
   const failCount = results.filter((r) => r.status === 'fail').length;
   const warnCount = results.filter((r) => r.status === 'warn').length;
@@ -545,6 +608,7 @@ ${metaParts.length > 0 ? `  <div class="result-brief__meta">\n    ${metaParts.jo
     html += `  <div class="audit-group">
     <h3 class="audit-group__title">${groupLink ? `<a href="${groupLink}">` : ''}${escHtml(group)}: ${escHtml(groupName)}${groupLink ? '</a>' : ''}</h3>
     <table class="audit-table">
+${AUDIT_TABLE_HEAD}
       <tbody>
 ${renderAuditRows(checks)}
       </tbody>
@@ -557,6 +621,7 @@ ${renderAuditRows(checks)}
     html += `  <div class="audit-group audit-group--bonus">
     <h3 class="audit-group__title">Code Quality</h3>
     <table class="audit-table">
+${AUDIT_TABLE_HEAD}
       <tbody>
 ${renderAuditRows(bonusChecks)}
       </tbody>
@@ -649,7 +714,7 @@ ${renderAuditRows(bonusChecks)}
  *
  * @param {object} tool
  * @param {object} scorecard
- * @param {{ version?: string | null, metadata?: object, principleScore?: { met:number,total:number }, baseUrl?: string, header?: string, footer?: string[], hideBadgeEmbed?: boolean, hideReproduce?: boolean, hideVersionRow?: boolean, links?: import('./result-spine.ts').ResultLinks, lane?: 'cli' | 'web', tier?: import('./result-spine.ts').ResultTier }} [opts]
+ * @param {{ version?: string | null, metadata?: object, principleScore?: { met:number,total:number }, baseUrl?: string, header?: string, footer?: string[], hideBadgeEmbed?: boolean, hideReproduce?: boolean, hideVersionRow?: boolean, links?: import('./result-spine.ts').ResultLinks, lane?: 'cli' | 'web', tier?: import('./result-spine.ts').ResultTier, page?: import('./twin-frontmatter.ts').TwinMeta }} [opts]
  * @returns {string} markdown
  */
 export function buildScorecardMarkdown(tool, scorecard, opts = {}) {
@@ -672,6 +737,7 @@ export function buildScorecardMarkdown(tool, scorecard, opts = {}) {
         lane: opts.lane ?? 'cli',
         tier: opts.tier ?? 'registry',
         links: opts.links,
+        page: opts.page,
       }),
     );
   }
@@ -717,11 +783,8 @@ export function buildScorecardMarkdown(tool, scorecard, opts = {}) {
   }
   lines.push('');
 
-  if (tool.repo) {
-    lines.push(`**Repo:** [${tool.repo}](https://github.com/${tool.repo})`);
-  } else if (tool.url) {
-    lines.push(`**Source:** [${tool.url}](${tool.url})`);
-  }
+  const link = toolLink(tool);
+  if (link) lines.push(`**${TOOL_LINK_LABEL[link.kind]}:** [${link.text}](${link.url})`);
   if (tool.language) lines.push(`**Language:** ${tool.language}`);
   if (!opts.hideVersionRow) lines.push(`**Version scored:** ${version || '—'}`);
   const auditDateMd = formatStartedAt(meta.run?.started_at);

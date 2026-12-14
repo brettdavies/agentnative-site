@@ -13,6 +13,7 @@
 // dist/_internal/mcp-catalog.json on disk.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { MCP_SERVER_CAPABILITIES } from '../src/shared/mcp-discovery';
 import { detectMcpFormat } from '../src/worker/accept';
 import worker, { type Env } from '../src/worker/index';
 import { extractTransportErrorCode } from '../src/worker/mcp/telemetry';
@@ -20,6 +21,8 @@ import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { withLogCapture } from './helpers/log-capture';
 import {
   legacyToolsListBatchBody,
+  MODERN_META,
+  MODERN_PROTOCOL,
   modernElementBatchBody,
   modernResourcesReadBody,
   modernResourcesReadHeaders,
@@ -32,6 +35,8 @@ import {
   toolsListHeadersClaimingVersion,
 } from './helpers/mcp-modern';
 import { parseMcpHttpBody, resetMcpTestState } from './helpers/mcp-rpc';
+import type { SentMessage } from './helpers/notify-fakes';
+import { fakeTallyNamespace } from './helpers/view-tally-state';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -86,11 +91,7 @@ const FIXTURE_WELL_KNOWN_MCP = JSON.stringify({
   protocolVersion: '2026-07-28',
   url: 'https://anc.dev/mcp',
   transport: { type: 'streamable-http', endpoint: 'https://anc.dev/mcp' },
-  capabilities: {
-    tools: { listChanged: false },
-    resources: { subscribe: false, listChanged: false },
-    prompts: { listChanged: false },
-  },
+  capabilities: MCP_SERVER_CAPABILITIES,
   authentication: { required: false, schemes: [], documentation: 'https://anc.dev/auth.md' },
 });
 
@@ -439,7 +440,7 @@ describe('GET /mcp.json — pointer alias', () => {
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
   });
 
-  test('non-GET returns 405 Allow: GET', async () => {
+  test('non-GET returns 405 Allow: GET, HEAD', async () => {
     const env = makeEnv();
     const res = await worker.fetch(
       new Request('https://anc.dev/mcp.json', { method: 'PUT' }),
@@ -447,7 +448,7 @@ describe('GET /mcp.json — pointer alias', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
   });
 
   test('redirects even when MCP_ENABLED is off (descriptor bypasses kill switch)', async () => {
@@ -473,7 +474,7 @@ describe('GET /.well-known/mcp — pointer alias', () => {
     expect(res.headers.get('location')).toBe('https://anc-staging.dev/.well-known/mcp/server-card.json');
   });
 
-  test('non-GET returns 405 Allow: GET', async () => {
+  test('non-GET returns 405 Allow: GET, HEAD', async () => {
     const env = makeEnv();
     const res = await worker.fetch(
       new Request('https://anc.dev/.well-known/mcp', { method: 'PUT' }),
@@ -481,7 +482,7 @@ describe('GET /.well-known/mcp — pointer alias', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('GET, HEAD');
   });
 });
 
@@ -608,6 +609,25 @@ describe('POST /mcp — mcp.request telemetry fires after the gate decision', ()
     expect(payload.outcome).toBe('rate_limited');
     expect(payload.error_code).toBe(-32099);
   });
+
+  test('the rate_limited line names the method and tool the request carries', async () => {
+    const cases: Array<{ body: object; method: string; name: string | null }> = [
+      { body: initBody(), method: 'initialize', name: null },
+      { body: { jsonrpc: '2.0', id: 2, method: 'tools/list' }, method: 'tools/list', name: null },
+      {
+        body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_scorecard', arguments: {} } },
+        method: 'tools/call',
+        name: 'get_scorecard',
+      },
+    ];
+    for (const { body, method, name } of cases) {
+      const limiter: RateStub = { calls: 0, shouldSucceed: false };
+      const env = makeEnv({ limiter });
+      const { lines } = await captureMcpRequestLogs(() => postMcp(env, 'application/json', body));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ era: 'legacy', outcome: 'rate_limited', method, name });
+    }
+  });
 });
 
 describe('POST /mcp — response_format records the served format', () => {
@@ -704,6 +724,98 @@ describe('POST /mcp — response_format records the served format', () => {
     expect(lines.length).toBe(1);
     expect((lines[0] as { outcome?: string }).outcome).toBe('rate_limited');
     expect(formatOf(lines)).toBe('json');
+  });
+});
+
+describe('POST /mcp — subscriptions/listen', () => {
+  const LISTEN_HEADERS = { 'MCP-Protocol-Version': MODERN_PROTOCOL, 'Mcp-Method': 'subscriptions/listen' };
+
+  function listenBody(params: object) {
+    return { jsonrpc: '2.0', id: 'listen:1', method: 'subscriptions/listen', params: { ...params, ...MODERN_META } };
+  }
+
+  // A dispatch or a read that waits on a stream the server holds open never
+  // settles. The race turns that hang into a failure with a readable message.
+  function settlesPromptly<T>(pending: Promise<T>): Promise<T> {
+    return Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error('POST /mcp did not answer within 2 s')), 2_000);
+      }),
+    ]);
+  }
+
+  for (const accept of ['application/json, text/event-stream', 'text/event-stream']) {
+    test(`Accept: ${accept} gets an empty acknowledgement and a stream that ends`, async () => {
+      const env = makeEnv();
+      const { result: res, lines } = await captureMcpRequestLogs(() =>
+        settlesPromptly(
+          postMcpHeaders(env, listenBody({ notifications: { toolsListChanged: true } }), {
+            ...LISTEN_HEADERS,
+            accept,
+          }),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type') ?? '').toContain('text/event-stream');
+      expect(res.headers.get('cache-control') ?? '').toContain('no-store');
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+      const decoder = new TextDecoder();
+      let streamed = '';
+      try {
+        for (;;) {
+          const { value, done } = await settlesPromptly(reader.read());
+          if (done) break;
+          streamed += decoder.decode(value, { stream: true });
+        }
+      } finally {
+        await reader.cancel();
+      }
+      expect(streamed).toContain('notifications/subscriptions/acknowledged');
+      expect(streamed).toContain('"notifications":{}');
+
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({
+        method: 'subscriptions/listen',
+        response_format: 'sse',
+        outcome: 'ok',
+        error_code: null,
+      });
+    });
+  }
+
+  test('a legacy call that streams is logged with the duration of the whole call', async () => {
+    const env = makeEnv();
+    const assets = env.ASSETS;
+    env.ASSETS = {
+      async fetch(req: Request) {
+        if (new URL(req.url).pathname !== '/_internal/mcp-catalog.json') {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        return assets.fetch(req);
+      },
+    } as unknown as Fetcher;
+    const { result: res, lines } = await captureMcpRequestLogs(() =>
+      postMcp(env, 'text/event-stream', {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'get_scorecard', arguments: { slug: 'curl' } },
+      }),
+    );
+    expect(res.headers.get('content-type') ?? '').toContain('text/event-stream');
+    expect(lines[0]).toMatchObject({ era: 'legacy', response_format: 'sse', outcome: 'ok', ms_bucket: '200-1000' });
+  });
+
+  test('a refused listen answers JSON and logs its error code', async () => {
+    const env = makeEnv();
+    const { result: res, lines } = await captureMcpRequestLogs(() =>
+      postMcpHeaders(env, listenBody({}), { ...LISTEN_HEADERS, accept: 'application/json, text/event-stream' }),
+    );
+    expect(res.headers.get('content-type') ?? '').toContain('application/json');
+    expect(lines[0]).toMatchObject({ outcome: 'error', error_code: -32602, response_format: 'json' });
   });
 });
 
@@ -1156,5 +1268,117 @@ describe('asset-first invariant preserved', () => {
       {} as ExecutionContext,
     );
     expect(res.status).toBe(404);
+  });
+});
+
+// The tool suites enter the caller context themselves, so only a request
+// through the Worker's own fetch shows that the dispatch supplies it.
+describe('POST /mcp: the audit email names the caller the dispatch saw', () => {
+  function auditEnv() {
+    const sent: SentMessage[] = [];
+    const base = makeEnv();
+    const kv = new Map<string, string>();
+    const env = {
+      ...base,
+      ASSETS: {
+        fetch(request: Request) {
+          const path = new URL(request.url).pathname;
+          if (path === '/registry-index.json') {
+            return Promise.resolve(Response.json({ by_slug: {}, by_owner_repo: {} }));
+          }
+          if (path === '/discovery-hints-index.json') return Promise.resolve(Response.json({ by_owner_repo: {} }));
+          return base.ASSETS.fetch(request);
+        },
+      },
+      SCORE: {
+        idFromName: () => ({ name: 'stub' }),
+        get: () => ({
+          fetch: async () => Response.json({ scorecard: { tool: { binary: 'newcli' } }, anc_version: ANC_VERSION }),
+        }),
+      },
+      SCORE_CACHE: { get: async () => null },
+      SCORE_KV: {
+        get: async (key: string) => kv.get(key) ?? null,
+        put: async (key: string, value: string) => void kv.set(key, value),
+        delete: async (key: string) => void kv.delete(key),
+      },
+      TELEMETRY_ENVIRONMENT: 'production',
+      VIEW_TALLY: fakeTallyNamespace(),
+      EMAIL: {
+        async send(message: SentMessage) {
+          sent.push(message);
+        },
+      },
+    } as unknown as Env;
+    return { env, sent };
+  }
+
+  async function scoreCli(env: Env, body: unknown, headers: Record<string, string>) {
+    const queued: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (task: Promise<unknown>) => void queued.push(task),
+      passThroughOnException() {},
+    } as unknown as ExecutionContext;
+    const { result } = await withLogCapture(async () => {
+      const res = await worker.fetch(
+        new Request('https://anc.dev/mcp', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+            host: 'anc.dev',
+            'cf-connecting-ip': '198.51.100.7',
+            'user-agent': 'curl/8.5.0',
+            ...headers,
+          },
+          body: JSON.stringify(body),
+        }),
+        env,
+        ctx,
+      );
+      const parsed = await readMcpJson(res);
+      for (let i = 0; i < queued.length; i++) await queued[i];
+      return parsed;
+    });
+    return JSON.parse(result.result?.content?.[0]?.text ?? 'null') as { source?: string } | null;
+  }
+
+  const ARGS = { install: 'npm install -g newcli' };
+  const modernAs = (client: string) => modernToolCallBodyWithClientName('score_cli', ARGS, client);
+
+  test('a run declared as claude-code sends one email naming it and the derived client', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(env, modernAs('claude-code'), modernToolCallHeaders('score_cli'));
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\ndeclared client: "claude-code"\n');
+  });
+
+  test('a run declared as the release smoke sends nothing', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(env, modernAs('anc-mcp-smoke'), modernToolCallHeaders('score_cli'));
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toEqual([]);
+  });
+
+  // The release smoke's live call: a legacy tools/call with clientInfo in params.
+  test('a legacy tools/call carrying params.clientInfo runs as usual and sends nothing', async () => {
+    const { env, sent } = auditEnv();
+    const answer = await scoreCli(
+      env,
+      {
+        jsonrpc: '2.0',
+        id: 30,
+        method: 'tools/call',
+        params: {
+          name: 'score_cli',
+          clientInfo: { name: 'anc-mcp-smoke', version: '0' },
+          arguments: { ...ARGS, bypass_cache: false },
+        },
+      },
+      {},
+    );
+    expect(answer?.source).toBe('fresh-audit');
+    expect(sent).toEqual([]);
   });
 });

@@ -22,12 +22,12 @@ The scope for v0 is decided and lives in:
   relevant `p<n>-*.md` spec file first. Do not edit the spec to match the site; propagate in the other direction,
   deliberately.
 - `src/data/spec/`: vendored snapshot of `brettdavies/agentnative` (the canonical spec repo) at a pinned tag. Contains
-  `VERSION` (the spec version this snapshot is at; exported as `SPEC_VERSION` from `src/build/util.mjs`, reference /
-  diff target only, NOT used for any user-visible surface), `CHANGELOG.md`, and `principles/p*-*.md` (machine-readable
-  frontmatter, diff target only, NOT consumed by site rendering). Refreshed via `scripts/sync-spec.sh` (remote-first;
-  auto-picks the latest v* tag). The site copy in `content/principles/` and the vendored spec at
-  `src/data/spec/principles/` coexist intentionally, because they serve different audiences (humans vs machines) and
-  their reconciliation is a deliberate editorial act, not a derivation.
+  `VERSION` (the spec version this snapshot is at; exported as `SPEC_VERSION` from `src/build/util.mjs`, a reference /
+  diff target rendered on no page, and a data field on `/api/score` and `/api/web-audit/version`), `CHANGELOG.md`, and
+  `principles/p*-*.md` (machine-readable frontmatter, diff target only, NOT consumed by site rendering). Refreshed via
+  `scripts/sync-spec.sh` (remote-first; auto-picks the latest v* tag). The site copy in `content/principles/` and the
+  vendored spec at `src/data/spec/principles/` coexist intentionally, because they serve different audiences (humans vs
+  machines) and their reconciliation is a deliberate editorial act, not a derivation.
 - `content/principles/VERSION`: the spec version the site's PROSE has been **reconciled to**. Exported as
   `SITE_SPEC_VERSION` from `src/build/util.mjs` and rendered in the site footer. Bumped MANUALLY by the contributor who
   reconciles `content/principles/p*-*.md` after a `sync-spec.sh` run, because bumping before reconciliation lies to
@@ -54,11 +54,20 @@ anchors, and semantic HTML. Keep this framing in every decision.
 - `/install`: human-facing install page for the `agentnative` CLI itself (HTML + markdown twin only, no JSON manifest;
   `brew`, `cargo`, and platform archives, sourced from `content/install.md`)
 - `/about`: attribution, versioning, credits (subtle: the site does not lead with Brett's name)
-- `/skill`: human-facing install page for the `agent-native-cli` skill bundle (rendered HTML; mixed-register prose +
-  per-host clone commands)
-- `/skill.json`: canonical machine-primary skill manifest. Same data, agent-readable. `Content-Type: application/json`,
-  `X-Robots-Tag: noindex`. Both `/skill` and `/skill.json` derive from `src/data/skill/skill.json` at build time; full
-  surface contract in `DESIGN.md` §3.9
+- `/skill`: human-facing install page for the `agent-native-cli` skill (rendered HTML; mixed-register prose +
+  `anc skill install <host>`, a manual download-and-verify install, and the `npx skills add` line)
+- `/skill.json`: canonical machine-primary skill record. Same data, agent-readable. `Content-Type: application/json`,
+  `X-Robots-Tag: noindex`. `/skill`, `/skill.json`, the agent-skills index entry, and the archive derive from one
+  record, built from `skill/agent-native-cli/` (the skill's files, in this repo) and `src/data/skill/skill.json` (its
+  stable fields); full surface contract in `DESIGN.md` §3.9
+- `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz` and
+  `/.well-known/agent-skills/agent-native-cli/VERSION`: the hosted package (a deterministic archive, its digest in the
+  record) and the one-line version pointer the skill's `bin/check-update` reads. A PR that changes the package bumps
+  `skill/agent-native-cli/VERSION`; `RELEASES.md` § Skill releases holds the contract
+- `/api/web-audit/version`: JSON signal (GET and HEAD) a client with a vendored web-audit contract compares against:
+  `spec_version`, `registry_fingerprint` (the 12-character prefix scorecards record), `contract_fingerprint` (the
+  vendoring contract's `build/FINGERPRINT`, which moves with anything the CLI mirrors except prose),
+  `web_schema_version`. Fixed for a given Worker version; HIT-1d, `X-Robots-Tag: noindex`, no `.md` twin
 - `content/*.md`: markdown source of truth for every page (principle files, check, about, index)
 - Cloudflare Worker: routes requests. `.md` suffix OR `Accept: text/markdown` returns raw markdown source; otherwise
   returns HTML rendered from the same markdown via CommonMark
@@ -70,9 +79,9 @@ anchors, and semantic HTML. Keep this framing in every decision.
   `tests/content-no-form-widgets.test.ts` and the `scripts/hooks/pre-commit` widget guard.
 - `/llms.txt`, `/llms-full.txt`: llmstxt.org convention (summary index + full concatenated spec)
 - `/mcp`: streamable HTTP Model Context Protocol server. Client skill in [`content/mcp-skill.md`](content/mcp-skill.md);
-  SEP-2127 server card at `/mcp/server-card`, listed in `/.well-known/ai-catalog.json`; superseded SEP-1649 card at
-  `/.well-known/mcp/server-card.json` (legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`); HTML +
-  `.md` twin at `/mcp-skill`
+  SEP-2127 server card at `/mcp/server-card`, listed in the ARD manifest at `/.well-known/ard.json`; superseded SEP-1649
+  card at `/.well-known/mcp/server-card.json` (legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`);
+  HTML + `.md` twin at `/mcp-skill`
 - `/sitemap.xml`, `/robots.txt`: hygiene
 - `public/og-image.png`: 1200x630 designed social preview
 
@@ -94,41 +103,62 @@ per-lane error-code table with the producing layer and delivery for each code, t
 envelope, cache-hint scope, and the GET posture. Read it before changing anything on the wire or bumping the revision.
 
 **Discovery siblings.** `/mcp/server-card` (SEP-2127 server card, the card of record, served as
-`application/mcp-server-card+json`), `/.well-known/ai-catalog.json` (AI catalog with one entry of type
-`application/mcp-server-card+json` pointing at that card), `/.well-known/mcp/server-card.json` (SEP-1649 card,
-superseded by the SEP-2127 card and still served with the `protocolVersion` and `mcp_endpoint` the MCP smoke reads;
-legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`), `/.well-known/ai.txt` (`Programmatic-API`
-declaration), `/.well-known/security.txt` (RFC 9116 contact), `/llms.txt` (Programmatic access section). The SEP-2127
-card's `websiteUrl` is the client-skill page; the SEP-1649 card's `documentation` field is the client skill's
-server-cards section; `initialize.instructions` carries the client-skill pointer plus a session-time summary. The card,
-the catalog, and the SEP-1649 card are built from seeds and origin-rewritten at serve time, so staging hands out staging
-URLs; the card's `name` (`dev.anc/anc`) and the catalog entry's `identifier` (`urn:air:anc.dev:mcp:anc`) name the
-server, not the deployment, and stay fixed. The root `Link` header, the `<head>` of every page the shell renders, the
-`<noscript>` entry list, `/llms.txt`, the `/.well-known/api-catalog` linkset, `/auth.md`, and the WebMCP
-`get_mcp_endpoint` answer all render the three documents from one list, `MCP_DISCOVERY_DOCUMENTS` in
-`src/shared/mcp-discovery.ts`, SEP-1649 card first. Both cards carry RFC 8631 `rel="service-desc"`, since neither card
-spec defines a relation; the catalog carries `rel="ai-catalog"`, the relation the AI Catalog spec defines. A new
-discovery document goes into that list, not into each surface.
+`application/mcp-server-card+json`), `/.well-known/ard.json` (ARD v0.91 manifest, served as
+`application/ai-catalog+json`, the media type ARD names for a manifest of entries, with one entry of type
+`application/mcp-server-card+json` pointing at that card, a `displayName`, and the `representativeQueries` a registry
+indexes; ARD's predecessor path `/.well-known/ai-catalog.json` 301s to it), `/.well-known/mcp/server-card.json`
+(SEP-1649 card, superseded by the SEP-2127 card and still served with the `protocolVersion` and `mcp_endpoint` the MCP
+smoke reads; legacy aliases `/.well-known/mcp`, `/mcp.json`, `/.well-known/mcp.json`), `/.well-known/ai.txt`
+(`Programmatic-API` declaration), `/.well-known/security.txt` (RFC 9116 contact), `/llms.txt` (Programmatic access
+section). The SEP-2127 card's `websiteUrl` is the client-skill page; the SEP-1649 card's `documentation` field is the
+client skill's server-cards section; `initialize.instructions` carries the client-skill pointer plus a session-time
+summary. `server/discover` carries the same instructions; the instructions and every tool description stay within the
+limits recorded in `src/worker/mcp/client-limits.ts`, which `tests/mcp-client-limits.test.ts` enforces, and those
+records are refreshed on each `SPEC_REVISION` bump. The handshake's `serverInfo` (the legacy `initialize` result, and
+every modern result's `_meta["io.modelcontextprotocol/serverInfo"]`) and the SEP-2127 card take `title`, `description`,
+`websiteUrl`, and `icons` from `mcpServerMetadata` in `src/shared/mcp-discovery.ts`, so the two never disagree; the card
+schema caps `title` and `description` at 100 characters. The ARD entry's `displayName` and `description` are the same
+title and description, and its `representativeQueries` are `MCP_SERVER_REPRESENTATIVE_QUERIES` in that module; the
+manifest validates against the vendored ARD schema (`src/data/web-audit/ard-entry.schema.json`, synced by
+`scripts/sync-ard-schema.sh`). The card, the manifest, and the SEP-1649 card are built from seeds and origin-rewritten
+at serve time, so staging hands out staging URLs; the card's `name` (`dev.anc/anc`) and the ARD entry's `identifier`
+(`urn:air:anc.dev:mcp:anc`) name the server, not the deployment, and stay fixed. The root `Link` header, the `<head>` of
+every page the shell renders, the `<noscript>` entry list, `/llms.txt`, the `/.well-known/api-catalog` linkset,
+`/auth.md`, and the WebMCP `get_mcp_endpoint` answer all render the three documents from one list,
+`MCP_DISCOVERY_DOCUMENTS` in `src/shared/mcp-discovery.ts`, SEP-1649 card first. Both cards carry RFC 8631
+`rel="service-desc"`, since neither card spec defines a relation; the manifest carries `rel="ard"`, the relation ARD
+v0.91 §5.1 defines. A new discovery document goes into that list, not into each surface.
 
-**Thirteen tools, five resources.** Tools cover five surfaces:
+**Fourteen tools, five resources.** Tools cover five surfaces:
 
 - Registry: `list_tools`, `get_tool`, `search_tools`
 - Principles: `list_principles`, `get_principle`
 - Spec: `list_spec_sections`, `get_spec_section`
 - Scorecards: `get_scorecard` (cache read), `score_cli` (cache-miss audit)
-- Web audits: `get_website_audit` (cache read), `audit_website` (fresh audit), `list_website_audits` (curated web
-  board), `get_web_remediation` (per-check fix)
+- Web audits: `get_website_audit` (cache read), `audit_website` (fresh audit, never changes a listing),
+  `list_website_audits` (curated web board), `set_website_public_listing` (the one listing write, no audit),
+  `get_web_remediation` (per-check fix)
 
 Resources: `anc://registry` (concrete) plus four templates `anc://tool/{slug}`, `anc://principle/{n}`,
 `anc://spec/{section}`, `anc://scorecard/{binary}`.
+
+**One contract for every tool.** `tests/mcp-tool-contract.test.ts` reads the served `tools/list` in the PR gate and
+holds each tool to the same rules, so a new tool is covered without touching it: all four behavior hints as booleans, a
+strict input (`additionalProperties: false`, with an undeclared argument refused as `isError: true` before the handler
+runs), a description on every input property, a name the 2026-07-28 spec allows, a byte budget on the `tools` array, a
+mention in `content/mcp-skill.md`, and an `outputSchema` unless the tool is on the test's pending list. A new tool
+registers its input with `z.strictObject` and records its hints in `EXPECTED_TOOL_ANNOTATIONS`
+(`tests/helpers/mcp-tools.ts`).
 
 **Five rate limits, two cost profiles.** `MCP_LIMITER` gates every `POST /mcp` at 60 requests per 60 seconds per IP and
 falls back to a shared `anon` bucket on missing `cf-connecting-ip`. `MCP_AUDIT_LIMITER` gates `score_cli` cache-miss
 audits only, at 5 fresh audits per 60 minutes per IP, with **no anon fallback**. `audit_website` fresh audits key
 `WEB_AUDIT_LIMITER_IP` (30 per 60 seconds per IP burst, no anon fallback) plus a shared 30-per-hour-per-IP ceiling;
-missing IP returns `-32099` rather than consuming a shared bucket, because the audit cost is non-trivial. The browser
-path reaches the same hourly counter through `POST /api/score`, gated on a session rather than an IP: a Turnstile solve
-mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10 audits per session per 60 seconds keyed
+missing IP returns `-32099` rather than consuming a shared bucket, because the audit cost is non-trivial. A listing
+change through `set_website_public_listing` draws the same burst and hourly units, then one unit of the per-domain flip
+budget (5 per hour per domain across all callers); a value already stored, a curated site, and a miss take none. The
+browser path reaches the same hourly counter through `POST /api/score`, gated on a session rather than an IP: a
+Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10 audits per session per 60 seconds keyed
 `<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP fallback. The hourly window is enforced in two
 layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so the binding holds the per-60-seconds burst floor
 and an application-side KV-backed per-hour window in `SCORE_KV` (`mcp_audit:<ip>:<hour_bucket>` /
@@ -160,8 +190,9 @@ config and there is no `env.production` block. Per-flag shapes, flip verbs, and 
   `next_tool: get_scorecard` redirect; the read tier stays alive.
 - `MCP_LEGACY_ENABLED`: gates the legacy lane only. Falsy returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`)
   at the shell before the SDK handles legacy `initialize` / stateless legacy calls; modern SEP-2243 requests stay live.
-- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane). Falsy returns
-  `audited: false` with a disabled message; `get_website_audit` still serves cached web scorecards.
+- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane) and listing changes
+  (`set_website_public_listing`). Falsy returns `audited: false` with a disabled message, or `changed: false` with
+  `disabled: true` for a listing change; `get_website_audit` still serves cached web scorecards.
 - `WEB_AUDIT_FOLLOW_ENABLED`: gates following the hosts a site declares (its MCP server, its API host) on every web
   audit: the endpoint's web lane, `audit_website`, and the rescore. Falsy keeps audits running on the site's own origin;
   the stored scorecard records `follow_declarations: false` and rows that need a declared host read `n_a` with reason
@@ -231,9 +262,9 @@ its messages after 60 s, then 120 s, up to 300 s; the sixth refusal acknowledges
 **Diagnostic headers.** Every card PNG response carries `x-anc-card` (`drawn`, `stored`, or `fallback` when the render
 Worker could not draw and the site-wide card was served) and, for a drawn or stored card, `x-anc-card-logo` (`homepage`,
 `brand`, `stored`, `tile`). A scorecard page carries `x-anc-clip`: `present`, `off`, the job's state (`queued`,
-`rendering`, `failed`), `none` when no job holds the card, or `unknown` when the job did not answer within 250 ms; a live
-or failed job adds `x-anc-clip-run`, the run id its `og.render` log records carry. Read both from a `?v=` fetch, which
-is served uncached.
+`rendering`, `failed`), `none` when no job holds the card, or `unknown` when the job did not answer within 250 ms; a
+live or failed job adds `x-anc-clip-run`, the run id its `og.render` log records carry. Read both from a `?v=` fetch,
+which is served uncached.
 
 **Commands.**
 
@@ -360,6 +391,16 @@ staging Worker and bypass the local build.
 gitignored, so the file is yours alone and never reaches a deploy. Same shape for `MCP_LIVE_SCORING_ENABLED` when
 exercising `score_cli`.
 
+**Local CLI audits need `CAP_SYS_ADMIN`.** `anc --version` and the audit run under `unshare --net`, which Docker's
+default capabilities refuse, so an audit through `bun run dev` fails closed with `anc_version_unreadable` naming the
+refused namespace. Cloudflare's default scheduling policy grants the capability; the `durable_object` policy does not
+(`tests/wrangler-config.test.ts`).
+
+**The skill package's URLs follow `PUBLIC_BASE_URL`.** `bun run dev` builds without it, so the local `/skill`,
+`/skill.json`, and agent-skills index name `https://anc.dev` for the archive, and the manual install and the
+`npx skills add` line fetch production's. To install the skill from the local Worker, run
+`PUBLIC_BASE_URL=http://localhost:8787 bun run dev`.
+
 **The video binding has no local simulation.** `--local` turns remote bindings off, so a local render cannot call the
 Media binding. Set `OG_VIDEO_ENABLED="true"` in the site's `.dev.vars.staging` and `LOCAL_MEDIA_STANDIN="true"` in the
 render Worker's `src/og-render/.dev.vars.staging`, and each render stores the committed sample clip
@@ -449,6 +490,9 @@ engine against a public URL) and for operating the web-board rescore (weekly cro
   asserts against whatever the *previous* checkout left in `dist/` and fails with output that reads exactly like a
   content regression, when the actual cause is a stale build artifact. `ci.yml` already encodes the correct order (lint
   · build · test); mirror it locally.
+- **A changed `<title>` or meta description needs the record rewritten.** `src/data/head-dates.json` holds the day each
+  built page's pair last changed (`DESIGN.md` §4.14). A change that rewords one, or adds a page, fails `bun test` until
+  `bun run head-dates` rewrites the record; commit it with the change.
 - **Assert against the representation you actually received.** Every `/score/<target>` and content page serves an HTML
   page and a markdown twin from one URL, chosen by `Accept`. `curl` sends `Accept: */*` and resolves to the twin, so
   grepping a bare `curl` response for HTML markers (`data-web-audit-context`, `class="web-check"`, a `<time>` element)
@@ -460,11 +504,24 @@ engine against a public URL) and for operating the web-board rescore (weekly cro
   never run `playwright install` locally (the node extractor deadlocks on that kernel). This repo exact-pins
   `@playwright/test` (see `package.json`) to the dotfiles-canonical version so the resolved browser revisions match
   what's provisioned; bump it in dotfiles first. CI runners install their own browsers.
+- **Live e2e runs carry the Access cookie, never the service token.** A Playwright run against a deployed Worker
+  authenticates once in global setup (`tests/e2e/access-session.ts`): one request that refuses redirects spends the
+  service token, and every context starts from the `CF_Authorization` cookie Access answers with. A header reaches every
+  third-party script a page loads and every host a redirect names; a cookie stays on the host that set it. Setup sends
+  the token only to the staging Worker over https, or to loopback for a fixture. No spec or config may set
+  `extraHTTPHeaders` or name the service-token headers (`tests/e2e-credential-guard.test.ts`). A run holding the token
+  records no traces and writes no HTML or JSON report, because Playwright writes request headers into all of them and
+  this repo's Actions artifacts are public; a local debug run can pass `--trace on`. Access issues the cookie only while
+  strict service token authentication is off for the Zero Trust organization: turning it on stops every live run at
+  setup with `access-cookie-not-issued`, so change the session module in the same step.
 - `deploy.yml`: publishes to the `*.workers.dev` staging on every push to `main`.
 - `guard-main-docs.yml`: blocks `docs/plans/`, `docs/solutions/`, `docs/brainstorms/` from reaching main.
 - `guard-release-branch.yml`: rejects PRs to main whose head isn't `release/*`.
 - `guard-main-provenance.yml`: requires every non-exempt commit in a PR to main to carry a `(#N)` PR reference; skipped
   for `release/*` heads.
+- `web-audit-cli-parity.yml`: on a PR that changes `src/data/web-audit/contract/**`, builds CLI `dev` against the PR's
+  contract and reports the conformance scenarios where the CLI would diverge, in a job summary and one PR comment.
+  Informational and in no ruleset; only a run the contract cannot explain goes red.
 
 ## Tool-site sequencing (do not violate)
 

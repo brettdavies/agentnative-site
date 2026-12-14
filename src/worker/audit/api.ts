@@ -59,7 +59,6 @@ import {
   auditError,
   auditErrorFor,
   CTA_RETRY,
-  completeEvent,
   isTerminalEvent,
 } from '../../shared/audit-events';
 import {
@@ -80,20 +79,24 @@ import {
   readWebTier,
   runWebAuditStream,
   type WebCoreEnv,
-  type WebTarget,
   webEnvelope,
 } from '../audit-web/core';
 import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge';
 import { localTargetRefusal } from '../audit-web/local-target';
 import type { WebSiteType } from '../audit-web/registry';
+import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
+import { CliCacheUnavailableError } from '../score/cache';
 import {
+  branchResultTarget,
   type CliCoreEnv,
   type CliIndexes,
+  type CliTier,
   type CliValidated,
   isBranchScoped,
   loadCliIndexes,
   readCliTier,
   runCliAudit,
+  terminalEventOf,
   validateCliInput,
 } from '../score/core';
 import { CTA, type ScoreError, toAuditError } from '../score/response-shape';
@@ -107,7 +110,9 @@ import {
   type ScoreTierTelemetry,
 } from '../score/telemetry';
 import { AUDITOR_URL, SITE_SPEC_VERSION, SPEC_VERSION } from '../spec-version.gen';
+import { classifyClient } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
+import { countCachedAnswer, type TallyEnv } from '../telemetry/view-tally';
 import { type Admission, type AdmitDeps, type AdmitEnv, admitTransact, clientIpKey } from './admit';
 import {
   attachJob,
@@ -119,8 +124,9 @@ import {
   RELAY_DEADLINE_SECONDS,
   readInFlight,
 } from './inflight';
+import { queueAuditNotice } from './notice';
 
-export type AuditApiEnv = AdmitEnv & CliCoreEnv & WebCoreEnv & InFlightEnv & Partial<ScoreTelemetryEnv>;
+export type AuditApiEnv = AdmitEnv & CliCoreEnv & WebCoreEnv & InFlightEnv & TallyEnv & Partial<ScoreTelemetryEnv>;
 
 export type AuditApiDeps = AdmitDeps & {
   /** Injected probe fetch for the website engine in tests. */
@@ -140,6 +146,9 @@ export function isAuditApiPath(pathname: string): boolean {
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
 const CTA_INPUT = 'Enter a CLI tool, a GitHub repository, or a website.';
+// Kept equal by hand to the result route's Retry-After and the MCP tools'
+// "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
+const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
 
 type ParsedBody = {
   target: string;
@@ -277,6 +286,14 @@ function emitCliTerminal(env: AuditApiEnv, row: RequestRow, startedMs: number): 
   }
 }
 
+// A registry or cache answer starts no run and sends no notice; the daily
+// digest reports how many there were.
+function countStoredAnswer(env: AuditApiEnv, ctx: ExecutionContext, row: RequestRow): void {
+  const stored = row.tier === 'registry' || row.tier === 'cache';
+  const served = row.outcome === 'hit' || row.outcome === 'hit_disabled';
+  if (row.lane && stored && served) countCachedAnswer(env, ctx, row.lane, 'form');
+}
+
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
@@ -292,6 +309,7 @@ export async function handleAuditApi(
   try {
     const response = await handle(request, env, ctx, deps, row, started);
     row.status = response.status;
+    countStoredAnswer(env, ctx, row);
     return response;
   } finally {
     if (!row.deferred) {
@@ -409,6 +427,7 @@ async function attach(
     return inProgressResponse(flag, cookie);
   }
   row.outcome = 'attach';
+  countCachedAnswer(env, common.ctx, lane, 'form');
   return relay(common, { lane, target: input, events, flags: null, job: null }, cookie);
 }
 
@@ -458,9 +477,10 @@ async function handleWeb(
         auditErrorFor('invalid_target', { cta: CTA_INPUT, details: prepared.reason }),
     );
   }
-  const target = prepared.target;
-  if (!parsed.followDeclarations) return handleTransientWeb(common, classified.target, target);
-  const tier = await readWebTier(env, target, parsed.publicListing);
+  const resolution = await resolveWebTarget(env, prepared.target, 'tolerant');
+  const { target } = resolution;
+  if (!parsed.followDeclarations) return handleTransientWeb(common, classified.target, resolution);
+  const tier = await readWebTier(env, target, parsed.publicListing, resolution.stored);
 
   if (tier.kind === 'serve') {
     row.tier = 'cache';
@@ -471,7 +491,7 @@ async function handleWeb(
   // An explicit listing choice is its own request: attaching would answer it
   // with a run that carries someone else's listing decision, and the opt-in
   // the caller asked for would never be written.
-  const inFlight = parsed.publicListing === undefined ? await readInFlight(env, 'web', classified.target) : null;
+  const inFlight = parsed.publicListing === undefined ? await readInFlight(env, 'web', target.host) : null;
   if (inFlight) {
     return attach(common, 'web', classified.target, inFlight);
   }
@@ -494,7 +514,7 @@ async function handleWeb(
   common.admitted = true;
 
   if (tier.kind === 'patch') {
-    const outcome = await patchWebListing(env, target, tier);
+    const outcome = await patchWebListing(env, target, tier.write.value);
     if (!outcome.ok) {
       row.outcome = `error_${outcome.reason}`;
       const status = outcome.reason === 'flip_rate_limited' ? 429 : 500;
@@ -520,7 +540,7 @@ async function handleWeb(
   const listing = tier.listing;
 
   const startedAt = new Date().toISOString();
-  const job = await claimJob(env, 'web', classified.target, startedAt);
+  const job = await claimJob(env, 'web', target.host, startedAt);
   if (job.kind === 'running' && parsed.publicListing === undefined) {
     return attach(common, 'web', classified.target, { started_at: job.started_at, job: job.name }, cookie);
   }
@@ -531,8 +551,10 @@ async function handleWeb(
   const events = runWebAuditStream({
     env,
     target,
+    requested: resolution.requested,
     siteType: parsed.siteType,
     listing,
+    explicitListing: parsed.publicListing,
     followDeclarations: true,
     origin,
     probeFetch: common.deps.probeFetch,
@@ -547,9 +569,10 @@ async function handleWeb(
 // followed request could join, and with audits disabled it gets the
 // disabled error rather than the stored result. It writes nothing, so it may
 // not change the listing either; it carries the stored choice.
-async function handleTransientWeb(common: Common, input: string, target: WebTarget): Promise<Response> {
+async function handleTransientWeb(common: Common, input: string, resolution: WebResolution): Promise<Response> {
   const { env, row, parsed, origin } = common;
-  const listing = await readStandingListing(env, target);
+  const { target } = resolution;
+  const listing = await readStandingListing(env, target, resolution.stored);
   if (parsed.publicListing !== undefined && parsed.publicListing !== listing) {
     row.outcome = 'error_listing_requires_follow';
     return errorResponse(
@@ -571,6 +594,7 @@ async function handleTransientWeb(common: Common, input: string, target: WebTarg
   const events = runWebAuditStream({
     env,
     target,
+    requested: resolution.requested,
     siteType: parsed.siteType,
     listing,
     followDeclarations: false,
@@ -605,7 +629,20 @@ async function handleCli(
   // is always consulted, so a curated tool never runs the sandbox.
   const skipCache = common.skipCache || parsed.refresh;
   cli.cache_pre_attempted = !branch && !skipCache;
-  const tier = await readCliTier(env, validated, indexes, { origin, skipCache });
+  let tier: CliTier;
+  try {
+    tier = await readCliTier(env, validated, indexes, { origin, skipCache });
+  } catch (err) {
+    if (!(err instanceof CliCacheUnavailableError)) throw err;
+    // A stored record that could not be read is answered as unreadable, never
+    // as a miss: a miss would go on to a metered audit of a tool already stored.
+    row.outcome = 'error_cache_unavailable';
+    cli.tier = row.outcome;
+    return errorResponse(
+      statusForCode('cache_unavailable'),
+      auditErrorFor('cache_unavailable', { cta: CTA_RETRY, retry_after: CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS }),
+    );
+  }
 
   if (tier.kind === 'registry') {
     row.tier = 'registry';
@@ -657,11 +694,8 @@ async function handleCli(
   row.tier = 'live';
   const writer = job.kind === 'claimed' ? job.writer : null;
   const flags = new InFlightFlags(env, 'cli', startedAt, writer?.name ?? null, job.kind !== 'running');
-  const branchTarget =
-    branch && validated.kind === 'github-url' && validated.branch
-      ? [`${validated.owner}/${validated.repo}@${validated.branch}`]
-      : [];
-  await flags.mark(classified.target, ...branchTarget);
+  const branchTarget = branchResultTarget(validated);
+  await flags.mark(classified.target, ...(branchTarget ? [branchTarget] : []));
   const events = runCliStream({
     common,
     validated,
@@ -746,10 +780,7 @@ async function* runCliStream(input: {
   if (outcome.kind === 'bounce') {
     common.row.tier = outcome.tier;
     cli.tier = outcome.tier;
-    // A run that produced no result line failed after it started; a
-    // rejection ahead of the run bounces.
-    const type = outcome.error.code === 'incomplete_response_contract' ? 'error' : 'bounce';
-    yield { type, ...toAuditError(outcome.error) };
+    yield terminalEventOf(outcome);
     return;
   }
   common.row.tier = outcome.kind;
@@ -763,7 +794,7 @@ async function* runCliStream(input: {
     cli.install_ms = outcome.installMs;
     cli.anc_audit_ms = outcome.ancAuditMs;
   }
-  yield completeEvent(outcome.envelope);
+  yield terminalEventOf(outcome);
 }
 
 // ---------------------------------------------------------------------------
@@ -833,6 +864,20 @@ async function closeWith(
   return terminal;
 }
 
+// An attached stream relays another request's run, which sends its own notice.
+function noticeRun(common: Common, run: RelayRun, terminal: AuditEvent): void {
+  if (!run.flags || !isTerminalEvent(terminal)) return;
+  const { env, ctx, request } = common;
+  queueAuditNotice(
+    env,
+    {
+      client: { derived: classifyClient(request.headers), declared: null },
+      waitUntil: (task) => ctx.waitUntil(task),
+    },
+    { lane: run.lane, surface: 'form', target: run.target, terminal },
+  );
+}
+
 async function relay(common: Common, run: RelayRun, cookie: Record<string, string>): Promise<Response> {
   const { ctx, row, env, request, abort } = common;
   const { events, flags, job } = run;
@@ -854,6 +899,7 @@ async function relay(common: Common, run: RelayRun, cookie: Record<string, strin
     await runWithHitMinPurge(ctx, async () => {
       try {
         terminal = await consume(events, row, async (event) => job?.append(event), abort.signal);
+        noticeRun(common, run, terminal);
       } finally {
         clearDeadline();
         await job?.settled();
@@ -931,6 +977,7 @@ async function relay(common: Common, run: RelayRun, cookie: Record<string, strin
         await writer.close().catch(() => {});
         emitRequestRow(row, common.started);
         emitCliTerminal(env, row, common.started);
+        if (terminal) noticeRun(common, run, terminal);
       }
     }),
   );
@@ -986,6 +1033,8 @@ function statusForCode(code: string): number {
     case 'scoring_disabled':
     case 'web_audit_disabled':
     case 'sandbox_unavailable':
+    case 'sandbox_busy':
+    case 'cache_unavailable':
       return 503;
     case 'chain_no_resolve':
     case 'github_repo_not_accessible':

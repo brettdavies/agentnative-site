@@ -14,6 +14,9 @@ What lives here:
 - `principles/scoring.md` — the spec's scoring-formula authority (denominator set, credit weights, eligibility floor,
   cohort bands). **Reference only**; nothing in the site build consumes it. The `/methodology` page mirrors this formula
   by hand, the same way `content/principles/` mirrors the principle prose.
+- `principles/flag-names.md` — the spec's flag-name reading rule: how a flag name in requirement text applies to a
+  tool's `--help`, single-dash spellings and single letters included. **Reference only**; nothing in the site build
+  consumes it. The "Flag names" section of `/about` (`content/about.md`) mirrors it by hand.
 
 For the full spec landing page — leaderboard, badge convention, and acknowledgements — see [anc.dev](https://anc.dev) or
 the upstream [`README`](https://github.com/brettdavies/agentnative#readme).
@@ -37,7 +40,7 @@ Why three sources, not one:
   prose to the new spec. The lag is honest — the footer correctly tells visitors that the prose hasn't caught up yet.
 - **Per-scorecard `spec_version`** moves at the scoring-pipeline cadence, which is independent of both the vendoring
   cadence (here) and the site-prose reconciliation cadence (`content/principles/`). The `anc` binary that scored
-  `bird-v0.1.3.json` last week may have been compiled against an older spec than the one we just vendored.
+  `xr-v4.10.0.json` last week may have been compiled against an older spec than the one we just vendored.
 
 This separation prevents a single misleading scenario: vendoring a new spec snapshot and immediately bumping the footer
 to claim the site is current to it, when the prose hasn't been touched. The footer's job is to tell the truth about
@@ -60,10 +63,13 @@ direction, deliberately."*
 
 1. agentnative-spec ships v0.X.Y with principle prose changes.
 2. Site contributor runs `./scripts/sync-spec.sh` from the repo root. The script picks up the latest v* tag from the
-   remote (or falls back to `$SPEC_ROOT`) and rewrites this directory. **Footer does NOT move yet** — `SPEC_VERSION`
-   updates here, but `SITE_SPEC_VERSION` (`content/principles/VERSION`) is unchanged. The footer correctly shows the
-   site is not yet reconciled.
-3. Inspect: `git diff src/data/spec/principles/` shows exactly what the spec changed.
+   remote (or falls back to `$SPEC_ROOT`) and rewrites this directory. The same run writes the skill bundle's copy
+   (`skill/agent-native-cli/spec/`: the same `VERSION`, `CHANGELOG.md`, and `principles/` bytes, plus the generated
+   `reading-the-spec.md`), and `tests/skill-spec-copy.test.ts` holds the two copies byte-equal. A sync that changes
+   those bytes changes the skill package, so it needs a `skill/agent-native-cli/VERSION` bump in the same PR.
+   **Footer does NOT move yet** — `SPEC_VERSION` updates here, but `SITE_SPEC_VERSION` (`content/principles/VERSION`) is
+   unchanged. The footer correctly shows the site is not yet reconciled.
+3. Inspect: `git diff src/data/spec/principles/ skill/agent-native-cli/spec/` shows exactly what the spec changed.
 4. **Manual editorial decision**: contributor decides whether (and how) to update `content/principles/p<n>-*.md` to
    reflect the spec change. The two file shapes are intentionally different — there is no automated 1-to-1 converter.
    Site copy may incorporate the spec change verbatim, paraphrase it for prose flow, add a code example, or deliberately
@@ -90,7 +96,8 @@ For now: rerun `./scripts/sync-spec.sh` manually whenever `cat src/data/spec/VER
 
 - Site rendering source — that's `content/`.
 - Generated HTML/CSS/JS — that's `dist/` (gitignored).
-- Skill bundle metadata — that's `src/data/skill.json`, hand-edited (not vendored).
+- Skill bundle — that's `skill/agent-native-cli/`, with its stable record fields in `src/data/skill/skill.json`;
+  both are authored in this repo, not vendored. The bundle's own `spec/` copy is written by `scripts/sync-spec.sh`.
 - Coverage matrix — that's `src/data/coverage-matrix.json`, vendored from agentnative-cli via
   `scripts/sync-coverage-matrix.sh`.
 

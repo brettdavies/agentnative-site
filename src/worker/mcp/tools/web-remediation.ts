@@ -10,6 +10,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { REDIRECTED_FIX_IDS } from '../../../shared/audit-routes';
 import {
   assembleRemediation,
   loadWebRemediationCatalog,
@@ -42,7 +43,7 @@ export function registerWebRemediationTool(server: McpServer, env: WebRemediatio
         "failing row's evidence and its remediation.host (omit host when that is null) to append them to the " +
         'prompt as a delimited, length-bounded data block, the same prompt the row carries inline; omit both for ' +
         'the catalog text alone.',
-      inputSchema: {
+      inputSchema: z.strictObject({
         check_id: z.string().describe('The check id from the web scorecard results, e.g. "llms-txt".'),
         evidence: z
           .string()
@@ -59,8 +60,8 @@ export function registerWebRemediationTool(server: McpServer, env: WebRemediatio
               "null. Not the row's own host, which names the audited host for a row that recorded none. It opens " +
               'the delimited block as a Host line.',
           ),
-      },
-      annotations: { readOnlyHint: true },
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ check_id, evidence, host }) => {
       let catalog: WebRemediationCatalog;
@@ -72,14 +73,17 @@ export function registerWebRemediationTool(server: McpServer, env: WebRemediatio
           isError: true,
         };
       }
-      const entry = catalog[check_id];
+      // A retired id whose fix page redirects answers with its successor's
+      // remediation, as its /fix/ URL does, and names the successor.
+      const id = Object.hasOwn(REDIRECTED_FIX_IDS, check_id) ? REDIRECTED_FIX_IDS[check_id] : check_id;
+      const entry = Object.hasOwn(catalog, id) ? catalog[id] : undefined;
       if (!entry) {
         return textContent({ found: false, message: `no remediation for check id: ${check_id}` });
       }
-      const assembled = assembleRemediation(entry, { checkId: check_id, origin: siteOrigin(), evidence, host });
+      const assembled = assembleRemediation(entry, { checkId: id, origin: siteOrigin(), evidence, host });
       return textContent({
         found: true,
-        remediation: { check_id, title: entry.title, ...assembled },
+        remediation: { check_id: id, title: entry.title, ...assembled },
       });
     },
   );

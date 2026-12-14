@@ -1,0 +1,366 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.0.1797228641-g7ae48a6] - 2026-12-14
+
+### Added
+
+- Add `GET /api/web-audit/version`, a public JSON signal carrying `spec_version`, `registry_fingerprint`, and `web_schema_version` for the deployed web audit. by @brettdavies in [#503](https://github.com/brettdavies/agentnative-site/pull/503)
+- Add `contract_fingerprint` to `/api/web-audit/version`, a value that moves when the data the `anc` CLI mirrors from this site changes, including a handler or scoring change that moves a conformance scorecard. by @brettdavies in [#504](https://github.com/brettdavies/agentnative-site/pull/504)
+- Add `Strict-Transport-Security: max-age=31536000` to every https response. by @brettdavies in [#662](https://github.com/brettdavies/agentnative-site/pull/662)
+- Add star-rating markup to scorecard pages. A CLI scorecard at 70 or above, and a website scorecard at 70 or above whose audit found an API, an MCP server, or a sign-in surface, now carries a Schema.org Review that rates the tool or site out of 100 with the score the page prints. Search results can show stars for these pages. Scorecards below 70, documentation and content sites, leaderboards, and anc's own entries carry no rating. by @brettdavies in [#672](https://github.com/brettdavies/agentnative-site/pull/672)
+
+### Fixed
+
+- Fix website scorecard evidence so cutting a long value to 200 characters never splits a character pair, which strict JSON parsers refuse to read. by @brettdavies in [#658](https://github.com/brettdavies/agentnative-site/pull/658)
+- Fix the website audit so it reads a JSON response holding an unpaired surrogate as invalid JSON, so no value it reads from JSON carries one into a stored scorecard. by @brettdavies in [#659](https://github.com/brettdavies/agentnative-site/pull/659)
+- Fix the `agent-native-cli` skill's Rust references to name xr as the example tool; a pattern xr does not use names no tool. by @brettdavies in [#660](https://github.com/brettdavies/agentnative-site/pull/660)
+- Fix `/llms.txt` so its MCP item links the endpoint's description and names `POST https://anc.dev/mcp` in its notes, and stop `/changelog` linking a redirected path, so anc.dev passes its own `llms-txt-links` check. by @brettdavies in [#662](https://github.com/brettdavies/agentnative-site/pull/662)
+- Fix revalidation: markdown twins and result-page JSON carry an `ETag` and answer a matching `If-None-Match` with 304.
+- Fix crawler 404s: `/sitemap.xml.gz` and `/sitemaps.xml` redirect to `/sitemap.xml`, `/score/<cli>.md` redirects to the scorecard's markdown twin, and the sitemap lists publicly listed website results that search may index.
+- Fix the flagged structured-data and Lighthouse warnings: the MCP server states its free offer, the brew install switch's spoken name contains its visible label, audit tables name their columns, and the badge preview states its size.
+- Fix a stored scorecard being deleted or reported as missing when storage briefly could not read it. The record stays stored. `POST /api/score` answers 503 `cache_unavailable` with `retry-after`. `get_scorecard` and `score_cli` return `isError: true` with `cache_unavailable` instead of `found: false` or a fresh, metered audit. by @brettdavies in [#671](https://github.com/brettdavies/agentnative-site/pull/671)
+- Fix the MCP website tools (`audit_website`, `get_website_audit`, `set_website_public_listing`) so a single-label target (a hostname with no dot, such as `https://intranet/`) is refused by name before any request, with the tool error `blocked: single-label hostname is not a public host`, the way `localhost` and `*.internal` are refused. A single-label host that a site declares or redirects to during an audit is recorded `blocked` and never requested. `anc web` classes the same names local. by @brettdavies in [#674](https://github.com/brettdavies/agentnative-site/pull/674)
+
+### Documentation
+
+- Document the `cache_unavailable` answer from `get_scorecard` and `score_cli` in the MCP client skill. by @brettdavies in [#671](https://github.com/brettdavies/agentnative-site/pull/671)
+
+**Full Changelog**: [v0.0.1797042921-g579791a...v0.0.1797228641-g7ae48a6](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797042921-g579791a...v0.0.1797228641-g7ae48a6)
+
+## [0.0.1797042921-g579791a] - 2026-12-12
+
+### Added
+
+- Add the `/privacy` page, which states what anc.dev derives from a visit, what it never stores, and how long each kind of record is kept, linked from every page footer. by @brettdavies in [#630](https://github.com/brettdavies/agentnative-site/pull/630)
+- Add operator email alerts, each naming its environment, when a website audit task fails or the telemetry lake stops receiving events.
+- Add an email to the operator for each audit a visitor starts through the audit form, `score_cli`, or `audit_website`, capped at 100 a day, with no IP address or User-Agent in it by @brettdavies in [#632](https://github.com/brettdavies/agentnative-site/pull/632)
+- Add the `notify.audit-run` log record, one for each started run, naming whether its email was sent and why not
+- Add an ARD v0.91 manifest at `/.well-known/ard.json` that lists the MCP server card with a display name, a description and five representative queries, advertised with `rel="ard"` on every discovery surface. by @brettdavies in [#635](https://github.com/brettdavies/agentnative-site/pull/635)
+- Add the `representative-queries` advisory: an ARD manifest entry without 2 to 5 `representativeQueries` passes with a note naming what to add. by @brettdavies in [#636](https://github.com/brettdavies/agentnative-site/pull/636)
+- Add a daily email to the operator with the previous day's scorecard page views per scorecard and client class, the audit emails sent and held back, the audit requests answered without a new audit, and the site's own sitemap walks by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Add the `notify.views-digest` and `views.tally` log records
+- Add `declared_hosts_omitted` to the web scorecard: how many declared URLs the stored `declared_hosts` trail leaves out. The result page and its markdown twin show the number. by @brettdavies in [#639](https://github.com/brettdavies/agentnative-site/pull/639)
+- Add a "scored under older check rules" notice to website scorecards scored under an earlier check registry, with a re-run step: a notice on `/score/<target>`, a line in its markdown twin, an "older rules" mark on website board rows, and additive `registry_outdated`, `current_registry_fingerprint`, and `next_step` fields on web result JSON and on `get_website_audit` (which also returns `next_tool: "audit_website"`). `list_website_audits` rows carry `registry_outdated`. by @brettdavies in [#641](https://github.com/brettdavies/agentnative-site/pull/641)
+
+### Changed
+
+- Change the release preflight and postflight to fail a delegated check that ends without reporting a result, instead of passing it. by @brettdavies in [#634](https://github.com/brettdavies/agentnative-site/pull/634)
+- Change both scripts to exit 2 when `scripts/release/_lib.sh` is older than they are.
+- Change `/.well-known/ai-catalog.json` to a 301 redirect to `/.well-known/ard.json`, ARD's current manifest location. by @brettdavies in [#635](https://github.com/brettdavies/agentnative-site/pull/635)
+- Change the website audit's `ai-catalog` check to `ard`: it reads `/.well-known/ard.json` first and the legacy `/.well-known/ai-catalog.json` second, and holds the manifest to the ARD v0.91 entry schema (required fields, URN identifier, exactly one of `url` or `data`). A manifest found only at the legacy location passes with the `superseded` advisory; a broken manifest at `/.well-known/ard.json` reads `broken` even when the legacy location holds a valid one. by @brettdavies in [#636](https://github.com/brettdavies/agentnative-site/pull/636)
+- Change the fix page `/fix/ai-catalog` to a 301 redirect to `/fix/ard`, and `get_web_remediation` to answer `ai-catalog` with the `ard` remediation.
+- Change how audit emails are counted so audits that finish together are each counted and emailed, up to the daily cap by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Change the release postflight's sitemap walk to identify itself as `anc-sitemap-walk/1.0`
+- Change the link from a website scorecard to the audited site to carry `rel="nofollow"` unless the site is curated and its headline score is 70 or more. by @brettdavies in [#643](https://github.com/brettdavies/agentnative-site/pull/643)
+- Change the link from a CLI scorecard to the tool's repository, homepage or package page to carry `rel="nofollow"`.
+- Change the ask-an-AI links in the page footer to carry `rel="nofollow"`.
+- Expand the `/fix/robots`, `/fix/sitemap` and `/fix/content-signals` pages with the failure each file prevents, a working example, and how to verify it. by @brettdavies in [#647](https://github.com/brettdavies/agentnative-site/pull/647)
+- Change the `robots` web check so a site that answers `/robots.txt` with an HTML page, such as a single-page app shell, fails it and scores lower. by @brettdavies in [#648](https://github.com/brettdavies/agentnative-site/pull/648)
+- Change the `sitemap` web check so `/sitemap.xml` no longer passes on any `200`: it needs an XML sitemap, an RSS or Atom feed, or a line that is a URL, and an HTML page never passes. Sites that fail it score lower.
+
+### Fixed
+
+- Fix the release preflight and postflight exporting the Cloudflare Access token to child processes when run under `bash -a`. by @brettdavies in [#634](https://github.com/brettdavies/agentnative-site/pull/634)
+- Fix the postflight `backport` gate passing on a merged PR whose title only mentions the release version.
+- Fix the web scorecard storing a `declared_hosts` entry for every URL a server card lists, with no limit: it keeps every entry anc requested or a result row names, plus the first five others. by @brettdavies in [#639](https://github.com/brettdavies/agentnative-site/pull/639)
+- Fix web-audit rows storing unbounded evidence when an audited site sends a very long list: the MCP server card, `server/discover` and authorization server rows now name the first five items and count the rest, and values an MCP server sends in its handshake are cut at 200 characters.
+- Fix `HEAD` on the MCP server cards, the API catalog, the ARD manifest and their alias paths returning 405 when the request reaches the Worker; it now gets the same status and headers as `GET`. by @brettdavies in [#640](https://github.com/brettdavies/agentnative-site/pull/640)
+- Fix the `Allow` header on those paths' 405 to list `HEAD`: `Allow: GET, HEAD`.
+- Fix `/favicon.ico` answering 404. It now serves the site icon at 16, 32 and 48 px, with the same cache headers as `/favicon.svg`. by @brettdavies in [#642](https://github.com/brettdavies/agentnative-site/pull/642)
+- Fix low-contrast text in light mode on the SHOULD requirement labels and on amber score text, including the `warn` and `partial` scorecard badges. by @brettdavies in [#646](https://github.com/brettdavies/agentnative-site/pull/646)
+- Fix low-contrast comment lines in code blocks.
+- Redirect the retired `/fix/well-known-mcp-card` page to `/fix/mcp-server-card`, and answer `get_web_remediation` for `well-known-mcp-card` with the `mcp-server-card` remediation. by @brettdavies in [#647](https://github.com/brettdavies/agentnative-site/pull/647)
+- Fix the `content-signals` web check to accept a `Content-Signal` line limited to a path, such as `Content-Signal: /blog/ ai-train=no`. Sites that use only that form score higher. by @brettdavies in [#648](https://github.com/brettdavies/agentnative-site/pull/648)
+- Fix the footer's "Ask an AI" links on website scorecards, fix pages, and the web scorecard schema page so they ask about the website audit instead of the CLI standard. by @brettdavies in [#651](https://github.com/brettdavies/agentnative-site/pull/651)
+- Fix the same links on the homepage, the leaderboards page, and the audit page so they follow the CLI/Website toggle.
+- Fix the heading above those links to read "Ask an AI about this audit" on website pages.
+
+### Documentation
+
+- Change the privacy page to describe the operator emails and to list the three-month audit analytics tier by @brettdavies in [#632](https://github.com/brettdavies/agentnative-site/pull/632)
+- Change the privacy page to list the two-day view tally and to describe the daily summary email by @brettdavies in [#638](https://github.com/brettdavies/agentnative-site/pull/638)
+- Document the served-only registry fields in the web scorecard schema and in the MCP client guide. by @brettdavies in [#641](https://github.com/brettdavies/agentnative-site/pull/641)
+
+**Full Changelog**: [v0.0.1796878535-g600d31f...v0.0.1797042921-g579791a](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796878535-g600d31f...v0.0.1797042921-g579791a)
+
+## [0.0.1796878535-g600d31f] - 2026-12-10
+
+### Changed
+
+- Change the `agent-native-cli` skill to describe `anc` 0.8.0 and scorecard schema 0.10, including the `waivers` field on `p5-must-force-yes` rows, and bump it to 0.7.1. by @brettdavies in [#625](https://github.com/brettdavies/agentnative-site/pull/625)
+- Change live CLI scoring on staging to anc 0.8.0, which writes scorecard schema 0.10. by @brettdavies in [#626](https://github.com/brettdavies/agentnative-site/pull/626)
+- Change every CLI scorecard to anc 0.8.0 and spec v0.8.0. `p3-must-version` judges `--version` alone, the JSON error rows run under a JSON mode a top-level subcommand declares, and `p7-should-timeout` applies only to serving and watching commands, so 23 tools score higher, 29 lower, and 60 hold the badge.
+- Change the coverage matrix to anc 0.8.0: `p1-should-tty-detection` gets its own source audit for prompts read without a stdin terminal check, the color terminal check moves to `p6-must-no-color`, and `p6-agents-md` is gone.
+
+### Removed
+
+- Remove xsv from the leaderboard: its Homebrew formula is disabled because the upstream repository is archived. by @brettdavies in [#626](https://github.com/brettdavies/agentnative-site/pull/626)
+
+**Full Changelog**: [v0.0.1796777648-gbebfcf4...v0.0.1796878535-g600d31f](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796777648-gbebfcf4...v0.0.1796878535-g600d31f)
+
+## [0.0.1796777648-gbebfcf4] - 2026-12-09
+
+### Breaking changes
+
+- Change `/skill.json` `source.type` from `git` to `archive` and `source.url` from the git remote to the archive URL. Readers that clone `source.url` must download the archive and check `source.digest`. The `install.<host>` and `update` values become `anc skill install <host>` and `anc skill update <host>`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+
+### Added
+
+- Add the hosted skill package: the archive at `/.well-known/agent-skills/agent-native-cli/<version>.tar.gz`, a `VERSION` pointer beside it, and an `archive` entry in `/.well-known/agent-skills/index.json`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Add `source.digest`, `source.size`, `source.media_type`, `source.files`, and `destinations` to `/skill.json`.
+- Add `anc_min_version` to `/skill.json`: a top-level string, `"0.8.0"`, the first `anc` release whose `anc skill install` and `anc skill update` read the hosted archive. The page and the WebMCP tool read the same constant.
+- Add the WebMCP tool `get_skill_package`, which returns the skill's version, archive URL and digest, and per-host install commands to a browser agent on `/skill`, the homepage, `/mcp-docs`, and the principle pages. by @brettdavies in [#604](https://github.com/brettdavies/agentnative-site/pull/604)
+- Add `principles/flag-names.md` to the skill bundle's vendored spec, and bump the `agent-native-cli` skill to 0.7.0 with the spec at v0.8.0. by @brettdavies in [#621](https://github.com/brettdavies/agentnative-site/pull/621)
+
+### Changed
+
+- Change: the `/fix/<id>.md` markdown twins now open with the standard frontmatter block. by @brettdavies in [#587](https://github.com/brettdavies/agentnative-site/pull/587)
+- Change the agent-native-cli skill's description to 1,006 characters, so the agent-skills discovery index accepts it. by @brettdavies in [#596](https://github.com/brettdavies/agentnative-site/pull/596)
+- Change the skill's update check to compare against the version anc.dev publishes, and its upgrade prompt to check `anc --version` before it runs `anc skill update`.
+- Change the skill's update-check instruction to run from the directory `SKILL.md` was read from instead of `$(dirname "$0")`.
+- Bump the skill to 0.6.0.
+- Change `/skill` to install from the verified archive, with a manual download-and-check path and the `npx skills add` line. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Change the principle pages to spec v0.8.0: P5 defines a destructive operation by its effect and accepts an author's declaration except for `delete`, `destroy`, `purge`, and `wipe`; P2 accepts an output-format option under another name and defines JSON errors by role; P1's headless-auth requirement covers browser-based flows only; P7's timeout requirement covers commands that can run unbounded; and P1, P6, and P7 name more accepted flag spellings. by @brettdavies in [#621](https://github.com/brettdavies/agentnative-site/pull/621)
+- Change the "Flag names" section on `/about` to the v0.8.0 rule: a single letter meets a requirement only when its help definition states that requirement's meaning. Every principle page links to it.
+- Change the site's reconciled spec version, shown in the footer and on the social card, to v0.8.0.
+
+### Fixed
+
+- Fix: list every `/fix/<id>` page in `sitemap.xml`, with a `<lastmod>`. by @brettdavies in [#587](https://github.com/brettdavies/agentnative-site/pull/587)
+- Fix: redirect the retired `/web-audit/skill/<id>` fix-page paths, and their `.md` twins, to `/fix/<id>` with a 301.
+- Fix: link the spec, the web leaderboard, the audit page and the MCP skill page at their final URLs instead of retired or redirecting paths.
+- Fix: stop linking the POST-only `/mcp` endpoint from every page's entry list, the homepage and `/mcp-docs`; the endpoint is named as code and `/mcp-docs` is linked. by @brettdavies in [#591](https://github.com/brettdavies/agentnative-site/pull/591)
+- Fix: add the Organization `description`, the MCP application `operatingSystem` and the article `datePublished` to the structured data.
+- Fix: answer a trailing-slash URL such as `/p1/` with a 301 (a 308 for non-GET methods) instead of a temporary 307.
+- Fix the site name that search engines and social cards read: `og:site_name` and the JSON-LD `Organization` and `WebSite` names say `agentnative`, with `anc.dev` as an alternate name. by @brettdavies in [#608](https://github.com/brettdavies/agentnative-site/pull/608)
+- Fix the build to accept scorecards at schema 0.10, the version the next `anc` release emits. Scorecards at 0.5 through 0.9 still build. by @brettdavies in [#618](https://github.com/brettdavies/agentnative-site/pull/618)
+- Fix page dates staying put when only a page's title or meta description changes: the sitemap `<lastmod>`, JSON-LD `dateModified`, `article:modified_time` and markdown twin date now move with them. by @brettdavies in [#619](https://github.com/brettdavies/agentnative-site/pull/619)
+
+### Documentation
+
+- Document the skill versioning contract, the cache purge, and the rollback rules in `RELEASES.md`. by @brettdavies in [#603](https://github.com/brettdavies/agentnative-site/pull/603)
+- Document that the `agent-native-cli` skill is built and released from this repo, and route skill bundle issues to this repo's templates. by @brettdavies in [#605](https://github.com/brettdavies/agentnative-site/pull/605)
+- Add schema 0.10's `waivers` row field to the scorecard schema reference: each subcommand a `.anc.toml` `[p5] not_destructive` declaration took out of `p5-must-force-yes`, and the file that declared it. by @brettdavies in [#618](https://github.com/brettdavies/agentnative-site/pull/618)
+
+**Full Changelog**: [v0.0.1796712206-gd29e8fe...v0.0.1796777648-gbebfcf4](https://github.com/brettdavies/agentnative-site/compare/v0.0.1796712206-gd29e8fe...v0.0.1796777648-gbebfcf4)
+
+## [0.0.1796712206-gd29e8fe] - 2026-12-08
+
+### Added
+
+- Add a `## Website scorecards` section to `llms.txt` that lists each curated website scorecard as a markdown twin link named by its domain. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+### Changed
+
+- Change `postflight.sh pages`, `sitemap` and `purge` to retry each fetch twice before failing, so a page that recovers within the retries passes. The `/api/score` POST retries only on transient errors. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Change the `tools/list`, `resources/list`, and `resources/templates/list` cache hint from one hour to five minutes (`ttlMs: 300000`); `resources/read` keeps one hour. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+### Fixed
+
+- Fix `postflight.sh`, `preflight.sh` and `mcp-smoke.sh` following redirects on fetches that carry the CF Access credentials; the credentials now go only to the target a gate was given, and `postflight.sh sitemap` reads that target. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Fix `postflight.sh pages`, `sitemap` and `purge` passing a row whose transfer failed or answered other than 200; the row now fails and names curl's exit status and the HTTP status.
+- Fix `postflight.sh pages` passing the home row on the CF Access login page, and `postflight.sh purge` exiting 0 having verified nothing on a missing or rejected token; on staging, `pages`, `retired`, `sitemap`, `purge` and `mcp` now fail and name a missing token.
+- Fix `postflight.sh`, `preflight.sh` and `mcp-smoke.sh` keeping the CF Access credentials in a temp file and in every child's environment, and reading an operator's `.curlrc`.
+- Fix `postflight.sh --env prod mcp` and `mcp-smoke.sh` against a production host carrying exported staging credentials.
+- Fix `flip-kill-switch.sh` and the manual kill-switch recipes writing to wrangler's local store, which reported success and left the deployed Worker serving; they now write deployed KV. by @brettdavies in [#510](https://github.com/brettdavies/agentnative-site/pull/510)
+- Fix `check-kill-switch.sh` reading wrangler's local store instead of deployed KV, and reporting a failed read as `ok` when its error said "not found"; any failed read is now `error`.
+- Fix the website audit's address check so it audits only global unicast IPv6 addresses, and classifies the IPv6 translation and tunnel spellings of an IPv4 address (NAT64, IPv4-translated, 6to4, ISATAP) by the IPv4 address they carry. by @brettdavies in [#515](https://github.com/brettdavies/agentnative-site/pull/515)
+- Fix the website audit's address check so it refuses the multicast, reserved, benchmarking and documentation IPv4 ranges and Azure's metadata address.
+- Fix the MCP handshake on both lanes and the SEP-1649 server card to declare `listChanged: false` for tools and resources and no `prompts`; a `subscriptions/listen` call now gets an empty acknowledgement and a stream that ends. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+- Fix `get_web_remediation`, `get_scorecard`, and `POST /api/score` to treat a name that is not a table key (such as `constructor`) as unknown: `get_web_remediation` answers `found: false` instead of erroring, and the other two refuse it as unrecognized input.
+- Fix `get_scorecard` and `GET /score/<tool>/json` curated answers to report `freshness.scored_at` from the committed scorecard's run start.
+- Fix scorecard pages and twins to name principles P4, P5, and P6 as their principle pages do.
+- Fix meta descriptions on 18 pages so search engines show them whole: plain text, 25-160 characters, ending at a sentence boundary instead of an ellipsis. Scorecard page descriptions now end with a full stop. by @brettdavies in [#588](https://github.com/brettdavies/agentnative-site/pull/588)
+- Fix page titles so every page names agentnative and stays within 15-70 characters: the home page reads `agentnative: the agent-native CLI standard` and every other page ends in ` · agentnative`. by @brettdavies in [#589](https://github.com/brettdavies/agentnative-site/pull/589)
+- Fix the `/mcp` `tools/list` entry for `set_website_public_listing` to declare `openWorldHint: true`, because it changes the public listing of any audited website. by @brettdavies in [#593](https://github.com/brettdavies/agentnative-site/pull/593)
+- Fix live CLI scoring of npm and bun packages whose command differs from the package name (such as `@hono/cli`, which installs `hono`): the scorer now audits the command the package declares in its `package.json` `bin`, and when it cannot pick one command, the error names the commands the package declares. by @brettdavies in [#610](https://github.com/brettdavies/agentnative-site/pull/610)
+
+### Documentation
+
+- Fix the manual page checks in `RELEASES-POSTFLIGHT.md`, which could never print `leaderboard: ok`, and remove `-L` from the recipes carrying CF Access credentials. by @brettdavies in [#506](https://github.com/brettdavies/agentnative-site/pull/506)
+- Fix the R2 reachability recipe in `live-scoring-monitoring.md`, which named a wrangler command that does not exist. by @brettdavies in [#510](https://github.com/brettdavies/agentnative-site/pull/510)
+- Fix the client guide's example answers to carry the spec version the server sends; the curated `get_scorecard` example carries the spec, score, and `anc_version` of its committed scorecard. by @brettdavies in [#584](https://github.com/brettdavies/agentnative-site/pull/584)
+
+**Full Changelog**: [v0.0.1794552806-gcc795eb...v0.0.1796712206-gd29e8fe](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794552806-gcc795eb...v0.0.1796712206-gd29e8fe)
+
+## [0.0.1794552806-gcc795eb] - 2026-11-13
+
+### Added
+
+- Add `title`, `description`, `websiteUrl`, and `icons` to the MCP server's `serverInfo`, on the legacy `initialize` result and in every modern result's `_meta`. by @brettdavies in [#578](https://github.com/brettdavies/agentnative-site/pull/578)
+- Add `icons` to the SEP-2127 server card at `/mcp/server-card`.
+- Add the `set_website_public_listing` MCP tool, which opts a site in to or out of the public website leaderboard and does nothing else. by @brettdavies in [#579](https://github.com/brettdavies/agentnative-site/pull/579)
+- Add a `web-listing.change` log record for each listing change `set_website_public_listing` applies, so Workers Logs shows when and for which site a listing changed through MCP. by @brettdavies in [#580](https://github.com/brettdavies/agentnative-site/pull/580)
+
+### Changed
+
+- Change the MCP server's title and description, on both server cards and the handshake, to cover website scoring and the leaderboards alongside CLI scoring and the principles. by @brettdavies in [#578](https://github.com/brettdavies/agentnative-site/pull/578)
+- Change `audit_website` so it no longer accepts `public_listing`; a call that sends it is refused with a pointer to `set_website_public_listing`, and an audit never changes a site's listing. by @brettdavies in [#579](https://github.com/brettdavies/agentnative-site/pull/579)
+- Change `audit_website` to refuse any argument it does not declare, where it ignored one before.
+- Change every MCP tool to refuse an argument it does not declare, with `isError: true` and an `Input validation error` message naming the key, where the tool ignored the argument before. by @brettdavies in [#582](https://github.com/brettdavies/agentnative-site/pull/582)
+- Change the eleven read tools to declare `idempotentHint: true`.
+
+### Fixed
+
+- Fix a held followed website audit writing back a listing it resolved before the run, so it keeps the listing stored when it writes. by @brettdavies in [#581](https://github.com/brettdavies/agentnative-site/pull/581)
+
+### Removed
+
+- Remove `search_tools`' `principle_min_score`, which filtered nothing. by @brettdavies in [#582](https://github.com/brettdavies/agentnative-site/pull/582)
+
+**Full Changelog**: [v0.0.1794455323-g5392089...v0.0.1794552806-gcc795eb](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794455323-g5392089...v0.0.1794552806-gcc795eb)
+
+## [0.0.1794455323-g5392089] - 2026-11-12
+
+### Added
+
+- Add the standard `title`, `description`, `url`, and `dateModified` frontmatter keys to `/scorecards.md`, `/coverage.md`, `/skill.md`, and every `/score/<target>` markdown twin. by @brettdavies in [#573](https://github.com/brettdavies/agentnative-site/pull/573)
+- Add `dateModified` and `article:modified_time` to website, live CLI, and branch scorecard pages, giving the day the scoring ran.
+
+### Changed
+
+- Change the sitemap so each curated website scorecard carries a `<lastmod>`: the day its audit ran. by @brettdavies in [#573](https://github.com/brettdavies/agentnative-site/pull/573)
+- Change the dates on `/` and `/scorecards`, in the sitemap, JSON-LD, `article:modified_time`, and the twin, to the later of the page's own content date and the newest website audit its board shows.
+
+### Fixed
+
+- Fix the `/scorecards` description, which said the scores run against seven agent-native principles; the standard has eight. by @brettdavies in [#573](https://github.com/brettdavies/agentnative-site/pull/573)
+
+**Full Changelog**: [v0.0.1794452714-g3b6a03d...v0.0.1794455323-g5392089](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794452714-g3b6a03d...v0.0.1794455323-g5392089)
+
+## [0.0.1794452714-g3b6a03d] - 2026-11-12
+
+### Added
+
+- Add a `dateModified` key to the markdown twin frontmatter of the homepage, the principle pages, and the content sub-pages, giving the day the page's content last changed. by @brettdavies in [#569](https://github.com/brettdavies/agentnative-site/pull/569)
+- Add `dateModified` to each page's `TechArticle` JSON-LD node, and an `article:modified_time` meta tag, carrying the same date.
+
+### Changed
+
+- Change `/changelog` to record what changed on anc.dev, release by release since launch, with a link to the spec repository's changelog for the standard's own history. by @brettdavies in [#568](https://github.com/brettdavies/agentnative-site/pull/568)
+- Change each sitemap `<lastmod>` from the build date to the day the page's content last changed. A curated CLI scorecard page uses the day its audit ran. A seeded website result is listed without a `<lastmod>`. by @brettdavies in [#569](https://github.com/brettdavies/agentnative-site/pull/569)
+
+**Full Changelog**: [v0.0.1794439906-g7cd7f26...v0.0.1794452714-g3b6a03d](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794439906-g7cd7f26...v0.0.1794452714-g3b6a03d)
+
+## [0.0.1794439906-g7cd7f26] - 2026-11-11
+
+### Added
+
+- Web audits treat `www.<domain>` and `<domain>` as one site when either redirects to the other; the scorecard is stored and shown under `<domain>`, `/score/www.<domain>` answers 301, scorecards gain an optional `site_hosts` field, and the unreachable error names a `www.` or bare host that answered. by @brettdavies in [#557](https://github.com/brettdavies/agentnative-site/pull/557)
+- Add the site's IndexNow key file at the root. by @brettdavies in [#565](https://github.com/brettdavies/agentnative-site/pull/565)
+
+### Fixed
+
+- Fix `score_cli` starting a live container audit while the `scoring_disabled` kill switch is on; it now answers as it does with live scoring disabled. by @brettdavies in [#552](https://github.com/brettdavies/agentnative-site/pull/552)
+- Fix `score_cli`'s live-scoring-disabled answer to carry `next_tool: "get_scorecard"`, as documented.
+- Fix a second audit from the same IP within one second failing with `service_misconfigured` (browser and API) or a raw storage error (`score_cli`); the counter write retries once, and a third audit started at the same moment is told to retry in 2 seconds instead of being told the hourly limit is spent. by @brettdavies in [#553](https://github.com/brettdavies/agentnative-site/pull/553)
+- Fix a board rebuild dropping a site from the web leaderboard when its stored record could not be read; the site keeps its existing row. by @brettdavies in [#555](https://github.com/brettdavies/agentnative-site/pull/555)
+- Fix a failed operator alert email suppressing the next alert for the same failure for an hour. by @brettdavies in [#556](https://github.com/brettdavies/agentnative-site/pull/556)
+- Fix the `/mcp` `tools/list` response so each of the eleven read tools declares `destructiveHint: false` and `openWorldHint: false` beside `readOnlyHint: true`, giving every tool all three behavior hints as booleans. by @brettdavies in [#558](https://github.com/brettdavies/agentnative-site/pull/558)
+- Fix a CLI scorecard page answering 404 "No audit exists" when its stored record could not be read; it now answers 503 with `Retry-After`, and so does its social card. by @brettdavies in [#559](https://github.com/brettdavies/agentnative-site/pull/559)
+- Fix two `score_cli` calls for the same input running two container audits; the second call now waits for the first run and is answered from its result. by @brettdavies in [#560](https://github.com/brettdavies/agentnative-site/pull/560)
+- The MCP server instructions now fit the 4,096 characters Claude Code delivers whole, and lead with what the server is for, the guide link, which tool to call first, and what a website audit sends to third-party hosts. The `audit_website` description carries the short third-party disclosure, and its `follow_declarations` parameter carries the full one. by @brettdavies in [#563](https://github.com/brettdavies/agentnative-site/pull/563)
+- Fix the `/mcp` server instructions to lead with the purpose, the cache-first sequence with both metered-audit quotas, and the shared 60-per-60-seconds limit, and drop the result-shape paragraph. by @brettdavies in [#564](https://github.com/brettdavies/agentnative-site/pull/564)
+
+### Documentation
+
+- Document `scoring_disabled` as the switch that stops every live CLI audit, with `MCP_LIVE_SCORING_ENABLED` as the MCP-only switch. by @brettdavies in [#552](https://github.com/brettdavies/agentnative-site/pull/552)
+
+**Full Changelog**: [v0.0.1794364986-ga6ad604...v0.0.1794439906-g7cd7f26](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794364986-ga6ad604...v0.0.1794439906-g7cd7f26)
+
+## [0.0.1794364986-ga6ad604] - 2026-11-11
+
+### Fixed
+
+- Fix the web audit reading an MCP server card that says `required: false` and lists no scheme as declaring authentication; `oauth-protected-resource`, `oauth-discovery` and `auth-md` now read not applicable for that open server. by @brettdavies in [#547](https://github.com/brettdavies/agentnative-site/pull/547)
+- Remove the OAuth discovery metadata anc.dev published for its MCP server (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/.well-known/jwks.json`, and the `POST /oauth2/token` stub). The server needs no sign-in, and the metadata told clients it did. Each path now answers 404 like any unknown path; `/auth.md` and the server card's `authentication.required: false` remain the statement of the no-auth posture. by @brettdavies in [#548](https://github.com/brettdavies/agentnative-site/pull/548)
+
+**Full Changelog**: [v0.0.1794347407-g9c1e97a...v0.0.1794364986-ga6ad604](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794347407-g9c1e97a...v0.0.1794364986-ga6ad604)
+
+## [0.0.1794347407-g9c1e97a] - 2026-11-10
+
+### Fixed
+
+- Fix MCP clients on the 2026-07-28 protocol timing out on connect when they open a `subscriptions/listen` stream. by @brettdavies in [#543](https://github.com/brettdavies/agentnative-site/pull/543)
+
+### Documentation
+
+- Note in the MCP client skill that `subscriptions/listen` always answers an open `text/event-stream`, whatever the `Accept` value. by @brettdavies in [#543](https://github.com/brettdavies/agentnative-site/pull/543)
+
+**Full Changelog**: [v0.0.1794281993-gc008640...v0.0.1794347407-g9c1e97a](https://github.com/brettdavies/agentnative-site/compare/v0.0.1794281993-gc008640...v0.0.1794347407-g9c1e97a)
+
+## [0.0.1794281993-gc008640] - 2026-11-10
+
+### Added
+
+- Add search indexing for a repo's default-branch scorecard page when the tool earns the agent-native badge. by @brettdavies in [#518](https://github.com/brettdavies/agentnative-site/pull/518)
+- Add a link from a CLI scorecard with no repo or homepage to its package's registry page. by @brettdavies in [#534](https://github.com/brettdavies/agentnative-site/pull/534)
+- Add a `sandbox_busy` error to the score API, returned with HTTP 503 and the message "The scoring sandbox is busy. Try again in a minute." when no container can be started. by @brettdavies in [#539](https://github.com/brettdavies/agentnative-site/pull/539)
+
+### Changed
+
+- Change website scorecard pages for on-demand audits to be indexable by search engines when the headline score is 70 or more. by @brettdavies in [#520](https://github.com/brettdavies/agentnative-site/pull/520)
+- Change the live-scoring image to carry an unprivileged audit user and an execute-only auditor. by @brettdavies in [#532](https://github.com/brettdavies/agentnative-site/pull/532)
+- Change live CLI scoring to install and audit each tool as an unprivileged user, with the audit in its own network namespace. by @brettdavies in [#536](https://github.com/brettdavies/agentnative-site/pull/536)
+- Change pasted install commands to accept registry package names only. A URL, git form, or path returns `unparseable_install_command`.
+- Change live CLI audits to run in a new container for each run, keyed to the audit's target. by @brettdavies in [#539](https://github.com/brettdavies/agentnative-site/pull/539)
+
+### Fixed
+
+- Fix the audit progress page loading the WebMCP in-page tool script, which that page must never load. Live CLI results and the no-audit page stop loading it too, and website results load it once instead of twice. by @brettdavies in [#512](https://github.com/brettdavies/agentnative-site/pull/512)
+- Fix JSON-LD on result pages so breadcrumb text stays inside its script element. by @brettdavies in [#514](https://github.com/brettdavies/agentnative-site/pull/514)
+- Fix the markdown twins of not-found and progress pages so a target stays inside its code span.
+- Fix on-demand CLI scorecards staying out of search results when the tool earns the agent-native badge. by @brettdavies in [#517](https://github.com/brettdavies/agentnative-site/pull/517)
+- Fix outbound links from anc.dev to tell the destination site that the visit came from anc.dev. by @brettdavies in [#525](https://github.com/brettdavies/agentnative-site/pull/525)
+- Fix a scorecard's link to the audited site or tool so it tells that site which scorecard the visitor came from. by @brettdavies in [#526](https://github.com/brettdavies/agentnative-site/pull/526)
+- Fix scorecard pages so the badge score, result status, and coverage counts are HTML-escaped like every other scorecard field. by @brettdavies in [#528](https://github.com/brettdavies/agentnative-site/pull/528)
+- Fix live CLI scoring so a run stores only a scorecard that matches anc's published shape. by @brettdavies in [#529](https://github.com/brettdavies/agentnative-site/pull/529)
+- Fix live CLI scoring so a direct install cannot be audited under the auditor's own name. by @brettdavies in [#531](https://github.com/brettdavies/agentnative-site/pull/531)
+- Fix scorecard pages keeping inbound tracking parameters in the address: they now drop any query parameters on load. by @brettdavies in [#535](https://github.com/brettdavies/agentnative-site/pull/535)
+- Fix pages whose text contains a `$` sequence so the text renders as written. by @brettdavies in [#537](https://github.com/brettdavies/agentnative-site/pull/537)
+- Fix pages whose text spells a template token, such as `{{BODY}}`, so the text renders as written and the page's JSON-LD stays valid.
+- Fix the homepage web board and website audit probe paths so a `$` sequence in a site's title or declared MCP endpoint stays as written.
+
+**Full Changelog**: [v0.0.1793762860-g031ec6e...v0.0.1794281993-gc008640](https://github.com/brettdavies/agentnative-site/compare/v0.0.1793762860-g031ec6e...v0.0.1794281993-gc008640)
+
+## [0.0.1793762860-g031ec6e] - 2026-11-09
+
+### Added
+
+- Add a social card for every scorecard page: a 1200×630 image with the ANC × brand lockup, the score in its band color, and the audit date or tool version, linked from the page's Open Graph and Twitter card tags. by @brettdavies in [#461](https://github.com/brettdavies/agentnative-site/pull/461)
+- Add `x-anc-card` and `x-anc-card-logo` response headers on scorecard card images, naming whether the card was drawn or read from storage and where its logo came from.
+- Add og:video clips to scorecard pages: a finished scorecard gets a ~3.5 s 1200x630 MP4 that counts up to its score, named in `og:video` once it exists and served at `/og/clip/<target>/<key>.mp4`. by @brettdavies in [#482](https://github.com/brettdavies/agentnative-site/pull/482)
+- Add the `OG_VIDEO_ENABLED` switch, which stops every clip render without a deploy while pages keep naming the clips that exist.
+- Add `scripts/og/setup.sh` and `scripts/og/status.sh`, with prose output and a `--json` result contract, to set og:video up per environment and to diagnose one scorecard's card and clip.
+- Add the `x-anc-clip` and `x-anc-clip-run` diagnostic headers on scorecard pages.
+- Add a "Flag names" section to `/about` that states how a requirement's double-dash flag name applies to tools whose help uses single-dash flags, and that a single-letter flag meets only a requirement naming that letter. by @brettdavies in [#486](https://github.com/brettdavies/agentnative-site/pull/486)
+
+### Changed
+
+- Change scorecard card drawing to a separate render Worker; a card the render Worker cannot draw falls back to the site's default card with `x-anc-card: fallback`. by @brettdavies in [#482](https://github.com/brettdavies/agentnative-site/pull/482)
+- Change curated scorecard pages to carry `Cache-Tag: cli:<slug>`, purged when their clip lands.
+- Change P2, P3, and P5 to the v0.7.0 rules: a documented introspection command such as `kubectl explain` satisfies the runtime-schema requirement, a documented confirmation flag such as `-auto-approve` on `terraform destroy` satisfies the destructive-operation requirement (`schema` / `--schema` and `--yes` / `--force` stay the recommended names), and the per-subcommand example requirement exempts subcommands whose usage line is their whole call shape (`tool version`, `tool logout`). by @brettdavies in [#486](https://github.com/brettdavies/agentnative-site/pull/486)
+- Change the site's reconciled spec version, shown in the footer and on the social card, to v0.7.0.
+- Change live CLI scoring on staging to anc 0.7.0. `anc audit` exits 3 when an audit errored or none applied; a scorecard it prints is still scored. by @brettdavies in [#488](https://github.com/brettdavies/agentnative-site/pull/488)
+- Change every CLI scorecard to anc 0.7.0. The P8 skill-bundle rows read not applicable for a tool with no bundle, flags count only where an option definition declares them, and an output flag no safe probe can validate reads skip, so 70 tools score lower, 19 higher, and 60 hold the badge.
+- Change live CLI scoring so a run whose scorecard reports an errored audit is shown but not saved: the next request for the tool scores it fresh, and the progress page says why the result has no page. by @brettdavies in [#490](https://github.com/brettdavies/agentnative-site/pull/490)
+
+### Fixed
+
+- Fix a GitHub repo URL entered in the audit form, such as `https://github.com/owner/repo`, stopping at "That target has no result page" instead of running the audit, and `github.com/owner/repo` failing as unrecognized input. Every spelling of a repo URL now audits the repo it names. by @brettdavies in [#483](https://github.com/brettdavies/agentnative-site/pull/483)
+- Fix `scripts/og/smoke.sh` starting its live fixture deploy on anc.dev for `--help`, a missing argument, or an argument that is not an `http://` or `https://` URL; it now prints the usage and exits before any deploy. by @brettdavies in [#485](https://github.com/brettdavies/agentnative-site/pull/485)
+- Fix `scripts/og/setup.sh` and `scripts/og/status.sh` printing only their usage text for a bad argument, even under `--json`; they now name the argument and, with `--json`, return the `usage` reason (exit 2).
+- Fix principle pages so every "Measured by" list names the audit IDs `anc` reports, and P1, P2, P3, P4, P6, and P7 no longer add conditions, exemptions, or requirements the standard does not have, including P3's top-level example count (2–3) and P1's headless-auth scope (any CLI that authenticates against a remote service). by @brettdavies in [#486](https://github.com/brettdavies/agentnative-site/pull/486)
+- Fix `/coverage` and the MCP catalog's requirement summaries for P2's schema surface, P3's subcommand examples, and P5's confirmation flag, which still stated the 0.6.0 rules.
+- Fix the scorecard schema page's `evidence` field, which anc 0.7.0 fills on passing rows. by @brettdavies in [#488](https://github.com/brettdavies/agentnative-site/pull/488)
+- Fix release changelog entries for PRs whose descriptions use Windows (CRLF) or old Mac (CR) line endings: their bullets no longer break across two lines, and their changelog section is no longer replaced by the PR title. by @brettdavies in [#493](https://github.com/brettdavies/agentnative-site/pull/493)
+
+### Documentation
+
+- Document the scorecard card key, edition, logo lookup, storage, and fonts in `DESIGN.md` §4.13, and the og-cards smoke in `RELEASES-PREFLIGHT.md`. by @brettdavies in [#461](https://github.com/brettdavies/agentnative-site/pull/461)
+- Document og:video in `AGENTS.md`, its setup, switch, purge rate and cost watch in `RELEASES.md`, its reason codes in `RELEASES-PREFLIGHT.md`, its iMessage and Discord playback check in `RELEASES-POSTFLIGHT.md`, and the clip, purge and template bump rules in `DESIGN.md` §4.13. by @brettdavies in [#482](https://github.com/brettdavies/agentnative-site/pull/482)
+- Document the production og:video enable sequence in the release checklists: `setup.sh production` before the first og:video release merges, then setup, the switch, the curated pass and a check after its deploy. by @brettdavies in [#485](https://github.com/brettdavies/agentnative-site/pull/485)
+- Define the curated pass in `CONCEPTS.md`. by @brettdavies in [#487](https://github.com/brettdavies/agentnative-site/pull/487)
+- Document in the MCP client guide that a fresh CLI audit reporting an errored audit returns null URLs and is not cached. by @brettdavies in [#490](https://github.com/brettdavies/agentnative-site/pull/490)

@@ -17,7 +17,11 @@ import {
 } from '../shared/breadcrumb.ts';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-discovery';
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
+import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
+import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
+import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { loadInstallCommands } from './install-commands.mjs';
 import { ANC_VERSION, canonicalBaseUrl, escHtml, SITE_SPEC_VERSION } from './util.mjs';
@@ -30,7 +34,7 @@ const FIX_ROOT = FIX_PREFIX.replace(/\/$/, '');
 const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../content');
 const INSTALL_COMMANDS = loadInstallCommands(CONTENT_DIR);
 
-const SITE_NAME = 'anc.dev';
+const SITE_HOST = new URL(CANONICAL_SITE_URL).hostname;
 const SITE_TAGLINE = 'the agent-native standard';
 
 // Grouped primary nav. Each entry covers a route group; `match` lists the
@@ -53,10 +57,6 @@ export const NAV_LINKS = [
   { label: 'About', href: '/about', match: ['/about'] },
 ];
 
-// Published in `.well-known/security.txt` and `ai.txt`; the same address the
-// Organization node hands a crawler.
-const CONTACT_EMAIL = '97-boss-beetle@icloud.com';
-
 const navCurrent = (path, patterns) =>
   patterns.some((p) => (p instanceof RegExp ? p.test(path) : path === p || path.startsWith(`${p}/`)));
 
@@ -71,8 +71,16 @@ const renderNavLink = (entry, path) => {
 
 // Handed to a third-party LLM (ChatGPT/Claude/Perplexity), which can only
 // fetch a publicly reachable URL. Staging sits behind Cloudflare Access,
-// so this stays pinned to the canonical host on every build.
-const AI_SUMMARY_PROMPT = `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`;
+// so these stay pinned to the canonical host on every build.
+const AI_SUMMARY_PROMPTS = {
+  cli: `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`,
+  web: `Summarize the agent-readiness website audit from ${CANONICAL_SITE_URL}/llms-full.txt: what does it check and why does it matter for AI agents using websites?`,
+};
+
+const AI_SUMMARY_HEADINGS = {
+  cli: 'Ask an AI about this standard',
+  web: 'Ask an AI about this audit',
+};
 
 export const AI_PROVIDERS = [
   {
@@ -107,11 +115,41 @@ export const AI_PROVIDERS = [
   },
 ];
 
+function aiSummaryBlock(lane, attr = '') {
+  const prompt = encodeURIComponent(AI_SUMMARY_PROMPTS[lane]);
+  const links = AI_PROVIDERS.map(
+    (p) =>
+      `              <a href="${p.url(prompt)}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
+  );
+  return `          <div class="ai-summary__lane"${attr}>
+            <p class="ai-summary__heading">${AI_SUMMARY_HEADINGS[lane]}</p>
+            <div class="ai-summary__icons">
+${links.join('\n')}
+            </div>
+          </div>`;
+}
+
+// `both` ships a block per lane, and the `data-ask-lane` marker is what the
+// CSS swaps on, so a one-lane block carries none. `deferred` is the Worker's
+// template: it ships a block per lane between tokens, and `substituteShell`
+// keeps the request's.
+function aiSummaryBlocks(lane) {
+  if (lane === 'both') return ['cli', 'web'].map((l) => aiSummaryBlock(l, ` data-ask-lane="${l}"`)).join('\n');
+  if (lane === 'deferred') {
+    return ['cli', 'web'].map((l) => `{{ASK_AI_${l.toUpperCase()}}}\n${aiSummaryBlock(l)}\n{{ASK_AI_END}}`).join('\n');
+  }
+  return aiSummaryBlock(lane);
+}
+
 // Official GitHub mark (Simple Icons). currentColor + aria-hidden so the
 // SVG inherits link color and screen readers fall through to the link
 // text ("spec", "cli", etc.).
 const GITHUB_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>';
+
+// The URL names the tree, not a version, so a skill release leaves every
+// page's bytes unchanged.
+const SKILL_SOURCE_URL = 'https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli';
 
 // Source-of-truth repos linked from the footer. Order: spec first (the
 // canonical SoT), then the three channel implementations in increasing
@@ -121,17 +159,19 @@ const SOURCE_REPOS = [
   { name: 'spec', url: 'https://github.com/brettdavies/agentnative' },
   { name: 'cli', url: 'https://github.com/brettdavies/agentnative-cli' },
   { name: 'site', url: 'https://github.com/brettdavies/agentnative-site' },
-  { name: 'skill', url: 'https://github.com/brettdavies/agentnative-skill' },
+  { name: 'skill', url: SKILL_SOURCE_URL },
 ];
 
 // Machine entry points listed in the <noscript> fallback. An agent or
 // fetch-only crawler that never runs the client bundle still reads an
 // explicit, in-body list of the structured surfaces instead of inferring
-// them. Mirrors the head links below.
+// them. Mirrors the head links below. An entry with `linked: false` is named
+// as code: GET /mcp answers 405, so an anchor to it sends every crawler that
+// follows it to an error, and the next entry links the endpoint's description.
 const MACHINE_ENTRY_POINTS = [
   { href: '/llms.txt', note: 'LLM-friendly index' },
   { href: '/llms-full.txt', note: 'full spec corpus' },
-  { href: '/mcp', note: 'Streamable-HTTP MCP endpoint (POST)' },
+  { href: '/mcp', note: 'Streamable-HTTP MCP endpoint (POST)', linked: false },
   { href: '/mcp-docs', note: 'MCP endpoint docs' },
   ...MCP_DISCOVERY_DOCUMENTS.map((d) => ({ href: d.path, note: d.label })),
   { href: '/skill.json', note: 'agent-native skill bundle' },
@@ -144,34 +184,52 @@ const DISCOVERY_HEAD_LINKS = MCP_DISCOVERY_DOCUMENTS.map(
 
 const esc = escHtml;
 
-/** Deferred client bundle for browser-agent (WebMCP) tool registration. */
-export const WEBMCP_SCRIPT = '/js/webmcp.js';
-
 // A template-rendered page's footer twin follows the result-path rule:
 // the canonical path plus the segment the route builder appends. The
 // segment is read off the builders so the footer and the substituted
 // head cannot disagree about it.
 
 /**
- * Emit a placeholder-only version of the shell. The Worker renders its
- * dynamic pages from it without duplicating the shell layout. The
- * template has five placeholders:
+ * The `<title>` a page renders: its own wording when it passes one, else its
+ * title and the brand.
  *
- *   {{TITLE}}            — document <title> + og:title (escaped at substitution)
+ * @param {{ title: string, headTitle?: string }} page
+ * @returns {string}
+ */
+export function documentTitle({ title, headTitle }) {
+  return headTitle ?? brandedTitle(title);
+}
+
+/**
+ * Emit a placeholder-only version of the shell. The Worker renders its
+ * dynamic pages from it without duplicating the shell layout. Its main
+ * placeholders:
+ *
+ *   {{TITLE}}            — og:title, twitter:title, and the JSON-LD headline (escaped at substitution)
+ *   {{HEAD_TITLE}}       — the document <title>: the title and the brand
  *   {{DESCRIPTION}}      — meta description + og:description
  *   {{CANONICAL_PATH}}   — site-relative canonical path (no trailing extension)
  *   {{ALTERNATES}}       — the head's page-specific `rel="alternate"` links,
  *                          built by src/shared/result-head.ts from the route
  *                          module's representation builders
  *   {{BODY}}             — already-rendered body HTML (pre-escaped by caller)
+ *   {{DATE_MODIFIED}}    — the TechArticle `dateModified` value, and
+ *   {{MODIFIED_TIME_META}} — the `article:modified_time` tag: the page's
+ *                          day, both removed on a page with none
+ *                          (src/shared/page-date.ts)
  *
  * Same shell layout as the static pages; the only difference is the
  * placeholders for the dynamic fields. The footer's markdown-twin anchor
  * is `{{CANONICAL_PATH}}` plus the route builder's twin segment.
+ *
+ * The template loads no WebMCP script: the progress page renders from it,
+ * and a tool that could reach that page could make it transact. A website
+ * result carries the script in its own body.
  */
 export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
   return emitShell({
     title: '{{TITLE}}',
+    headTitle: '{{HEAD_TITLE}}',
     description: '{{DESCRIPTION}}',
     canonicalPath: '{{CANONICAL_PATH}}',
     markdownTwinPath: '{{MARKDOWN_TWIN_PATH}}',
@@ -180,19 +238,19 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
     themeInitJs: themeInitJs ?? '',
     isIndex: false,
     baseUrl,
-    // A result page publishes the read-only worksheet tools to a browser
-    // agent standing on it, so the Worker-rendered shell carries the same
-    // registration script the built entry pages do.
-    extraScripts: [WEBMCP_SCRIPT],
     ogImage: '{{OG_IMAGE}}',
     ogImageAlt: '{{OG_IMAGE_ALT}}',
     ogVideo: '{{OG_VIDEO}}',
   });
 }
 
+const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
+
 /**
  * @param {object} args
- * @param {string} args.title                — document <title> + og:title.
+ * @param {string} args.title                — og:title, twitter:title, and the JSON-LD headline.
+ * @param {string=} args.headTitle           — the document <title>; default is the title and the
+ *     brand (`documentTitle`), and a page whose own part runs long passes its own shorter wording.
  * @param {string} args.description          — meta description + og:description.
  * @param {string} args.canonicalPath        — site-relative path, e.g. '/p3'.
  * @param {string=} args.markdownTwinPath    — href of the page's markdown twin
@@ -202,6 +260,8 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  *     `rel="alternate"` link markup (default: the markdown-twin link alone).
  * @param {string} args.bodyHtml             — rendered principle / page HTML.
  * @param {string} args.themeInitJs          — inline head script source.
+ * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
+ *     and links ask about (default `cli`). `both` is for a page with the CLI | Website segment.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
  * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
@@ -213,10 +273,20 @@ export function emitShellTemplate({ themeInitJs, baseUrl } = {}) {
  * @param {string=} args.ogImageAlt          — alt for that card. Omitted pages use the site-wide alt.
  * @param {string=} args.ogVideo             — og:video meta markup, or the `{{OG_VIDEO}}` placeholder the
  *     Worker fills when the page's clip exists. Omitted pages name no video.
+ * @param {string=} args.dateModified        — the page's `YYYY-MM-DD` content date
+ *     (content-dates.mjs), emitted as the TechArticle `dateModified` and as
+ *     `article:modified_time`. Omitted on pages the build cannot date.
+ * @param {string=} args.datePublished       — the `YYYY-MM-DD` day the page's
+ *     source first appeared at its path (content-dates.mjs `published`), emitted
+ *     as the TechArticle `datePublished`. Omitted on pages with no single
+ *     authored source; never later than `dateModified`.
+ * @param {Record<string, unknown> | null=} args.review — the page's Review node
+ *     (`scorecardReviewJsonLd`), placed after the breadcrumb; omitted pages carry none.
  * @returns {string} full HTML document.
  */
 export function emitShell({
   title,
+  headTitle = documentTitle({ title }),
   description,
   canonicalPath,
   markdownTwinPath = canonicalPath === '/' ? '/index.md' : `${canonicalPath}.md`,
@@ -235,7 +305,32 @@ export function emitShell({
   ogImage = null,
   ogImageAlt = null,
   ogVideo = '',
+  dateModified = null,
+  datePublished = null,
+  lane = 'cli',
+  review = null,
 }) {
+  if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
+    throw new Error(`emitShell: ${canonicalPath} lane "${lane}" is not cli, web, or both`);
+  }
+  if (dateModified !== null && !isDay(dateModified)) {
+    throw new Error(`emitShell: ${canonicalPath} dateModified "${dateModified}" is not a YYYY-MM-DD day`);
+  }
+  if (datePublished !== null) {
+    if (!isDay(datePublished)) {
+      throw new Error(`emitShell: ${canonicalPath} datePublished "${datePublished}" is not a YYYY-MM-DD day`);
+    }
+    if (dateModified === null) {
+      throw new Error(
+        `emitShell: ${canonicalPath} states a datePublished and needs a dateModified to order it against`,
+      );
+    }
+    if (datePublished > dateModified) {
+      throw new Error(
+        `emitShell: ${canonicalPath} datePublished ${datePublished} is after dateModified ${dateModified}`,
+      );
+    }
+  }
   // Everything `base` feeds below is crawler-facing identity: the
   // canonical link, the OpenGraph/Twitter block, and the JSON-LD @id
   // graph. All of it names where the real site lives, so it ignores
@@ -263,6 +358,12 @@ export function emitShell({
   const trail = deferred ? [] : breadcrumbTrail(canonicalPath, breadcrumb);
   const crumbNav = deferred ? '{{BREADCRUMB_NAV}}' : renderBreadcrumbNav(trail);
   const crumbNode = deferred ? BREADCRUMB_JSONLD_TOKEN : breadcrumbJsonLd(trail, base);
+  // A result page's rating depends on its record, so the template defers it too.
+  const reviewNode = deferred ? REVIEW_JSONLD_TOKEN : review;
+  // The template's page is dated from the record the Worker serves, so the
+  // day is deferred the same way.
+  const jsonLdDate = deferred ? DATE_MODIFIED_TOKEN : dateModified;
+  const dateMeta = deferred ? MODIFIED_TIME_META_TOKEN : dateModified ? modifiedTimeMeta(dateModified) : '';
 
   const orgId = `${base}/#organization`;
   const siteId = `${base}/#website`;
@@ -272,14 +373,16 @@ export function emitShell({
       {
         '@type': 'Organization',
         '@id': orgId,
-        name: SITE_NAME,
+        name: BRAND,
+        description:
+          'Publishes the agent-native CLI standard, eight principles for command-line tools that AI agents operate, with a linter that audits a CLI against it and an audit of a website for agent readiness.',
         url: base,
         logo: `${base}/apple-touch-icon-180.png`,
         sameAs: SOURCE_REPOS.map((r) => r.url),
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'technical support',
-          email: CONTACT_EMAIL,
+          email: OPERATOR_CONTACT_EMAIL,
           url: `${base}/.well-known/security.txt`,
         },
       },
@@ -289,8 +392,8 @@ export function emitShell({
         // and advertising one sends a crawler somewhere that does not exist.
         '@type': 'WebSite',
         '@id': siteId,
-        name: SITE_NAME,
-        alternateName: SITE_TAGLINE,
+        name: BRAND,
+        alternateName: [SITE_HOST, SITE_TAGLINE],
         url: base,
         inLanguage: 'en',
         publisher: { '@id': orgId },
@@ -301,6 +404,8 @@ export function emitShell({
         description,
         url: canonical,
         image: resolvedOgImage,
+        ...(datePublished ? { datePublished } : {}),
+        ...(jsonLdDate ? { dateModified: jsonLdDate } : {}),
         isPartOf: { '@id': siteId },
         author: {
           '@type': 'Person',
@@ -311,6 +416,7 @@ export function emitShell({
         publisher: { '@id': orgId },
       },
       ...(crumbNode ? [crumbNode] : []),
+      ...(reviewNode ? [reviewNode] : []),
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#anc-cli`,
@@ -328,7 +434,7 @@ export function emitShell({
         documentation: 'https://docs.rs/agentnative',
         softwareVersion: ANC_VERSION,
         url: `${base}${AUDIT_PATH}`,
-        offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+        offers: FREE_OFFER,
         publisher: { '@id': orgId },
       },
       {
@@ -336,11 +442,13 @@ export function emitShell({
         '@id': `${base}/#mcp-server`,
         name: 'anc.dev MCP server',
         applicationCategory: 'WebApplication',
+        operatingSystem: 'Any',
         description:
           'Streamable-HTTP MCP server exposing the agent-native CLI standard: scorecards, principles, vendored spec.',
         url: `${base}/mcp`,
         documentation: `${base}/mcp-skill`,
         softwareVersion: SITE_SPEC_VERSION,
+        offers: FREE_OFFER,
         potentialAction: {
           '@type': 'ConsumeAction',
           name: 'Invoke MCP',
@@ -359,7 +467,7 @@ export function emitShell({
         '@id': `${base}/#skill-bundle`,
         name: 'agent-native-cli skill bundle',
         description: 'Skill bundle for Claude Code, Codex, Cursor, OpenCode.',
-        codeRepository: 'https://github.com/brettdavies/agentnative-skill',
+        codeRepository: SKILL_SOURCE_URL,
         programmingLanguage: 'Markdown',
         url: `${base}/skill`,
         downloadUrl: `${base}/skill.json`,
@@ -374,7 +482,7 @@ export function emitShell({
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>${esc(title)}</title>
+    <title>${esc(headTitle)}</title>
     <meta name="description" content="${esc(description)}" />
     <link rel="canonical" href="${canonical}" />
     ${alternatesHtml}
@@ -392,11 +500,11 @@ ${isIndex || turnstileSitekey ? `    <meta name="turnstile-sitekey" content="{{T
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(description)}" />
     <meta property="og:url" content="${canonical}" />
-    <meta property="og:image" content="${esc(resolvedOgImage)}" />
+${dateMeta ? `    ${dateMeta}\n` : ''}    <meta property="og:image" content="${esc(resolvedOgImage)}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="${esc(resolvedOgAlt)}" />
-${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${SITE_NAME}" />
+${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="${BRAND}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${esc(title)}" />
     <meta name="twitter:description" content="${esc(description)}" />
@@ -422,14 +530,14 @@ ${ogVideo ? `    ${ogVideo}\n` : ''}    <meta property="og:site_name" content="$
       <nav class="machine-entry-points" aria-label="Machine entry points">
         <p>Machine entry points for agents and non-JS clients:</p>
         <ul>
-${MACHINE_ENTRY_POINTS.map((e) => `          <li><a href="${e.href}">${e.href}</a> (${e.note})</li>`).join('\n')}
+${MACHINE_ENTRY_POINTS.map((e) => `          <li>${e.linked === false ? `<code>${e.href}</code>` : `<a href="${e.href}">${e.href}</a>`} (${e.note})</li>`).join('\n')}
         </ul>
       </nav>
     </noscript>
     <header class="site-header">
       <div class="container site-header__row">
         <a class="site-brand" href="/">
-          <span class="site-brand__name">${SITE_NAME}</span>
+          <span class="site-brand__name">${SITE_HOST}</span>
           <span class="site-brand__tag">${SITE_TAGLINE}</span>
         </a>
         <nav class="site-nav" aria-label="Primary">
@@ -475,24 +583,18 @@ ${bodyHtml}
     <footer class="site-footer">
       <div class="container">
         <div class="ai-summary">
-          <p class="ai-summary__heading">Ask an AI about this standard</p>
-          <div class="ai-summary__icons">
-${AI_PROVIDERS.map(
-  (p) =>
-    `            <a href="${p.url(encodeURIComponent(AI_SUMMARY_PROMPT))}" target="_blank" rel="noopener noreferrer" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
-).join('\n')}
-          </div>
+${aiSummaryBlocks(deferred ? 'deferred' : lane)}
         </div>
         <p class="site-footer__source">
           <span class="site-footer__source-icon" aria-hidden="true">${GITHUB_SVG}</span>
           <span class="site-footer__source-label">Source</span>
 ${SOURCE_REPOS.map(
   (r, i) =>
-    `          ${i > 0 ? '<span class="site-footer__sep" aria-hidden="true">·</span>\n          ' : ''}<a href="${r.url}" rel="noopener noreferrer">${r.name}</a>`,
+    `          ${i > 0 ? '<span class="site-footer__sep" aria-hidden="true">·</span>\n          ' : ''}<a href="${r.url}" rel="noopener">${r.name}</a>`,
 ).join('\n')}
         </p>
         <p class="site-footer__meta">
-          <span>${SITE_NAME} · v${SITE_SPEC_VERSION}</span>
+          <span>${SITE_HOST} · v${SITE_SPEC_VERSION}</span>
           <a href="/changelog">Changelog</a>
           <a href="/methodology">Methodology</a>
           <a href="/coverage">Coverage</a>
@@ -502,7 +604,7 @@ ${SOURCE_REPOS.map(
           <a href="/web-scorecard-schema">Web scorecard schema</a>
           <a href="/llms.txt">llms.txt</a>
           <a href="/llms-full.txt">llms-full.txt</a>
-          <a href="/mcp-skill/">MCP</a>
+          <a href="/mcp-skill">MCP</a>
           <a href="/mcp-docs">MCP docs</a>
           <a href="${markdownTwinPath}">This page as markdown</a>
         </p>

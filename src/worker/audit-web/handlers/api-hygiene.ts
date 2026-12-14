@@ -17,6 +17,7 @@ import {
   STATUS_ONLY_BODY_BYTES,
   validatePublicUrl,
 } from '../ssrf';
+import { parseStrictJson } from '../strict-json';
 import { deriveApiProbeUrl, deriveHostProbeUrl, type ProbeUrl } from './api-probe-url';
 import { aggregateTargets, plaintextItem, type TargetOutcome, timeoutMsFor } from './shared';
 import type { HandlerContext, ProbeOutcome } from './types';
@@ -44,7 +45,7 @@ function isHtml(resp: ProbeResponse): boolean {
 function isJsonBody(resp: ProbeResponse): boolean {
   if (isHtml(resp)) return false;
   try {
-    const value = JSON.parse(resp.body ?? '');
+    const value = parseStrictJson(resp.body ?? '');
     return value !== null && typeof value === 'object';
   } catch {
     return false;
@@ -150,7 +151,7 @@ async function probeHost(
   if (target.plaintext !== undefined) {
     return { status: 'absent', evidence: [{ url: target.anchors[0]?.url, ...plaintextItem(target.plaintext) }] };
   }
-  const derived = deriveHostProbeUrl(target, ctx.apiDescriptionBodies ?? new Map());
+  const derived = deriveHostProbeUrl(target, ctx.apiDescriptionBodies ?? new Map(), ctx.fetchOptions?.siteOrigins);
   return probeOnce(op, derived, anchorHostGet(target, timeoutMs, ctx));
 }
 
@@ -163,7 +164,11 @@ export async function runApiHygiene(check: WebCheck, ctx: HandlerContext): Promi
     const maxBodyBytes = op === 'rate-limit' ? STATUS_ONLY_BODY_BYTES : AUDIT_PROBE_MAX_BODY_BYTES;
     const get: HostGet = (url) =>
       guardedFetch(url, { method: 'GET' }, { ...ctx.fetchOptions, timeoutMs, maxBodyBytes });
-    return probeOnce(op, deriveApiProbeUrl(ctx.retainedBodies?.get('openapi') ?? '', ctx.base), get);
+    return probeOnce(
+      op,
+      deriveApiProbeUrl(ctx.retainedBodies?.get('openapi') ?? '', ctx.base, ctx.fetchOptions?.siteOrigins),
+      get,
+    );
   }
   if (targets.hosts.length === 0) {
     return { status: 'na', evidence: [{ why: ['no API anchor host the audit can probe'] }] };

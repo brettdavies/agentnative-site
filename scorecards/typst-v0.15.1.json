@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.9",
+  "schema_version": "0.10",
   "results": [
     {
       "id": "p3-must-top-level-examples",
@@ -14,7 +14,7 @@
     },
     {
       "id": "p3-must-version",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -25,7 +25,7 @@
     },
     {
       "id": "p3-should-version-short",
-      "label": "Version flag works (`--version` plus short alias)",
+      "label": "Version flags (`--version`, short alias)",
       "group": "P3",
       "layer": "behavioral",
       "status": "pass",
@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "`--format` is declared in `compile --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "`--format` is declared in `eval --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "antecedent `p2-json-output` could not be measured: `--format` is declared in `compile --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
+      "evidence": "antecedent `p2-json-output` could not be measured: `--format` is declared in `eval --help`, but no safe probe printed JSON (--help and --version override output flags in most CLIs)",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -395,22 +395,22 @@
     },
     {
       "id": "p2-must-json-errors",
-      "label": "Errors emit JSON envelope with discriminant + type id + message roles under `--output json`",
+      "label": "Errors emit JSON envelope on stderr with discriminant + type id + message roles under a JSON output mode",
       "group": "P2",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); MUST applies only to CLIs that opt into the JSON contract.",
+      "status": "fail",
+      "evidence": "bad invocation under `eval --format json` produced no parseable JSON on stderr or stdout. JSON mode must emit a JSON error envelope, not plain text. `eval --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-errors"
     },
     {
       "id": "p4-should-json-error-output",
-      "label": "`--output json` produces JSON-formatted errors",
+      "label": "A JSON output mode produces JSON-formatted errors on stderr",
       "group": "P4",
       "layer": "behavioral",
-      "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); SHOULD applies only to CLIs that opt into the JSON contract.",
+      "status": "warn",
+      "evidence": "errors under `eval --format json` are not JSON-formatted. Consumers parsing stdout-as-JSON cannot recover the failure without a separate text-parsing path; switch the error writer to honor the active output mode. `eval --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "high",
       "tier": "should",
       "audit_id": "p4-json-error-output"
@@ -421,7 +421,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "skip",
-      "evidence": "no option definition in --help declares a JSON mode (an output flag whose definition names json, or a --json or --jsonl alias); envelope-consistency only applies to CLIs that opt into the JSON contract.",
+      "evidence": "success-mode probe (`--help` under `eval --format json`) produced no parseable JSON; cannot compare envelope shapes. `eval --help` declares this JSON mode, and the top-level --help declares none. P2 counts any flag that selects JSON as a JSON output mode, and this requirement applies under it.",
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p2-consistent-envelope"
@@ -472,7 +472,7 @@
     },
     {
       "id": "p5-must-force-yes",
-      "label": "Destructive subcommands require `--force` or `--yes`",
+      "label": "Destructive subcommands require a confirmation flag",
       "group": "P5",
       "layer": "behavioral",
       "status": "skip",
@@ -507,11 +507,11 @@
   "summary": {
     "total": 44,
     "pass": 16,
-    "warn": 11,
-    "fail": 1,
+    "warn": 12,
+    "fail": 2,
     "opt_out": 0,
     "n_a": 3,
-    "skip": 13,
+    "skip": 11,
     "error": 0
   },
   "coverage_summary": {
@@ -530,19 +530,19 @@
   },
   "audience": "agent-optimized",
   "audit_profile": null,
-  "spec_version": "0.6.0",
+  "spec_version": "0.8.0",
   "tool": {
     "name": "typst",
     "binary": "typst",
     "version": "typst 0.15.1 (unknown commit)"
   },
   "anc": {
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "run": {
     "invocation": "anc audit --command typst --output json",
-    "started_at": "2026-10-28T15:53:06.591216785Z",
-    "duration_ms": 178,
+    "started_at": "2026-12-10T04:11:52.162526142Z",
+    "duration_ms": 201,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -555,7 +555,7 @@
   },
   "badge": {
     "eligible": true,
-    "score_pct": 77,
+    "score_pct": 73,
     "embed_markdown": "[![agent-native](https://anc.dev/badge/typst.svg)](https://anc.dev/score/typst)",
     "scorecard_url": "https://anc.dev/score/typst",
     "badge_url": "https://anc.dev/badge/typst.svg",

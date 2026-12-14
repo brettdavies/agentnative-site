@@ -4,15 +4,16 @@
 // Emits operational signals:
 //   dist/_internal/mcp-server-card-sep2127.json: build seed for the SEP-2127
 //     server card, served at /mcp/server-card
-//   dist/.well-known/ai-catalog.json: AI catalog listing that card
+//   dist/.well-known/ard.json: ARD manifest listing that card
 //   dist/_internal/mcp-server-card.json: build seed for the superseded
 //     SEP-1649 card, served at /.well-known/mcp/server-card.json
 //   dist/.well-known/security.txt: RFC 9116 vulnerability-reporting contact
 //   dist/.well-known/ai.txt: agent / AI-access declaration
 //
-// The Worker serves each seed and the catalog with their URLs rewritten to
+// The Worker serves each seed and the manifest with their URLs rewritten to
 // the request's origin; the SEP-1649 pointer aliases (/.well-known/mcp,
-// /mcp.json, /.well-known/mcp.json) 301 to that card. See src/worker/index.ts.
+// /mcp.json, /.well-known/mcp.json) 301 to that card, and ARD's predecessor
+// path 301s to the manifest. See src/worker/index.ts.
 //
 // The SEP-1649 card, security.txt, and ai.txt lift from streamsgrp's
 // 07-well-known.mjs (anc and streamsgrp converged on the same wire shape
@@ -30,41 +31,51 @@ import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AUDIT_PATH } from '../shared/audit-routes';
 import {
-  AI_CATALOG_PATH,
+  ARD_LEGACY_PATH,
+  ARD_MANIFEST_PATH,
   MCP_DISCOVERY_DOCUMENTS,
+  MCP_SERVER_CAPABILITIES,
   MCP_SERVER_CARD_PATH,
   MCP_SERVER_CARD_SCHEMA_URL,
   MCP_SERVER_CARD_SEED_PATH,
   MCP_SERVER_CARD_TYPE,
+  MCP_SERVER_DESCRIPTION,
   MCP_SERVER_NAME,
+  MCP_SERVER_REPRESENTATIVE_QUERIES,
+  MCP_SERVER_TITLE,
   MCP_SERVER_VERSION,
+  mcpServerMetadata,
   SEP_1649_CARD_PATH,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
-import { canonicalBaseUrl, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
+import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
 
 const MCP_SPEC_VERSION = '2026-07-28';
 const MCP_CARD_VERSION = '1.0';
-const ANC_CONTACT = '97-boss-beetle@icloud.com';
-const MCP_DESCRIPTION = 'agent-native CLI standard registry: scorecards, principles, vendored spec';
-const MCP_TITLE = 'anc.dev agent-native CLI standard registry';
 
-// A card's name and its catalog identifier name the server, not the
-// deployment serving them, so both stay on the canonical host the way
+// A card's name and its ARD identifier name the server, not the deployment
+// serving them, so both stay on the canonical host the way
 // <link rel="canonical"> does, and a staging build lists the same server.
 const CANONICAL_HOST = new URL(canonicalBaseUrl()).host;
 const MCP_CARD_NAME = `${CANONICAL_HOST.split('.').reverse().join('.')}/${MCP_SERVER_NAME}`;
-const MCP_CATALOG_IDENTIFIER = `urn:air:${CANONICAL_HOST}:mcp:${MCP_SERVER_NAME}`;
+const MCP_ARD_IDENTIFIER = `urn:air:${CANONICAL_HOST}:mcp:${MCP_SERVER_NAME}`;
+// The manifest is served as application/ai-catalog+json, whose schema
+// requires this member, and the predecessor path redirects here. ARD
+// ignores the member, so the one document is valid under both.
+const AI_CATALOG_SPEC_VERSION = '1.0';
 
 function buildServerCard(baseUrl) {
+  const { title, description, websiteUrl, icons } = mcpServerMetadata(baseUrl);
   return `${JSON.stringify(
     {
       $schema: MCP_SERVER_CARD_SCHEMA_URL,
       name: MCP_CARD_NAME,
-      title: MCP_TITLE,
-      description: MCP_DESCRIPTION,
+      title,
+      description,
       version: MCP_SERVER_VERSION,
-      websiteUrl: `${baseUrl}/mcp-skill`,
+      websiteUrl,
+      icons,
       remotes: [{ type: 'streamable-http', url: `${baseUrl}/mcp` }],
     },
     null,
@@ -72,15 +83,18 @@ function buildServerCard(baseUrl) {
   )}\n`;
 }
 
-function buildAiCatalog(baseUrl) {
+function buildArdManifest(baseUrl) {
   return `${JSON.stringify(
     {
-      specVersion: '1.0',
+      specVersion: AI_CATALOG_SPEC_VERSION,
       entries: [
         {
-          identifier: MCP_CATALOG_IDENTIFIER,
+          identifier: MCP_ARD_IDENTIFIER,
+          displayName: MCP_SERVER_TITLE,
           type: MCP_SERVER_CARD_TYPE,
           url: `${baseUrl}${MCP_SERVER_CARD_PATH}`,
+          description: MCP_SERVER_DESCRIPTION,
+          representativeQueries: MCP_SERVER_REPRESENTATIVE_QUERIES,
         },
       ],
     },
@@ -98,7 +112,7 @@ function buildMcpDescriptor(baseUrl) {
     {
       mcp_endpoint: `${baseUrl}/mcp`,
       version: MCP_CARD_VERSION,
-      description: MCP_DESCRIPTION,
+      description: MCP_SERVER_DESCRIPTION,
       documentation: `${baseUrl}/mcp-skill.md#server-cards`,
       serverInfo: {
         name: MCP_SERVER_NAME,
@@ -110,11 +124,7 @@ function buildMcpDescriptor(baseUrl) {
         type: 'streamable-http',
         endpoint: `${baseUrl}/mcp`,
       },
-      capabilities: {
-        tools: { listChanged: false },
-        resources: { subscribe: false, listChanged: false },
-        prompts: { listChanged: false },
-      },
+      capabilities: MCP_SERVER_CAPABILITIES,
       authentication: {
         required: false,
         schemes: [],
@@ -131,12 +141,11 @@ function buildMcpDescriptor(baseUrl) {
 // is a different thing wearing the same word: it is a self-reference stating
 // where THIS document is served, which a scanner compares against the URL it
 // fetched. Naming production here from a staging build would make staging's
-// own security.txt disown itself. Same shape as the OAuth `resource` and
-// `issuer` fields below. Read these as "self", not as "the canonical site".
+// own security.txt disown itself. Read it as "self", not as "the canonical site".
 function buildSecurityTxt(baseUrl) {
   const expires = expiresInOneYearIso();
   return [
-    `Contact: mailto:${ANC_CONTACT}`,
+    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
     `Expires: ${expires}`,
     'Preferred-Languages: en',
     `Canonical: ${baseUrl}/.well-known/security.txt`,
@@ -155,20 +164,20 @@ function buildAiTxt(baseUrl) {
     'Allow-AI-Training: yes',
     'Allow-Inference: yes',
     `Programmatic-API: ${baseUrl}/mcp`,
-    `Contact: mailto:${ANC_CONTACT}`,
+    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }
 
 /**
- * Emit the server card seeds, the AI catalog, security.txt, and ai.txt.
+ * Emit the server card seeds, the ARD manifest, security.txt, and ai.txt.
  *
  * @param {object} args
  * @param {string} args.distDir
  * @param {string=} args.baseUrl — explicit override; defaults via resolveBaseUrl
  * @returns {Promise<{
  *   mcpServerCardSeedPath: string,
- *   aiCatalogPath: string,
+ *   ardManifestPath: string,
  *   mcpDescriptorSeedPath: string,
  *   securityPath: string,
  *   aiPath: string,
@@ -182,25 +191,27 @@ export async function emitDiscovery({ distDir, baseUrl }) {
   await mkdir(internalDir, { recursive: true });
 
   const mcpServerCardSeedPath = join(distDir, MCP_SERVER_CARD_SEED_PATH);
-  const aiCatalogPath = join(distDir, AI_CATALOG_PATH);
+  const ardManifestPath = join(distDir, ARD_MANIFEST_PATH);
   const mcpDescriptorSeedPath = join(distDir, SEP_1649_CARD_SEED_PATH);
   const securityPath = join(wellKnownDir, 'security.txt');
   const aiPath = join(wellKnownDir, 'ai.txt');
 
   await writeFile(mcpServerCardSeedPath, buildServerCard(base));
-  await writeFile(aiCatalogPath, buildAiCatalog(base));
+  await writeFile(ardManifestPath, buildArdManifest(base));
   await writeFile(mcpDescriptorSeedPath, buildMcpDescriptor(base));
   await writeFile(securityPath, buildSecurityTxt(base));
   await writeFile(aiPath, buildAiTxt(base));
 
-  // Retired static pointer file; aliases are Worker-served from the seed above.
+  // Retired static files: the Worker answers these paths with a 301, and
+  // builds do not wipe dist/.
   await unlink(join(wellKnownDir, 'mcp')).catch(() => {});
+  await unlink(join(distDir, ARD_LEGACY_PATH)).catch(() => {});
 
-  return { mcpServerCardSeedPath, aiCatalogPath, mcpDescriptorSeedPath, securityPath, aiPath };
+  return { mcpServerCardSeedPath, ardManifestPath, mcpDescriptorSeedPath, securityPath, aiPath };
 }
 
-// Agent-readiness discovery surfaces (api-catalog, OAuth metadata, agent-skills,
-// auth.md). MCP server card seed: emitDiscovery() → _internal/mcp-server-card.json.
+// Agent-readiness discovery surfaces (api-catalog, agent-skills, auth.md).
+// MCP server card seed: emitDiscovery() → _internal/mcp-server-card.json.
 
 function discoveryLinks(baseUrl) {
   const links = {};
@@ -214,7 +225,7 @@ function buildApiCatalog(baseUrl) {
   // RFC 9727 link set (application/linkset+json). One anchor: the MCP
   // endpoint, the site's agent-facing programmatic API. Each discovery
   // document sits under its link relation (the server cards under
-  // service-desc, the AI catalog under ai-catalog); service-doc is the
+  // service-desc, the ARD manifest under ard); service-doc is the
   // human/agent guide; status points at the SEP-1649 card.
   return `${JSON.stringify(
     {
@@ -237,41 +248,63 @@ function buildApiCatalog(baseUrl) {
   )}\n`;
 }
 
-export function buildAgentSkillsIndex(baseUrl, skillDigest, webAuditSkills = []) {
-  // Agent Skills Discovery RFC v0.2.0 index — a directory of pointers
-  // only (KTD-7): the MCP client integration guide plus one fix skill
-  // per web-audit check, every url targeting its content page. No skill
-  // body is mimicked under .well-known. Digests are the SHA-256 of the
-  // served artifacts, computed at emit time so they never drift from the
-  // bytes on the wire (markdown twins are not minified post-build).
-  return `${JSON.stringify(
-    {
-      $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
-      skills: [
-        {
-          name: 'anc-mcp',
-          type: 'skill-md',
-          description:
-            "Connect to anc.dev's Model Context Protocol server to query the agent-native CLI standard: " +
-            'scorecards, the eight principles, and the vendored spec.',
-          url: `${baseUrl}/mcp-skill.md`,
-          digest: `sha256:${skillDigest}`,
-        },
-        ...webAuditSkills.map((skill) => ({
-          name: `web-audit-fix-${skill.id}`,
-          type: 'skill-md',
-          description: skill.description,
-          url: skill.url,
-          digest: `sha256:${skill.digest}`,
-        })),
-      ],
-    },
-    null,
-    2,
-  )}\n`;
+/**
+ * The index entry for the hosted skill package. The url and digest are the
+ * record's own, so the index and /skill.json name one archive.
+ *
+ * @param {{ name: string, source: { url: string, digest: string } }} skillRecord
+ * @param {string} description SKILL.md's frontmatter description
+ */
+export function skillPackageIndexEntry(skillRecord, description) {
+  return {
+    name: skillRecord.name,
+    type: 'archive',
+    description,
+    url: skillRecord.source.url,
+    digest: skillRecord.source.digest,
+  };
 }
 
-export function buildAgentSkillsIndexMd(baseUrl, webAuditSkills = []) {
+export function buildAgentSkillsIndex(baseUrl, skillDigest, packageEntry, webAuditSkills = []) {
+  // Agent Skills Discovery RFC v0.2.0 index — a directory of pointers:
+  // the MCP client integration guide, the hosted skill package as an
+  // `archive` entry, and one fix skill per web-audit check, every fix
+  // url targeting its content page. Digests are the SHA-256 of the
+  // served artifacts, computed at emit time so they never drift from the
+  // bytes on the wire (markdown twins are not minified post-build).
+  // The package description is SKILL.md's own text, so any non-ASCII in it
+  // travels as a JSON escape.
+  return escapeNonAscii(
+    `${JSON.stringify(
+      {
+        $schema: 'https://schemas.agentskills.io/discovery/0.2.0/schema.json',
+        skills: [
+          {
+            name: 'anc-mcp',
+            type: 'skill-md',
+            description:
+              "Connect to anc.dev's Model Context Protocol server to query the agent-native CLI standard: " +
+              'scorecards, the eight principles, and the vendored spec.',
+            url: `${baseUrl}/mcp-skill.md`,
+            digest: `sha256:${skillDigest}`,
+          },
+          packageEntry,
+          ...webAuditSkills.map((skill) => ({
+            name: `web-audit-fix-${skill.id}`,
+            type: 'skill-md',
+            description: skill.description,
+            url: skill.url,
+            digest: `sha256:${skill.digest}`,
+          })),
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+export function buildAgentSkillsIndexMd(baseUrl, skillRecord, webAuditSkills = []) {
   // Human-readable twin of the discovery index.
   return [
     '# Agent skills on anc.dev',
@@ -282,6 +315,10 @@ export function buildAgentSkillsIndexMd(baseUrl, webAuditSkills = []) {
     '',
     `- [anc-mcp](${baseUrl}/mcp-skill.md): connect to the anc.dev MCP server.`,
     `- [MCP endpoint docs](${baseUrl}/mcp-docs.md): \`GET /mcp\` returns 405; clients POST JSON-RPC to \`${baseUrl}/mcp\`.`,
+    '',
+    '## Agent-native CLI skill package',
+    '',
+    `- [${skillRecord.name}](${skillRecord.source.url}): ${skillRecord.description} Version ${skillRecord.version}, \`${skillRecord.source.digest}\`. Install steps: [${baseUrl}/skill.md](${baseUrl}/skill.md).`,
     '',
     '## Web-audit fix skills',
     '',
@@ -316,8 +353,6 @@ function buildAuthMd(baseUrl) {
     ...MCP_DISCOVERY_DOCUMENTS.map(({ label, path }) => `- ${label}: \`${baseUrl}${path}\`.`),
     `- MCP pointer aliases (301 to the SEP-1649 card): \`${baseUrl}/.well-known/mcp\`, \`${baseUrl}/mcp.json\`.`,
     `- API catalog: \`${baseUrl}/.well-known/api-catalog\`.`,
-    `- OAuth protected resource: \`${baseUrl}/.well-known/oauth-protected-resource\`.`,
-    `- OAuth authorization server: \`${baseUrl}/.well-known/oauth-authorization-server\`.`,
     `- Client guide: \`${baseUrl}/mcp-skill.md\`.`,
     '',
     '## Authentication method',
@@ -326,26 +361,18 @@ function buildAuthMd(baseUrl) {
     'registration are required. Agents call the MCP endpoint directly over HTTPS; `Authorization`',
     'headers are ignored.',
     '',
-    'OAuth discovery metadata (`/.well-known/oauth-protected-resource`,',
-    '`/.well-known/oauth-authorization-server`, `/.well-known/jwks.json`) is published for',
-    'agent-readiness scanners. The `token_endpoint` (`/oauth2/token`) exists only to answer',
-    'discovery probes: POSTs return a typed `public_catalog` error and issue no credentials.',
     `The SEP-1649 server card (\`${SEP_1649_CARD_PATH}\`) declares \`authentication.required: false\``,
-    'and points here via `authentication.documentation`. OAuth PRM/AS `resource_documentation` /',
-    '`service_documentation` also resolve to this file.',
+    'and points here via `authentication.documentation`.',
     '',
     '## CORS posture',
     '',
-    'Public discovery metadata (server card, api-catalog, OAuth PRM/AS, JWKS) returns',
+    'Public discovery metadata (server card, api-catalog) returns',
     '`Access-Control-Allow-Origin: *` because these are read-only catalogs meant for cross-origin',
     'agent tools and automated scanners. No secrets are exposed.',
     '',
     '`POST /mcp` deliberately omits CORS so a malicious web page cannot drive JSON-RPC calls',
     '(including metered `score_cli` audits) against the visitor IP. MCP clients are server-side',
     'agent runtimes, not browser tabs.',
-    '',
-    '`POST /oauth2/token` also omits CORS for the same browser-isolation reason; discovery',
-    'metadata already documents the public-catalog posture.',
     '',
     '## Credential use',
     '',
@@ -359,66 +386,9 @@ function buildAuthMd(baseUrl) {
     '',
     '## Contact',
     '',
-    `mailto:${ANC_CONTACT}`,
+    `mailto:${OPERATOR_CONTACT_EMAIL}`,
     '',
   ].join('\n');
-}
-
-function buildOAuthProtectedResource(baseUrl) {
-  // RFC 9728 Protected Resource Metadata. The MCP endpoint is the
-  // programmatic resource; the catalog is public/no-auth, so scopes are
-  // empty and the authorization server metadata documents anonymous access.
-  return `${JSON.stringify(
-    {
-      // RFC 9728 self-reference: names the resource server as deployed, so it
-      // must match the host that served this document, not the canonical site.
-      resource: `${baseUrl}/mcp`,
-      authorization_servers: [baseUrl],
-      scopes_supported: [],
-      bearer_methods_supported: ['header'],
-      resource_documentation: `${baseUrl}/auth.md`,
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function buildOAuthAuthorizationServer(baseUrl) {
-  // RFC 8414 Authorization Server Metadata plus the auth.md agent_auth
-  // extension. The catalog is open by design; anonymous identity is the
-  // only supported registration path and issues no credentials. token_endpoint
-  // is a discovery stub for scanners — POST returns public_catalog (see auth.md).
-  // authorization_endpoint is omitted: RFC 8414 marks it OPTIONAL when no
-  // authorization-code grant is supported, and a real probe would only hit prose.
-  return `${JSON.stringify(
-    {
-      // RFC 8414 issuer identifier: clients compare it against the host they
-      // fetched from, so it names this deployment rather than the canonical site.
-      issuer: baseUrl,
-      token_endpoint: `${baseUrl}/oauth2/token`,
-      jwks_uri: `${baseUrl}/.well-known/jwks.json`,
-      service_documentation: `${baseUrl}/auth.md`,
-      grant_types_supported: ['urn:workos:agent-auth:grant-type:anonymous'],
-      response_types_supported: ['none'],
-      agent_auth: {
-        skill: `${baseUrl}/auth.md`,
-        register_uri: `${baseUrl}/auth.md`,
-        identity_types_supported: ['anonymous'],
-        anonymous: {
-          credential_types_supported: ['none'],
-          claim_uri: `${baseUrl}/auth.md`,
-        },
-      },
-    },
-    null,
-    2,
-  )}\n`;
-}
-
-function buildJwks() {
-  // Empty JWKS: the public catalog issues no bearer tokens. The endpoint
-  // exists so oauth-discovery scanners find a valid jwks_uri.
-  return `${JSON.stringify({ keys: [] }, null, 2)}\n`;
 }
 
 /**
@@ -426,9 +396,6 @@ function buildJwks() {
  *
  * Probed by generic agent-readiness scanners under the apex:
  *   dist/.well-known/api-catalog              (RFC 9727)
- *   dist/.well-known/oauth-protected-resource (RFC 9728 PRM)
- *   dist/.well-known/oauth-authorization-server (RFC 8414 + agent_auth)
- *   dist/.well-known/jwks.json                (empty JWKS for public catalog)
  *   dist/.well-known/agent-skills/index.json  (Agent Skills Discovery v0.2.0)
  *   dist/auth.md                              (auth declaration)
  *
@@ -440,17 +407,16 @@ function buildJwks() {
  * @param {object} args
  * @param {string} args.distDir
  * @param {string=} args.baseUrl — explicit override; defaults via resolveBaseUrl
+ * @param {object} args.skillRecord — the skill record from buildSkillRecord()
+ * @param {string} args.skillDescription — SKILL.md's frontmatter description
  * @returns {Promise<{
  *   apiCatalogPath: string;
- *   oauthProtectedResourcePath: string;
- *   oauthAuthorizationServerPath: string;
- *   jwksPath: string;
  *   agentSkillsPath: string;
  *   authMdPath: string;
  *   skillDigest: string;
  * }>}
  */
-export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = [] }) {
+export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = [], skillRecord, skillDescription }) {
   const base = resolveBaseUrl(baseUrl);
   const wellKnownDir = join(distDir, '.well-known');
   const skillsDir = join(wellKnownDir, 'agent-skills');
@@ -462,18 +428,15 @@ export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = []
   const skillDigest = createHash('sha256').update(skillArtifact).digest('hex');
 
   const apiCatalogPath = join(wellKnownDir, 'api-catalog');
-  const oauthProtectedResourcePath = join(wellKnownDir, 'oauth-protected-resource');
-  const oauthAuthorizationServerPath = join(wellKnownDir, 'oauth-authorization-server');
-  const jwksPath = join(wellKnownDir, 'jwks.json');
   const agentSkillsPath = join(skillsDir, 'index.json');
   const authMdPath = join(distDir, 'auth.md');
 
   await writeFile(apiCatalogPath, buildApiCatalog(base));
-  await writeFile(oauthProtectedResourcePath, buildOAuthProtectedResource(base));
-  await writeFile(oauthAuthorizationServerPath, buildOAuthAuthorizationServer(base));
-  await writeFile(jwksPath, buildJwks());
-  await writeFile(agentSkillsPath, buildAgentSkillsIndex(base, skillDigest, webAuditSkills));
-  await writeFile(join(skillsDir, 'index.md'), buildAgentSkillsIndexMd(base, webAuditSkills));
+  await writeFile(
+    agentSkillsPath,
+    buildAgentSkillsIndex(base, skillDigest, skillPackageIndexEntry(skillRecord, skillDescription), webAuditSkills),
+  );
+  await writeFile(join(skillsDir, 'index.md'), buildAgentSkillsIndexMd(base, skillRecord, webAuditSkills));
   await writeFile(authMdPath, buildAuthMd(base));
 
   // Retired: dist/.well-known/mcp.json was a separate server-card seed before the
@@ -481,11 +444,14 @@ export async function emitAgentReadiness({ distDir, baseUrl, webAuditSkills = []
   // delete the stale file when a prior artifact is still on disk.
   await unlink(join(wellKnownDir, 'mcp.json')).catch(() => {});
 
+  // The MCP endpoint needs no sign-in, so these paths must answer as unknown
+  // paths; delete any copy an earlier build left in dist/.
+  for (const name of ['oauth-protected-resource', 'oauth-authorization-server', 'jwks.json']) {
+    await unlink(join(wellKnownDir, name)).catch(() => {});
+  }
+
   return {
     apiCatalogPath,
-    oauthProtectedResourcePath,
-    oauthAuthorizationServerPath,
-    jwksPath,
     agentSkillsPath,
     authMdPath,
     skillDigest,

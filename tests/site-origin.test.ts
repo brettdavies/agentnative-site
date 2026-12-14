@@ -53,6 +53,7 @@ import {
   resetMcpTestState,
   STAGING_TEST_ORIGIN,
 } from './helpers/mcp-rpc';
+import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const NON_CANONICAL_ORIGIN = STAGING_TEST_ORIGIN;
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
@@ -69,6 +70,17 @@ const WEB_AUDIT_DATA = join(REPO_ROOT, 'src', 'data', 'web-audit');
 function expectServedOnOwnOrigin(serialized: string, origin: string = NON_CANONICAL_ORIGIN): void {
   expect(serialized).not.toContain(`https://${new URL(CANONICAL_SITE_URL).host}`);
   expect(serialized).toContain(origin);
+}
+
+/**
+ * A twin's front matter `url` is its canonical declaration and names the
+ * canonical host on every deployment, as a built twin's does (Surface 5).
+ * Every link the twin offers follows the serving origin.
+ */
+function withoutCanonicalUrl(twin: string, path: string): string {
+  const line = `url: ${CANONICAL_SITE_URL}${path}\n`;
+  expect(twin).toContain(line);
+  return twin.replace(line, '');
 }
 
 // ---------------------------------------------------------------------------
@@ -351,7 +363,8 @@ describe('web result pages link back to the origin they were served from', () =>
     for (const path of ['/score/example.com', '/score/example.com/md']) {
       const res = await handleResultRoute(new Request(`${NON_CANONICAL_ORIGIN}${path}`), env);
       expect({ path, status: res.status }).toEqual({ path, status: 200 });
-      expectServedOnOwnOrigin(await res.text());
+      const text = await res.text();
+      expectServedOnOwnOrigin(path.endsWith('/md') ? withoutCanonicalUrl(text, '/score/example.com') : text);
     }
   });
 
@@ -381,7 +394,7 @@ describe('live CLI result pages link back to the origin they were served from', 
     const env = await liveEnv(cached);
     const res = await handleResultRoute(new Request(`${NON_CANONICAL_ORIGIN}/score/cowsay/md`), env);
     expect(res.status).toBe(200);
-    expectServedOnOwnOrigin(await res.text());
+    expectServedOnOwnOrigin(withoutCanonicalUrl(await res.text(), '/score/cowsay'));
   });
 
   test('an unknown binary not-found twin', async () => {
@@ -492,12 +505,15 @@ describe('build output separates canonical identity from navigation', () => {
       expect(html).toContain(`content="${CANONICAL_SITE_URL}/p3"`);
       expect(html).not.toContain(STAGING_BASE);
 
-      const sitemap = buildSitemap({ principleNumbers: [1], lastmod: '2026-08-28' });
+      const sitemap = buildSitemap({ principleNumbers: [1], lastmodOf: () => '2026-08-28' });
       expect(sitemap).toContain(`<loc>${CANONICAL_SITE_URL}/p1</loc>`);
       expect(sitemap).not.toContain(STAGING_BASE);
 
       // One twin, both rules: canonical frontmatter, navigational body.
-      const twin = composeTwin({ title: 'P3', description: 'desc', canonicalPath: '/p3' }, 'See [P1](/p1).\n');
+      const twin = composeTwin(
+        { title: 'P3', description: 'desc', canonicalPath: '/p3', dateModified: '2026-08-28' },
+        'See [P1](/p1).\n',
+      );
       expect(twin).toContain(`url: ${CANONICAL_SITE_URL}/p3`);
       expect(twin).toContain(`](${STAGING_BASE}/p1)`);
     } finally {
@@ -521,7 +537,12 @@ describe('discovery documents name the origin they were served from', () => {
     seedDir = await mkdtemp(join(tmpdir(), 'site-origin-discovery-'));
     await emitDiscovery({ distDir: seedDir, baseUrl: CANONICAL_SITE_URL });
     await writeFile(join(seedDir, 'mcp-skill.md'), '# MCP skill\n');
-    await emitAgentReadiness({ distDir: seedDir, baseUrl: CANONICAL_SITE_URL });
+    await emitAgentReadiness({
+      distDir: seedDir,
+      baseUrl: CANONICAL_SITE_URL,
+      skillRecord: FIXTURE_SKILL_RECORD,
+      skillDescription: FIXTURE_SKILL_DESCRIPTION,
+    });
   });
 
   afterAll(async () => {
@@ -555,11 +576,11 @@ describe('discovery documents name the origin they were served from', () => {
     expectServedOnOwnOrigin(body);
   });
 
-  test('the AI catalog entry points at the server card on the serving origin', async () => {
-    const { status, body } = await serve('/.well-known/ai-catalog.json');
+  test('the ARD manifest entry points at the server card on the serving origin', async () => {
+    const { status, body } = await serve('/.well-known/ard.json');
     expect(status).toBe(200);
-    const catalog = JSON.parse(body) as { entries: Array<{ url: string }> };
-    expect(catalog.entries[0].url).toBe(`${NON_CANONICAL_ORIGIN}/mcp/server-card`);
+    const manifest = JSON.parse(body) as { entries: Array<{ url: string }> };
+    expect(manifest.entries[0].url).toBe(`${NON_CANONICAL_ORIGIN}/mcp/server-card`);
     expectServedOnOwnOrigin(body);
   });
 
@@ -571,9 +592,7 @@ describe('discovery documents name the origin they were served from', () => {
       `${NON_CANONICAL_ORIGIN}/.well-known/mcp/server-card.json`,
       `${NON_CANONICAL_ORIGIN}/mcp/server-card`,
     ]);
-    expect(catalog.linkset[0]['ai-catalog'].map((link) => link.href)).toEqual([
-      `${NON_CANONICAL_ORIGIN}/.well-known/ai-catalog.json`,
-    ]);
+    expect(catalog.linkset[0].ard.map((link) => link.href)).toEqual([`${NON_CANONICAL_ORIGIN}/.well-known/ard.json`]);
     expectServedOnOwnOrigin(body);
   });
 

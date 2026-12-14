@@ -12,6 +12,7 @@ import {
   localTargetCta,
   localTargetNextHtml,
 } from '../../shared/scoring-copy';
+import { fitDescription } from '../../shared/search-head';
 import { ancWebCommand } from './anc-web-command';
 import { prepareWebTarget, type WebTargetRefusal } from './core';
 import { ANC_WEB_RELEASED } from './provenance-copy';
@@ -53,6 +54,11 @@ export function localTargetRefusal(
 export function refusalForHost(host: string, origin: string): { error: LocalTargetError } | null {
   const prepared = prepareWebTarget(host);
   return prepared.ok ? null : localTargetRefusal(prepared, origin);
+}
+
+/** The refusal as a page description, which names a visitor-supplied host and so can run long. */
+export function localTargetDescription(error: LocalTargetError): string {
+  return fitDescription(error.message, "anc's public audit never contacts a local, private, or internal host.");
 }
 
 export function localTargetMarkdown(error: LocalTargetError): string {
