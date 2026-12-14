@@ -391,8 +391,9 @@ scripts/sync-dev-after-release.sh v<version>
 
 The script checks that the tag is reachable from `origin/main` and that the GitHub Release is published. It copies
 `CHANGELOG.md` verbatim from `origin/main`, and with `SITE_VERSION_BASE` set it writes no version into `package.json`.
-It then classifies every other path `main` and `dev` disagree about, guarded paths excepted, against the previous
-`v*` tag:
+It stops with exit 1 when `scripts/release/guarded-paths.sh` prints no pattern, since an empty pattern matches every
+path and the sync would carry nothing back. It then classifies every other path `main` and `dev` disagree about, guarded
+paths excepted, against the previous `v*` tag:
 
 - **release-prep**: `dev`'s copy still matches the previous tag, so only the release changed it. Adopted.
 - **contested**: both branches changed it since the previous tag. Listed and left out; `--include-contested` adopts

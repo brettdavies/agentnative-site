@@ -5,17 +5,57 @@
 
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO_ROOT } from './helpers/workflows';
 
-// Logs each variable a child holds that is named for the token or carries it.
+// Logs each variable a child holds that is named for the token or carries it, and each
+// one carrying it in its parent's /proc/<pid>/environ, which keeps the environment the
+// parent was started with however the parent unsets or un-exports it later.
 const RECORD_CHILD = `while IFS= read -r -d '' pair; do
   case "$pair" in
     CF_ACCESS_* | *fixture-id* | *fixture-secret*) echo "\${0##*/} sees \${pair%%=*}" >>"$FAKE_CURL_DIR/children.log" ;;
   esac
-done < <(env -0)`;
+done < <(env -0)
+mapfile -d '' -t cmdline </proc/$PPID/cmdline
+parent=""
+for arg in "\${cmdline[@]}"; do
+  case "$arg" in *.sh) parent="\${arg##*/}"; break ;; esac
+done
+while IFS= read -r -d '' pair; do
+  case "$pair" in
+    *fixture-id* | *fixture-secret*) echo "\${0##*/} reads \${pair%%=*} in the environ of $parent" >>"$FAKE_CURL_DIR/children.log" ;;
+  esac
+done </proc/$PPID/environ`;
+
+// postflight's pages gate hands the token to scripts/smoke-web-audit-version.sh in that
+// script's environment, the one receiver that takes it that way, so a child of that
+// script reads it there.
+const VERSION_SMOKE_ENVIRON = / in the environ of smoke-web-audit-version\.sh$/;
+const outsideTheVersionSmoke = (children: string[]): string[] =>
+  children.filter((line) => !VERSION_SMOKE_ENVIRON.test(line));
+
+const RESTART_NOTICE = 'restarting without the Access token in the environment';
+
+/** process.env without the caller's own Access variables, so a case starts from none. */
+function envWithoutAccess(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !key.startsWith('CF_ACCESS_')) env[key] = value;
+  }
+  return env;
+}
 
 const FAKE_CURL = `#!/usr/bin/env bash
 ${RECORD_CHILD}
@@ -129,6 +169,7 @@ const LOGIN = '<title>Sign in</title>';
 
 interface Run {
   script?: string;
+  releaseDir?: string;
   gate?: string;
   sitemap?: string;
   args?: string[];
@@ -142,6 +183,7 @@ function postflight(
   scorecards: string,
   {
     script = 'postflight.sh',
+    releaseDir = join(REPO_ROOT, 'scripts/release'),
     gate = 'pages',
     sitemap = SITEMAP,
     args = PROD,
@@ -169,18 +211,16 @@ function postflight(
     writeFileSync(join(bin, 'walk.log'), '');
     writeFileSync(join(bin, 'credentials.log'), '');
     writeFileSync(join(bin, 'children.log'), '');
-    const proc = Bun.spawnSync(['bash', ...bashFlags, join(REPO_ROOT, 'scripts/release', script), ...args, gate], {
+    const proc = Bun.spawnSync(['bash', ...bashFlags, join(releaseDir, script), ...args, gate], {
       cwd: REPO_ROOT,
       env: {
-        ...process.env,
+        ...envWithoutAccess(),
         PATH: `${bin}:${process.env.PATH}`,
         REAL_PATH: process.env.PATH,
         FAKE_CURL_DIR: bin,
         FAKE_ARCHIVE_BYTES: ARCHIVE_BYTES,
         FAKE_ARCHIVE_DIGEST: ARCHIVE_DIGEST,
         OP_SKILL: token ? bin : '/nonexistent',
-        CF_ACCESS_CLIENT_ID: '',
-        CF_ACCESS_CLIENT_SECRET: '',
         ...env,
       },
     });
@@ -257,7 +297,7 @@ describe('a run killed before its EXIT trap', () => {
       chmodSync(join(bin, 'read_field.sh'), 0o755);
       const proc = Bun.spawn(['bash', join(REPO_ROOT, 'scripts/release/postflight.sh'), ...STAGING, 'pages'], {
         cwd: REPO_ROOT,
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, OP_SKILL: bin, TMPDIR: scratch },
+        env: { ...envWithoutAccess(), PATH: `${bin}:${process.env.PATH}`, OP_SKILL: bin, TMPDIR: scratch },
         stdout: 'ignore',
         stderr: 'ignore',
       });
@@ -350,7 +390,8 @@ describe('postflight gates that read staging through CF Access', () => {
     expect(output).toContain(`${STAGING_ORIGIN}/api/web-audit/version serves the version signal`);
     expect(credentials).toContain(`secret sent to ${STAGING_ORIGIN}/api/web-audit/version`);
     expect(credentials).not.toContain('secret in environment');
-    expect(children).toEqual([]);
+    expect(children.some((line) => VERSION_SMOKE_ENVIRON.test(line))).toBe(true);
+    expect(outsideTheVersionSmoke(children)).toEqual([]);
     expect(status).toBe(0);
   });
 
@@ -404,27 +445,118 @@ describe('postflight gates that read staging through CF Access', () => {
   );
 
   // `bash -a` exports every variable a script assigns, so a copy of the token reaches
-  // each child under whatever name the script gave it.
+  // each child under whatever name the script gave it. A token the caller exported
+  // stays in the script's own /proc/<pid>/environ unless the script restarts without
+  // it, and the MCP smoke holds it there when the orchestrator hands it over in the
+  // environment rather than on a pipe.
   test.each([
     ['postflight.sh', 'pages', 'bash', 'exported'],
     ['postflight.sh', 'pages', 'bash -a', 'exported'],
     ['postflight.sh', 'pages', 'bash -a', 'in 1Password'],
+    ['postflight.sh', 'mcp', 'bash', 'exported'],
+    ['postflight.sh', 'mcp', 'bash', 'in 1Password'],
     ['preflight.sh', 'dist', 'bash', 'exported'],
     ['preflight.sh', 'dist', 'bash -a', 'in 1Password'],
-  ])('%s %s under `%s`, token %s: no child holds it or sees a CF_ACCESS_ variable', (script, gate, shell, source) => {
-    const exported = { CF_ACCESS_CLIENT_ID: 'fixture-id', CF_ACCESS_CLIENT_SECRET: 'fixture-secret' };
-    const { urls, credentials, children } = postflight(HOME, SCORECARDS, {
-      script,
-      gate,
+    ['preflight.sh', 'mcp', 'bash', 'exported'],
+  ])(
+    '%s %s under `%s`, token %s: no child holds it, sees a CF_ACCESS_ variable, or reads it from a parent',
+    (script, gate, shell, source) => {
+      const exported = { CF_ACCESS_CLIENT_ID: 'fixture-id', CF_ACCESS_CLIENT_SECRET: 'fixture-secret' };
+      const { urls, credentials, children } = postflight(HOME, SCORECARDS, {
+        script,
+        gate,
+        args: STAGING,
+        bashFlags: shell.split(' ').slice(1),
+        // preflight reads the token from 1Password whatever the operator exported.
+        token: source === 'in 1Password' || script === 'preflight.sh',
+        env: source === 'exported' ? exported : {},
+      });
+      expect(urls.length).toBeGreaterThan(0);
+      expect(credentials).toContain('config carries the secret');
+      expect(outsideTheVersionSmoke(children)).toEqual([]);
+    },
+  );
+
+  // The orchestrator hands the MCP smoke the token on a pipe, so the smoke's first start
+  // holds none in its environment and has nothing to restart for.
+  test.each([
+    ['exported', 1],
+    ['in 1Password', 0],
+  ])('postflight mcp, token %s: the MCP smoke starts with no token in its environment', (source, restarts) => {
+    const { output, credentials } = postflight(HOME, SCORECARDS, {
+      gate: 'mcp',
       args: STAGING,
-      bashFlags: shell.split(' ').slice(1),
-      // preflight reads the token from 1Password whatever the operator exported.
-      token: source === 'in 1Password' || script === 'preflight.sh',
-      env: source === 'exported' ? exported : {},
+      token: source === 'in 1Password',
+      env:
+        source === 'exported' ? { CF_ACCESS_CLIENT_ID: 'fixture-id', CF_ACCESS_CLIENT_SECRET: 'fixture-secret' } : {},
     });
-    expect(urls.length).toBeGreaterThan(0);
     expect(credentials).toContain('config carries the secret');
+    expect(output.split(RESTART_NOTICE).length - 1).toBe(restarts);
+  });
+
+  test('mcp-smoke.sh run with the token exported restarts once, sends it, and no child holds it or reads it', () => {
+    const { output, credentials, children } = postflight(HOME, SCORECARDS, {
+      script: 'mcp-smoke.sh',
+      gate: '--core-only',
+      args: ['https://fixture.invalid'],
+      env: { CF_ACCESS_CLIENT_ID: 'fixture-id', CF_ACCESS_CLIENT_SECRET: 'fixture-secret', ACCESS_HEADERS: '' },
+    });
+    expect(credentials).toContain('config carries the secret');
+    expect(credentials).not.toContain('secret in environment');
     expect(children).toEqual([]);
+    expect(output.split(RESTART_NOTICE).length - 1).toBe(1);
+  });
+
+  // A smoke that never reads the pipe would hold it open, with the token in it, for
+  // every child it starts.
+  test('a smoke that does not opt in to the pipe fails the mcp gate and never starts', () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'postflight-old-smoke-'));
+    try {
+      const releaseDir = join(fixture, 'scripts/release');
+      mkdirSync(releaseDir, { recursive: true });
+      for (const file of ['postflight.sh', '_lib.sh', 'skill-hash.sh', 'release.env']) {
+        copyFileSync(join(REPO_ROOT, 'scripts/release', file), join(releaseDir, file));
+      }
+      writeFileSync(
+        join(releaseDir, 'mcp-smoke.sh'),
+        `#!/usr/bin/env bash\n# RELEASE_TAKES_ACCESS_TOKEN=1 in a comment does not count\ntouch "${fixture}/smoke-ran"\n`,
+      );
+      chmodSync(join(releaseDir, 'mcp-smoke.sh'), 0o755);
+      const { status, output } = postflight(HOME, SCORECARDS, { releaseDir, gate: 'mcp', args: STAGING, token: true });
+      expect(output).toContain('has no line that begins RELEASE_TAKES_ACCESS_TOKEN=');
+      expect(output).toContain('fix: hand-merge the opt-in');
+      expect(output).not.toContain('fixture-secret');
+      expect(existsSync(join(fixture, 'smoke-ran'))).toBe(false);
+      expect(status).toBe(1);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    ['no comment', ''],
+    ['a comment naming _lib.sh', '# Sources _lib.sh for the Access token.\n'],
+  ])('a smoke that starts dirname before it sources _lib.sh (%s) fails the mcp gate and never starts', (_, comment) => {
+    const fixture = mkdtempSync(join(tmpdir(), 'postflight-dirname-smoke-'));
+    try {
+      const releaseDir = join(fixture, 'scripts/release');
+      mkdirSync(releaseDir, { recursive: true });
+      for (const file of ['postflight.sh', '_lib.sh', 'skill-hash.sh', 'release.env']) {
+        copyFileSync(join(REPO_ROOT, 'scripts/release', file), join(releaseDir, file));
+      }
+      writeFileSync(
+        join(releaseDir, 'mcp-smoke.sh'),
+        `#!/usr/bin/env bash\n${comment}RELEASE_TAKES_ACCESS_TOKEN=1\n. "$(dirname "$0")/_lib.sh"\ntouch "${fixture}/smoke-ran"\n`,
+      );
+      chmodSync(join(releaseDir, 'mcp-smoke.sh'), 0o755);
+      const { status, output } = postflight(HOME, SCORECARDS, { releaseDir, gate: 'mcp', args: STAGING, token: true });
+      expect(output).toContain('starts dirname before it sources _lib.sh');
+      expect(output).not.toContain('fixture-secret');
+      expect(existsSync(join(fixture, 'smoke-ran'))).toBe(false);
+      expect(status).toBe(1);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 
   // bash keeps a name exported when a script assigns it, so these are the names the
@@ -441,7 +573,7 @@ describe('postflight gates that read staging through CF Access', () => {
       env: { ACCESS_HEADERS: '', cid: '', csec: '' },
     });
     expect(credentials).toContain('config carries the secret');
-    expect(children).toEqual([]);
+    expect(outsideTheVersionSmoke(children)).toEqual([]);
   });
 
   test.each([['pages'], ['mcp']])('%s against a local preview asks 1Password for no token to send it', (gate) => {

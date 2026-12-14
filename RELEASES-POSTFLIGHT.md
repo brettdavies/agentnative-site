@@ -15,7 +15,8 @@ Same gates run against both environments. Differences the script handles transpa
 - Branch the deploy gate watches: `dev` (staging deploy) vs `main` (prod deploy).
 - Container app name: `agentnative-site-staging-sandbox` vs `agentnative-site-sandbox`.
 - Auth: staging is gated by CF Access (service token from `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` when both
-  are exported, otherwise auto-staged from 1Password); prod is unauthenticated.
+  are exported, otherwise auto-staged from 1Password); prod is unauthenticated. Exported, the two variables make the
+  script restart without them in its environment, with one notice line on stderr, so no child it starts can read them.
 - Backport: the `main → dev` backport concept applies only to prod (the release branch can land edits on `main` that did
   not round-trip to `dev`); staging deploys from `dev` directly so the gate SKIPs there.
 
@@ -232,8 +233,9 @@ closed. The committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the 
 Runs against both envs:
 
 - Staging (`https://agentnative-site-staging.brettdavies.workers.dev/mcp`) — gated by CF Access. The orchestrator
-  auto-stages the service-token headers from 1Password; `scripts/release/mcp-smoke.sh` reads `CF_ACCESS_CLIENT_ID` /
-  `CF_ACCESS_CLIENT_SECRET` from the env when present and attaches them to every curl invocation.
+  auto-stages the service token from 1Password and hands it to `scripts/release/mcp-smoke.sh` on a pipe. Run on its
+  own, the smoke takes `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` from the environment, restarting itself to
+  move them onto a pipe, and attaches them to every curl invocation.
 - Prod (`https://anc.dev/mcp`) — unauthenticated (no CF Access on the custom domain).
 
 Driven by `scripts/release/postflight.sh --env <staging|prod> mcp`, which delegates to `scripts/release/mcp-smoke.sh

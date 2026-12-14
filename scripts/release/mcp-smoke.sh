@@ -59,11 +59,13 @@
 #                          a colored summary line instead.
 #
 # Auth (optional, env-driven):
-#   When CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are both set in the
-#   environment, the script attaches CF Access service-token headers to every
-#   curl invocation. This makes the same suite usable against CF-Access-gated
-#   surfaces (staging) without changing the call shape. Unset env -> no headers
-#   (local wrangler dev, prod anc.dev).
+#   When CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are both set, the script
+#   attaches CF Access service-token headers to every curl invocation. This makes
+#   the same suite usable against CF-Access-gated surfaces (staging) without
+#   changing the call shape. Unset -> no headers (local wrangler dev, prod anc.dev).
+#   The orchestrators hand the values to this script on a pipe; run with them
+#   exported, it restarts itself with them on a pipe, with one notice line on
+#   stderr, so no child reads them from /proc/<pid>/environ.
 #
 # Exit codes:
 #   0 = all gates passed (or skipped)
@@ -74,9 +76,30 @@
 #   - curl, jq on PATH
 
 set -uo pipefail
-{ set +x; } 2>/dev/null
+# +x keeps the Access token out of a trace. +a keeps allexport from exporting it when
+# this script assigns it.
+{ set +ax; } 2>/dev/null
+# A name the caller exports stays exported when assigned, and this one holds the token.
+export -n ACCESS_HEADERS
 
-# Captured and unset before the first child starts, so no child's environment holds them.
+# Shared output helpers, gate counters, dependency checks ------------------
+#
+# _lib.sh comes first, by parameter expansion rather than dirname: it reads the
+# token from the pipe the orchestrator gave this script, or restarts this script
+# with one when the token is exported, and no child may start before that.
+RELEASE_DIR=${0%/*}
+[[ "$RELEASE_DIR" != "$0" ]] || RELEASE_DIR=.
+# shellcheck disable=SC2034  # read by _lib.sh
+RELEASE_TAKES_ACCESS_TOKEN=1
+# shellcheck disable=SC1091  # sibling _lib.sh, always vendored alongside
+. "$RELEASE_DIR/_lib.sh"
+declare -F take_access_token >/dev/null || {
+  echo "scripts/release/_lib.sh is older than this script" >&2
+  echo "fix: refresh it from github-repo-setup's templates/scripts/release/_lib.sh" >&2
+  exit 2
+}
+
+# Held in this shell alone, as curl config lines, and unset before the first child.
 ACCESS_HEADERS=""
 if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
   printf -v ACCESS_HEADERS 'header = "CF-Access-Client-Id: %s"\nheader = "CF-Access-Client-Secret: %s"\n' \
@@ -84,12 +107,8 @@ if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; the
 fi
 unset CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+REPO_ROOT="$(cd "$RELEASE_DIR/../.." && pwd)"
 readonly REPO_ROOT
-
-# Shared output helpers, gate counters, dependency checks ------------------
-
-. "$REPO_ROOT/scripts/release/_lib.sh"
 
 # Modern-era _meta envelope (embedded in JSON-RPC params). -----------------
 
