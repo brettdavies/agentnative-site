@@ -540,12 +540,12 @@
     "version": "qmd 2.9.0 (aa247d0)"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command qmd --output json",
-    "started_at": "2026-12-10T04:14:56.592344568Z",
-    "duration_ms": 1874,
+    "started_at": "2026-12-14T07:53:34.9606241Z",
+    "duration_ms": 1975,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

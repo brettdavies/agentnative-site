@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797248125-g9a61d62] - 2026-12-14
+
+### Added
+
+- Add a dedicated refusal for local, private, and internal website targets that names `anc web <host>`, on `POST /api/score`, the audit progress page, the `/score/<host>` result page, and the `get_website_audit` and `audit_website` MCP tools. A single-label host such as `https://intranet/` gets it on `POST /api/score` and the MCP tools. The JSON error gains `reason` (`local_target`), `value`, and `next_step`; `code` stays `invalid_target`, at HTTP 400. by @brettdavies in [#509](https://github.com/brettdavies/agentnative-site/pull/509)
+- Add an "Audit a local site" section to `/install`.
+
+### Changed
+
+- Change not-run rows and the score note on website results to name the `anc web` command that evaluates those checks from your own network, where it can. by @brettdavies in [#509](https://github.com/brettdavies/agentnative-site/pull/509)
+- Change the website audit's reason for a `.internal` host to `internal hostnames are not public hosts`, keeping `cloud metadata hostnames are blocked` for `metadata.google.internal`, the strings `anc web` gives.
+- Change live CLI scoring on staging to anc 0.9.0, which keeps scorecard schema 0.10. by @brettdavies in [#678](https://github.com/brettdavies/agentnative-site/pull/678)
+- Change every CLI scorecard to anc 0.9.0. `p2-must-output-flag` finds a JSON output flag declared two command levels down, so gh rises from 69 to 71 and earns the badge. anc's own `web` verb takes anc from 100 to 99, and mods reads 74 on `p3-should-about-long-about`, a row that flips from run to run. 2 tools score higher, 1 lower, 93 hold, and 60 hold the badge.
+
+### Fixed
+
+- Fix links in the audit failure panel, which rendered in the browser's default blue and were close to invisible in dark mode. by @brettdavies in [#509](https://github.com/brettdavies/agentnative-site/pull/509)
+- Fix fragment links, which landed their heading under the sticky header on every page.
+
+**Full Changelog**: [v0.0.1797228641-g7ae48a6...v0.0.1797248125-g9a61d62](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797228641-g7ae48a6...v0.0.1797248125-g9a61d62)
+
 ## [0.0.1797228641-g7ae48a6] - 2026-12-14
 
 ### Added

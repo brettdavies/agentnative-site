@@ -51,7 +51,7 @@ The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of
 | `audit_profile`        | null                | engine  | Always `null` for web targets; audit profiles are a CLI concept.                                                                   |
 | `site_type`            | string \| null      | engine  | The declared site type the run scoped to: `content`, `api`, or `null` (everything ran).                                            |
 | `public_listing`       | boolean             | engine  | The opt-in to the public board listing, set by the audit form or `set_website_public_listing`. `false` unless explicitly set.                         |
-| `vantage`              | object              | engine  | Where the audit ran and whether it presented a credential. See [vantage](#vantage).                                                |
+| `vantage`              | object              | engine  | What the audit could reach and whether a request carried a credential. See [vantage](#vantage).                                                |
 | `follow_declarations`  | boolean, optional   | engine  | Whether the audit followed the hosts the site declares (its MCP server, its API host). Absent means no follow state was recorded.  |
 | `declared_hosts`       | array, optional     | engine  | The declared-hosts trail: the URLs the site declares off its origin and how the audit treated each. Absent means no trail was recorded. |
 | `declared_hosts_omitted` | integer, optional | engine  | How many entries [`declared_hosts`](#declared_hosts) leaves out. Present only when it leaves out at least one.                      |
@@ -168,7 +168,7 @@ Web identity. The CLI-only header fields (`tier`, `language`, `repo`, `install`)
 
 ## `vantage`
 
-Where the audit ran and what it could present. A score covers what an agent at that vantage can verify.
+What the audit could reach and whether a request carried a credential. A score covers what an agent at that vantage can verify.
 
 ```json
 "vantage": { "network": "public", "credentialed": false }
@@ -176,12 +176,12 @@ Where the audit ran and what it could present. A score covers what an agent at t
 
 | Field          | Type    | Meaning                                                                                                                         |
 | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `network`      | string  | `public` for an anc.dev audit, run from the public internet; `local` for a run on the runner's own network.                     |
-| `credentialed` | boolean | `true` when a local run presented a credential to the audited MCP endpoint; otherwise `false`.                                  |
+| `network`      | string  | `public` for a target on the public internet, whichever machine ran the audit; `local` for a target on the runner's own network. |
+| `credentialed` | boolean | `true` when a request of an `anc web` run carried its credential; otherwise `false`.                                 |
 
-Every anc.dev audit writes `public` and `false`. A local run, which no published anc release offers yet, writes `local`,
-with `credentialed` `true` when it presented a credential. The public board lists public-vantage scorecards only, so a
-local or credentialed score is never ranked beside a public one. A scorecard stored before the field existed carries no
+Every anc.dev audit writes `public` and `false`. An `anc web` run writes `public` or `local` by its target, with
+`credentialed` `true` when a request carried its credential. The public board lists anc.dev's own audits only, so a local or
+credentialed score is never ranked beside a public one. A scorecard stored before the field existed carries no
 `vantage`; every such scorecard anc.dev holds is its own public audit.
 
 ## `declared_hosts`
@@ -459,8 +459,12 @@ established was needed. A stored row whose check id is retired keeps its status 
 replaced it, and no remediation, because a re-audit scores the successor instead.
 
 A row with one of the six declared-host reasons also carries `access_remedy`: why the public audit could not evaluate
-it. A scorecard holding any such row carries `access_note` beside `results`: the sentence saying global keeps those rows
-in its maximum. Both are the sentences the result page shows.
+it, and, when `anc web` can, the command that evaluates it from the reader's own network. `declared-host-blocked` and
+`reciprocity-refused` name no command, because `anc web` applies the same rules, and `declared-host-budget-exceeded`
+names none, because `anc web` stops at the same per-audit cap and the row does not say which limit it hit. A row that
+needs sign-in names the host with `--token-host` and reads the token with `--token-stdin` from a file named for that
+host, so the command takes nothing from the environment and a token kept for another host stays put. The audited site chooses that host, so treat it as untrusted. A scorecard holding any such row carries `access_note` beside `results`: the sentence saying global
+keeps those rows in its maximum, and the command for the ones a run of the audited site can evaluate. Both are the sentences the result page shows.
 
 ```json
 "remediation": {

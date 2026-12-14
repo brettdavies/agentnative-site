@@ -545,12 +545,12 @@
     "version": "pixi 0.86.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command pixi --output json",
-    "started_at": "2026-12-10T04:13:25.916453111Z",
-    "duration_ms": 386,
+    "started_at": "2026-12-14T07:52:01.324749938Z",
+    "duration_ms": 387,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

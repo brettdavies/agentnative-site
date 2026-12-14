@@ -40,7 +40,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "opt_out",
-      "evidence": "no option definition in --help, or in the --help of the 46 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "no option definition in --help, in the --help of the 46 subcommands read, or in the --help of the 68 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "high",
       "tier": "must",
       "audit_id": "p2-json-output"
@@ -150,7 +150,7 @@
       "group": "P2",
       "layer": "behavioral",
       "status": "n_a",
-      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, or in the --help of the 46 subcommands read, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
+      "evidence": "antecedent `p2-json-output` is opt_out: no option definition in --help, in the --help of the 46 subcommands read, or in the --help of the 68 commands below them, declares --output, a --format or --output-format whose definition names json, --json or --jsonl, the flags this requirement accepts; a flag named only in a usage line does not count.",
       "confidence": "medium",
       "tier": "must",
       "audit_id": "p2-schema-print"
@@ -572,12 +572,12 @@
     "version": "jj 0.48.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command jj --output json",
-    "started_at": "2026-12-10T04:11:57.402394468Z",
-    "duration_ms": 584,
+    "started_at": "2026-12-14T07:50:30.444623269Z",
+    "duration_ms": 1307,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

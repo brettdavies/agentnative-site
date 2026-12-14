@@ -519,12 +519,12 @@
     "version": "1.4.2 - 2026-10-22T06:18:44Z"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command doggo --output json",
-    "started_at": "2026-12-10T04:14:20.375832849Z",
-    "duration_ms": 105,
+    "started_at": "2026-12-14T07:52:56.491110794Z",
+    "duration_ms": 107,
     "platform": {
       "os": "linux",
       "arch": "x86_64"

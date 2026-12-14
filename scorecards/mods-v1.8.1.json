@@ -314,8 +314,8 @@
       "label": "Short `-h` summary differs from `--help` long form",
       "group": "P3",
       "layer": "behavioral",
-      "status": "warn",
-      "evidence": "`-h` and `--help` produce byte-identical output. SHOULD-tier — clap renders the short summary on `-h` and the full description on `--help` when `long_about` is set; collapsing them gives agents no concise list-level grep target.",
+      "status": "pass",
+      "evidence": null,
       "confidence": "medium",
       "tier": "should",
       "audit_id": "p3-about-long-about"
@@ -488,8 +488,8 @@
   ],
   "summary": {
     "total": 44,
-    "pass": 13,
-    "warn": 10,
+    "pass": 14,
+    "warn": 9,
     "fail": 1,
     "opt_out": 1,
     "n_a": 5,
@@ -519,12 +519,12 @@
     "version": "mods version 1.8.1 (Homebre)"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command mods --output json",
-    "started_at": "2026-12-10T04:13:40.281173521Z",
-    "duration_ms": 185,
+    "started_at": "2026-12-14T07:52:16.541443247Z",
+    "duration_ms": 186,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
@@ -537,7 +537,7 @@
   },
   "badge": {
     "eligible": true,
-    "score_pct": 72,
+    "score_pct": 74,
     "embed_markdown": "[![agent-native](https://anc.dev/badge/mods.svg)](https://anc.dev/score/mods)",
     "scorecard_url": "https://anc.dev/score/mods",
     "badge_url": "https://anc.dev/badge/mods.svg",

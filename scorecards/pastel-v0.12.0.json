@@ -554,12 +554,12 @@
     "version": "pastel 0.12.0"
   },
   "anc": {
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "run": {
     "invocation": "anc audit --command pastel --output json",
-    "started_at": "2026-12-10T04:14:19.091499058Z",
-    "duration_ms": 317,
+    "started_at": "2026-12-14T07:52:55.064136782Z",
+    "duration_ms": 320,
     "platform": {
       "os": "linux",
       "arch": "x86_64"
