@@ -224,10 +224,14 @@ export function parseIpv6Literal(host: string): Uint8Array | null {
   return bytes;
 }
 
+function inIpv4Range(value: number, [base, bits]: [number, number]): boolean {
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+  return (value & mask) >>> 0 === base;
+}
+
 function blockedIpv4Reason(value: number): string | null {
   for (const [base, bits] of BLOCKED_IPV4_RANGES) {
-    const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
-    if ((value & mask) >>> 0 === base) {
+    if (inIpv4Range(value, [base, bits])) {
       return `ipv4 ${formatIpv4(value)} is in blocked range ${formatIpv4(base)}/${bits}`;
     }
   }
@@ -315,15 +319,18 @@ function blockedIpv6Reason(bytes: Uint8Array): string | null {
   return hasIsatapIdentifier(bytes) ? carriedIpv4Reason(readIpv4(bytes, 12)) : null;
 }
 
+/** A hostname as the block rules read it: WHATWG URL keeps trailing dots as written, and `localhost..` is localhost. */
+function normalizedHostname(raw: string): string {
+  return raw.toLowerCase().replace(/\.+$/, '');
+}
+
 /** Returns a block reason for the hostname, or null when it may be fetched. */
 export function blockedHostReason(rawHostname: string): string | null {
-  // WHATWG URL keeps trailing dots as written: `localhost..` is localhost.
-  const hostname = rawHostname.toLowerCase().replace(/\.+$/, '');
+  const hostname = normalizedHostname(rawHostname);
   if (hostname.length === 0) return 'empty hostname';
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) return 'localhost is not a public host';
-  if (hostname === 'metadata.google.internal' || hostname.endsWith('.internal')) {
-    return 'internal metadata hostnames are blocked';
-  }
+  if (METADATA_HOSTS.names.includes(hostname)) return 'cloud metadata hostnames are blocked';
+  if (hostname.endsWith('.internal')) return 'internal hostnames are not public hosts';
   if (hostname.startsWith('[') && hostname.endsWith(']')) {
     const v6 = parseIpv6Literal(hostname.slice(1, -1));
     if (v6 === null) return 'unparseable ipv6 literal';
@@ -337,6 +344,81 @@ export function blockedHostReason(rawHostname: string): string | null {
   // classes it local without resolving it, and the site refuses it the same way.
   if (!hostname.includes('.')) return 'single-label hostname is not a public host';
   return null;
+}
+
+/** A listed address that does not parse would silently leave the list, so it stops the module loading instead. */
+function metadataIpv6(literal: string): Uint8Array {
+  const bytes = parseIpv6Literal(literal);
+  if (bytes === null) throw new Error(`METADATA_HOSTS: not an IPv6 literal: ${literal}`);
+  return bytes;
+}
+
+// What `anc web` refuses as cloud metadata from any network, matching the
+// metadata class in its `locality.rs`. Every other host this gate blocks is one
+// `anc web` can audit from a network that reaches it.
+const METADATA_HOSTS = {
+  names: ['metadata.google.internal'],
+  ipv4: [
+    [ipv4('169.254.0.0'), 16],
+    [ipv4('100.100.100.200'), 32],
+    [ipv4('168.63.129.16'), 32],
+  ] as Array<[number, number]>,
+  ipv6: [
+    'fd00:ec2::254',
+    'fd00:ec2::23',
+    'fd20:ce::254',
+    'fd00:c1::a9fe:a9fe',
+    'fe80::a9fe:a9fe',
+    'fd00:a9fe:a9fe::1',
+    'fd00:42::42',
+  ].map(metadataIpv6),
+};
+
+const NAT64_LOCAL_USE = prefixOf('64:ff9b:1::', 48);
+const TEREDO = prefixOf('2001::', 32);
+
+function ipv4Of(a: number, b: number, c: number, d: number): number {
+  return ((a << 24) | (b << 16) | (c << 8) | d) >>> 0;
+}
+
+// Every IPv4 address an IPv6 address can carry, for the metadata check alone,
+// as `anc web` reads them: the carrying forms the gate reads, an ISATAP
+// identifier under any prefix, the NAT64 local-use block at each RFC 6052
+// layout inside it (the operator's prefix length is not in the address, and
+// bits 64-71 are never part of the IPv4 address), and Teredo's server and its
+// inverted client (RFC 4380).
+function metadataCarriedIpv4s(bytes: Uint8Array): number[] {
+  const carried: number[] = [];
+  const carrier = IPV4_CARRYING_PREFIXES.find((form) => inPrefix(bytes, form));
+  if (carrier !== undefined) carried.push(readIpv4(bytes, carrier.ipv4At));
+  if (hasIsatapIdentifier(bytes)) carried.push(readIpv4(bytes, 12));
+  if (inPrefix(bytes, NAT64_LOCAL_USE)) {
+    carried.push(
+      ipv4Of(bytes[6], bytes[7], bytes[9], bytes[10]),
+      ipv4Of(bytes[7], bytes[9], bytes[10], bytes[11]),
+      readIpv4(bytes, 9),
+      readIpv4(bytes, 12),
+    );
+  }
+  if (inPrefix(bytes, TEREDO)) carried.push(readIpv4(bytes, 4), ~readIpv4(bytes, 12) >>> 0);
+  return carried;
+}
+
+function isMetadataIpv4(value: number): boolean {
+  return METADATA_HOSTS.ipv4.some((range) => inIpv4Range(value, range));
+}
+
+/** Whether a hostname, without its port, is a cloud metadata destination, in any literal form that names one. */
+export function isMetadataHost(rawHostname: string): boolean {
+  const hostname = normalizedHostname(rawHostname);
+  if (METADATA_HOSTS.names.includes(hostname)) return true;
+  const v6 = parseIpv6Literal(hostname.replace(/^\[|\]$/g, ''));
+  if (v6 === null) {
+    const v4 = parseIpv4Literal(hostname);
+    return v4 !== null && isMetadataIpv4(v4);
+  }
+  const isListed = METADATA_HOSTS.ipv6.some((listed) => v6.every((b, i) => b === listed[i]));
+  return isListed || metadataCarriedIpv4s(v6).some(isMetadataIpv4);
 }
 
 /**
