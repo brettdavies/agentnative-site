@@ -19,10 +19,12 @@
 import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildRegistryEnvelope } from '../shared/audit-envelope';
+import { buildRegistryEnvelope, scorePctOf } from '../shared/audit-envelope';
 import { SCORECARDS_PATH, scoreMarkdownPath, scorePath } from '../shared/audit-routes';
 import { resultAlternateLinks } from '../shared/result-head';
 import { scoreOgAlt, scoreOgEdition, scoreOgKey, scoreOgPath } from '../shared/score-og';
+import { toolLink } from '../shared/scorecard-format.mjs';
+import { isOwnCliTarget, scorecardReviewJsonLd } from '../shared/scorecard-review';
 import { endSentence, fitDescription } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script';
@@ -289,6 +291,14 @@ export async function emitScorecardSurface({
       },
       scorecardDate(scorecard),
     );
+    // A curated page is always indexed; the review still needs the floor and a tool that is not anc's own.
+    const review = scorecardReviewJsonLd({
+      indexable: true,
+      headline: scorePctOf(scorecard),
+      own: isOwnCliTarget(tool.repo ?? ''),
+      item: { lane: 'cli', name: tool.name, url: toolLink(tool)?.url ?? null },
+      auditDay: scorecardDate(scorecard),
+    });
     const ogKey = scoreOgKey({
       scorePct: scorecard.badge.score_pct,
       specVersion: scorecard.spec_version,
@@ -310,6 +320,7 @@ export async function emitScorecardSurface({
           scorePct: scorecard.badge.score_pct,
           specVersion: scorecard.spec_version,
         }),
+        review,
       }),
     );
     await writeFile(

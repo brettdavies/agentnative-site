@@ -279,6 +279,8 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  *     source first appeared at its path (content-dates.mjs `published`), emitted
  *     as the TechArticle `datePublished`. Omitted on pages with no single
  *     authored source; never later than `dateModified`.
+ * @param {Record<string, unknown> | null=} args.review — the page's Review node
+ *     (`scorecardReviewJsonLd`), placed after the breadcrumb; omitted pages carry none.
  * @returns {string} full HTML document.
  */
 export function emitShell({
@@ -305,6 +307,7 @@ export function emitShell({
   dateModified = null,
   datePublished = null,
   lane = 'cli',
+  review = null,
 }) {
   if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
     throw new Error(`emitShell: ${canonicalPath} lane "${lane}" is not cli, web, or both`);
@@ -410,6 +413,7 @@ export function emitShell({
         publisher: { '@id': orgId },
       },
       ...(crumbNode ? [crumbNode] : []),
+      ...(review ? [review] : []),
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#anc-cli`,
