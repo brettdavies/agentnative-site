@@ -5,9 +5,10 @@
 # Logpush job, and catalog maintenance config. The directory is an export of live state; nothing applies it.
 # Operator steps and refresh guidance: docs/runbooks/sitewide-analytics.md § Config export.
 #
-# Needs CLOUDFLARE_API_TOKEN (Pipelines Read or Write, Logs Read or Write, Workers R2 Data Catalog Read or Write)
-# and CLOUDFLARE_ACCOUNT_ID in the environment. Neither reaches argv: curl reads its URL and header from a config
-# fed through a process substitution.
+# Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment. Neither reaches argv: curl reads its URL
+# and header from a config fed through a process substitution. The token is the config export token: Pipelines Read
+# with Workers Scripts Read (Pipelines lists answer code 100 without it), Logs Write (Cloudflare has no Logpush
+# read permission), and Workers R2 Data Catalog Read. A refused read stops the run and names its file and code.
 #
 # Every output is built from named fields, so a field the API adds later cannot reach the repo. Output carries no
 # identifier, timestamp, or credential; the script refuses to write if a 32-hex string appears anywhere in it.
@@ -31,7 +32,7 @@ case "${1:-}" in
     BUCKET="anc-telemetry-lake"
     ;;
   -h | --help)
-    sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
   *)
@@ -46,7 +47,7 @@ JQ="$(command -v jq || command -v jaq || true)"
 command -v curl >/dev/null || die missing-curl 3 "curl is not installed" "brew install curl"
 [ -n "${CLOUDFLARE_API_TOKEN:-}" ] \
   || die missing-token 3 "CLOUDFLARE_API_TOKEN is not set" \
-    "export it for this one command from the lake setup token (docs/runbooks/sitewide-analytics.md § Credentials)"
+    "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials)"
 [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] \
   || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" "export CLOUDFLARE_ACCOUNT_ID for this one command"
 
@@ -56,7 +57,7 @@ PIPELINE="anc_telemetry_${ENVIRONMENT}"
 JOB="anc_telemetry_${ENVIRONMENT}"
 DEST="$ROOT/.cloudflare/telemetry-lake/$ENVIRONMENT"
 
-api() { # path under /accounts/<id>
+api() { # path under /accounts/<id>, then the export file the read fills
   local body
   body="$(
     curl -q -K <(
@@ -67,9 +68,10 @@ api() { # path under /accounts/<id>
     )
   )" || die api-unreachable 4 "the request for $1 did not complete" "check the network, then rerun"
   if ! printf '%s' "$body" | "$JQ" -e '.success == true' >/dev/null 2>&1; then
-    local detail
+    local detail codes
     detail="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.message] | join("; ")' 2>/dev/null || true)"
-    die api-error 4 "Cloudflare refused the read of ${1%%\?*}: ${detail:-no error detail}" \
+    codes="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.code | tostring] | join(", ")' 2>/dev/null || true)"
+    die api-error 4 "Cloudflare refused the read of ${1%%\?*} for $2 (code ${codes:-none}): ${detail:-no error detail}" \
       "check the token's permission groups in docs/runbooks/sitewide-analytics.md § Credentials"
   fi
   printf '%s' "$body"
@@ -88,11 +90,11 @@ pick() { # list_json name label -> the one result whose name matches
   printf '%s' "$one" | "$JQ" '.[0]'
 }
 
-stream="$(pick "$(api /pipelines/v1/streams)" "$STREAM" stream)"
-sink="$(pick "$(api /pipelines/v1/sinks)" "$SINK" sink)"
-pipeline="$(pick "$(api /pipelines/v1/pipelines)" "$PIPELINE" pipeline)"
-job="$(pick "$(api /logpush/jobs)" "$JOB" "Logpush job")"
-catalog="$(api "/r2-catalog/$BUCKET/maintenance-configs")"
+stream="$(pick "$(api /pipelines/v1/streams stream.json)" "$STREAM" stream)"
+sink="$(pick "$(api /pipelines/v1/sinks sink.json)" "$SINK" sink)"
+pipeline="$(pick "$(api /pipelines/v1/pipelines pipeline.sql)" "$PIPELINE" pipeline)"
+job="$(pick "$(api /logpush/jobs logpush-job.json)" "$JOB" "Logpush job")"
+catalog="$(api "/r2-catalog/$BUCKET/maintenance-configs" catalog.json)"
 
 [ "$(printf '%s' "$job" | "$JQ" -r '.dataset')" = workers_trace_events ] \
   || die unexpected-dataset 4 "the Logpush job $JOB reads a dataset other than workers_trace_events" \

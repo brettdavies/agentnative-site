@@ -298,6 +298,8 @@ describe('export-telemetry-lake refuses before writing', () => {
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('api-error');
+    expect(r.stderr).toContain('stream.json');
+    expect(r.stderr).toContain('code 10000');
     expect(r.stderr).toContain('Authentication error');
     expect(r.stderr).not.toContain(TOKEN);
   });
