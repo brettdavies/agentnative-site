@@ -8,6 +8,7 @@ type: feat
 status: active
 prs: ["#322"]
 date: 2026-09-01
+deepened: 2026-12-14
 topic: sitewide-telemetry
 ---
 
@@ -19,20 +20,25 @@ topic: sitewide-telemetry
   delivery surface, trending over months — from Cloudflare-hosted surfaces, alongside the full operational picture a
   site administrator expects (health, content, audience, real-user performance). A visitor can read exactly what is and
   is not collected. Adding a new measurement is one emit call that flows through every layer.
-- **Means:** a managed export chain to an open-format lake (Key Decisions 2; KTD1–KTD3), edge-injected Web Analytics
-  (KTD5), and dashboard-side configuration recorded in the runbook wherever `wrangler.jsonc` cannot express it (KTD7).
+- **Means:** a managed export chain to an open-format lake (Key Decisions 2; KTD1–KTD3, KTD8), edge-injected Web
+  Analytics (KTD5), and dashboard-side configuration recorded in the runbook wherever `wrangler.jsonc` cannot express it
+  (KTD7).
 - **Authority:** R-IDs win on required behavior. KTDs win on mechanism. This artifact is the parent view; the two child
   plans implement within it and are reconciled to it (see Alignment With Child Plans).
-- **Execution order:** filename timestamps do not encode execution order. This parent leads the telemetry family: its
-  config-wins milestone (U4 → U5) ships before everything else, and its staging-lake unit (U1) runs alongside the
-  emitter plan's early units. Its production-lake and alert units (U2, U3) follow the emitter plan's production page
-  record. The emitter plan is the family's second track; the session identity plan runs last.
-- **Execution profile:** the config-wins milestone ships first — posture page, then the beacon flip. The lake stands up
-  staging-first; its two audits gate production. Three proofs are live-surface and post-deploy, not suite-green.
-- **Stop conditions:** stop and ask if any record or export would carry a client IP or raw User-Agent (R5), if the
-  staging audit finds identifying data in the trace-event envelope, or if lake usage leaves the included billing tiers.
-- **Open blockers:** release #369 keeps the lake off `main` until the alert path is provisioned: no `EMAIL` binding
-  exists, so `notify()` returns `unprovisioned`. The session plan's open questions block its work, not this contract.
+- **Execution order:** filename timestamps do not encode execution order. The config-wins milestone (U4 → U5) leads the
+  telemetry family. The emitter plan is released, with page records in production since 2026-09-15, so the lake track
+  runs U1 → U2 → U3 without waiting on another plan. The session identity plan runs last.
+- **Execution profile:** the lake stands up staging-first, and its two audits gate production. Each operator-only step
+  (OP1–OP7) comes before the agent step that needs it. The lake work ships as two PRs: PR A states the archive tier's
+  empty state on `/privacy`, and PR B carries U1–U3. Live-surface proofs close U1–U3, not a green suite.
+- **Stop conditions:** stop and ask if
+  - any record or export would carry a client IP or raw User-Agent (R5);
+  - the staging audit finds identifying data in `Logs[]` or `Exceptions[]`;
+  - the lake sink runs only on an account-wide credential (R7, KTD8);
+  - the stream the Logpush wizard creates requires a field outside the KTD2 allowlist;
+  - lake usage leaves the included billing tiers.
+- **Open blockers:** none in the repo. The lake waits on the operator-only steps OP1–OP4 (tokens and the Logpush
+  wizard). The session plan's open questions block its work, not this contract.
 - **Tail ownership:** ends when the Definition of Done table is green, the runbook reproduces every dashboard-side
   artifact, and the thesis query returns production rows.
 
@@ -229,12 +235,12 @@ This artifact owns the parent view and the sitewide layer: lake configuration, W
 posture page, the analytics runbook, and the taxonomy contract. The breakdown below is the current understanding, not a
 committed roadmap.
 
-- **Thesis-accrual start** — the critical-path milestone: classified `page.request` records flowing to the lake. The
-  emitter plan sequences UA derivation, client classification, and the page record ahead of its bulk migration
-  (Alignment item 9), and the lake sink goes live within seven days of the first production deploy that emits classified
-  page records — pre-lake page history older than the live window is unrecoverable.
+- **Thesis-accrual start** — the critical-path milestone: classified `page.request` records flowing to the lake. Page
+  records have been in production since 2026-09-15 (release #369) and the lake has received none, so lake history starts
+  at U2's enable date and earlier page history is unrecoverable. Each day before U2 is a day of thesis history lost, so
+  U2 runs as soon as U1's gates are green.
 - **Emitter plan** (`docs/plans/2026-09-01-0042-refactor-structured-log-emitter-plan.md`) — Enables R2, R9, R11, R12.
-  Keeps its 13-unit shape; this artifact absorbs the "why" so that plan stays mechanism-only.
+  Keeps its 13-unit shape; this artifact absorbs the "why" so that plan stays mechanism-only. Released (#330, #331).
 - **Session identity plan** (`docs/plans/2026-09-01-1152-feat-telemetry-session-identity-plan.md`) — Carries R17's
   journey mechanics under R5's privacy constraints. Depends on the emitter plan's `page.request` record and platform-key
   audit; blocked on its own three open questions.
@@ -269,8 +275,8 @@ What each child plan carries so every artifact reflects this contract:
    whether an address-derived key groups anything meaningful for agent traffic leaving datacenter IP pools.
 9. Emitter plan: UA derivation, client classification, and the page record (its U11, U12, U10) land ahead of the bulk
    console migration, so thesis-accrual start does not wait on the 40-site sweep.
-10. Emitter plan: its production page-record deploy waits until U1's field-shape and export gates are green, so the lake
-    sink can always be enabled inside the seven-day coupling window rather than proving the window retrospectively.
+10. Emitter plan: released. Its page record reached production on 2026-09-15, ahead of U1's gates, so lake history
+    starts at U2's enable date (How This Work Fits Together).
 
 ### Scope Boundaries
 
@@ -288,17 +294,18 @@ What each child plan carries so every artifact reflects this contract:
 
 ### Dependencies / Assumptions
 
-- Workers Paid plan capabilities verified against the Cloudflare docs MCP on 2026-09-01: Workers Logpush included (10M
-  requests/month); Pipelines is a native Logpush destination with 50 GB/month included for transforms and sinks; R2 SQL
-  has an in-dash editor with 10 GB/month scans included; R2 Data Catalog has free-tier catalog operations and
-  compaction; Workers Logs caps at 7 days.
+- Usage-billed tiers verified against the Cloudflare docs on 2026-12-14: Workers Logpush includes 10M requests/month,
+  then $0.05/million; Basin Pipelines includes 50 GB/month of SQL transforms and 50 GB/month of sink delivery, then
+  $0.04/GB and $0.06/GB for Iceberg; Basin SQL includes 10 GB scanned/month, then $0.0025/GB; Basin Catalog includes 1M
+  operations and 10 GB plus 1M objects compacted per month; snapshot expiration is free; Workers Logs caps at 7 days.
+  Production ran about 250,000 invocations in the 30 days to 2026-12-14.
 - Assumption: the gateway invocation produces a trace event on cache HITs (the gateway runs on every request), so the
   export covers HIT-served pages.
-- Assumption, spike-gated: structured fields nested in the trace event's `Logs[]` envelope can be lifted into queryable
-  Iceberg columns, and new fields flow through without transform edits. If this fails, R11's no-re-plumbing property
-  needs a different sink shape before the lake is configured.
-- Email alerting stays dormant until Email Sending onboarding completes (`docs/runbooks/web-audit-operations.md` §
-  Failure notifications).
+- Assumption, spike-gated: queries can reach structured fields inside the trace event's `Logs[]` array with no transform
+  edit per new field. Basin SQL supports no `UNNEST`, so U1 proves this with KTD3's bounded index join; if the gate
+  fails, R11's no-re-plumbing property needs a different sink shape before production config exists.
+- Email Sending is onboarded and both environments bind `EMAIL` (`docs/runbooks/sitewide-analytics.md` § Email Sending
+  onboarding).
 - No Cloudflare-managed alert product for Worker error rates was found (docs search 2026-09-01) — hence R16 builds on
   the repo's own path.
 
@@ -312,6 +319,10 @@ field lists are the emitter plan's.
 - Whether CWV/RUM data can later be pulled into the lake, and Web Analytics' observed retention — recorded in the
   runbook after enablement (U6).
 - Operator auth model for the future chart surface — owned by that later area, not this plan.
+- The largest `Logs[]` length per invocation, which sizes KTD3's index table: U1 records it.
+- The Logpush wizard's exact screens and labels: U1 records them in the runbook as run.
+
+**Gate on merging:** PR B merges once OP1–OP4 are done and U2's production rows return (Implementation Units).
 
 ### Sources
 
@@ -324,44 +335,82 @@ field lists are the emitter plan's.
   and the dormant email path); `src/shared/user-agents.ts` (PR #320);
   `docs/plans/2026-08-26-001-feat-mcp-baseline-adoption-plan.md:1080-1092` (the `mcp.request` contract and its exclusion
   line); `AGENTS.md:163`; `docs/runbooks/live-scoring-analytics.md`.
+- Cloudflare docs, fetched 2026-12-14: Basin Pipelines (Logpush as a source, sinks, the Basin Catalog sink, pricing,
+  limits); Basin Catalog (manage catalogs, table maintenance, role-based access control, pricing); Basin SQL
+  (limitations, pricing); Logpush (enable Basin Pipelines, API configuration, permissions); Workers pricing; the public
+  API schema (`cloudflare/api-schemas`) for permission groups.
+- Read-only account checks, 2026-12-14: no streams, sinks, or pipelines exist; both lake buckets hold 0 objects; the
+  local `CLOUDFLARE_API_TOKEN` (a User API token) gets authentication error 10000 from the catalog and Logpush APIs;
+  both site scripts have `logpush: true` and both render Workers `false`.
 - Solutions corpus: cookieless allowlisted-event beacon for AE; fail-closed rate limiting on the platform-trusted IP
   header with IPv6 prefix reduction; Workers Logs object auto-extraction (do not pre-stringify); CI audit counting raw
   emit calls outside the log module; zone rules are dashboard/Rulesets-API only — record them in a runbook; kill
   switches are secrets, not vars; a new content page requires three coordinated registrations in `src/build/`; per-env
   wrangler override blocks replace whole sibling objects (inheritance trap); R2 freshness must be verified through the
-  Worker read path, never `wrangler r2 object get`; CSP and beacon changes are verified on the served edge response.
+  Worker read path, never `wrangler r2 object get`; CSP and beacon changes are verified on the served edge response;
+  a freshness monitor scopes past compaction and fails closed on its own list failure.
 
 ---
 
 ## Planning Contract
 
-**Product Contract preservation:** unchanged — Outstanding Questions were resolved in place into planning content; no
-R-ID changed meaning.
+**Product Contract preservation:** R-IDs unchanged. Dependencies, Sources, the thesis-accrual line, and Alignment item
+10 are restated against the platform and repo on 2026-12-14.
+
+**Product names.** Cloudflare's current names for Pipelines, R2 Data Catalog, and R2 SQL are Basin Pipelines, Basin
+Catalog, and Basin SQL; the Product Contract's names refer to the same products. The repo's Wrangler (4.169.1) serves
+both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `wrangler basin …`). `RELEASES.md` and
+`tests/wrangler-config.test.ts` keep `wrangler r2 bucket catalog`, and the REST API keeps `/r2-catalog` and
+`/pipelines/v1`.
 
 ### Key Technical Decisions
 
-- KTD1. **The lake is the managed Logpush → Pipelines destination path with an Apache Iceberg sink into a dedicated
-  bucket pair.** Buckets `anc-telemetry-lake` / `anc-telemetry-lake-staging`, R2 Data Catalog enabled with compaction,
-  one Logpush job per environment filtered by script name. Instantiates the streaming-lake Key Decision
-  (session-settled: user-approved — chosen over aggregate snapshots and AE dual-write) and Governs R7, R8. Dedicated
-  buckets keep the permanent store's lifecycle and credentials isolated from `anc-score-cache`, whose prefix-scoped
-  lifecycle rules must never touch lake data.
-- KTD2. **The export is a field allowlist; the `Event` envelope stays excluded until audited.** The job's output field
-  list names exactly `EventTimestampMs`, `EventType`, `Outcome`, `ScriptName`, `ScriptVersion`, `Exceptions`, `Logs`.
-  The dataset defines no top-level client-IP or User-Agent field (docs, 2026-09-02); `Event` is the one opaque object
-  and joins the allowlist only if U1's audit of a live staging delivery shows it clean. Job updates replace the options
-  object wholesale, so the runbook records the full object verbatim. Governs R5.
-- KTD3. **Pipelines SQL is passthrough; queries unpack at read time.** No unnesting or field-lifting in the transform —
-  a lifted schema needs a pipeline edit per new field, which R11 forbids. R2 SQL's JSON extraction reads fields out of
-  the `Logs[]` array at query time; U1 proves the thesis query works this way before production config exists. Governs
-  R9, R11.
-- KTD4. **Stall detection lists the lake bucket through a Worker binding on a daily cron.** A second cron expression
-  joins the existing weekly trigger, declared per-env; the scheduled handler dispatches on the controller's cron string.
-  Freshness is the age of the newest **ingest-written** object: catalog compaction rewrites old data into new objects
-  with fresh timestamps, so a whole-prefix signal reads young during a real stall. U1 records whether compaction writes
-  into the listed prefix; if it does, the check scopes to the sink's raw-write prefix (or the newest event timestamp)
-  before U3 is built. A breach alerts via the KV-deduped email path. No stored credential, and Worker-path reads only —
-  the CLI read path can serve stale copies. Governs R18.
+- KTD1. **The lake is one Logpush → Basin Pipelines → Iceberg chain per environment, into a dedicated bucket pair.**
+  Buckets `anc-telemetry-lake` / `anc-telemetry-lake-staging` each run Basin Catalog with compaction (128 MB target) and
+  snapshot expiration (older than 7 days, keep the last 10). Each environment has one Logpush job on
+  `workers_trace_events` whose Basin Pipelines destination owns one stream, one Iceberg sink (namespace `telemetry`,
+  table `trace_events`, roll interval 300 s), and one pipeline named `anc_telemetry_<environment>`. The Logpush
+  dashboard wizard creates the job with its stream, sink, and pipeline; it is the only documented way to create that
+  destination, since the Logpush API lists no Basin Pipelines scheme (docs and API schema, 2026-12-14). Every later read
+  and change goes through the CLI or API. Instantiates the streaming-lake Key Decision (session-settled: user-approved —
+  chosen over aggregate snapshots and AE dual-write) and Governs R7, R8. Dedicated buckets keep the permanent store's
+  lifecycle and credentials isolated from `anc-score-cache`, whose prefix-scoped lifecycle rules must never touch lake
+  data.
+- KTD2. **The export is a field allowlist, enforced at the job and again in the pipeline; `Event` stays out until an
+  export audit clears it.** The allowlist names exactly `EventTimestampMs`, `EventType`, `Outcome`, `ScriptName`,
+  `ScriptVersion`, `Exceptions`, `Logs`; the dataset defines no top-level client-IP or User-Agent field (runbook §
+  Field-selection audit). Two layers carry it:
+  - the Logpush job's `output_options.field_names`, with a `filter` on the environment's `ScriptName`, so nothing else
+    leaves the edge;
+  - the pipeline SQL, entered in the wizard's Custom SQL step, which selects only those columns for that `ScriptName`,
+    so the lake holds no other field even if the job's options are wrong.
+
+  The wizard may enable the job before its options are set, so the environment's script stops exporting (`logpush` set
+  to false through the Workers script-settings API) until the job carries the allowlist and filter. A delivered batch
+  cannot show `Event`, because inspecting it would mean exporting it; the live layer's invocation envelope carries the
+  client address and User-Agent (runbook § Platform keys that carry the client address), so U1's audit does not clear
+  it. Adding `Event` after a later audit clears it needs a new sink and table, because sink and pipeline SQL cannot
+  change after creation. Job updates replace the options object wholesale, so the runbook records the full object
+  verbatim, with any credential-bearing value replaced by the name of its 1Password item. Governs R5.
+
+- KTD3. **Pipeline SQL lifts no field; queries reach console records through a bounded index join.** The pipeline
+  projects and filters (KTD2) but never unnests or lifts fields out of `Logs[]`: a lifted schema needs a pipeline edit
+  per new field, which R11 forbids, and pipeline SQL cannot change after creation. Basin SQL supports no `UNNEST` or
+  `LATERAL` (limitations page, 2026-12-14), so a query joins `trace_events` to a small index table, reads `Logs[i]` for
+  each index up to the row's array length, and extracts emitter fields from that record's message. The index table must
+  be larger than the longest `Logs[]` seen, and each canonical query also returns that maximum so an undercount shows.
+  U1 proves the thesis query this way before production config exists. Considered and not chosen: a second pipeline per
+  environment that unnests `Logs[]` into a per-record table, which doubles the sinks to keep healthy for a query shape
+  the index join serves at this volume. Governs R9, R11.
+- KTD4. **Stall detection reads the newest data file the sink wrote, through a Worker binding on a daily cron.** The
+  daily `0 6 * * *` expression runs beside the weekly one, declared per environment; the scheduled handler dispatches on
+  the cron string. Freshness is the upload age of the newest sink-written data file: a key under the catalog root,
+  inside a table's `data/` directory, whose file name does not start with `compacted-`. Compaction writes its output
+  into the same `data/` directory under that file-name prefix (Basin Catalog table maintenance, 2026-12-14), so a prefix
+  alone cannot exclude it, and metadata files change on every commit and every snapshot expiration. The rule names no
+  per-table identifier, so one value serves both environments. U1 records the layout that confirms it; a layout that
+  contradicts it stops U3 for a re-plan. A breach alerts via the KV-deduped email path. No stored credential, and
+  Worker-path reads only — the CLI read path can serve stale copies. Governs R18.
 - KTD5. **Web Analytics arrives by zone-level edge auto-injection.** The CSP already allowlists the beacon origins and
   an e2e test pins the header; enablement is a dashboard action. The free plan allows zero injection rules, so the
   beacon covers all zone HTML — acceptable because the zone serves only this site and staging lives outside the zone.
@@ -370,116 +419,128 @@ R-ID changed meaning.
   widgets — registered in the three required build locations, linked from the footer meta row, and folded into the llms
   surfaces automatically. Governs R6, R13.
 - KTD7. **The runbook owns only what wrangler cannot express.** Logpush jobs (full options objects), pipeline, stream,
-  sink, and catalog names, every credential minted for the pipeline (name, permission set, scope), Web Analytics
-  enablement and observed retention, the R3 Custom Dashboard, Email Sending onboarding state, and the canonical saved
-  queries. Bindings, crons, and vars stay in `wrangler.jsonc` under the existing test guards. Governs R15.
+  sink, and catalog names, every credential minted for the pipeline (name, permission groups, scope, expiry, consumer,
+  and the 1Password item that holds it), Web Analytics enablement and observed retention, the R3 Custom Dashboard, Email
+  Sending onboarding state, and the canonical saved queries. Bindings, crons, and vars stay in `wrangler.jsonc` under
+  the existing test guards. Governs R15.
+- KTD8. **Lake credentials are per-environment, bucket-scoped, and separate from the deploy token.** Two kinds, minted
+  by the operator (OP1, OP2):
+  - a **setup token**, expiring after 30 days, for the catalog, maintenance, Logpush, pipeline, script-settings, and
+    verification-query calls U1 and U2 make. Widening `CLOUDFLARE_API_TOKEN` or the `CF_API_TOKEN` deploy secret instead
+    would give every CI deploy Logpush and catalog write;
+  - one **lake writer** per environment: an Account API token scoped to that environment's catalog and bucket, used as
+    the sink's catalog token and as the catalog's maintenance credential.
+
+  Object-level catalog grants need an Account API token; User API tokens cannot carry them. The sink docs ask for R2
+  Admin Read & Write, which spans every bucket, so U1 checks that the sink runs on the scoped writer, and a sink that
+  needs an account-wide token is a stop (R7). The operator reads the canonical queries in the dashboard's Basin SQL
+  editor, so no standing reader token exists. Governs R7, R15.
+
+### Operator-only steps
+
+Each step needs the account's Super Administrator. Permission groups use the API names from the public API schema; the
+dashboard may label them with Basin names and Read/Edit levels. Each token goes into 1Password vault `secrets-dev` under
+a name the operator picks, and the runbook's Credentials section records it per KTD7.
+
+| Step | What the operator does | Where in the dashboard | Permission groups and scope | Cost |
+| ---- | ---------------------- | ---------------------- | --------------------------- | ---- |
+| OP1 | Mint the setup token (KTD8), expiring in 30 days | Manage Account → Account API Tokens → Create Token → Custom token | Account: Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read on both lake buckets | None |
+| OP2 | Mint the two lake writers (staging, production), no expiry, after U1 step 1 enables the catalogs | Same page; resource scope **Specified Basin Catalog Objects** | Basin Catalog Object: Edit on the environment's catalog; Workers R2 Storage Bucket Item Write on the environment's bucket | None |
+| OP3 | Run the Logpush wizard for staging, once the agent has paused staging export (U1 step 2) | Account → Logpush → Create a Logpush job → **Basin Pipelines** | Dashboard session | Logpush: 10M requests/month included, then $0.05/million. Transforms and Iceberg sink: 50 GB/month each included, then $0.04/GB and $0.06/GB |
+| OP4 | Run the wizard for production, once the agent has paused production export (U2) | Same | Dashboard session | Same tiers; production's ~250,000 invocations/month use about 2.5% of the Logpush tier |
+| OP5 | Revoke any token the wizard minted, after the agent moves the sink to the lake writer | Account API Tokens, or R2 → Manage API tokens, wherever the wizard created it | None | None |
+| OP6 | Revoke the setup token once U2's production rows return | Account API Tokens | None | None |
+| OP7 | Optional: save the canonical queries in the Basin SQL editor | Basin Catalog → the production catalog → SQL editor | Dashboard session | 10 GB scanned/month included, then $0.0025/GB; 10 MB minimum per query |
+
+Wizard inputs for OP3 and OP4:
+
+- dataset **Workers trace events**; pipeline name `anc_telemetry_staging` or `anc_telemetry_production`;
+- destination: the environment's lake bucket, format **Basin Catalog (Apache Iceberg)**, namespace `telemetry`, table
+  `trace_events`, roll interval 300 s;
+- transform: **Custom SQL**, the environment's KTD2 statement as U1 records it in the runbook;
+- credentials: **Enter credentials** with the environment's lake writer when the wizard offers it.
+
+Paid toggles the agent turns on with the setup token, all usage-billed on the account's existing R2 and Workers Paid
+subscriptions; minting OP1 is the operator's go for them:
+
+- Basin Catalog: 1M catalog operations/month included, then $9.00/million.
+- Compaction: 10 GB and 1M objects processed/month included, then $0.005/GB and $2.00/million objects.
+- Snapshot expiration: free.
+- R2 storage: 10 GB-month included; Standard storage is $0.0185/GB-month from 2027-01-01.
+
+At current traffic every dimension stays inside its included tier, which keeps the ~$0 success criterion; leaving a tier
+is a stop condition.
+
+### High-Level Technical Design
+
+Directional, not prescriptive: the setup protocol for one environment, staging first (U1) and production second (U2).
+
+```mermaid
+sequenceDiagram
+  participant Op as Operator (dashboard)
+  participant Ag as Agent (setup token)
+  participant CF as Cloudflare account
+  Op->>CF: OP1 setup token
+  Ag->>CF: enable Basin Catalog on the bucket
+  Op->>CF: OP2 lake writer
+  Ag->>CF: compaction and snapshot expiration, writer as service credential
+  Ag->>CF: script-settings logpush=false (export paused)
+  Op->>CF: OP3 or OP4 wizard: stream, Iceberg sink, KTD2 pipeline SQL, Logpush job
+  Ag->>CF: read job, stream schema, sink, pipeline
+  alt stream requires a non-allowlist field, or sink fails on the scoped writer
+    Ag-->>Op: stop and ask (R5 or R7)
+  else
+    Ag->>CF: PUT job options (allowlist and ScriptName filter); move sink to the writer if needed
+    Ag->>CF: script-settings logpush=true (export resumes)
+    Ag->>CF: pipeline running, data files land, Basin SQL rows
+  end
+```
+
+U1's gates:
+
+| Gate | Evidence | On failure |
+| ---- | -------- | ---------- |
+| Allowlist before export | the job's options read back with exactly KTD2's fields and the staging filter while export is paused | fix the options before resuming |
+| Scoped credential | the pipeline is `running` on the staging writer | stop and ask (R7) |
+| Field shape | the thesis-shaped query returns rows through KTD3's index join, and a throwaway field is queryable with no pipeline change | stop; re-plan the sink shape (KTD3's considered alternative) |
+| Export audit | a day of staging rows shows no client IP or User-Agent in `Logs` or `Exceptions` | disable the job, purge the table's objects, record the purge, stop |
+| Layout | data files, `compacted-` files, and metadata sit where KTD4 says | stop U3 for a re-plan |
 
 ### Assumptions
 
-- The Pipelines-created sink writes objects under a stable prefix in the target bucket; U1 records the actual layout and
-  U3 consumes it.
-- Email Sending onboarding is an operator dashboard prerequisite for live alerts; until it completes, the alert path
-  reports `unprovisioned` and the stall check only logs.
+- The sink writes data files in a table `data/` directory under the catalog root, and compaction writes `compacted-`
+  files into the same directory (KTD4); U1 records the actual layout and U3 consumes it.
+- The wizard's Custom SQL step accepts the KTD2 projection, and the stream it creates requires no field outside the
+  allowlist; U1 checks both before export resumes.
+- Email Sending is onboarded, so a production breach emails the operator; staging stays log-only (runbook § Lake
+  freshness check).
 - Web Analytics retention is undocumented; the runbook records what the dashboard shows after enablement.
 
 ### Sequencing
 
-Config-wins milestone first: U4 (posture page) → U5 (beacon flip), independent of the lake track. Lake track: U1
-(staging lake plus both audits) → U2 (production lake, inside the seven-day coupling window with the emitter plan's
-first classified page-record deploy) → U3 (stall alert). U6 (runbook) accretes from U1 onward and closes last.
+Config-wins milestone: U4 (posture page) is in production; U5 (beacon flip) is independent of the lake track. Lake
+track: OP1 → U1 (staging lake, both audits, the recorded layout) → U2 (production lake, as soon as U1's gates are green)
+→ U3 (arm the stall check from U1's layout; production arms when the release carrying PR B deploys). U4's archive line
+ships first as PR A, and U2 makes it true. U6 accretes from U1 onward and closes last.
 
 ---
 
 ## Implementation Units
 
-### U1. Stand up the staging lake and run both audits
+The lake work ships as two PRs, grouped below; the repo's branch and stack rules apply (`RELEASES.md`). U5 and U6 are a
+separate track outside this grouping.
 
-- [ ] Partly built in #322, on `dev` only: the `TELEMETRY_LAKE` binding pair, `logpush: true` in both envs, and the
-  runbook with its field-selection audit; the catalog, the Logpush jobs, and the export audit are not done.
-- **Goal:** The full export chain works against staging traffic, and the field-shape and export-privacy gates are
-  answered with recorded evidence.
-- **Requirements:** R5, R8, R9, R11 (KTD1, KTD2, KTD3)
-- **Dependencies:** none.
-- **Files:** `wrangler.jsonc` (staging `TELEMETRY_LAKE` binding → `anc-telemetry-lake-staging`, rationale comment;
-  script-level logpush opt-in, both envs — without it the trace-event dataset receives nothing from the script),
-  `tests/wrangler-config.test.ts` (staging-mirror, binding, and logpush-flag guards), `RELEASES.md` (bucket lifecycle
-  rows), `docs/runbooks/sitewide-analytics.md` (created here, lake section).
-- **Approach:**
-  1. Create both buckets and enable the catalog on each — compaction and snapshot expiration together; everything
-     wrangler can express lands in config, including the script-level logpush opt-in.
-  2. Record the field-selection audit first (KTD2's allowlist against the dataset schema, `Event` excluded) — that
-     record satisfies R5's before-enable gate; the batch inspection below is the live confirmation.
-  3. Create the staging Logpush job in the dashboard: workers-trace-events dataset, Pipelines destination with an
-     Iceberg sink into the staging bucket, filter to the staging script name, KTD2's field allowlist, no sampling.
-     Record every credential the wiring mints — name, permission set, scope — minted least-privilege (the two lake
-     buckets only).
-  4. Generate staging traffic and confirm records land as queryable Iceberg rows. Record the sink's object layout,
-     including whether compaction writes into the listed prefix (KTD4 depends on the answer).
-  5. Field-shape gate: run the thesis-shaped query in the R2 SQL editor extracting fields from `Logs[]` (KTD3); add a
-     throwaway field to one staging emit, confirm it is queryable with zero pipeline edits, then remove it.
-  6. Export audit: inspect one delivered batch for identifying data, record the envelope's contents in the runbook, and
-     only then decide whether `Event` may join the allowlist (KTD2). On finding identifying data: disable the staging
-     job and delete every delivered object under the sink prefix before stopping, recording the purge.
-- **Execution note:** configuration plus live-surface proof; prefer runtime verification over unit coverage. The audit
-  record is as much the deliverable as the config.
-- **Test scenarios:**
-  - Test expectation: suite changes are limited to the wrangler-config guards for the new binding pair.
-  - Live check — Covers AE1: a field emitted once appears as a queryable lake column with no Logpush or Pipelines edit.
-  - Live check — Covers AE3: a delivered batch carries no client IP and no raw User-Agent in any field or envelope.
-  - Live check: a staging request's log line is returned by the R2 SQL editor.
-- **Verification:** staged rows returned in the R2 SQL editor; both audit findings recorded in the runbook; `bun test
-  tests/wrangler-config.test.ts` green; `wrangler deploy --dry-run --env staging` resolves the binding.
+### PR A: say the archive tier is empty (U4)
 
-### U2. Cut the production lake over inside the coupling window
+Waits on: nothing.
 
-- **Goal:** Production events accrue permanently, starting within seven days of the first classified page-record deploy.
-- **Requirements:** R1, R7, R8, R10 (KTD1, KTD2, KTD3)
-- **Dependencies:** U1 (both gates green); the emitter plan's page-record unit deployed to production (parent
-  critical-path coupling).
-- **Files:** `wrangler.jsonc` (production `TELEMETRY_LAKE` binding), `docs/runbooks/sitewide-analytics.md`,
-  `RELEASES.md`.
-- **Approach:** mirror the staging job against the production script name into the production bucket; save the canonical
-  queries in the R2 SQL editor — the R1 headline (agent numerator), the crawler top-level series with its ai/search and
-  named-crawler breakouts, and the unknown line; record job, sink, and query names in the runbook.
-- **Test scenarios:**
-  - Test expectation: none beyond config guards — proofs are live checks.
-  - Live check — Covers AE2: a cache-HIT page's record appears as a lake row with its client class populated.
-  - Live check: the saved headline query returns production rows with crawlers and unknown as separate series.
-- **Verification:** thesis query returns production rows; the job's enable date is recorded in the runbook beside the
-  emitter deploy date, proving the seven-day coupling held.
+#### U4. Publish the privacy posture page
 
-### U3. Alert when the lake goes stale
-
-- [ ] Partly built in #322, on `dev` only: `lake-freshness.ts`, its tests, and the daily cron; the check is not armed,
-  because `LAKE_INGEST_PREFIX` is `''` and no `EMAIL` binding exists.
-- **Goal:** A stalled export is detected and emailed well inside the live layer's window (R18).
-- **Requirements:** R16, R18 (KTD4)
-- **Dependencies:** U2 (the production sink and its object prefix exist); the emitter plan's central log module is
-  merged by this point (U2's coupling already requires its page-record unit).
-- **Files:** `src/worker/telemetry/lake-freshness.ts` (new), `tests/telemetry-lake-freshness.test.ts` (new),
-  `src/worker/index.ts` (scheduled handler dispatches on the controller's cron string), `wrangler.jsonc` (second cron
-  expression, declared per-env in both trigger blocks), `tests/wrangler-config.test.ts`.
-- **Approach:** list the lake bucket via the binding under the ingest-write prefix U1 recorded (per KTD4 — never the
-  whole data prefix, which compaction refreshes); compare the newest object's age to a named threshold constant (24
-  hours — a full day with no delivery is a stall; the daily check bounds detection at under 48 hours against the 7-day
-  loss window); on breach call the email path with key `telemetry-lake-stale` and the environment named in the subject
-  and text; emit one structured status line per run through the central emitter. Staging runs log-only — its lake is
-  legitimately quiet most days, and routine staging alerts would train the operator to ignore the production key.
-- **Patterns to follow:** the rescore trigger's KV coalescing and status conventions; the audit-web cache's paginated
-  `list` usage; the existing alert-caller shape (kebab-case key, one-sentence text).
-- **Test scenarios:**
-  - Happy path: newest object inside the threshold — no alert, one status line.
-  - Error path: newest object older than the threshold — the email path is called once, with the stale age in the text.
-  - Edge case: empty prefix (sink never delivered) — alerts; a never-started sink is stale.
-  - Edge case: the email path reports `unprovisioned` — the status line records it and nothing throws.
-  - Edge case: cron dispatch — the weekly string still routes to the web rescore, the daily string routes to the
-    freshness check, and an unrecognized string logs and does nothing.
-- **Verification:** `bun test tests/telemetry-lake-freshness.test.ts` green; both cron expressions resolve in `wrangler
-  deploy --dry-run --env staging`; one forced-stale alert observed on staging.
-
-### U4. Publish the privacy posture page
-
-- [x] Built in #322 on `dev`; release #369 keeps it off `main` until the alert path is provisioned.
+- [x] Built in #322 and in production.
+- [ ] Archive line (PR A): the live line describes an archive tier that holds nothing. Rewrite it to say the tier
+  collects no records yet, keeping its place among the six tiers and naming no date; U2 rewrites it once production rows
+  flow. Files: `content/privacy.md`. Verified by `bun test tests/build.test.ts` and, after release, the served page and
+  its markdown twin.
 - **Goal:** A visitor can read the full posture (R6) before the beacon runs.
 - **Requirements:** R6, R13 (KTD6)
 - **Dependencies:** none — first unit to ship.
@@ -498,7 +559,120 @@ first classified page-record deploy) → U3 (stall alert). U6 (runbook) accretes
   - e2e: the HTML page returns 200 and the twin returns the markdown — asserted against the served output.
 - **Verification:** `bun test tests/build.test.ts` and the e2e flow green; the served staging page verified over HTTP.
 
-### U5. Flip Web Analytics on
+### PR B: stand the lake up and arm its alert (U1, U2, U3)
+
+Waits on: PR A, merge order only (both edit `content/privacy.md`). PR A ships apart because it must reach production
+before the lake is ready: the live `/privacy` page describes an archive that holds nothing. PR B merges once OP1–OP4 are
+done and U2's production rows return; U3's staging and production proofs run after merge and release.
+
+#### U1. Stand up the staging lake and run both audits
+
+- [ ] Partly built in #322: the `TELEMETRY_LAKE` binding pair, `logpush: true` in both envs, both buckets (created
+  2026-09-02), and the runbook with its field-selection audit. Not done: the catalogs, credentials, Logpush job, export
+  audit, and sink layout. Both buckets hold 0 objects (2026-12-14).
+- **Goal:** The full export chain works against staging traffic, and the field-shape and export-privacy gates are
+  answered with recorded evidence.
+- **Requirements:** R5, R7, R8, R9, R11 (KTD1, KTD2, KTD3, KTD8)
+- **Dependencies:** OP1; OP2 (staging writer) after step 1; OP3 at step 3.
+- **Files:** `RELEASES.md` (§ R2 telemetry-lake catalog: catalog-level compaction and snapshot expiration take the
+  writer as `--token`, read through the 1Password script; the pinned `catalog enable` lines stay),
+  `docs/runbooks/sitewide-analytics.md` (lake state, the staging Custom SQL and job options, Credentials, Export audit,
+  Sink layout). `wrangler.jsonc` and its guards are done.
+- **Approach:**
+  1. Enable Basin Catalog on both buckets with the setup token and confirm with `catalog get`. After OP2, enable
+     catalog-level compaction (128 MB) and snapshot expiration (7 days, keep 10) on each bucket with its writer as
+     `--token`. Write both environments' KTD2 statements into the runbook.
+  2. The field-selection audit recorded on 2026-09-02 satisfies R5's before-enable gate; step 8 is its live
+     confirmation. Pause staging export: set `logpush: false` on `agentnative-site-staging` through the script-settings
+     API, and hold staging deploys until step 5, because a deploy restores `logpush: true` from `wrangler.jsonc`.
+  3. OP3: the operator runs the wizard for staging.
+  4. Read back the job, stream, sink, and pipeline through the API and `wrangler pipelines … get`. Stop (R5) if the
+     stream schema marks a field outside the allowlist as required. Set the job's `field_names` and `filter` per KTD2
+     with one PUT of the full options object, and record it. If the sink carries a wizard-minted token, set the staging
+     writer as the sink's `config.token`, run the pipeline's `update_tables`, confirm it is `running`, and hand the old
+     token to OP5; a pipeline that fails on the scoped writer is a stop (R7).
+  5. Resume: set `logpush: true` on the staging script and generate staging traffic.
+  6. Confirm rows: the pipeline is `running`, data files land under the catalog root, and Basin SQL counts rows in
+     `telemetry.trace_events` (the first flush takes 3–7 minutes). Record the sink layout after the first compaction
+     run: the catalog root, the table's `data/` and `metadata/` paths, data-file naming, and where `compacted-` files
+     land (KTD4). Record whether any row carries the `<<<Logpush: … truncated>>>` marker, since `Logs` and `Exceptions`
+     share a 16,384-character cap per invocation.
+  7. Field-shape gate (KTD3): run the thesis-shaped query through `wrangler basin sql query` with the setup token and
+     record the longest `Logs[]`; add a throwaway field to one staging emit, deploy staging, confirm it is queryable
+     with no pipeline change, then remove it. On failure, stop for a sink-shape re-plan.
+  8. Export audit: scan one day of staging rows for client IPs and User-Agent text in `Logs` and `Exceptions`, read a
+     sample, and record the result and `Event`'s status (KTD2). On finding identifying data: disable the staging job,
+     drop the table and delete its objects, record the purge, and stop.
+- **Execution note:** configuration plus live-surface proof; prefer runtime verification over unit coverage. Steps 2–5
+  run in one sitting so the export pause stays short. The audit record is as much the deliverable as the config.
+- **Test scenarios:**
+  - Test expectation: `tests/wrangler-config.test.ts` stays green against the edited `RELEASES.md`; its pinned `catalog
+    enable` lines do not change.
+  - Live check: while export is paused, the job's options read back with exactly the allowlist and the staging filter.
+  - Live check — Covers AE1: a field emitted once appears as a queryable lake column with no Logpush or Pipelines edit.
+  - Live check — Covers AE3: a delivered batch carries no client IP and no raw User-Agent in any field or envelope.
+  - Live check: a staging request's log line is returned by Basin SQL.
+- **Verification:** Basin SQL returns staged rows; the runbook records both audit findings, the sink layout, the staging
+  job's options, and the staging writer; `bun test tests/wrangler-config.test.ts` is green.
+
+#### U2. Cut the production lake over
+
+- **Goal:** Production events accrue permanently from U2's enable date, and `/privacy`'s archive line says so.
+- **Requirements:** R1, R6, R7, R8, R10 (KTD1, KTD2, KTD3, KTD8)
+- **Dependencies:** U1 (all five gates passed); OP2 (production writer); OP4. No coupling window applies (How This Work
+  Fits Together).
+- **Files:** `docs/runbooks/sitewide-analytics.md` (Production job, Credentials, Canonical queries),
+  `content/privacy.md` (archive line). The production binding exists.
+- **Approach:** repeat U1 steps 2–6 for `agentnative-site` and the production bucket; production deploys only through a
+  release, so the export pause stays quiet. Confirm the layout matches staging's (KTD4). Write the canonical queries
+  into the runbook and run each once against production: the R1 headline (agent numerator), the crawler top-level series
+  with its ai/search and named-crawler breakouts, and the unknown line, each also returning the longest `Logs[]` (KTD3).
+  Record the job's options, enable date, sink, pipeline, and the production writer. Rewrite `/privacy`'s archive line to
+  state that the tier collects from the enable date and what it holds, per R5 and R6. OP6 follows.
+- **Test scenarios:**
+  - Test expectation: `bun test` covers the privacy edit; the proofs are live checks.
+  - Live check — Covers AE2: a cache-HIT page's record appears as a lake row with its client class populated.
+  - Live check: the headline query returns production rows with crawlers and unknown as separate series.
+  - Live check: after release, the served `/privacy` page and its markdown twin carry the new archive line.
+- **Verification:** the headline query returns production rows; the runbook records the production job's options and
+  enable date; `bun test` is green.
+
+#### U3. Alert when the lake goes stale
+
+- [ ] Partly built in #322: `lake-freshness.ts`, its tests, the daily cron, and the production alert path (both
+  environments bind `EMAIL`). Unarmed: `LAKE_INGEST_PREFIX` is `''`, so every run logs `ingest_prefix_unrecorded`.
+- **Goal:** A stalled export is detected and emailed well inside the live layer's window (R18).
+- **Requirements:** R16, R18 (KTD4)
+- **Dependencies:** U1's recorded sink layout; U2 confirms production's layout matches.
+- **Files:** `src/worker/telemetry/lake-freshness.ts`, `tests/telemetry-lake-freshness.test.ts`,
+  `docs/runbooks/sitewide-analytics.md` (§ Sink layout, § Lake freshness check). The cron, the dispatch, and the
+  wrangler guards exist.
+- **Approach:** set `LAKE_INGEST_PREFIX` to the catalog root U1 recorded and count only the keys KTD4 names as
+  sink-written data files. Everything else in the module stays: the 24-hour threshold, the `telemetry-lake-stale` and
+  `telemetry-lake-check-failed` keys, and staging's log-only posture. The runbook's Lake freshness check section cites
+  KTD4's rule rather than restating it.
+- **Patterns to follow:** the module's own fail-closed guard and paginated `list`; the existing alert-caller shape
+  (kebab-case key, one-sentence text).
+- **Test scenarios:**
+  - Happy path: the newest sink data file is inside the threshold — `stale: false`, no email.
+  - Edge case: a `compacted-` file is newer than every sink data file, and the sink files are past the threshold —
+    stale, so compaction cannot mask a stall.
+  - Edge case: metadata files are newer than every data file — ignored; stale when the data files are past the
+    threshold.
+  - Edge case: no data files under the root — stale; production emails, staging logs.
+  - Pin: the module's prefix equals the recorded root, replacing the `''` pin. The listing-failure, unprovisioned-email,
+    and cron-dispatch scenarios stay green.
+- **Verification:** `bun test tests/telemetry-lake-freshness.test.ts` is green. After PR B deploys to staging, a staging
+  run logs `stale: false`, which shows the rule finds sink files in the real layout; the unit tests own the stale
+  branch. After the release, the first production run logs `stale: false`. The production email shares `notifyFailure`
+  with the audit and digest emails already delivering in production; no production stall is forced, because one would
+  cost a day of thesis history.
+
+### Separate track: Web Analytics and the runbook close-out (U5, U6)
+
+Waits on: U6 closes after PR B merges; U5 waits on nothing here.
+
+#### U5. Flip Web Analytics on
 
 - **Goal:** Core Web Vitals and RUM accrue for browser humans (R4), and the zone's 90-day coarse view exists (R3) — both
   dashboard-only enablements, disclosed and recorded.
@@ -520,7 +694,7 @@ first classified page-record deploy) → U3 (stall alert). U6 (runbook) accretes
 - **Verification:** beacon observed on the served response (both cache states); both dashboards populated; runbook
   updated.
 
-### U6. Write the analytics runbook
+#### U6. Write the analytics runbook
 
 - [ ] Partly built in #322 and #331: the runbook's lake, field-selection audit, freshness-check, and live-layer field
   index sections; the Logpush job options, credentials, saved queries, Web Analytics, and zone-dashboard sections are
@@ -544,22 +718,22 @@ first classified page-record deploy) → U3 (stall alert). U6 (runbook) accretes
 
 ## Verification Contract
 
-| Gate                    | Command / check                                                            | Applies to |
-| ----------------------- | -------------------------------------------------------------------------- | ---------- |
-| Unit tests              | `bun test`                                                                 | U3, U4     |
-| Typecheck + lint        | `bun run typecheck && bun run lint`                                        | U3, U4, U6 |
-| Wrangler config guards  | `bun test tests/wrangler-config.test.ts`                                   | U1, U2, U3 |
-| Config resolution       | `wrangler deploy --dry-run --env staging` (and the production dry-run)     | U1, U2, U3 |
-| Build + twin            | `bun test tests/build.test.ts`                                             | U4         |
-| e2e                     | existing suite plus the posture-page visit                                 | U4         |
-| **Lake rows (staging)** | R2 SQL editor returns staged rows; new-field check passes with no re-plumb | U1         |
-| **Lake rows (prod)**    | saved thesis query returns production rows                                 | U2         |
-| **Served beacon**       | beacon loads on the served production response                             | U5         |
-| **Forced stale**        | one staging stall alert observed end to end                                | U3         |
+| Gate | Command / check | Applies to |
+| ---- | --------------- | ---------- |
+| Unit tests | `bun test` | U2, U3, U4 |
+| Typecheck + lint | `bun run typecheck && bun run lint` | U3, U4, U6 |
+| Wrangler config guards | `bun test tests/wrangler-config.test.ts` | U1 |
+| Build + twin | `bun test tests/build.test.ts` | U2, U4 |
+| e2e | existing suite plus the posture-page visit | U4 |
+| **Allowlist before export** | job options read back with KTD2's fields and filter while export is paused | U1, U2 |
+| **Lake rows (staging)** | Basin SQL returns staged rows; new-field check passes with no re-plumb | U1 |
+| **Lake rows (prod)** | the headline query returns production rows | U2 |
+| **Served beacon** | beacon loads on the served production response | U5 |
+| **Armed check** | the first armed run logs `stale: false` on staging (after PR B merges) and on production (after its release) | U3 |
 
-**Proof discipline.** Three observations are required, not asserted: U1's new-field-no-replumb check, U1's export-audit
-batch inspection, and U3's forced-stale alert. Live-surface checks run against served responses and Worker-path reads —
-built output and CLI object reads are not evidence.
+**Proof discipline.** Four observations are required, not asserted: the allowlist read-back before export resumes, U1's
+new-field-no-replumb check, U1's export-audit inspection, and U3's armed-check lines. Live-surface checks run against
+served responses and Worker-path reads — built output and CLI object reads are not evidence.
 
 ---
 
@@ -571,19 +745,27 @@ built output and CLI object reads are not evidence.
   R9's emission half, R11's emit path, R12, and R14's spike; the session plan carries R17).
 - The posture page is live before or with the beacon flip, and no record or export carries a client IP or raw User-Agent
   — audited, not assumed.
-- The production lake is accruing within seven days of the first classified page-record deploy, and the saved thesis
-  query returns rows.
+- The production lake accrues from U2's enable date, and the thesis query returns rows.
+- `/privacy`'s archive line matches the lake's state in every release; the setup token is revoked, and every lake
+  credential is recorded in the runbook.
 - The runbook reproduces every dashboard-side artifact; `RELEASES.md` carries the lake buckets' lifecycle rows; monthly
   usage stays inside the included tiers.
 - No experimental leftovers: U1's throwaway field is removed, and no unused binding or cron survives.
 
 **Per unit**
 
-| Unit | Done when                                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| U1   | Staged rows queryable; new-field and export audits recorded in the runbook; binding guards green.                                     |
-| U2   | Production job live inside the coupling window; canonical queries saved and returning rows.                                           |
-| U3   | Freshness tests green; both crons resolve per-env; one forced-stale alert observed on staging.                                        |
-| U4   | Page and twin emitted, registered in all three build locations, reachable from the footer, verified over HTTP.                        |
-| U5   | Beacon observed on both cache states of the served response; Web Analytics and the R3 Custom Dashboard populated; retention recorded. |
-| U6   | Runbook alone suffices to re-create every dashboard-side artifact; lint green.                                                        |
+| Unit | Done when |
+| ---- | --------- |
+| U1 | Staged rows queryable; the runbook records the new-field and export audits, the sink layout, the staging job's options, and the staging writer; binding guards green. |
+| U2 | Production job live; canonical queries in the runbook return rows; `/privacy`'s archive line true; setup token revoked. |
+| U3 | Freshness tests green with the armed rule; the staging and production armed-check lines observed. |
+| U4 | Page and twin emitted, registered in all three build locations, reachable from the footer, verified over HTTP; the archive line states the tier's actual state. |
+| U5 | Beacon observed on both cache states of the served response; Web Analytics and the R3 Custom Dashboard populated; retention recorded. |
+| U6 | Runbook alone suffices to re-create every dashboard-side artifact; lint green. |
+
+---
+
+## Review log
+
+- 2026-12-14: deepened with `/compound-engineering:ce-plan` against the platform and repo state of that day (KTD1–KTD4,
+  KTD7, KTD8, operator-only steps, U1–U4, verification, done criteria); committed to `dev`.
