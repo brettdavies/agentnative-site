@@ -90,22 +90,35 @@ token, and its full options object is in the [config export](#config-export).
 
 ### Config export
 
-`.cloudflare/telemetry-lake/<environment>/` is an export of each environment's live lake resources: `stream.json`,
-`sink.json`, `pipeline.sql`, `logpush-job.json`, and `catalog.json`. Nothing applies it to Cloudflare, so a change to a
-live resource is not complete until the export is refreshed and committed. The export holds no token, account or zone
-identifier, or stream ingest host; the script builds each file from named fields and writes nothing when a 32-character
-hex string reaches its output. Token permission sets stay in [Credentials](#credentials).
+`.cloudflare/` is an export of live Cloudflare state in two areas. `telemetry-lake/<environment>/` holds each
+environment's lake resources: `stream.json`, `sink.json`, `pipeline.sql`, `logpush-job.json`, and `catalog.json`.
+`anc-dev/` holds the anc.dev zone and its Turnstile widget: `dns.json` (every DNS record, the DNSSEC status, and what
+manages each record), `zone-settings.json` (a named list of twelve zone settings), `bot-management.json` (its four
+switches), and `turnstile.json` (the widget `anc.dev - prod`: name, mode, domains). Nothing applies either area to
+Cloudflare, so a change to a live resource is not complete until its export is refreshed and committed. The export
+holds no token, account or zone identifier, stream ingest host, Turnstile site key, or widget secret; each script builds
+its files from named fields and writes nothing when a 32-character hex string reaches its output, except that a DNS
+record whose content holds one is written with `content: null` and `content_withheld: true`. Token permission sets stay
+in [Credentials](#credentials).
 
 ```bash
 RF=~/.claude/skills/1password/scripts/read_field.sh
 CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-telemetry-lake.sh <staging|production>
+CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
+  scripts/ops/export-anc-dev-config.sh
 ```
 
-The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment. The config export token refreshes all five files and stays
-after the setup token is revoked. The script exits 0 when the files are written, 3 for a usage or prerequisite error, and
-4 when Cloudflare refuses a read or a resource is missing; a refused read names its file and Cloudflare's code, with a
-`reason:` and a `next:` line.
+Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment. The config export token refreshes every file and stays
+after the setup token is revoked. Each script exits 0 when the files are written, 3 for a usage or prerequisite error,
+and 4 when Cloudflare refuses a read or a resource is missing; a refused read names its file and Cloudflare's code, with
+a `reason:` and a `next:` line.
+
+A `dns.json` record's `owner` names what manages it: `Cloudflare Email Sending (read-only)` and
+`Worker custom domain (read-only)` for records Cloudflare maintains, `scripts/dns-aid/publish-anc-dev.sh` for the
+`_agents` SVCB records that script publishes, and `added by hand` for the rest. `zone-settings.json` records the zone's
+own HSTS switch under `security_header`; the Worker sets `Strict-Transport-Security` on its https responses
+(`src/worker/headers.ts`) regardless of that switch.
 
 ## Field-selection audit
 

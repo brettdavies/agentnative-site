@@ -1,0 +1,6 @@
+{
+  "fight_mode": false,
+  "ai_bots_protection": "disabled",
+  "crawler_protection": "disabled",
+  "is_robots_txt_managed": false
+}
