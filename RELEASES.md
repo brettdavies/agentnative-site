@@ -483,9 +483,9 @@ gh pr view <num> --json body --jq .body > /tmp/body.md         # fetch existing
 vale --no-global --output=line --minAlertLevel=error /tmp/body.md
 
 # 3. LanguageTool grammar check via lt_check (~/dotfiles/config/shell/languagetool.sh).
-#    Skips cleanly if LT is unreachable. Inspect: `lt_rules`, `lt_info`. See
-#    § Voice enforcement of CONTRIBUTING.md in agentnative-spec-archive for the
-#    install-vs-required nuance.
+#    An optional install: when LT is unreachable the check skips and the push
+#    proceeds on Vale's verdict alone. Call it through lt_check, never the API
+#    directly. Inspect: `lt_rules`, `lt_info`.
 lt_check /tmp/body.md
 
 # 4. unslop (em-dash density + AI-unique structural patterns).

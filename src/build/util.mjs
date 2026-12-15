@@ -136,10 +136,7 @@ function readVersionFile(path, remediation) {
   }
 }
 
-export const SPEC_VERSION = readVersionFile(
-  SPEC_VERSION_PATH,
-  'Restore src/data/spec/VERSION (the frozen spec version, a one-line semver), then retry.',
-);
+export const SPEC_VERSION = readVersionFile(SPEC_VERSION_PATH, 'Run `git restore src/data/spec/VERSION`, then retry.');
 
 export const SITE_SPEC_VERSION = readVersionFile(
   SITE_SPEC_VERSION_PATH,

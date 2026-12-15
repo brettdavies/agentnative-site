@@ -11,8 +11,9 @@ For the standard's landing page, the leaderboard and the badge convention, see [
 ## Keeping the copy
 
 Files here are not edited by hand. `tests/skill-spec-copy.test.ts` in the site repository holds each copied file
-byte-equal to its source in `src/data/spec/`. This `README.md` and `reading-the-spec.md` have no source there. A change
-to any byte here changes the skill package, so the same pull request bumps `../VERSION`.
+byte-equal to its source in `src/data/spec/`. This `README.md` and `reading-the-spec.md` have no source there. To
+refresh a copied file, run `cp src/data/spec/<path> skill/agent-native-cli/spec/<path>` from the site repository's root.
+A change to any byte here changes the skill package, so the same pull request bumps `../VERSION`.
 
 ## Layout
 

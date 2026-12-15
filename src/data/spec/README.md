@@ -12,7 +12,7 @@ repository. The spec is frozen at version 0.8.0: no later version exists, and no
 - `principles/p*-*.md`: the eight principle files. Each carries YAML frontmatter (`id`, `title`, `last-revised`,
   `status`, and a `requirements` array whose entries have a stable `id`, a `level`, an `applicability` and a `summary`)
   above the formal prose. The `/p1` to `/p8` pages render `content/principles/`, which is written by hand from these
-  files, not from this folder.
+  files; no page renders this folder.
 - `principles/scoring.md`: the scoring formula: denominator set, credit weights, eligibility floor and cohort bands.
   `/methodology` mirrors it by hand.
 - `principles/flag-names.md`: how a flag name in requirement text applies to a tool's `--help`, single-dash spellings
