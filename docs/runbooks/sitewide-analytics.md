@@ -35,12 +35,12 @@ Basin Catalog turns compaction on at 128 MB when a catalog is enabled, with no c
 settings are applied and read back through the catalog API; the Wrangler form is in
 [`RELEASES.md`](../../RELEASES.md#r2-telemetry-lake-catalog).
 
-| Call (setup token, `/accounts/<account_id>/r2-catalog/<bucket>`)   | Body                                                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `POST /credential`                                                  | `{"token": "<the environment's lake writer>"}`                                       |
-| `POST /maintenance-configs`                                         | `{"compaction": {"state": "enabled", "target_size_mb": "128"}}`                      |
-| `POST /maintenance-configs`                                         | `{"snapshot_expiration": {"state": "enabled", "max_snapshot_age": "7d", "min_snapshots_to_keep": 10}}` |
-| `GET /maintenance-configs` (read back)                              | `credential_status: present`, compaction `enabled` at `128`, snapshot expiration `enabled` at `7d` and `10` |
+| Call (setup token, `/accounts/<account_id>/r2-catalog/<bucket>`) | Body                                                                                                        |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `POST /credential`                                               | `{"token": "<the environment's lake writer>"}`                                                              |
+| `POST /maintenance-configs`                                      | `{"compaction": {"state": "enabled", "target_size_mb": "128"}}`                                             |
+| `POST /maintenance-configs`                                      | `{"snapshot_expiration": {"state": "enabled", "max_snapshot_age": "7d", "min_snapshots_to_keep": 10}}`      |
+| `GET /maintenance-configs` (read back)                           | `credential_status: present`, compaction `enabled` at `128`, snapshot expiration `enabled` at `7d` and `10` |
 
 Both buckets read back that state on 2026-12-15.
 
@@ -54,36 +54,56 @@ environment's lake bucket, filtered to the environment's script name, no samplin
 
 The job's output field list is an allowlist naming exactly `EventTimestampMs`, `EventType`, `Outcome`, `ScriptName`,
 `ScriptVersion`, `Exceptions`, `Logs`. The `Event` envelope is excluded until the [export audit](#export-audit) clears
-it. Logpush job updates replace the options object wholesale, so this section records each job's full options object
-verbatim once created.
+it. Logpush job updates replace the options object wholesale, so each job's full options object is committed in the
+[config export](#config-export), and an update states the whole object again.
 
 ### Pipeline SQL
 
-The wizard's Custom SQL step takes one statement per environment. Each selects only the allowlisted columns and only the
-environment's script, so the lake holds no other field even if the job's options are wrong. If the wizard assigns its own
-stream or sink names, the names it shows replace those in the `INSERT INTO` and `FROM` clauses and nothing else changes.
+The wizard's Custom SQL step takes one statement per environment, committed in the [config export](#config-export) as
+`.cloudflare/telemetry-lake/<environment>/pipeline.sql`. Each statement selects only the allowlisted columns and only
+the environment's script, so the lake holds no other field even if the job's options are wrong. The wizard assigns the
+stream and sink names, and the names it shows go into the `INSERT INTO` and `FROM` clauses.
 
-```sql
-INSERT INTO anc_telemetry_staging_sink
-SELECT EventTimestampMs, EventType, Outcome, ScriptName, ScriptVersion, Exceptions, Logs
-FROM anc_telemetry_staging_stream
-WHERE ScriptName = 'agentnative-site-staging'
-```
-
-```sql
-INSERT INTO anc_telemetry_production_sink
-SELECT EventTimestampMs, EventType, Outcome, ScriptName, ScriptVersion, Exceptions, Logs
-FROM anc_telemetry_production_stream
-WHERE ScriptName = 'agentnative-site'
-```
+Pipelines SQL folds an unquoted identifier to lower case, so every column is double-quoted: an unquoted `ScriptName`
+fails the pipeline step with `column 'scriptname' not found`. The script name in the `WHERE` clause is a string literal.
 
 ### Staging job
 
-Not yet created; this subsection records the job's full options object verbatim once it exists.
+The job `anc_telemetry_staging` feeds pipeline `anc_telemetry_staging`, whose stream is `anc_telemetry_staging_stream`
+and whose sink `anc_telemetry_staging_sink` writes Iceberg table `telemetry.trace_events` in `anc-telemetry-lake-staging`
+(Parquet, zstd, rolling every 300 s or 100 MiB). The wizard created the chain on 2026-12-15 at 13:55 UTC, and the job
+started with all 13 dataset fields and no filter. One update at 13:57 UTC set the seven-field allowlist,
+`timestamp_format: "unixnano"`, and the exact-match script filter, and a read-back confirmed them while both site
+scripts had `logpush` off. The job was enabled at 2026-12-15 14:08 UTC, with the site scripts left running: it already
+carried the allowlist and filter, so no unfiltered export was possible. Its destination carries the staging Pipelines
+Send token, and its full options object is in the [config export](#config-export).
 
 ### Production job
 
-Not yet created; this subsection records the job's full options object verbatim once it exists.
+Built through the API on 2026-12-15 with no wizard and no script pause, so no unfiltered job ever existed. Stream
+`anc_telemetry_production_stream`, sink `anc_telemetry_production_sink` (into `anc-telemetry-lake`, table
+`telemetry.trace_events`, Parquet, zstd, rolling every 300 s or 100 MiB), pipeline `anc_telemetry_production`, and job
+`anc_telemetry_production` with the same seven-field allowlist and `timestamp_format`, the exact-match filter on
+`agentnative-site`, and frequency `high`. The job is created `enabled: false` and stays off until the staging gates
+pass and the `/privacy` archive-tier line is live in production; its destination carries the production Pipelines Send
+token, and its full options object is in the [config export](#config-export).
+
+### Config export
+
+`.cloudflare/telemetry-lake/<environment>/` is an export of each environment's live lake resources: `stream.json`,
+`sink.json`, `pipeline.sql`, `logpush-job.json`, and `catalog.json`. Nothing applies it to Cloudflare, so a change to a
+live resource is not complete until the export is refreshed and committed. The export holds no token, account or zone
+identifier, or stream ingest host; the script builds each file from named fields and writes nothing when a 32-character
+hex string reaches its output. Token permission sets stay in [Credentials](#credentials).
+
+```bash
+RF=~/.claude/skills/1password/scripts/read_field.sh
+CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Telemetry Lake Setup (agentnative-site)' credential)" \
+  scripts/ops/export-telemetry-lake.sh <staging|production>
+```
+
+The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment. It exits 0 when the files are written, 3 for a usage or
+prerequisite error, and 4 when Cloudflare refuses a read or a resource is missing, with a `reason:` and a `next:` line.
 
 ## Field-selection audit
 
@@ -232,19 +252,42 @@ invocation record by request id, because that record already holds the address i
 
 ## Credentials
 
-Records every credential minted for the pipeline: name, permission set, scope. All credentials are least-privilege,
-scoped to the two lake buckets only, with no public read path. Each lives in 1Password vault `secrets-dev`; the item's
-`credential` field holds the token and `token_id` its ID. Read a value by item name through the 1Password skill's
-scripts, never on a command line or in a log.
+Records every credential minted for the pipeline: name, permission set, scope. Each holds only the permission groups
+its calls need, scoped to a lake bucket wherever the API accepts a bucket resource, with no public read path. Each lives
+in 1Password vault `secrets-dev`; the item's `credential` field holds the token and `token_id` its ID. Read a value by
+item name through the 1Password skill's scripts, never on a command line or in a log.
 
-| Credential        | 1Password item                                                  | Permission set                                                                                       | Scope                                    | Expiry     | Consumer                                                                                          |
-| ----------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
-| Setup token       | `CF Token - Telemetry Lake Setup (agentnative-site)`            | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read) | 2027-01-14 | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
-| Writer, staging   | `CF Token - Telemetry Lake Writer Staging (agentnative-site)`   | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                      | bucket `anc-telemetry-lake-staging`      | none       | the staging sink's catalog token; the staging catalog's maintenance credential                    |
-| Writer, production | `CF Token - Telemetry Lake Writer Production (agentnative-site)` | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                      | bucket `anc-telemetry-lake`              | none       | the production sink's catalog token; the production catalog's maintenance credential              |
+| Credential         | 1Password item                                                   | Permission set                                                                                                                              | Scope                                                                     | Expiry     | Consumer                                                                                              |
+| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| Setup token        | `CF Token - Telemetry Lake Setup (agentnative-site)`             | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read)                    | 2027-01-14 | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
+| Writer, staging    | `CF Token - Telemetry Lake Writer Staging (agentnative-site)`    | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake-staging`                                       | none       | the staging catalog's maintenance credential                                                          |
+| Writer, production | `CF Token - Telemetry Lake Writer Production (agentnative-site)` | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake`                                               | none       | the production catalog's maintenance credential                                                       |
+| Sink, staging      | `CF Token - Telemetry Lake Sink Staging (agentnative-site)`      | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write                                                                         | account (catalog write); bucket `anc-telemetry-lake-staging` (item write) | none       | the staging sink's catalog token                                                                      |
+| Sink, production | `CF Token - Telemetry Lake Sink Production (agentnative-site)` | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write | account (catalog write); bucket `anc-telemetry-lake` (item write) | none | the production sink's catalog token |
+| Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
+| Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
 
 The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
-(`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object.
+(`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
+catalogs' maintenance credentials only; each sink runs on its own sink token. A Logpush job's destination carries the
+Send token of its own environment, so the setup token never reaches a job.
+
+### Sink token scope
+
+The sink validates its catalog token when the token is set (`PATCH /pipelines/v1/sinks/<sink_id>`, then
+`POST /pipelines/v1/pipelines/<pipeline_id>/update_tables`) and refuses one it cannot match to the bucket with code 1012,
+`the provided token is not authorized the provided bucket or account_id`. Tried on the staging sink 2026-12-15:
+
+| Token                      | Workers R2 Data Catalog Write | Workers R2 Storage Bucket Item Write | Other                            | Result                   |
+| -------------------------- | ----------------------------- | ------------------------------------ | -------------------------------- | ------------------------ |
+| Writer, staging            | bucket resource               | bucket resource                      | none                             | refused, code 1012       |
+| Experiment token (revoked) | bucket resource               | bucket resource                      | Workers R2 Storage Read, account | refused, code 1012       |
+| Sink, staging              | account                       | bucket resource                      | none                             | accepted, sink version 2 |
+
+The sink accepts the catalog group only at account scope. The wizard's own sink token holds both groups at account
+scope; the narrower token in the last row keeps file writes to the one lake bucket, so the sink's data access matches
+the writers'. Catalog metadata access spans the account's catalogs, which is why the writers, not this token, are the
+catalogs' maintenance credentials.
 
 ### Writer isolation check
 
@@ -253,12 +296,12 @@ Each writer lists its own catalog's namespaces and is refused the other's. The p
 `overrides.prefix` from `GET .../<bucket>/v1/config?warehouse=<account_id>_<bucket>`. The config call answers 200 for any
 valid token, so it proves nothing about scope. Run 2026-12-15:
 
-| Token             | Catalog                      | Result                                                          |
-| ----------------- | ---------------------------- | --------------------------------------------------------------- |
-| Writer, staging   | `anc-telemetry-lake-staging` | 200, no namespaces                                              |
-| Writer, staging   | `anc-telemetry-lake`         | 403, `Insufficient permission for R2 Data Catalog Warehouse`    |
-| Writer, production | `anc-telemetry-lake`        | 200, no namespaces                                              |
-| Writer, production | `anc-telemetry-lake-staging` | 403, `Insufficient permission for R2 Data Catalog Warehouse`   |
+| Token              | Catalog                      | Result                                                       |
+| ------------------ | ---------------------------- | ------------------------------------------------------------ |
+| Writer, staging    | `anc-telemetry-lake-staging` | 200, no namespaces                                           |
+| Writer, staging    | `anc-telemetry-lake`         | 403, `Insufficient permission for R2 Data Catalog Warehouse` |
+| Writer, production | `anc-telemetry-lake`         | 200, no namespaces                                           |
+| Writer, production | `anc-telemetry-lake-staging` | 403, `Insufficient permission for R2 Data Catalog Warehouse` |
 
 ### Script export state before the first wizard
 
@@ -268,12 +311,18 @@ stream, or sink.
 
 ### Wizard attempts
 
-| Attempt | Window (UTC)              | Pause and hold                                                                                         | Outcome                                                                                                                          |
-| ------- | ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1       | 2026-12-15 12:50 to 13:31 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened         | The wizard's Dataset step listed no datasets, so no job was created. The account held 0 jobs, pipelines, streams, and sinks afterwards. Both scripts read `logpush: true` again and `deploy.yml` read active. |
+| Attempt | Window (UTC)              | Pause and hold                                                                                  | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------- | ------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | 2026-12-15 12:50 to 13:31 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened | The wizard's Dataset step listed no datasets, so no job was created. The account held 0 jobs, pipelines, streams, and sinks afterwards. Both scripts read `logpush: true` again and `deploy.yml` read active.                                                                                                                                                                                                                             |
+| 2       | 2026-12-15 13:36 to 13:59 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened | A first run failed at the pipeline step on unquoted SQL columns, and its orphan stream and sink were deleted. The second run created the staging chain at 13:55. The allowlist and filter were set at 13:57 and read back while export was paused. The sink then refused the writer as its catalog token, so the job was disabled at 13:58, both scripts resumed `logpush`, and `deploy.yml` read active at 13:59. No event was exported. |
 
 With the setup token, `GET /accounts/<account_id>/logpush/datasets/workers_trace_events/fields` returns 13 fields, so the
 dataset exists at the account scope the wizard uses.
+
+The wizard mints two tokens per chain, named `[Logpush] Pipelines Send: <pipeline>` (the job's destination header) and
+`[Pipelines] Basin Catalog: telemetry:trace_events` (the sink's catalog token). The staging chain's pair was revoked
+on 2026-12-15 after the job's destination moved to the staging Send token and the sink to the staging sink token. No
+wizard-minted token remains, and the production chain never had one.
 
 ## Canonical queries
 
