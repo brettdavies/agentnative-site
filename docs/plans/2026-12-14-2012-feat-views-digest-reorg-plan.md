@@ -4,6 +4,7 @@ execution: code
 product_contract_source: brief
 title: "Daily operator email reorganized by type, with each audit's surface and links, a summary, and agent-resource totals - Plan"
 type: feat
+status: active
 date: 2026-12-14
 topic: views-digest-reorg
 ---
