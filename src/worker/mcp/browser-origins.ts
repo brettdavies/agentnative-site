@@ -54,10 +54,10 @@ export function withBrowserCors(response: Response, origin: string): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** What a tool that starts a fresh audit answers a request from a listed browser origin. */
+/** What a tool that starts a fresh audit answers a listed browser origin when the input has no stored scorecard. */
 export function browserAuditRefusal(origin: string | null): string {
   return (
-    `fresh audits are not run for a request from the browser origin ${origin ?? 'of a listed directory'}; ` +
-    'get_scorecard or get_website_audit reads a stored scorecard, and an MCP client outside a browser runs the audit.'
+    `fresh audits are not run for a request from the browser origin ${origin ?? 'of a listed directory'}, ` +
+    'and no stored scorecard exists for this input; an MCP client outside a browser runs the audit.'
   );
 }

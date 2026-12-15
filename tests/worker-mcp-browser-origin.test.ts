@@ -16,6 +16,7 @@ import {
   modernToolsListHeaders,
 } from './helpers/mcp-modern';
 import { type JsonRpcBody, parseMcpHttpBody, resetMcpTestState } from './helpers/mcp-rpc';
+import { stubFetch } from './helpers/stub-fetch';
 
 const LISTED = 'https://glama.ai';
 const CLIENT_IP = '198.51.100.7';
@@ -188,7 +189,15 @@ function toolText(body: JsonRpcBody): Record<string, unknown> {
   }
 }
 
+const originalFetch = globalThis.fetch;
+let outboundFetches: string[] = [];
+
 beforeEach(() => {
+  outboundFetches = [];
+  globalThis.fetch = stubFetch((url) => {
+    outboundFetches.push(url);
+    throw new Error(`outbound fetch refused: ${url}`);
+  });
   resetMcpTestState();
   _resetRegistryIndexCache();
   _resetHintsIndexCache();
@@ -196,6 +205,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  globalThis.fetch = originalFetch;
   resetMcpTestState();
   _resetRegistryIndexCache();
   _resetHintsIndexCache();
@@ -206,7 +216,49 @@ describe('the allow-list', () => {
   test('holds https://glama.ai alone, each entry with its evidence', async () => {
     const { MCP_BROWSER_ORIGINS } = await import('../src/worker/mcp/browser-origins');
     expect(MCP_BROWSER_ORIGINS.map((entry) => entry.origin)).toEqual([LISTED]);
-    for (const entry of MCP_BROWSER_ORIGINS) expect(entry.evidence).toContain('https://');
+    for (const entry of MCP_BROWSER_ORIGINS) {
+      expect(entry.evidence).toContain('https://');
+      expect(entry.origin).toBe(new URL(entry.origin).origin);
+    }
+  });
+});
+
+describe('every other answer to a listed origin carries the CORS headers', () => {
+  const carries = (res: Response) => {
+    expect(res.headers.get('access-control-allow-origin')).toBe(LISTED);
+    expect(res.headers.get('vary')).toContain('Origin');
+    expect(res.headers.has('access-control-allow-credentials')).toBe(false);
+  };
+
+  test('a 406 for an Accept header the endpoint cannot serve', async () => {
+    const res = await worker.fetch(
+      new Request('https://anc.dev/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'text/plain', host: 'anc.dev', origin: LISTED },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }),
+      harness().env,
+      CTX,
+    );
+    expect(res.status).toBe(406);
+    carries(res);
+  });
+
+  test('the -32022 answer of a disabled legacy lane', async () => {
+    const env = { ...harness().env, MCP_LEGACY_ENABLED: 'false' } as Env;
+    const res = await post(env, listCall('legacy'), { origin: LISTED });
+    expect((await readJson(res)).error?.code).toBe(-32022);
+    carries(res);
+  });
+
+  test('a 405 for a method other than POST', async () => {
+    const res = await worker.fetch(
+      new Request('https://anc.dev/mcp', { method: 'PUT', headers: { host: 'anc.dev', origin: LISTED } }),
+      harness().env,
+      CTX,
+    );
+    expect(res.status).toBe(405);
+    carries(res);
   });
 });
 
@@ -261,11 +313,23 @@ describe.each(LANES)('POST /mcp on the %s lane', (lane) => {
     expect(body.result?.isError ?? false).toBe(false);
     const answer = toolText(body);
     expect(answer.audited).toBe(false);
-    expect(answer.next_tool).toBe('get_scorecard');
+    expect(answer.next_tool).toBeUndefined();
     expect(String(answer.message)).toContain(LISTED);
+    expect(String(answer.message)).toContain('no stored scorecard');
     expect(h.audit.calls).toBe(0);
     expect(h.kvWrites).toEqual([]);
     expect(h.kvReads.filter((key) => key.startsWith('mcp_audit:'))).toEqual([]);
+    expect(outboundFetches).toEqual([]);
+  });
+
+  test('score_cli on a registered binary answers from the registry, as it does with no Origin, and draws no audit unit', async () => {
+    const h = harness();
+    const call = toolCall(lane, 'score_cli', { binary: 'curl' });
+    const plain = await readJson(await post(h.env, call, { ip: CLIENT_IP }));
+    const listed = await readJson(await post(h.env, call, { origin: LISTED, ip: CLIENT_IP }));
+    expect(listed.result).toEqual(plain.result);
+    expect(toolText(listed).audited).toBe(false);
+    expect(h.audit.calls).toBe(0);
   });
 
   test('score_cli from no Origin reaches the audit limiter, so the stub is wired', async () => {
@@ -293,6 +357,7 @@ describe.each(LANES)('POST /mcp on the %s lane', (lane) => {
     expect(h.webSession.calls).toBe(0);
     expect(h.kvWrites).toEqual([]);
     expect(h.kvReads.filter((key) => /^(web_audit|web_audit_follow|mcp_audit):/.test(key))).toEqual([]);
+    expect(outboundFetches).toEqual([]);
   });
 
   test('audit_website from no Origin reaches the per-IP limiter, so the stub is wired', async () => {

@@ -299,7 +299,6 @@ export function registerScorecardAuditTool(
         return textContent({
           audited: false,
           message: browserAuditRefusal(requestHeader(extra, 'origin')),
-          next_tool: 'get_scorecard',
         });
       }
 
