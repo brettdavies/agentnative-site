@@ -83,6 +83,7 @@ import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer } from '../../telemetry/view-tally';
 import type { Catalog } from '../catalog';
+import { CLI_HOURLY_AUDIT_CEILING } from '../rate-limit';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
@@ -100,8 +101,6 @@ export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightE
   // SCORE_KV hourly ceiling) still apply, so the bypass cannot multiply audit cost.
   MCP_CACHE_BYPASS_ALLOWED?: string;
 }
-
-const HOURLY_AUDIT_CEILING = 5;
 
 function textContent(value: unknown) {
   return {
@@ -324,9 +323,11 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       // is 60 seconds; this layer enforces the plan's "5 per 60 minutes"
       // ceiling.
       if (env.SCORE_KV) {
-        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', ipString, HOURLY_AUDIT_CEILING);
+        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', ipString, CLI_HOURLY_AUDIT_CEILING);
         if (hourly === 'full') {
-          return jsonRpcError32099('audit rate limit exceeded — fresh audits limited to 5 per hour per source.');
+          return jsonRpcError32099(
+            `audit rate limit exceeded — fresh audits limited to ${CLI_HOURLY_AUDIT_CEILING} per hour per source.`,
+          );
         }
         if (hourly === 'contended') return jsonRpcError32099(HOURLY_CONTENTION_MESSAGE);
       }

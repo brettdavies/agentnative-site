@@ -19,6 +19,8 @@
 
 import { auditPath } from '../../shared/audit-routes';
 import { FOLLOW_DISCLOSURE_SHORT } from '../audit-web/follow-disclosure';
+import { HOURLY_AUDIT_CEILING } from '../audit-web/limiter';
+import { CLI_HOURLY_AUDIT_CEILING } from './rate-limit';
 import { siteOrigin } from './site-origin';
 
 export const SPEC_REVISION = '2026-07-28';
@@ -26,9 +28,9 @@ const TOOL_COUNT = 13;
 const RESOURCE_TOTAL = 5;
 export const READ_LIMIT_REQUESTS = 60;
 export const READ_LIMIT_WINDOW_SECONDS = 60;
-export const AUDIT_LIMIT_REQUESTS = 5;
+export const AUDIT_LIMIT_REQUESTS = CLI_HOURLY_AUDIT_CEILING;
 export const AUDIT_LIMIT_WINDOW_MINUTES = 60;
-export const WEB_AUDIT_HOURLY_REQUESTS = 30;
+export const WEB_AUDIT_HOURLY_REQUESTS = HOURLY_AUDIT_CEILING;
 
 export interface InstructionsEnv {
   ASSETS: Fetcher;

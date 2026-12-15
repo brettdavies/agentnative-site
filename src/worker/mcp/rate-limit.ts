@@ -2,6 +2,8 @@
 
 import type { Catalog } from './catalog';
 
+export const CLI_HOURLY_AUDIT_CEILING = 5;
+
 export function buildMcpRateLimitKey(opts: {
   era: 'legacy' | 'modern';
   ip: string;
