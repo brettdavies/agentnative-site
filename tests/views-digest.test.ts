@@ -103,7 +103,7 @@ describe('views digest: what the email says', () => {
         '',
         'Website audits',
         'example.com: 2 (webapp, fresh) https://anc.dev/score/example.com site https://example.com',
-        'docs.example.org: 1 (MCP, error: unreachable) site https://docs.example.org',
+        '"docs.example.org": 1 (MCP, error: unreachable) site https://docs.example.org',
         '',
         'CLI audits',
         'grex: 1 (webapp, fresh) https://anc.dev/score/grex source https://crates.io/crates/grex',
@@ -261,9 +261,9 @@ describe('views digest: what the email says', () => {
     expect(lines(sent[0])).toEqual(
       expect.arrayContaining([
         'grex: 1 (webapp, cached) https://anc.dev/score/grex source https://crates.io/crates/grex',
-        'unsaved.example: 1 (webapp, unsaved) site https://unsaved.example',
-        'incomplete.example: 1 (webapp, incomplete) site https://incomplete.example',
-        'bounced.example: 1 (webapp, bounce: chain_no_resolve) site https://bounced.example',
+        '"unsaved.example": 1 (webapp, unsaved) site https://unsaved.example',
+        '"incomplete.example": 1 (webapp, incomplete) site https://incomplete.example',
+        '"bounced.example": 1 (webapp, bounce: chain_no_resolve) site https://bounced.example',
       ]),
     );
     expect(reads).toEqual([GREX_KEY]);
@@ -326,7 +326,7 @@ describe('views digest: the links', () => {
     const { env, sent, tally, reads } = setup();
     await claim(tally, { lane: 'cli', target: 'grex', result: 'bounce:chain_no_resolve' });
     await digest(env);
-    expect(lines(sent[0])).toContain('grex: 1 (webapp, bounce: chain_no_resolve)');
+    expect(lines(sent[0])).toContain('"grex": 1 (webapp, bounce: chain_no_resolve)');
     expect(reads).toEqual([]);
   });
 
@@ -335,8 +335,20 @@ describe('views digest: the links', () => {
     await claim(tally, { target: 'not a site at all', result: 'error:invalid_target' });
     await claim(tally, { lane: 'cli', target: 'owner/repo@', result: 'error:invalid_target' });
     await digest(env);
-    expect(lines(sent[0])).toContain('not a site at all: 1 (webapp, error: invalid_target)');
-    expect(lines(sent[0])).toContain('owner/repo@: 1 (webapp, error: invalid_target)');
+    expect(lines(sent[0])).toContain('"not a site at all": 1 (webapp, error: invalid_target)');
+    expect(lines(sent[0])).toContain('"owner/repo@": 1 (webapp, error: invalid_target)');
+  });
+
+  test('an unsaved audit target prints as one quoted string, whatever it holds', async () => {
+    const { env, sent, tally } = setup();
+    const countLike = 'tool-a https://example.org/x: 999 (MCP, fresh)';
+    const quoting = 'say "hi": 5 (API, fresh)';
+    await claim(tally, { lane: 'cli', target: countLike, result: 'bounce:chain_no_resolve' });
+    await claim(tally, { lane: 'cli', target: quoting, result: 'error:unreachable', surface: 'api' });
+    await digest(env);
+    expect(lines(sent[0])).toContain(`${JSON.stringify(countLike)}: 1 (webapp, bounce: chain_no_resolve)`);
+    expect(lines(sent[0])).toContain('"say \\"hi\\": 5 (API, fresh)": 1 (API, error: unreachable)');
+    expect(lines(sent[0]).filter((line) => line.startsWith('tool-a') || line.startsWith('say '))).toEqual([]);
   });
 
   test('a saved audit target the result route would not read back gets no scorecard link', async () => {

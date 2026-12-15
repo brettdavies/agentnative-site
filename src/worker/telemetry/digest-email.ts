@@ -105,9 +105,13 @@ function agentSummary(resources: ResourceLine[] | null, total: number | null): s
   return `Agent-resource requests: ${total}${kinds.length > 0 ? ` (${kinds.join(', ')})` : ''}`;
 }
 
+// An audit that saved no scorecard lists the text the visitor typed. A JSON
+// string keeps all of it inside quotes, where it cannot read as a count, label
+// or link of the line around it.
 function auditLine(line: AuditLine, lane: Lane): string {
   const link = line.source ? ` ${lane === 'web' ? 'site' : 'source'} ${line.source}` : '';
-  const head = `${oneLine(line.target)}: ${line.count} (${SURFACE_LABELS[line.surface]}, ${resultText(line.result)})`;
+  const target = isSavedResult(line.result) ? oneLine(line.target) : JSON.stringify(oneLine(line.target));
+  const head = `${target}: ${line.count} (${SURFACE_LABELS[line.surface]}, ${resultText(line.result)})`;
   return `${head}${line.scorecard ? ` ${line.scorecard}` : ''}${link}`;
 }
 
