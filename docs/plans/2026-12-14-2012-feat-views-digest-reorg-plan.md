@@ -474,3 +474,4 @@ Brett answered the four questions sent through agentnative-site-prime on 2026-12
 ## Review log
 
 - 2026-12-14: plan written, with Brett's 2026-12-14 answers applied. `/plan-devex-review` is not run: the plan adds no command, flag, setup step or output that a developer or agent runs; the digest is an email the operator reads, and the `notify.views-digest` record only gains fields.
+- 2026-12-14: `/plan-eng-review` round 1 started on `e81bcec`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
