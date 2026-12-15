@@ -89,7 +89,7 @@ Brett's answers of 2026-12-12, relayed by agentnative-site-prime, are settled. B
 - **The spec repo is frozen, renamed `agentnative-spec-archive`, made private, and archived (Brett).** Archiving was agentnative-site-prime's recommendation, and Brett did not object. Brett gives the go for each step at execution time.
 - **This repo becomes `brettdavies/agentnative` as the final step (Brett),** once the spec repo has freed the name.
 - **The sibling skill plan's overlaps O1 to O6 keep their owners (Brett),** rechecked in Coordination.
-- **The P3 SHOULD on `feat/p3-should-unprefixed-command-list` stays unreleased in the archive (Brett).** No spec version carries it (U1).
+- **The P3 SHOULD `p3-should-unprefixed-command-list` is in spec 0.8.0.** `feat/p3-should-unprefixed-command-list` merged into spec `dev` as #53 (8b84077), and `v0.8.0` and `src/data/spec/principles/p3-progressive-help-discovery.md` carry the rule. No spec version follows 0.8.0 (U1).
 - **Directory listings keyed on this repo's GitHub URL wait for the rename or are edited after it (Brett).** The MCP directory listings plan records each one as its Decision 6 (L1 in Coordination).
 
 ### Acceptance Examples
@@ -265,8 +265,8 @@ Who reads the spec, before and after:
 
      | Item | State at planning time | Disposition | Reason |
      | --- | --- | --- | --- |
-     | `feat/p3-should-unprefixed-command-list` | `d593b3d` on origin, no PR; adds `p3-should-unprefixed-command-list` | stays unreleased in the archive (Brett) | the spec takes no version after 0.8.0 (KTD2) |
-     | `docs/dash-forms-reading-rule` | `735f07c` on origin, no PR; checked out in the worktree `~/dev/agentnative-spec-dashforms` | stays in the archive; the worktree is removed with `git worktree remove` | `principles/flag-names.md` at `v0.8.0` states the single-dash rule this branch adds to the README |
+     | `feat/p3-should-unprefixed-command-list` | merged into spec `dev` as #53 (8b84077); `p3-should-unprefixed-command-list` is in `v0.8.0` | none: merged | `v0.8.0` and `src/data/spec/principles/p3-progressive-help-discovery.md` carry the rule |
+     | `docs/dash-forms-reading-rule` | merged into spec `dev` as #59 (359c2e1); no worktree remains | none: merged | `principles/flag-names.md` at `v0.8.0` states the single-dash rule that the README change restates |
      | `chore/exclude-solutions-symlink-from-markdownlint` | `089c177`, local only, its remote branch deleted | local branch deleted | its one change, the `docs/solutions/**` ignore, is on spec `dev` |
      | local `dev` | one docs commit behind `origin/dev` | fast-forwarded | nothing local to keep |
      | `docs/plans/2026-10-29-2259-fix-anc-v0.7.0-spec-alignment-plan.md` | `status: blocked` on spec `dev` | stays in the archive | its open unit, U20, is anc work that the CLI's flag-capability plan decides |
