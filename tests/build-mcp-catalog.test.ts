@@ -264,6 +264,33 @@ describe('built dist artifacts', () => {
     expect(parsed.spec_version).toBe(versionRaw.trim());
   });
 
+  test('catalog spec_sections lists the folder sections the MCP spec tools serve', async () => {
+    const raw = await readFile(join(DIST_DIR, '_internal', 'mcp-catalog.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { spec_sections: { slug: string }[] };
+    expect(parsed.spec_sections.map((s) => s.slug).sort()).toEqual([
+      'changelog',
+      'flag-names',
+      'p1-non-interactive-by-default',
+      'p2-structured-parseable-output',
+      'p3-progressive-help-discovery',
+      'p4-fail-fast-actionable-errors',
+      'p5-safe-retries-mutation-boundaries',
+      'p6-composable-predictable-command-structure',
+      'p7-bounded-high-signal-responses',
+      'p8-discoverable-skill-bundle',
+      'readme',
+      'scoring',
+    ]);
+  });
+
+  test('the readme spec section is the src/data/spec/README.md note', async () => {
+    const raw = await readFile(join(DIST_DIR, '_internal', 'mcp-catalog.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { spec_sections: { slug: string; body_markdown: string }[] };
+    const readme = parsed.spec_sections.find((s) => s.slug === 'readme');
+    const note = await readFile(join(REPO_ROOT, 'src', 'data', 'spec', 'README.md'), 'utf8');
+    expect(readme?.body_markdown).toBe(note);
+  });
+
   test('build-emitted registered_tool_names equals the names served by tools/list', async () => {
     // Drift gate over the real built catalog: the shell trusts
     // registered_tool_names for rate-limit key construction, so the emitted

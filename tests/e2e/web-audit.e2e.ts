@@ -23,6 +23,7 @@
 
 import { expect, test } from '@playwright/test';
 
+import { formSurface } from '../../src/worker/audit/form-surface';
 import { SPEC_VERSION } from '../../src/worker/spec-version.gen';
 import { ACCESS_COOKIE_NAME } from './access-session';
 
@@ -31,6 +32,10 @@ const STAGING_BASE = process.env.ANC_STAGING_BASE_URL;
 test.skip(!STAGING_BASE, 'ANC_STAGING_BASE_URL not set — opt-in staging web-audit suite.');
 
 const TARGET_DOMAIN = 'anc.dev';
+
+function isAuditPost(r: import('@playwright/test').Request): boolean {
+  return r.method() === 'POST' && r.url().includes('/api/score');
+}
 
 /**
  * Selects the Website lane. The listing checkbox lives in the website pane
@@ -224,10 +229,6 @@ test.describe('web audit — public_listing opt-in transport', () => {
   // settles inside that test, so the overlap window is the moments
   // between this block's two round-trip POSTs.
   test.describe.configure({ mode: 'serial' });
-
-  function isAuditPost(r: import('@playwright/test').Request): boolean {
-    return r.method() === 'POST' && r.url().includes('/api/score');
-  }
 
   /**
    * Answer the audit POST locally with a cache-hit envelope.
@@ -736,5 +737,22 @@ test.describe('@render web audit: the Access session stays on its host', () => {
     expect(offHost.length, 'the page reached no third party, so this proved nothing').toBeGreaterThan(0);
     expect(carrying.length, 'the browser sent the cookie nowhere, so Access never saw it').toBeGreaterThan(0);
     expect(carrying.map((req) => new URL(req.url).hostname).filter((hostname) => hostname !== home)).toEqual([]);
+  });
+});
+
+test.describe('web audit — fetch metadata on the audit POST', () => {
+  test('@render the audit page sends the fetch metadata the Worker reads as the web app', async ({ page }) => {
+    // A curated tool answers from the registry, so the POST starts no audit.
+    await page.goto('/audit');
+    await page.fill('[data-audit-target]', 'ripgrep');
+    const posted = page.waitForRequest(isAuditPost, { timeout: 60_000 });
+    await page.click('[data-audit-submit]');
+    const request = await posted;
+    const headers = await request.allHeaders();
+    expect(headers.origin).toBe(new URL(page.url()).origin);
+    // Chromium reports HTTP/2 pseudo-headers (`:authority`, `:path`), which a
+    // Worker's request never carries and the Headers constructor refuses.
+    const fields = Object.entries(headers).filter(([name]) => !name.startsWith(':'));
+    expect(formSurface({ headers: new Headers(fields), url: request.url() })).toBe('webapp');
   });
 });

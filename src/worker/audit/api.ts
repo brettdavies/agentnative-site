@@ -114,6 +114,7 @@ import { classifyClient } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
 import { countCachedAnswer, type TallyEnv } from '../telemetry/view-tally';
 import { type Admission, type AdmitDeps, type AdmitEnv, admitTransact, clientIpKey } from './admit';
+import { formSurface } from './form-surface';
 import {
   attachJob,
   claimJob,
@@ -288,10 +289,10 @@ function emitCliTerminal(env: AuditApiEnv, row: RequestRow, startedMs: number): 
 
 // A registry or cache answer starts no run and sends no notice; the daily
 // digest reports how many there were.
-function countStoredAnswer(env: AuditApiEnv, ctx: ExecutionContext, row: RequestRow): void {
+function countStoredAnswer(env: AuditApiEnv, ctx: ExecutionContext, row: RequestRow, request: Request): void {
   const stored = row.tier === 'registry' || row.tier === 'cache';
   const served = row.outcome === 'hit' || row.outcome === 'hit_disabled';
-  if (row.lane && stored && served) countCachedAnswer(env, ctx, row.lane, 'form');
+  if (row.lane && stored && served) countCachedAnswer(env, ctx, row.lane, formSurface(request));
 }
 
 // ---------------------------------------------------------------------------
@@ -309,7 +310,7 @@ export async function handleAuditApi(
   try {
     const response = await handle(request, env, ctx, deps, row, started);
     row.status = response.status;
-    countStoredAnswer(env, ctx, row);
+    countStoredAnswer(env, ctx, row, request);
     return response;
   } finally {
     if (!row.deferred) {
@@ -429,7 +430,7 @@ async function attach(
     return inProgressResponse(flag, cookie);
   }
   row.outcome = 'attach';
-  countCachedAnswer(env, common.ctx, lane, 'form');
+  countCachedAnswer(env, common.ctx, lane, formSurface(common.request));
   return relay(common, { lane, target: input, events, flags: null, job: null }, cookie);
 }
 
@@ -876,7 +877,7 @@ function noticeRun(common: Common, run: RelayRun, terminal: AuditEvent): void {
       client: { derived: classifyClient(request.headers), declared: null },
       waitUntil: (task) => ctx.waitUntil(task),
     },
-    { lane: run.lane, surface: 'form', target: run.target, terminal },
+    { lane: run.lane, surface: formSurface(request), target: run.target, terminal },
   );
 }
 

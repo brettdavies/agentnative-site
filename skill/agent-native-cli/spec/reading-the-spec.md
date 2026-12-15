@@ -16,9 +16,9 @@ against instead of prose. Each entry has:
   requirement binds.
 - **`summary`**: one sentence, mirrored by the prose bullet.
 
-[`principles/flag-names.md`](https://github.com/brettdavies/agentnative/blob/v0.8.0/principles/flag-names.md) defines how a flag name in requirement text applies to a tool's
+[`principles/flag-names.md`](https://github.com/brettdavies/agentnative-site/blob/main/src/data/spec/principles/flag-names.md) defines how a flag name in requirement text applies to a tool's
 help, single-dash spellings and single letters included.
 
-[`principles/AGENTS.md`](https://github.com/brettdavies/agentnative/blob/v0.8.0/principles/AGENTS.md) is the full authoring and governance contract: frontmatter fields,
+`principles/AGENTS.md` in `brettdavies/agentnative-spec-archive` is the full authoring and governance contract: frontmatter fields,
 requirement-ID conventions, the conditional-applicability propagation table, the `last-revised` discipline, the status
 lifecycle, and the coupled-release protocol with the linter.
