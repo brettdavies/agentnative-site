@@ -169,19 +169,16 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
     {
       title: 'Run a live CLI audit',
       description:
-        'Run a fresh container audit for a CLI when no cached scorecard exists. Provide ONE of: slug, binary, install, ' +
-        'github_url (same validator as get_scorecard). On registry or R2-cache hit, returns isError: false with ' +
-        'next_tool: get_scorecard — cache state is data, not failure. A stored scorecard that cannot be read right ' +
-        'now returns isError: true with cache_unavailable and runs no audit; retry in 30 seconds. On cache miss, ' +
-        'runs a metered container audit ' +
-        'gated by MCP_AUDIT_LIMITER (5 per 60-second burst) AND a KV-backed per-hour window (5 audits per 60 minutes ' +
-        'per IP — the plan ceiling that the CF binding alone cannot express). No anon fallback at the audit tier: a ' +
-        'request without cf-connecting-ip returns -32099 immediately. Disabled when MCP_LIVE_SCORING_ENABLED is not ' +
-        '"true" or the operator sets scoring_disabled: the answer is then isError: false with audited: false and ' +
-        'next_tool: get_scorecard, and the read tier on get_scorecard stays alive serving cached scorecards. A fresh ' +
-        'audit whose ' +
-        'scorecard reports summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after ' +
-        'are null, and the next call runs a fresh audit.',
+        'Run a fresh audit of a CLI that has no stored scorecard, and store the result. It spends one of 5 fresh ' +
+        'audits per 60 minutes per IP, so check get_scorecard before it: a registry or cache hit here returns ' +
+        'isError: false with audited: false and next_tool: get_scorecard, and spends nothing. Provide exactly one of: slug, ' +
+        'binary, install, github_url, as get_scorecard takes them. A miss runs the audit and returns the scorecard ' +
+        'envelope. A refused audit, from the quota or a request with no source IP, returns isError: true with a ' +
+        'JSON-RPC -32099 error in the text. A stored scorecard that cannot be read right now returns isError: true ' +
+        'with cache_unavailable and runs no audit; retry in 30 seconds. While live scoring is off the answer is ' +
+        'isError: false with audited: false and next_tool: get_scorecard. A fresh audit whose scorecard reports ' +
+        'summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after are null, and the ' +
+        'next call runs a fresh audit.',
       inputSchema: z.strictObject({
         slug: z.string().optional().describe('Registry slug, e.g. "ripgrep".'),
         binary: z.string().optional().describe('CLI binary name.'),
@@ -191,9 +188,7 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
           .boolean()
           .optional()
           .describe(
-            'Release-smoke escape hatch: when true AND the operator has bound MCP_CACHE_BYPASS_ALLOWED="true" ' +
-              '(staging env only), skip the R2 read tier so the live container DO path is always exercised. ' +
-              'Silently ignored when the env binding is absent (prod). Rate limiters still apply.',
+            'Has no effect on anc.dev: the server ignores it, and a CLI with a stored scorecard is never re-audited.',
           ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

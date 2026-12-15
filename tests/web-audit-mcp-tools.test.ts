@@ -55,6 +55,7 @@ import {
   mcpRpc,
   resetMcpTestState,
 } from './helpers/mcp-rpc';
+import { RETIRED_TOOL_NAMES } from './helpers/mcp-tools';
 import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
@@ -937,8 +938,10 @@ describe('list_website_audits', () => {
   });
 });
 
+const LISTING_BOX_LABEL = 'List this site on the public web leaderboard';
+
 describe('tool registration', () => {
-  test('all five web tools appear in tools/list after the existing tools', async () => {
+  test('all four web tools appear in tools/list after the existing tools', async () => {
     const env = await makeEnv();
     const { body } = await mcpRpc(env, {
       jsonrpc: '2.0',
@@ -947,13 +950,7 @@ describe('tool registration', () => {
       params: {},
     });
     const names = (body.result?.tools as Array<{ name: string }> | undefined)?.map((t) => t.name) ?? [];
-    for (const name of [
-      'audit_website',
-      'get_website_audit',
-      'list_website_audits',
-      'set_website_public_listing',
-      'get_web_remediation',
-    ]) {
+    for (const name of ['audit_website', 'get_website_audit', 'list_website_audits', 'get_web_remediation']) {
       expect(names).toContain(name);
     }
   });
@@ -1239,7 +1236,9 @@ describe('audit_website never changes the listing', () => {
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
     expect(text).toContain('public_listing is not an audit_website argument');
-    expect(text).toContain('set_website_public_listing');
+    expect(text).toContain(`${CANONICAL_TEST_ORIGIN}/audit?lane=web&target=example.com`);
+    expect(text).toContain(LISTING_BOX_LABEL);
+    for (const retired of RETIRED_TOOL_NAMES) expect(text).not.toContain(retired);
     expect(bucket.objects.get(await keyFor(TARGET, SPEC_VERSION))).toEqual(before);
     expect(bucket.puts).toEqual([]);
     expect(kvPuts).toEqual([]);
@@ -1252,11 +1251,16 @@ describe('audit_website never changes the listing', () => {
       callTool(env, 'audit_website', { url: 'example.com', public_listing: false }, IP),
     );
     expect(result.result?.isError).toBe(true);
-    expect(result.result?.content?.[0]?.text ?? '').toContain('set_website_public_listing');
+    expect(result.result?.content?.[0]?.text ?? '').toContain('/audit?lane=web&target=example.com');
     expect(requests).toBe(0);
     expect(bucket.puts).toEqual([]);
     expect(kvPuts).toEqual([]);
     expect(burstTakes()).toBe(0);
+  });
+
+  test('the box label the refusal names is the label the audit form renders', async () => {
+    const form = await readFile(join(import.meta.dir, '..', 'src/build/audit-form.mjs'), 'utf8');
+    expect(form).toContain(LISTING_BOX_LABEL);
   });
 
   test('every value of public_listing is refused, a non-boolean one included', async () => {
@@ -1264,7 +1268,7 @@ describe('audit_website never changes the listing', () => {
     for (const value of [true, false, 'false', 1, null]) {
       const res = await callTool(env, 'audit_website', { url: 'example.com', public_listing: value }, IP);
       expect(res.result?.isError).toBe(true);
-      expect(res.result?.content?.[0]?.text ?? '').toContain('set_website_public_listing');
+      expect(res.result?.content?.[0]?.text ?? '').toContain('/audit?lane=web&target=example.com');
     }
     expect(bucket.puts).toEqual([]);
   });
@@ -1274,7 +1278,7 @@ describe('audit_website never changes the listing', () => {
     const res = await callTool(env, 'audit_website', { url: 'example.com', public_listing: true, siteType: 'x' }, IP);
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
-    expect(text).toContain('set_website_public_listing');
+    expect(text).toContain('/audit?lane=web&target=example.com');
     expect(text).not.toContain('siteType');
   });
 
@@ -1284,7 +1288,7 @@ describe('audit_website never changes the listing', () => {
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
     expect(text).toContain('siteType');
-    expect(text).not.toContain('set_website_public_listing');
+    expect(text).not.toContain('/audit?lane=web');
     expect(kvPuts).toEqual([]);
     expect(burstTakes()).toBe(0);
   });
@@ -1349,7 +1353,7 @@ describe('audit_website never changes the listing', () => {
     expect(tool?.inputSchema.properties).not.toHaveProperty('public_listing');
     expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['url', 'site_type', 'follow_declarations']);
     expect(tool?.description).toContain(
-      `${FOLLOW_DISCLOSURE_SHORT} An audit never changes the site's leaderboard listing: a first audit saves the site unlisted, and later audits keep the stored choice; set_website_public_listing changes it.`,
+      `${FOLLOW_DISCLOSURE_SHORT} An audit never changes the site's leaderboard listing: a first audit saves the site unlisted, and later audits keep the stored choice; the audit page at /audit?lane=web sets it.`,
     );
   });
 });
@@ -2112,7 +2116,7 @@ describe('audit_website discloses third-party probing', () => {
     const description = (await auditWebsite())?.description ?? '';
     expect(description).toContain(FOLLOW_DISCLOSURE_SHORT);
     expect(description).not.toContain(FOLLOW_DISCLOSURE);
-    expect(description).toContain('MCP_ENABLED');
+    expect(description).not.toContain('MCP_ENABLED');
     expect(description).not.toContain('\u2014');
   });
 

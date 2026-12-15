@@ -2,8 +2,9 @@
 // inbound surfaces. The `POST /api/audit-web` route and the `POST /api/score`
 // endpoint parse and gate the request their own way; this module owns only the
 // tri-state resolution and the serve-cached / patch / re-audit choice so they
-// route identically. The `set_website_public_listing` MCP tool shares the
-// per-domain flip meter and the standing-listing reading.
+// route identically. The browser form's listing-only change shares the
+// per-domain flip meter, and `audit_website` shares the standing-listing
+// reading.
 //
 // The flag is `boolean | undefined` end to end: an omitted request value
 // stays distinct from an explicit `false` so a blank never erases a stored
@@ -106,7 +107,7 @@ export type FlipLimitOutcome = 'allowed' | 'rate-limited';
 /**
  * Meter a re-audit whose resolved listing differs from the stored one against
  * the per-domain flip budget. The listing patch (`patchWebListing`, which the
- * browser form and `set_website_public_listing` call) draws on the same budget
+ * browser form calls) draws on the same budget
  * through `meterListingFlip`, so every flag change spends one token per domain.
  * Only a write that actually changes the stored flag (`flagChanges`) spends a
  * token; a serve-cached no-op or a same-value re-audit is free. Keyed by a hash

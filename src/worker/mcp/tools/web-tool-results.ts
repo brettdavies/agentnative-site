@@ -1,6 +1,5 @@
 // What the website MCP tools answer with, and the refusals their source gates
-// share, so `audit_website` and `set_website_public_listing` give a caller the
-// same text for the same refusal.
+// share.
 
 import { sitePairOf } from '../../../shared/audit-routes';
 import { coerceUrl } from '../../audit-web/cache';

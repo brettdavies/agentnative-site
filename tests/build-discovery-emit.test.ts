@@ -31,6 +31,14 @@ import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
 import { OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
+import {
+  AUDIT_LIMIT_REQUESTS,
+  AUDIT_LIMIT_WINDOW_MINUTES,
+  READ_LIMIT_REQUESTS,
+  READ_LIMIT_WINDOW_SECONDS,
+  WEB_AUDIT_HOURLY_REQUESTS,
+} from '../src/worker/mcp/instructions';
 import { distAssetsEnv } from './helpers/dist';
 import { mcpInitialize, resetMcpTestState } from './helpers/mcp-rpc';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -567,6 +575,21 @@ describe('auth.md (built dist/)', () => {
     expect(raw).toContain('https://anc.dev/mcp/server-card');
     expect(raw).toContain('https://anc.dev/.well-known/ard.json');
     expect(raw).not.toContain('ai-catalog');
+  });
+
+  test('the rate-limit section names the counters the server enforces', async () => {
+    const raw = (await readFile(join(DIST_DIR, 'auth.md'), 'utf8')).replace(/\s+/g, ' ');
+    const section = raw.slice(raw.indexOf('## Rate limits'), raw.indexOf('## Contact'));
+    expect(section).toContain(`${READ_LIMIT_REQUESTS} requests per ${READ_LIMIT_WINDOW_SECONDS} seconds per IP`);
+    expect(section).toContain(
+      `\`score_cli\` at ${AUDIT_LIMIT_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP`,
+    );
+    expect(section).toContain(
+      `\`audit_website\` at ${WEB_AUDIT_HOURLY_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP behind a burst of ${WEB_AUDIT_HOURLY_REQUESTS} per ${READ_LIMIT_WINDOW_SECONDS} seconds`,
+    );
+    expect(section).toContain(
+      `about ${DECLARED_DOMAIN_HOURLY_CEILING} audits per hour per declared registrable domain`,
+    );
   });
 });
 

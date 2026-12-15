@@ -206,7 +206,7 @@ absent value means the deploy forgot it.
 | Switch                     | Lane | Absent means | Set to `"true"` means | Reaches                                                                    |
 | -------------------------- | ---- | ------------ | --------------------- | -------------------------------------------------------------------------- |
 | `MCP_LIVE_SCORING_ENABLED` | CLI  | disabled     | enabled               | `score_cli`; the read tier stays alive                                     |
-| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website`, `set_website_public_listing`, and the endpoint's web lane |
+| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website` and the endpoint's web lane (its listing-only change included) |
 | `MCP_ENABLED`              | both | disabled     | enabled               | the whole MCP surface                                                      |
 
 A missing binding, as opposed to a missing value, fails closed on both lanes. Flipping any of them off leaves every
@@ -266,14 +266,9 @@ summary line to Workers Logs (`observability.enabled` with 100% head sampling in
 
 Query them in the dashboard under Workers & Pages -> agentnative-site -> Logs, filtering on the `scope` field.
 
-A listing change is not an audit and writes no `web-audit.run` line. `set_website_public_listing` writes one
-`scope: web-listing.change` record for each change it applies, once the new value is stored: `target` (the resolved host
-whose stored listing changed, so `www.<domain>` folded onto `<domain>` logs `<domain>`), `public_listing` (the value now
-stored), and `surface` (`mcp`). A call that finds the value already stored, a curated site, a refusal, and a change that
-fails to save write no such record; the request's `mcp.request` line (`name: set_website_public_listing`) records the
-call and its transport outcome, not the tool's answer. The browser form's listing-only change logs an `audit.request`
-row with `outcome: patched`, keyed on the requested host and also written when the re-read finds the value already
-stored, so a count of every listing-only change reads both and its browser side can run slightly high.
+A listing change is not an audit and writes no `web-audit.run` line. The browser form's listing-only change logs an
+`audit.request` row with `outcome: patched`, keyed on the requested host and also written when the re-read finds the
+value already stored.
 
 ### The declared-domain budget
 

@@ -126,15 +126,17 @@ every page the shell renders, the `<noscript>` entry list, `/llms.txt`, the `/.w
 `rel="service-desc"`, since neither card spec defines a relation; the manifest carries `rel="ard"`, the relation ARD
 v0.91 §5.1 defines. A new discovery document goes into that list, not into each surface.
 
-**Fourteen tools, five resources.** Tools cover five surfaces:
+**Thirteen tools, five resources.** Tools cover five surfaces:
 
 - Registry: `list_tools`, `get_tool`, `search_tools`
 - Principles: `list_principles`, `get_principle`
 - Spec: `list_spec_sections`, `get_spec_section`
 - Scorecards: `get_scorecard` (cache read), `score_cli` (cache-miss audit)
 - Web audits: `get_website_audit` (cache read), `audit_website` (fresh audit, never changes a listing),
-  `list_website_audits` (curated web board), `set_website_public_listing` (the one listing write, no audit),
-  `get_web_remediation` (per-check fix)
+  `list_website_audits` (curated web board), `get_web_remediation` (per-check fix)
+
+No tool writes a listing. The leaderboard listing is set on the audit page (`/audit?lane=web&target=<domain>`), whose
+form carries a Turnstile gate, and `audit_website` refuses a `public_listing` argument with that URL.
 
 Resources: `anc://registry` (concrete) plus four templates `anc://tool/{slug}`, `anc://principle/{n}`,
 `anc://spec/{section}`, `anc://scorecard/{binary}`.
@@ -152,19 +154,18 @@ falls back to a shared `anon` bucket on missing `cf-connecting-ip`. `MCP_AUDIT_L
 audits only, at 5 fresh audits per 60 minutes per IP, with **no anon fallback**. `audit_website` fresh audits key
 `WEB_AUDIT_LIMITER_IP` (30 per 60 seconds per IP burst, no anon fallback) plus a shared 30-per-hour-per-IP ceiling;
 missing IP returns `-32099` rather than consuming a shared bucket, because the audit cost is non-trivial. A listing
-change through `set_website_public_listing` draws the same burst and hourly units, then one unit of the per-domain flip
-budget (5 per hour per domain across all callers); a value already stored, a curated site, and a miss take none. The
-browser path reaches the same hourly counter through `POST /api/score`, gated on a session rather than an IP: a
-Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10 audits per session per 60 seconds keyed
-`<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP fallback. The hourly window is enforced in two
-layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so the binding holds the per-60-seconds burst floor
-and an application-side KV-backed per-hour window in `SCORE_KV` (`mcp_audit:<ip>:<hour_bucket>` /
-`web_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling. `WEB_AUDIT_DOMAIN_LIMITER` protects third
-parties rather than anc's own capacity: every audit that follows a site's declarations, on any surface, draws one unit
-per declared registrable domain before its first request there, keyed on `sha256(registrable domain)`. The binding is
-the burst floor at 10 audits per 60 seconds, applied per Cloudflare location, and a KV-backed window in `SCORE_KV`
-(`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the hourly ceiling at 30 audits. Both layers are
-approximate, and a refused domain's hosts receive nothing for that audit.
+change through the browser form spends one unit of the per-domain flip budget (5 per hour per domain across all
+callers); a value already stored takes none. The browser path reaches the same hourly counter through `POST /api/score`,
+gated on a session rather than an IP: a Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10
+audits per session per 60 seconds keyed `<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP
+fallback. The hourly window is enforced in two layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so
+the binding holds the per-60-seconds burst floor and an application-side KV-backed per-hour window in `SCORE_KV`
+(`mcp_audit:<ip>:<hour_bucket>` / `web_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling.
+`WEB_AUDIT_DOMAIN_LIMITER` protects third parties rather than anc's own capacity: every audit that follows a site's
+declarations, on any surface, draws one unit per declared registrable domain before its first request there, keyed on
+`sha256(registrable domain)`. The binding is the burst floor at 10 audits per 60 seconds, applied per Cloudflare
+location, and a KV-backed window in `SCORE_KV` (`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the
+hourly ceiling at 30 audits. Both layers are approximate, and a refused domain's hosts receive nothing for that audit.
 
 **Cost gate: `score_cli` never bypasses the cache.** No `force_refresh` flag and no path through the surface that forces
 a fresh audit on an already-cached binary. `get_scorecard` is the cheap signal; `score_cli` is the metered one. The two
@@ -187,9 +188,9 @@ config and there is no `env.production` block. Per-flag shapes, flip verbs, and 
   `next_tool: get_scorecard` redirect; the read tier stays alive.
 - `MCP_LEGACY_ENABLED`: gates the legacy lane only. Falsy returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`)
   at the shell before the SDK handles legacy `initialize` / stateless legacy calls; modern SEP-2243 requests stay live.
-- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane) and listing changes
-  (`set_website_public_listing`). Falsy returns `audited: false` with a disabled message, or `changed: false` with
-  `disabled: true` for a listing change; `get_website_audit` still serves cached web scorecards.
+- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane, whose listing-only change
+  it gates too). Falsy returns `audited: false` with a disabled message; `get_website_audit` still serves cached web
+  scorecards.
 - `WEB_AUDIT_FOLLOW_ENABLED`: gates following the hosts a site declares (its MCP server, its API host) on every web
   audit: the endpoint's web lane, `audit_website`, and the rescore. Falsy keeps audits running on the site's own origin;
   the stored scorecard records `follow_declarations: false` and rows that need a declared host read `n_a` with reason

@@ -60,8 +60,6 @@ An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-
 - `get_website_audit(url)`: read a cached scorecard without re-running. A `www.` host whose bare host records the fold
   reads the bare host's scorecard.
 - `list_website_audits(view?)`: the web leaderboard, curated by default.
-- `set_website_public_listing(url, public_listing)`: opt a site that already has a stored audit in to or out of the web
-  leaderboard, only when the user asks; it changes nothing else.
 - `get_web_remediation(check_id, evidence?, host?)`: the canonical fix for any check, with a ready-to-paste prompt. Pass
   the failing row's evidence and its `remediation.host` (omitted when null) and they are appended to the prompt as a
   delimited, untrusted data block.
