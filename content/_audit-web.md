@@ -51,7 +51,7 @@ checks that first, probes the host the redirect lands on, and stores one scoreca
 
 ## From an agent: websites
 
-An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-docs) exposes five web tools:
+An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-docs) exposes four web tools:
 
 - `audit_website(url, site_type?, follow_declarations?)`: run a fresh audit, which never changes the site's leaderboard listing; every observed non-passing
   row carries inline remediation with a copy-paste prompt. By default the audit also contacts the hosts the site
