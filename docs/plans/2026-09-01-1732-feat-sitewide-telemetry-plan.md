@@ -864,3 +864,5 @@ served responses and Worker-path reads — built output and CLI object reads are
   sink's token in place (PATCH plus `update_tables`); the plan keeps that path. Also corrected from a docs check: the
   job's `filter` is a top-level field, not part of `output_options`, and export resumes only after the job change's
   10–15 minute propagation.
+- 2026-12-15: `/compound-engineering:ce-code-review` round 1 on PR A (#689) started on `388d886` (headless `claude -p`,
+  Opus, throwaway clone).
