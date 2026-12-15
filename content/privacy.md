@@ -32,11 +32,12 @@ Every telemetry record the site keeps lives in one of six retention tiers, all o
 the operator's mailbox until the operator deletes them. No third-party analytics infrastructure is involved.
 
 - **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary
-  and to hold the audit emails to their daily limit: each audit a visitor started, per audited site or tool, kind of
-  audit, surface (the site's audit page, its HTTP API, or MCP) and result; how many audits the day has counted against
-  the audit-email limit; scorecard page views per scorecard and client class; audit requests answered from an existing
-  scorecard, per kind of audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at
-  the next count or the next daily summary, whichever comes first.
+  and to hold the audit emails to their daily limit: each audit a visitor started, per target (the audited site or tool,
+  or the text typed when no scorecard was saved, cut to 128 characters), kind of audit, surface (the site's audit page,
+  its HTTP API, or MCP) and result; how many audits the day has counted against the audit-email limit; scorecard page
+  views per scorecard and client class; audit requests answered from an existing scorecard, per kind of audit and
+  surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the next daily
+  summary, whichever comes first.
 - **Agent-resource counts, 90 days.** How often the site's agent-facing resources are requested: `/llms.txt`,
   `/llms-full.txt`, anything served as markdown, the MCP server cards, and [MCP](/mcp-docs) calls. One count per day
   (UTC), resource, client class, and product name of an automated client. A count holds no address, no path, and no

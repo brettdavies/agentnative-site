@@ -106,11 +106,12 @@ failed), the audit requests answered from an existing scorecard, the scorecard v
 agent-resource requests per resource kind, and the audit emails sent against the audits past their daily cap. Sections
 follow in this order: website audits, CLI audits, answers from an existing scorecard, website scorecard views, CLI
 scorecard views, agent-resource requests, and the requests of the site's two sitemap walks, which are not counted as
-views. An audit line names the target, its count, its surface (webapp, API, or MCP) and its result, then a link to its
-scorecard when the run saved one and a link to the site or the tool's source. A view line carries its count per client
-class and a link to its scorecard. `TELEMETRY_ENVIRONMENT` gates sending: only `production` emails. Every run writes one
-`notify.views-digest` record with `environment`, `day`, `scorecards`, `views`, `cached_answers`, `audits`,
-`agent_requests`, `resources`, `walk_requests`, and `outcome`:
+views. An audit line names the target, its count, its surface (webapp, API, or MCP) and its result; a target prints as a
+quoted string when its run saved no scorecard, because it is then the text the visitor typed, kept as typed and cut to
+128 characters. The line goes on with a link to its scorecard when the run saved one and a link to the site or the
+tool's source. A view line carries its count per client class and a link to its scorecard. `TELEMETRY_ENVIRONMENT` gates
+sending: only `production` emails. Every run writes one `notify.views-digest` record with `environment`, `day`,
+`scorecards`, `views`, `cached_answers`, `audits`, `agent_requests`, `resources`, `walk_requests`, and `outcome`:
 
 | `outcome`             | What happened                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------- |
