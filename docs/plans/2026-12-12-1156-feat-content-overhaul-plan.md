@@ -18,7 +18,7 @@ execution: code
 - **Product authority:** Brett. The principle requirements (MUST/SHOULD/MAY) belong to the spec `AGENTS.md` names and are not changed here.
 - **Execution profile:** two releases. PR1 (agent-traffic counting, #677) ships first in a release of its own. PR2 to PR4 under Implementation Units are built as a stack that lands on `dev` together, then ships to `main` through a `release/*` branch per `RELEASES.md`. Site agent slots execute the units with `ce-work` and report to agentnative-site-prime, which coordinates the stack and links it with `gh stack link --base dev`, since `ci.yml` runs only on PRs based on `dev` or `main` and an unlinked upper PR shows no checks; Brett approves each merge and the release.
 - **Stop conditions:** stop and report when a rewrite would need a `registry.yaml` edit (it reflows the whole board), would change a principle's requirement line, cannot fit the copy-paste prompt budget without dropping fix content, or when PR2 would start before the spec fold's U3 has landed.
-- **Open blockers:** PR2 waits on the spec fold's U3 (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`, not yet landed); PR1 does not. The re-audit success measure needs the scorecard-retention plan, which is not written yet.
+- **Open blockers:** none for the stack: the spec fold's U3 (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`) landed on `dev` in #693, and PR1 shipped in #677. The re-audit success measure needs the scorecard-retention plan, which is not written yet.
 
 ---
 
