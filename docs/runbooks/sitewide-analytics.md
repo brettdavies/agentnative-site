@@ -127,8 +127,51 @@ Findings:
 
 ## Export audit
 
-Records the inspection of one delivered staging batch for identifying data and the resulting decision on whether `Event`
-joins the allowlist. Not yet recorded.
+Records the inspection of delivered rows for identifying data and the decision on whether `Event` joins the allowlist.
+`Event` stays off the allowlist: nothing the lake serves needs it, and its content (request metadata for fetch events)
+is the one part of the dataset no scan covers.
+
+The scan reads every `Logs` element and flags four patterns: an IPv4 address, an IPv6 address, browser User-Agent text,
+and a product/version token such as `name/1.2`. It groups by day and flag set, so a flagged line shows with its count.
+The `control` column marks the lines that carry the positive control (below); every flagged group without `control` is a
+finding. Run the same statement over `Exceptions` with the column name swapped and the `control` column dropped.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '(^|[^0-9.])[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}([^0-9]|$)') THEN 'ipv4' ELSE '-' END AS ipv4,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|[0-9a-fA-F]*::[0-9a-fA-F:]*') THEN 'ipv6' ELSE '-' END AS ipv6,
+  CASE WHEN regexp_like(t."Logs"[idx.i], 'Mozilla/|AppleWebKit|Gecko/|Chrome/|Safari/|Firefox/|Edg/|MSIE|Trident/|\(compatible;') THEN 'browser-ua' ELSE '-' END AS browser_ua,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '[A-Za-z][A-Za-z0-9._-]*/[0-9]+\.[0-9]+') THEN 'product-token' ELSE '-' END AS product_token,
+  CASE WHEN t."Logs"[idx.i] LIKE '%throwaway_probe%' THEN 'control' ELSE '-' END AS control,
+  count(*) AS lines
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+WHERE idx.i <= array_length(t."Logs")
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY 1, 2, 3, 4, 5, 6
+```
+
+A scan that returns no flagged line proves nothing until it has flagged a known one. The control is a staging-only
+build whose `page.request` records carry three added fields: `throwaway_probe`, `probe_addr` (`192.0.2.1`, an RFC 5737
+documentation address), and `probe_ua` (a `Mozilla/5.0` string). The build was deployed to staging by dispatch from a
+scratch branch on 2026-12-15 from 14:32 to 14:46 UTC, then staging went back to `dev`. Seven control lines reached the
+lake and appear in `Logs` with no change to the pipeline or the Logpush job, so a field added to an emitted record
+passes the allowlist unfiltered. The scan flags exactly those seven (IPv4, browser text, and product token) and none
+of the 63 other lines then in the table. The control build never ships, and the control lines stay in the table, so a
+flagged group without `control` is a finding and a run with no `control` group means the scan is broken.
+
+`Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
+positive control: the control field is a log line, and an exception cannot be forced without a code change.
+
+On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
+objects, then disable the job and delete its pipeline and sink.
+
+Staging day-one result: not yet recorded. Production first-day result: not yet recorded.
 
 ## Sink layout
 
