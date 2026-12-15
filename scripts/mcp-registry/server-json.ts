@@ -5,8 +5,8 @@
 // The file is generated at publish time and never committed: a committed copy would duplicate the server card.
 // Every display field comes from the module the handshake and the card read, so the three never disagree.
 
-import { existsSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { CANONICAL_SITE_URL } from '../../src/shared/site-url';
 import {
   MCP_SERVER_NAME,
@@ -46,23 +46,30 @@ export function buildServerJson(origin: string = CANONICAL_SITE_URL): ServerJson
   };
 }
 
-/** The path's real location, resolving symlinks in the part that exists. */
+/** The path's real location: its directory with symlinks resolved, then its own name. A symlink at the path itself is refused, because the write would follow it. */
 function realTarget(path: string): string {
   const absolute = resolve(path);
   const parent = dirname(absolute);
   if (!existsSync(parent)) throw new Error(`the directory ${parent} does not exist`);
+  if (lstatSync(absolute, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a symbolic link`);
   return join(realpathSync(parent), basename(absolute));
 }
 
 export function isInsideWorkTree(path: string, root: string = REPO_ROOT): boolean {
   const rel = relative(realpathSync(root), realTarget(path));
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+const USAGE = 'usage: bun scripts/mcp-registry/server-json.ts <out-path>';
+
 function main(argv: string[]): number {
+  if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
+    console.log(USAGE);
+    return 0;
+  }
   const out = argv[0];
-  if (out === undefined || argv.length !== 1) {
-    console.error('usage: bun scripts/mcp-registry/server-json.ts <out-path>');
+  if (out === undefined || argv.length !== 1 || out.startsWith('-')) {
+    console.error(USAGE);
     return 2;
   }
   let inside: boolean;

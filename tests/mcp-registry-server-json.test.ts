@@ -4,7 +4,7 @@
 // inside the work tree.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -122,6 +122,39 @@ describe('the output path', () => {
     const missing = run(join(out, 'absent', 'server.json'));
     expect(missing.status).not.toBe(0);
     expect(missing.out).toContain('does not exist');
+  });
+
+  test('a directory whose name starts with two dots is inside the tree', () => {
+    const root = join(out, 'root');
+    mkdirSync(join(root, '..cache'), { recursive: true });
+    expect(isInsideWorkTree(join(root, '..cache', 'server.json'), root)).toBe(true);
+    expect(isInsideWorkTree(join(out, 'elsewhere.json'), root)).toBe(false);
+  });
+
+  test('refuses an output path that is itself a symlink, to a file or to nothing', () => {
+    const kept = join(out, 'kept.json');
+    writeFileSync(kept, 'kept');
+    const toFile = join(out, 'to-file.json');
+    symlinkSync(kept, toFile);
+    const toNothing = join(out, 'to-nothing.json');
+    symlinkSync(join(out, 'absent.json'), toNothing);
+    for (const link of [toFile, toNothing]) {
+      const result = run(link);
+      expect(result.status).toBe(2);
+      expect(result.out).toContain('symbolic link');
+    }
+    expect(readFileSync(kept, 'utf8')).toBe('kept');
+    expect(existsSync(join(out, 'absent.json'))).toBe(false);
+  });
+
+  test('--help prints the usage and writes no file, and any other option is a usage error', () => {
+    const help = run('--help');
+    expect(help.status).toBe(0);
+    expect(help.out).toContain('usage: bun scripts/mcp-registry/server-json.ts <out-path>');
+    expect(existsSync(join(REPO_ROOT, '--help'))).toBe(false);
+    const other = run('--bogus');
+    expect(other.status).toBe(2);
+    expect(existsSync(join(REPO_ROOT, '--bogus'))).toBe(false);
   });
 
   test('isInsideWorkTree compares real paths', () => {

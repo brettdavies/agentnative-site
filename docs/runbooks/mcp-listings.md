@@ -4,8 +4,9 @@ How an agent lists the anc.dev MCP server in the official registry and the direc
 the operator's. Companion to [`mcp-operator.md`](mcp-operator.md), which covers the server's kill switches and limits.
 Unpublished by design: the published surface is `/mcp-skill`, the server cards and the support page.
 
-Every command here that writes outside the repository is marked **operator** when the operator runs it, and **agent**
-when an agent session may. A step with no mark is a read.
+Every section here that writes outside the repository is marked **operator** when the operator runs it, and **agent**
+when an agent session may. A step with no mark is a read. The commands need `gh` signed in, `bun`, `openssl`, `xxd` and
+`jq`, and `~/.local/bin` on the `PATH`.
 
 ## What the tooling does
 
@@ -18,59 +19,80 @@ when an agent session may. A step with no mark is a read.
 `server.json` is never committed: a committed copy would duplicate the server card. The generator refuses a path inside
 the work tree, so the file always lands outside it.
 
-## Install `mcp-publisher`
+## Install `mcp-publisher` (agent)
 
-Pin the registry's release and check the archive against that release's checksum file before running anything from it.
-The pinned release is `v1.8.33`. Move the pin only after reading the new release's checksum file.
+Pin the registry's release and check the archive against a digest pinned here before running anything from it. A
+checksum file fetched from the release would pass for a replaced release too, so the four archive digests live in this
+runbook. The pinned release is `v1.8.33`. Move the pin only after reading the new release's checksum file, and move the
+four digests with it.
 
 ```sh
 tag=v1.8.33
-dir="$(mktemp -d)"
 os=linux; arch=amd64 # darwin and arm64 are the other values the release ships
-gh release download "$tag" -R modelcontextprotocol/registry -D "$dir" \
-  -p "mcp-publisher_${os}_${arch}.tar.gz" -p "registry_${tag#v}_checksums.txt"
-(cd "$dir" && sha256sum --check --ignore-missing "registry_${tag#v}_checksums.txt")
-tar -xzf "$dir/mcp-publisher_${os}_${arch}.tar.gz" -C "$dir" mcp-publisher
-install -m 0755 "$dir/mcp-publisher" "$HOME/.local/bin/mcp-publisher"
-mcp-publisher --help
+case "${os}_${arch}" in
+  linux_amd64) want=826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2 ;;
+  linux_arm64) want=ba34bfe7f493d3cb6707818b006fba26e35660c9a5d8ba10743d87cc73e2033f ;;
+  darwin_amd64) want=a0a5e76bde93a3eedc34c721f5263fdd1768b8d43150a863afd5adde0afef9d7 ;;
+  darwin_arm64) want=77aa3351b3d3a16423d379868cdabc723fd775ce0c4b33449d619b52df09f141 ;;
+esac
+dir="$(mktemp -d)" &&
+  gh release download "$tag" -R modelcontextprotocol/registry -D "$dir" -p "mcp-publisher_${os}_${arch}.tar.gz" &&
+  echo "$want  $dir/mcp-publisher_${os}_${arch}.tar.gz" | sha256sum --check - &&
+  tar -xzf "$dir/mcp-publisher_${os}_${arch}.tar.gz" -C "$dir" mcp-publisher &&
+  install -m 0755 "$dir/mcp-publisher" "$HOME/.local/bin/mcp-publisher" &&
+  mcp-publisher --help
 ```
 
-On macOS use `shasum -a 256 --check --ignore-missing` in place of `sha256sum`. A checksum line that does not read `OK`
-stops the install.
+On macOS use `shasum -a 256 --check -` in place of `sha256sum --check -`. Each command runs only when the one before it
+succeeded, so a digest that does not read `OK` stops the install.
 
 ## The registry key (operator, once)
 
-An Ed25519 key proves the operator controls `anc.dev`. The private half goes into 1Password through the `/1password`
-skill's scripts and is never printed, and the PEM never stays on disk.
+An Ed25519 key proves the operator controls `anc.dev`. Its private half is 32 random bytes, which the registry's login
+reads as 64 hex characters. The seed is generated into a file at mode 600 in a private directory under `$HOME`, stored in
+1Password through the `/1password` skill's scripts, and shredded. It is never printed, and no PEM is written.
 
 ```sh
-dir="$(mktemp -d)"
-openssl genpkey -algorithm Ed25519 -out "$dir/key.pem"
-# The TXT value's public half: base64 of the raw 32-byte key. Prints only the public key.
-openssl pkey -in "$dir/key.pem" -pubout -outform DER | tail -c 32 | base64
+dir="$(mktemp -d "$HOME/.mcp-registry-key.XXXXXX")"
+(umask 077 && openssl rand -hex 32 >"$dir/seed")
+# The TXT value's public half: base64 of the raw 32-byte public key. Prints only the public key.
+printf '302e020100300506032b657004220420%s' "$(<"$dir/seed")" | xxd -r -p |
+  openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64
 ```
 
-The registry's login takes the private key as 64 hex characters. Derive them in a pipe into the `/1password` skill's
-script that stores a concealed field (`create_item.sh --help` names its flags), so the key reaches neither the terminal
-nor a file:
+The hex prefix is the PKCS#8 header RFC 8410 gives an Ed25519 key. Applied to the seed `9d61b19d…7f60` of RFC 8032's
+first test vector, the same pipeline yields that vector's public key `d75a9801…511a`.
+
+Store the seed, then shred the directory:
 
 ```sh
-openssl pkey -in "$dir/key.pem" -outform DER | tail -c 32 | xxd -p -c 64 | <store-key command, key on stdin>
+~/.claude/skills/1password/scripts/create_item.sh --title 'MCP Registry - DNS Auth Key (anc.dev)' \
+  --tags mcp,registry,ed25519 --hostname registry.modelcontextprotocol.io \
+  --notes 'Ed25519 seed, 64 hex characters, read by mcp-publisher login dns as MCP_PRIVATE_KEY.' \
+  --field "private_key[concealed]=$(<"$dir/seed")"
+~/.claude/skills/1password/scripts/stage_secret.sh shred --prefix "$dir"
 ```
 
-Then remove the PEM with the skill's `stage_secret.sh shred --prefix "$dir"`, which overwrites the file. `trash` would
-keep a plaintext copy in the Trash.
+The skill takes a value only as a `--field` argument, so the seed is in the argument list of `create_item.sh` and `op` for
+the moment they run, readable by the operator's own processes and no one else's. Run this on the operator's own machine,
+not a shared host. `shred` overwrites the file, which a snapshotting or flash volume does not promise to erase, and
+`trash` would keep a plaintext copy in the Trash.
 
 Publish the proof record at the apex. The prefix `v=MCPv1;` selects the registry's record and no other:
 
 ```sh
-CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
+CLOUDFLARE_API_TOKEN="$(~/.claude/skills/1password/scripts/read_field.sh '<title of the DNS-edit token item>' credential)" \
+CLOUDFLARE_ZONE_ID=<the zone id the dashboard shows for anc.dev> \
   scripts/dns-txt/publish.sh anc.dev 'v=MCPv1;' 'v=MCPv1; k=ed25519; p=<public key>'
 ```
 
-The apex also holds a site-verification TXT and the SPF TXT that Email Routing adds. `publish.sh` matches only the
+The token needs `Zone DNS Edit` on `anc.dev`, the same permission `scripts/dns-aid/publish-anc-dev.sh` needs, and the
+operator names its 1Password item. The name is the record's full name as the dashboard shows it, and the content starts
+with the prefix, so a rerun finds the record this run wrote.
+
+The apex also holds a site-verification TXT, and Email Routing later adds an SPF TXT. `publish.sh` matches only the
 prefix, so it leaves both alone. Read the record back over DNS-over-HTTPS and confirm the `AD` flag, which says the
-answer validated under DNSSEC:
+answer validated under DNSSEC. The answer also lists the RRSIG record that signs the TXT set:
 
 ```sh
 curl -sS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=anc.dev&type=TXT&do=1' |
@@ -83,9 +105,10 @@ Each refusal prints `reason:` and `next:` lines and exits non-zero.
 
 | Exit | `reason`          | Meaning                                         | What clears it                                                                                           |
 | ---- | ----------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 2    | `missing-input`   | A variable or an argument is absent             | Export the variable or pass the argument the `next:` line names                                          |
+| 2    | `missing-input`   | A variable or an argument is absent             | Export the variable or pass the argument the message names                                               |
+| 2    | `invalid-input`   | The name is not a full record name, or the content does not start with the prefix | Pass the name as the dashboard shows it, and a prefix that begins the content |
 | 3    | `ambiguous-match` | More than one record starts with the prefix     | The operator keeps one record and deletes the others in the dashboard, since the script deletes nothing  |
-| 4    | `cloudflare-error`| The API refused a call or did not answer        | Fix what the body names and rerun: the script lists the records before it writes, so a rerun is safe    |
+| 4    | `cloudflare-error`| The API refused a call, did not answer, or did not answer in JSON | Fix what the body names, or wait a minute for a gateway error, and rerun: the script lists the records before it writes, so a rerun is safe |
 
 ### Rotating the key (operator)
 
@@ -95,32 +118,38 @@ with the new key, then delete the old record.
 
 ## Build, validate and publish
 
+Building and validating are the agent's. The login and the publish are the operator's, because the login reads the
+registry key and the publish writes to a public registry.
+
 Build the file from the released `main`, never from a feature branch, because the registry refuses to republish a
 version. A change to any field of `server.json` takes a new `MCP_SERVER_VERSION` in `src/shared/mcp-discovery.ts` first.
+`validate` asks the registry's schema host, so it needs the network.
 
 ```sh
+git fetch origin main && git checkout --detach origin/main
 out="$(mktemp -d)/server.json"
 bun scripts/mcp-registry/server-json.ts "$out"
 mcp-publisher validate "$out"
 ```
 
-Each publish session logs in again, because a registry token lasts five minutes. The login reads the key from 1Password
-through a command substitution inside the one command, so it is never echoed, held in a shell variable, or passed as an
-argument:
+Each publish session logs in again, because a registry token lasts five minutes. **Operator.** The login reads the key
+from 1Password through a command substitution inside the one command, so it is never echoed or held in a shell variable.
+The environment of the one `mcp-publisher` process holds it, readable only by the operator's own processes:
 
 ```sh
-MCP_PRIVATE_KEY="$(<the /1password skill's read_field.sh call for the key item>)" \
+MCP_PRIVATE_KEY="$(~/.claude/skills/1password/scripts/read_field.sh 'MCP Registry - DNS Auth Key (anc.dev)' private_key)" \
   mcp-publisher login dns --domain anc.dev
 mcp-publisher publish "$out"
 ```
 
 Verify from the registry's own answer, never from the publisher's exit alone. The first answer reads `status: active` and
-`isLatest: true`, and the search returns `dev.anc/anc`:
+`isLatest: true`, and the search returns `dev.anc/anc`. A server the registry does not list makes the first command fail
+with a 404:
 
 ```sh
-curl -sS 'https://registry.modelcontextprotocol.io/v0.1/servers/dev.anc%2Fanc/versions/latest' |
-  jq '{name: .server.name, version: .server.version, official: ._meta["io.modelcontextprotocol.registry/official"]}'
-curl -sS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc' | jq '[.servers[].server.name]'
+curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers/dev.anc%2Fanc/versions/latest' |
+  jq -e '{name: .server.name, version: .server.version, official: ._meta["io.modelcontextprotocol.registry/official"]}'
+curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc' | jq -e '[.servers[].server.name]'
 ```
 
 ### Publish failures and what clears each
@@ -136,7 +165,7 @@ curl -sS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc' 
 
 Mail to the support address forwards to the operator contact, which `src/shared/operator-contact.ts` holds as
 `OPERATOR_CONTACT_EMAIL`. Read that constant at run time and print only the verdict of each comparison; no command line
-or log line carries the literal.
+or log line carries the literal. Steps 4 and 5 write to Cloudflare, so they are the operator's; the others read.
 
 1. Check `wrangler --version` reads 4.173 or later. The repository's lockfile pins an older Wrangler that predates the
    `email routing` commands, so run the machine's global `wrangler`, never `bunx wrangler` or `bun run`.
@@ -161,12 +190,13 @@ The `glama.ai` directory lists the server from the registry. Claiming the listin
 
 1. Once the directory lists the connector, the operator signs in to `glama.ai`, opens the connector page, and starts the
    claim, which issues a token.
-2. An agent publishes the record with the token, matched by the part of the claim's content that stays the same, so a
-   new token replaces the old one:
+2. An agent publishes the record with the token, matched by the leading part of the claim's content that stays the
+   same, so a new token replaces the old one:
 
    ```sh
-   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
-     scripts/dns-txt/publish.sh _glama-claim.anc.dev '<the part of the content that stays the same>' '<the content the claim page shows>'
+   CLOUDFLARE_API_TOKEN="$(~/.claude/skills/1password/scripts/read_field.sh '<title of the DNS-edit token item>' credential)" \
+   CLOUDFLARE_ZONE_ID=<the zone id the dashboard shows for anc.dev> \
+     scripts/dns-txt/publish.sh _glama-claim.anc.dev '<the leading part of the content, which stays the same>' '<the content the claim page shows>'
    ```
 
 3. The operator confirms the claim on `glama.ai`. Leave the option `Use Glama listing details as the source of truth` off,
@@ -188,7 +218,8 @@ Every submission to a directory follows one procedure, so a run can be repeated 
 
 The first challenge, error page, or unconfirmed answer stops the run (`needs-operator` or `error`).
 
-The ledger is `ledger.tsv`: tab-separated, append-only, one row per event, nine fields.
+The ledger is `docs/research/mcp-listings/ledger.tsv`: tab-separated, append-only, one row per event, nine fields. Its
+first row is the header naming them in the order below, and the first submission creates the file.
 
 | Column      | Meaning                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------ |

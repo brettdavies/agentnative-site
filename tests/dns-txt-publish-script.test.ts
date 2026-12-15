@@ -19,6 +19,7 @@ set -euo pipefail
 method=GET
 body=""
 url=""
+echo "$1" >>"$STUB/first-args"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -X) method="$2"; shift 2 ;;
@@ -165,6 +166,7 @@ describe('scripts/dns-txt/publish.sh', () => {
     writeFileSync(join(stub, 'listing.json'), '<html>502 Bad Gateway</html>');
     const html = publish();
     expect(html.status).toBe(4);
+    expect(html.out).toContain('did not return JSON');
     expect(html.out).toContain('502 Bad Gateway');
   });
 
@@ -179,11 +181,63 @@ describe('scripts/dns-txt/publish.sh', () => {
     expect(run.calls).toEqual([]);
   });
 
-  test('a missing argument is missing-input before any API call', () => {
-    const run = publish({}, ['anc.dev', 'v=MCPv1;']);
+  test.each([
+    ['name', ['', 'v=MCPv1;', PROOF]],
+    ['prefix', ['anc.dev', '', PROOF]],
+    ['content', ['anc.dev', 'v=MCPv1;']],
+  ])('a missing %s argument is missing-input before any API call, naming the argument', (argument, args) => {
+    const run = publish({}, args);
     expect(run.status).toBe(2);
     expect(run.out).toContain('reason: missing-input');
+    expect(run.out).toContain(`the ${argument} argument is missing`);
     expect(run.calls).toEqual([]);
+  });
+
+  test('a content that does not start with the prefix is invalid-input, so a rerun cannot add a second record', () => {
+    const run = publish({}, ['anc.dev', 'v=MCPv1;', `token=NEW; ${PROOF}`]);
+    expect(run.status).toBe(2);
+    expect(run.out).toContain('reason: invalid-input');
+    expect(run.out).toContain('does not start with the prefix');
+    expect(run.calls).toEqual([]);
+  });
+
+  test.each(['_glama-claim', 'anc.dev.', 'anc.dev&match=any', '{a,b}.anc.dev', '@', '.anc.dev', 'a..anc.dev'])(
+    'the name %p is not a full record name and is invalid-input before any API call',
+    (name) => {
+      const run = publish({}, [name, 'v=MCPv1;', PROOF]);
+      expect(run.status).toBe(2);
+      expect(run.out).toContain('reason: invalid-input');
+      expect(run.calls).toEqual([]);
+    },
+  );
+
+  test('a record at another name, or of another type, is never matched', () => {
+    listing([
+      txt('id-other-name', 'v=MCPv1; p=OTHER', '_dmarc.anc.dev'),
+      { id: 'id-a', type: 'A', name: 'anc.dev', content: 'v=MCPv1; 192.0.2.1' },
+    ]);
+    const run = publish();
+    expect(run.status).toBe(0);
+    expect(writes(run.calls).map((call) => call.split(' ')[0])).toEqual(['POST']);
+  });
+
+  test('curl runs with -q first, so a curlrc cannot add options to a call that carries the token', () => {
+    listing([]);
+    publish();
+    const firsts = readFileSync(join(stub, 'first-args'), 'utf8').trim().split('\n');
+    expect(firsts.length).toBeGreaterThan(0);
+    expect(new Set(firsts)).toEqual(new Set(['-q']));
+  });
+
+  test('the zone id never appears in a refusal', () => {
+    writeFileSync(
+      join(stub, 'listing.json'),
+      JSON.stringify({ success: false, errors: [{ message: 'Zone not found' }] }),
+    );
+    const run = publish();
+    expect(run.status).toBe(4);
+    expect(run.out).toContain('<zone-id>');
+    expect(run.out).not.toContain(ZONE);
   });
 
   test('the token reaches curl through its config and never through an argument or an output line', () => {
