@@ -16,13 +16,10 @@
 # Exit: 0 written, 3 usage or prerequisite missing, 4 export refused or Cloudflare error.
 set -euo pipefail
 
-UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-
-die() { # reason exit_code message next
-  printf 'export-telemetry-lake: %s: %s\nnext: %s\n' "$1" "$3" "$4" >&2
-  exit "$2"
-}
+EXPORT_NAME=export-telemetry-lake
+export EXPORT_NAME
+# shellcheck source=lib/cf-export.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/cf-export.sh"
 
 case "${1:-}" in
   staging)
@@ -42,14 +39,7 @@ case "${1:-}" in
 esac
 ENVIRONMENT="$1"
 
-JQ="$(command -v jq || command -v jaq || true)"
-[ -n "$JQ" ] || die missing-jq 3 "neither jq nor jaq is installed" "brew install jq"
-command -v curl >/dev/null || die missing-curl 3 "curl is not installed" "brew install curl"
-[ -n "${CLOUDFLARE_API_TOKEN:-}" ] \
-  || die missing-token 3 "CLOUDFLARE_API_TOKEN is not set" \
-    "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials)"
-[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] \
-  || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" "export CLOUDFLARE_ACCOUNT_ID for this one command"
+require_env
 
 STREAM="anc_telemetry_${ENVIRONMENT}_stream"
 SINK="anc_telemetry_${ENVIRONMENT}_sink"
@@ -58,23 +48,7 @@ JOB="anc_telemetry_${ENVIRONMENT}"
 DEST="$ROOT/.cloudflare/telemetry-lake/$ENVIRONMENT"
 
 api() { # path under /accounts/<id>, then the export file the read fills
-  local body
-  body="$(
-    curl -q -K <(
-      printf 'url = "https://api.cloudflare.com/client/v4/accounts/%s%s"\n' "$CLOUDFLARE_ACCOUNT_ID" "$1"
-      printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN"
-      printf 'user-agent = "%s"\n' "$UA"
-      printf 'silent\nshow-error\n'
-    )
-  )" || die api-unreachable 4 "the request for $1 did not complete" "check the network, then rerun"
-  if ! printf '%s' "$body" | "$JQ" -e '.success == true' >/dev/null 2>&1; then
-    local detail codes
-    detail="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.message] | join("; ")' 2>/dev/null || true)"
-    codes="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.code | tostring] | join(", ")' 2>/dev/null || true)"
-    die api-error 4 "Cloudflare refused the read of ${1%%\?*} for $2 (code ${codes:-none}): ${detail:-no error detail}" \
-      "check the token's permission groups in docs/runbooks/sitewide-analytics.md § Credentials"
-  fi
-  printf '%s' "$body"
+  cf_get "/accounts/$CLOUDFLARE_ACCOUNT_ID$1" "$2"
 }
 
 pick() { # list_json name label -> the one result whose name matches
@@ -175,11 +149,7 @@ catalog_json="$(printf '%s' "$catalog" | "$JQ" --arg b "$BUCKET" '.result | {
   }
 }')"
 
-everything="$stream_json$sink_json$pipeline_sql$job_json$catalog_json"
-if grep -Eq '[0-9a-fA-F]{32}' <<<"$everything"; then
-  die identifier-in-output 4 "a 32-character hex string would be written, so nothing was written" \
-    "find the field that carries it, then project around it in this script"
-fi
+refuse_identifiers "$stream_json$sink_json$pipeline_sql$job_json$catalog_json"
 
 mkdir -p "$DEST"
 printf '%s\n' "$stream_json" >"$DEST/stream.json"

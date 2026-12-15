@@ -4,23 +4,10 @@
 // script runs from a copy in a temp tree so it cannot touch the committed export.
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT } from './helpers/workflows';
+import { ACCOUNT, cleanupExportRuns, type ExportRun, runExportScript, TOKEN } from './helpers/export-script';
 
-const TOKEN = 'TESTTOKEN-not-a-real-credential';
-const ACCOUNT = 'acct-test';
 const HEX = '0123456789abcdef0123456789abcdef';
 const EXPORT_FILES = ['catalog.json', 'logpush-job.json', 'pipeline.sql', 'sink.json', 'stream.json'];
 
@@ -128,82 +115,26 @@ function fixtures(): Fixtures {
   };
 }
 
-const STUB_CURL = `#!/usr/bin/env bash
-# Serves the fixture for the URL in the -K config, and records argv apart from the config.
-printf '%s\\n' "$*" >>"$STUB_DIR/argv.log"
-cfgfile=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in -K) cfgfile="$2"; shift 2 ;; *) shift ;; esac
-done
-cfg="$(cat "$cfgfile")"
-printf '%s\\n' "$cfg" >>"$STUB_DIR/config.log"
-url="$(printf '%s\\n' "$cfg" | sed -n 's/^url = "\\(.*\\)"$/\\1/p')"
-case "$url" in
-  */pipelines/v1/streams) cat "$STUB_DIR/streams.json" ;;
-  */pipelines/v1/sinks) cat "$STUB_DIR/sinks.json" ;;
-  */pipelines/v1/pipelines) cat "$STUB_DIR/pipelines.json" ;;
-  */logpush/jobs) cat "$STUB_DIR/jobs.json" ;;
-  */r2-catalog/*/maintenance-configs) cat "$STUB_DIR/catalog.json" ;;
-  *) echo '{"success":false,"errors":[{"message":"stub: unexpected url"}]}' ;;
-esac
-`;
-
-const workdirs: string[] = [];
-afterEach(() => {
-  for (const dir of workdirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-interface Run {
-  status: number;
-  stderr: string;
-  stdout: string;
-  outDir: string;
-  argv: string;
-  config: string;
-}
+afterEach(cleanupExportRuns);
 
 function run(opts: { fixtures?: Fixtures; env?: Record<string, string | undefined>; args?: string[] } = {}): Run {
-  const root = mkdtempSync(join(tmpdir(), 'export-lake-'));
-  workdirs.push(root);
-  const stub = join(root, 'stub');
-  const bin = join(root, 'bin');
-  mkdirSync(stub);
-  mkdirSync(bin);
-  mkdirSync(join(root, 'scripts/ops'), { recursive: true });
-  copyFileSync(
-    join(REPO_ROOT, 'scripts/ops/export-telemetry-lake.sh'),
-    join(root, 'scripts/ops/export-telemetry-lake.sh'),
-  );
   const fx = opts.fixtures ?? fixtures();
-  for (const [name, body] of Object.entries(fx)) writeFileSync(join(stub, `${name}.json`), JSON.stringify(body));
-  writeFileSync(join(stub, 'argv.log'), '');
-  writeFileSync(join(stub, 'config.log'), '');
-  writeFileSync(join(bin, 'curl'), STUB_CURL);
-  chmodSync(join(bin, 'curl'), 0o755);
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    PATH: `${bin}:${process.env.PATH}`,
-    STUB_DIR: stub,
-    CLOUDFLARE_API_TOKEN: TOKEN,
-    CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-    ...opts.env,
-  };
-  const proc = Bun.spawnSync(
-    ['bash', join(root, 'scripts/ops/export-telemetry-lake.sh'), ...(opts.args ?? ['staging'])],
-    {
-      cwd: root,
-      env: Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined)),
-    },
-  );
-  return {
-    status: proc.exitCode,
-    stderr: proc.stderr.toString(),
-    stdout: proc.stdout.toString(),
-    outDir: join(root, '.cloudflare/telemetry-lake/staging'),
-    argv: readFileSync(join(stub, 'argv.log'), 'utf8'),
-    config: readFileSync(join(stub, 'config.log'), 'utf8'),
-  };
+  const r = runExportScript({
+    script: 'export-telemetry-lake.sh',
+    routes: [
+      ['/pipelines/v1/streams', fx.streams],
+      ['/pipelines/v1/sinks', fx.sinks],
+      ['/pipelines/v1/pipelines', fx.pipelines],
+      ['/logpush/jobs', fx.jobs],
+      ['/maintenance-configs', fx.catalog],
+    ],
+    args: opts.args ?? ['staging'],
+    env: opts.env,
+  });
+  return { ...r, outDir: join(r.root, '.cloudflare/telemetry-lake/staging') };
 }
+
+type Run = ExportRun & { outDir: string };
 
 function exported(r: Run): Record<string, string> {
   return Object.fromEntries(readdirSync(r.outDir).map((f) => [f, readFileSync(join(r.outDir, f), 'utf8')]));
@@ -292,7 +223,7 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(existsSync(r.outDir)).toBe(false);
   });
 
-  test('a Cloudflare error stops the export and prints no token', () => {
+  test('a Cloudflare error stops the export and prints no credential or account id', () => {
     const fx = fixtures();
     fx.streams = { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null };
     const r = run({ fixtures: fx });
@@ -302,6 +233,7 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(r.stderr).toContain('code 10000');
     expect(r.stderr).toContain('Authentication error');
     expect(r.stderr).not.toContain(TOKEN);
+    expect(r.stderr).not.toContain(ACCOUNT);
   });
 
   test.each([
