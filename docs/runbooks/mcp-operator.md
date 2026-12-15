@@ -175,6 +175,7 @@ Every `POST /mcp` attempt emits **exactly one** PII-free JSON log line with `"ev
 | `response_format`  | `sse` when the served `content-type` is `text/event-stream`, else `json`           |
 | `outcome`          | `ok`, `error`, `legacy_rejected`, `rate_limited`, `disabled`, `accept_rejected`, … |
 | `error_code`       | Numeric JSON-RPC transport code only (nullable); no tool payloads                  |
+| `browser_origin`   | `true` for a request from a listed browser origin; absent for every other request  |
 | `ms_bucket`        | `<50`, `50-200`, `200-1000`, `>1000`                                               |
 
 No IP, slug, query text, or tool results appear in the log line. Use Cloudflare rate-limit analytics for IP triage.
