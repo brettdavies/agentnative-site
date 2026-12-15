@@ -120,8 +120,17 @@ minutes; the tag, the GitHub Release, and the backport to `dev` follow the merge
 
 ## AI disclosure
 
-Inherits from the spec's AI disclosure policy, which `CONTRIBUTING.md` § AI disclosure policy in
-`brettdavies/agentnative-spec-archive` holds.
+Every contribution carries a one-sentence AI disclosure stating what was AI-written and what was human-written:
+
+- Issues: the AI disclosure field, required in every issue template.
+- Pull requests: one sentence in the PR body.
+- Follow-up comments on issues and PRs: when the comment was AI-assisted, a disclosure at its end.
+
+Examples:
+
+- "Entirely human-written."
+- "Evidence gathered by hand; proposed wording drafted with Claude and edited."
+- "Bug reproduction is human-observed; analysis section was AI-assisted."
 
 ## Security
 
