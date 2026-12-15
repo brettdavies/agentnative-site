@@ -866,3 +866,7 @@ served responses and Worker-path reads — built output and CLI object reads are
   10–15 minute propagation.
 - 2026-12-15: `/compound-engineering:ce-code-review` round 1 on PR A (#689) started on `388d886` (headless `claude -p`,
   Opus, throwaway clone).
+- 2026-12-15: `/compound-engineering:ce-code-review` round 1 on PR A (#689) ended: 0 P0, 0 P1, 1 P2. Applied: the
+  archive line's `Exceptions` and `Logs` clause now bounds those records by what the export audit scans for (no client
+  IP address or raw User-Agent string). Not applied: a test pinning the line's field list to KTD2's allowlist, since
+  U2's live check against the job's `field_names` is the gate.
