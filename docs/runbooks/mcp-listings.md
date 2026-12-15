@@ -55,7 +55,7 @@ script that stores a concealed field (`create_item.sh --help` names its flags), 
 nor a file:
 
 ```sh
-openssl pkey -in "$dir/key.pem" -outform DER | tail -c 32 | xxd -p -c 64 | <the skill's create_item.sh call, key on stdin>
+openssl pkey -in "$dir/key.pem" -outform DER | tail -c 32 | xxd -p -c 64 | <store-key command, key on stdin>
 ```
 
 Then remove the PEM with the skill's `stage_secret.sh shred --prefix "$dir"`, which overwrites the file. `trash` would
@@ -68,9 +68,9 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
   scripts/dns-txt/publish.sh anc.dev 'v=MCPv1;' 'v=MCPv1; k=ed25519; p=<public key>'
 ```
 
-The apex also holds a site-verification TXT and Email Routing's SPF TXT. `publish.sh` matches only the prefix, so it
-leaves both alone. Read the record back over DNS-over-HTTPS and confirm the `AD` flag, which says the answer validated
-under DNSSEC:
+The apex also holds a site-verification TXT and the SPF TXT that Email Routing adds. `publish.sh` matches only the
+prefix, so it leaves both alone. Read the record back over DNS-over-HTTPS and confirm the `AD` flag, which says the
+answer validated under DNSSEC:
 
 ```sh
 curl -sS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=anc.dev&type=TXT&do=1' |
@@ -154,20 +154,23 @@ or log line carries the literal.
 
 `_dmarc` keeps reading `v=DMARC1; p=reject;`, and the apex keeps its site-verification TXT.
 
-## Glama's claim
+## Claiming the `glama.ai` listing
 
-Glama lists the server from the registry. Claiming the listing needs a TXT record at `_glama-claim.anc.dev`:
+The `glama.ai` directory lists the server from the registry. Claiming the listing needs a TXT record at
+`_glama-claim.anc.dev`:
 
-1. The operator signs in to Glama once, opens the connector page, and starts the claim, which issues a token.
-2. An agent publishes the record with the token, matched by the claim's own prefix so a new token replaces the old one:
+1. Once the directory lists the connector, the operator signs in to `glama.ai`, opens the connector page, and starts the
+   claim, which issues a token.
+2. An agent publishes the record with the token, matched by the part of the claim's content that stays the same, so a
+   new token replaces the old one:
 
    ```sh
    CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
-     scripts/dns-txt/publish.sh _glama-claim.anc.dev '<the part of the content that stays the same>' '<the content Glama shows>'
+     scripts/dns-txt/publish.sh _glama-claim.anc.dev '<the part of the content that stays the same>' '<the content the claim page shows>'
    ```
 
-3. The operator confirms the claim in Glama. Leave "Use Glama listing details as the source of truth" as Glama's page
-   defaults it, unless the operator says otherwise.
+3. The operator confirms the claim on `glama.ai`. Leave the option `Use Glama listing details as the source of truth` off,
+   so the registry stays the source.
 
 ## The ledger and the submission procedure
 
@@ -179,7 +182,7 @@ Every submission to a directory follows one procedure, so a run can be repeated 
 4. Read every filled value back before sending.
 5. Send once.
 6. Confirm from the channel's own answer: a success string, a `201` with an id, or an issue or PR URL.
-7. On a form, screenshot before and after the send. Screenshots go to `$HOME/.gstack/mcp-listings-screenshots/`, outside
+7. On a form, screenshot before and after sending. Screenshots go to `$HOME/.gstack/mcp-listings-screenshots/`, outside
    every repository tree, so a slot's teardown keeps them and no commit can carry them. The ledger names the file.
 8. Append one ledger row.
 
