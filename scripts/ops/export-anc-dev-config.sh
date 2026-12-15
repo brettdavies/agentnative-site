@@ -85,7 +85,7 @@ settings_json="$(printf '%s' "$settings" | "$JQ" --argjson names "$SETTINGS" '
       | . as $v
       | if $id == "security_header" then
           {strict_transport_security: ($v.strict_transport_security | {enabled, max_age, include_subdomains, preload, nosniff})}
-        elif ($v | type) | IN("string", "number", "boolean") then $v
+        elif ($v | type) as $t | $t == "string" or $t == "number" or $t == "boolean" then $v
         else error("setting " + $id + " is not a scalar") end
       | {key: $id, value: .})
   | from_entries')" \

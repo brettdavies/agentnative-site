@@ -150,6 +150,13 @@ function fixtures(): Fixtures {
         created_on: '2026-04-01T10:00:00Z',
         region: 'world',
       },
+      {
+        name: 'anc.dev - staging',
+        sitekey: '0x4AAAAAAA-TRIPWIRE-staging',
+        secret: 'TRIPWIRE-staging-secret',
+        mode: 'managed',
+        domains: ['staging.anc.dev'],
+      },
     ]),
   };
 }
@@ -273,12 +280,32 @@ describe('export-anc-dev-config writes only named fields', () => {
 });
 
 describe('export-anc-dev-config refuses before writing', () => {
-  test('a 32-hex string in a projected field other than record content stops the export', () => {
+  test.each([
+    ['a DNS record comment', 'dns.json'],
+    ['a zone setting value', 'zone-settings.json'],
+    ['a bot-management switch', 'bot-management.json'],
+    ['a Turnstile domain', 'turnstile.json'],
+  ] as const)('a 32-hex string in %s stops the export', (_name, file) => {
     const fx = fixtures();
-    const dns = fx.dns as { result: Array<Record<string, unknown>> };
-    const first = dns.result[0];
-    if (!first) throw new Error('fixture shape');
-    first.comment = `ticket ${HEX}`;
+    if (file === 'dns.json') {
+      const first = (fx.dns as { result: Array<Record<string, unknown>> }).result[0];
+      if (!first) throw new Error('fixture shape');
+      first.comment = `ticket ${HEX}`;
+    } else if (file === 'zone-settings.json') {
+      const level = (fx.settings as { result: Array<{ id: string; value: unknown }> }).result.find(
+        (setting) => setting.id === 'security_level',
+      );
+      if (!level) throw new Error('fixture shape');
+      level.value = HEX;
+    } else if (file === 'bot-management.json') {
+      (fx.bot as { result: Record<string, unknown> }).result.ai_bots_protection = HEX;
+    } else {
+      const widget = (fx.widgets as { result: Array<Record<string, unknown>> }).result.find(
+        (w) => w.name === 'anc.dev - prod',
+      );
+      if (!widget) throw new Error('fixture shape');
+      widget.domains = [`${HEX}.anc.dev`];
+    }
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('identifier-in-output');
@@ -318,9 +345,9 @@ describe('export-anc-dev-config refuses before writing', () => {
     expect(existsSync(outDir(r))).toBe(false);
   });
 
-  test('a list that spans more than one page stops the export', () => {
+  test.each(['dns', 'widgets'] as const)('a %s list that spans more than one page stops the export', (key) => {
     const fx = fixtures();
-    fx.dns = {
+    fx[key] = {
       success: true,
       errors: [],
       result: [],
@@ -379,14 +406,17 @@ describe('export-anc-dev-config refuses before writing', () => {
     fx.widgets = {
       success: false,
       errors: [
-        { code: 7003, message: `Could not route to /client/v4/accounts/${ACCOUNT}/challenges/widgets, zone ${HEX}` },
+        {
+          code: 7003,
+          message: `Could not route to /client/v4/accounts/${ACCOUNT}/challenges/widgets, zone ${HEX}, token ${TOKEN}`,
+        },
       ],
       result: null,
     };
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('code 7003');
-    for (const value of [ACCOUNT, HEX, ZONE_ID]) expect(r.stderr).not.toContain(value);
+    for (const value of [ACCOUNT, HEX, ZONE_ID, TOKEN]) expect(r.stderr).not.toContain(value);
   });
 
   test('a zone id that is not 32 lowercase hex characters stops the export before it reaches a request', () => {

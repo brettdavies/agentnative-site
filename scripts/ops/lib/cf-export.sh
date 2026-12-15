@@ -25,9 +25,10 @@ require_env() {
       "export CLOUDFLARE_ACCOUNT_ID for this one command; the dashboard's account overview shows it"
 }
 
-redact() { # text -> the text without the account id or any 32-hex identifier
+redact() { # text -> the text without the account id, the token, or any 32-hex identifier
   local text="$1"
   text="${text//"$CLOUDFLARE_ACCOUNT_ID"/<account>}"
+  text="${text//"$CLOUDFLARE_API_TOKEN"/<token>}"
   sed -E 's/[0-9a-fA-F]{32}/<id>/g' <<<"$text"
 }
 
