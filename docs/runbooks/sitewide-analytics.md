@@ -132,26 +132,50 @@ joins the allowlist. Not yet recorded.
 
 ## Sink layout
 
-Records the object layout the Pipelines sink writes (prefix, file naming) and whether catalog compaction writes into the
-same listed prefix — the lake-freshness check depends on this answer. Not yet recorded.
+Records the object layout the Pipelines sink writes and whether catalog compaction writes into the same directory, which
+the [lake freshness check](#lake-freshness-check) depends on. Listed 2026-12-15 over the S3 API with the environment's
+writer token, read-only.
+
+Every object sits under one catalog root and one table root:
+
+| Path                                                  | Holds                                                          |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| `__r2_data_catalog/<catalog id>/<table id>/`          | the table root; both identifiers are UUIDs the catalog assigns |
+| `<table root>/data/<uuid>.parquet`                    | one data file per sink roll, written by the sink               |
+| `<table root>/metadata/NNNNN-<uuid>.gz.metadata.json` | one table-metadata file per commit, numbered from `00000`      |
+| `<table root>/metadata/snap-<id>-0-<uuid>.avro`       | one manifest list per snapshot                                 |
+| `<table root>/metadata/<uuid>-m0.avro`                | one manifest per commit                                        |
+
+Staging holds data files and all three metadata kinds under its root. Production holds the root and the first metadata
+file (`00000-<uuid>.gz.metadata.json`) only, because its job is disabled; its `data/` directory appears with the first
+roll. Both buckets hold nothing outside `__r2_data_catalog/`, and each root has the same shape under its own catalog
+identifier, so `__r2_data_catalog/` is the longest prefix they share.
+
+Basin Catalog table maintenance writes compaction output into `data/` under a `compacted-` file-name prefix. No
+`compacted-` file exists in staging yet, so that name is documented behavior, not an observed one. Metadata files change
+on every commit and every snapshot expiration. The freshness rule counts a key only when its parent directory is `data/`
+and its file name does not start with `compacted-`.
 
 ## Lake freshness check
 
 `src/worker/telemetry/lake-freshness.ts`, dispatched from the Worker's `scheduled()` handler on the daily `0 6 * * *`
 cron (both env blocks declare it beside the weekly rescore cron; `tests/wrangler-config.test.ts` pins the pair). The
 check lists the lake bucket through the `TELEMETRY_LAKE` binding under `LAKE_INGEST_PREFIX` and compares the newest
-object's upload age to a 24-hour threshold; an empty listing counts as stale (a sink that never delivered is a stall).
-On breach it calls the KV-deduped email path with key `telemetry-lake-stale`, naming the environment in the subject and
-the stale age in the text. `TELEMETRY_ENVIRONMENT` gates sending: only `production` emails; staging logs the breach and
-stops, because its lake is legitimately quiet most days and routine staging alerts would train the operator to ignore
-the production key. Every run emits one `telemetry.lake-freshness` status line.
+sink-written data file's upload age to a 24-hour threshold; a listing with no data file counts as stale (a sink that
+never delivered is a stall). On breach it calls the KV-deduped email path with key `telemetry-lake-stale`, naming the
+environment in the subject and the stale age in the text. `TELEMETRY_ENVIRONMENT` gates sending: only `production`
+emails; staging logs the breach and stops, because its lake is legitimately quiet most days and routine staging alerts
+would train the operator to ignore the production key. Every run emits one `telemetry.lake-freshness` status line.
 
-`LAKE_INGEST_PREFIX` must scope to ingest-written objects: catalog compaction rewrites old data into new objects with
-fresh timestamps, so a whole-bucket signal reads young during a real stall. The [Sink layout](#sink-layout) record
-governs the constant's value; update it there first, then in the module. While the constant is empty (layout
-unrecorded), the check fails closed: it emits `ingest_prefix_unrecorded` and renders no verdict — arming it is the
-one-line prefix change after the layout is recorded. A listing failure in production alerts through the same email path
-with key `telemetry-lake-check-failed`; off production it is log-only.
+A data file is a key whose parent directory is `data/` and whose file name does not start with `compacted-`.
+Compaction rewrites old data into new files with fresh timestamps, and metadata files change on every commit, so a
+whole-bucket signal reads young during a real stall. `LAKE_INGEST_PREFIX` is `__r2_data_catalog/`, the prefix both
+buckets share ([Sink layout](#sink-layout)); change the layout record first, then the module. An empty prefix is the
+unrecorded sentinel: the check emits `ingest_prefix_unrecorded` and renders no verdict. A listing failure in production
+alerts through the same email path with key `telemetry-lake-check-failed`; off production it is log-only.
+
+A staging run reads `stale: false` only when the sink delivered inside the previous 24 hours, so the proof that the rule
+finds files in the real layout needs staging traffic on the day before the 06:00 UTC run.
 
 ## Views digest
 
@@ -354,8 +378,103 @@ wizard-minted token remains, and the production chain never had one.
 
 ## Canonical queries
 
-Reserved for the saved R2 SQL queries: the headline agent-share query, the crawler series with ai/search and
-named-crawler breakouts, and the unknown line. None saved yet.
+Run in the dashboard's Basin SQL editor against the production catalog, or with
+`wrangler basin sql query <account_id>_<bucket> "<sql>"` and a token holding Workers R2 SQL Read in
+`WRANGLER_BASIN_SQL_AUTH_TOKEN`. Every column is double-quoted: Basin SQL folds an unquoted identifier to lower case,
+and the table's columns are mixed case.
+
+Each `Logs` element is a JSON string, `{"Level", "Message": [<record>], "TimestampMs"}`, and the emitter's record
+sits inside `Message` as a second JSON string, so a quote inside the record reads `\"` in the column. The queries
+flatten `Logs` by joining each row to a list of the first 50 row numbers and keeping the element at that index, then
+match fields with `LIKE`, where `_` stands for the backslash. They return `longest_logs`, the longest `Logs` array in
+the table: a value above 50 means the index list clips lines and the `LIMIT 50` must rise. The index list also needs
+the table to hold at least `longest_logs` rows, up to 50. `day` is days since the Unix epoch.
+
+R1 headline: the agent numerator by day, series, and format. `mcp` counts `mcp.request` records, which carry no format.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE
+    WHEN t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%' THEN 'mcp'
+    WHEN t."Logs"[idx.i] LIKE '%client_class_":_"ai-fetcher_"%' THEN 'ai-fetcher'
+    ELSE 'cli-client'
+  END AS series,
+  CASE
+    WHEN t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%' THEN 'n/a'
+    WHEN t."Logs"[idx.i] LIKE '%format_":_"markdown_"%' THEN 'markdown'
+    ELSE 'html'
+  END AS format,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND (
+    t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%'
+    OR (
+      t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+      AND (
+        t."Logs"[idx.i] LIKE '%client_class_":_"ai-fetcher_"%'
+        OR t."Logs"[idx.i] LIKE '%client_class_":_"cli-client_"%'
+      )
+    )
+  )
+GROUP BY 1, 2, 3, 5
+ORDER BY 1, 2, 3
+```
+
+Crawler series: ai-crawler and search-crawler together as one top-level series, split by kind and named crawler.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE WHEN t."Logs"[idx.i] LIKE '%client_class_":_"ai-crawler_"%' THEN 'ai-crawler' ELSE 'search-crawler' END AS crawler_kind,
+  regexp_replace(t."Logs"[idx.i], '.*agent_name\W+([A-Za-z0-9_.-]+).*', '\1') AS agent_name,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+  AND (
+    t."Logs"[idx.i] LIKE '%client_class_":_"ai-crawler_"%'
+    OR t."Logs"[idx.i] LIKE '%client_class_":_"search-crawler_"%'
+  )
+GROUP BY 1, 2, 3, 5
+ORDER BY 1, 2, 3
+```
+
+Unknown line: unknown-class page requests per day, which join no numerator.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+  AND t."Logs"[idx.i] LIKE '%client_class_":_"unknown_"%'
+GROUP BY 1, 3
+ORDER BY 1
+```
 
 ## Web Analytics
 
