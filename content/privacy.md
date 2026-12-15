@@ -48,8 +48,9 @@ the operator's mailbox until the operator deletes them. No third-party analytics
 - **Archive tier, indefinite.** Trace events in an open format, in storage the operator controls. Collection begins on
   the date the operator enables the tier's export. Each event holds only these platform fields: its time
   (`EventTimestampMs`), type (`EventType`), and outcome (`Outcome`); the script's name (`ScriptName`) and version
-  (`ScriptVersion`); and the exception (`Exceptions`) and log (`Logs`) records the site's own code produces, which stay
-  within what this page describes. The tier has no fixed expiry; records stay until the operator deletes them.
+  (`ScriptVersion`); and the exception (`Exceptions`) and log (`Logs`) records the site's own code produces, which carry
+  no client IP address or raw User-Agent string. The tier has no fixed expiry; records stay until the operator deletes
+  them.
 
 ## What the operator can and cannot do
 
