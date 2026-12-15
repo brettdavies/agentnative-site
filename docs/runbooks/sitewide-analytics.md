@@ -24,10 +24,25 @@ editor in the Cloudflare dashboard. Both lake buckets run with the R2 Data Catal
 expiration. The setup commands live in
 [`RELEASES.md` § R2 telemetry-lake catalog](../../RELEASES.md#r2-telemetry-lake-catalog).
 
-Both buckets were created on 2026-09-02. Catalog, compaction, and snapshot expiration are not yet enabled: the
-`wrangler r2 bucket catalog` commands require the R2 Data Catalog permission on the API token, which the current
-`CLOUDFLARE_API_TOKEN` does not carry. Grant the permission in the dashboard token editor, then run the setup and verify
-commands from `RELEASES.md`.
+Both buckets were created on 2026-09-02 and have Basin Catalog enabled (2026-12-15). Each catalog runs compaction at a
+128 MB target and snapshot expiration for snapshots older than 7 days, keeping the last 10, with its environment's lake
+writer as the catalog's service credential. The `wrangler r2 bucket catalog` commands need an API token with Workers R2
+Data Catalog Write, which `CLOUDFLARE_API_TOKEN` does not carry, so they run with the setup token (see
+[Credentials](#credentials)).
+
+Basin Catalog turns compaction on at 128 MB when a catalog is enabled, with no credential
+(`credential_status: absent`), so a fresh catalog reads compaction `enabled` while nothing can run. The maintenance
+settings are applied and read back through the catalog API; the Wrangler form is in
+[`RELEASES.md`](../../RELEASES.md#r2-telemetry-lake-catalog).
+
+| Call (setup token, `/accounts/<account_id>/r2-catalog/<bucket>`)   | Body                                                                                 |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `POST /credential`                                                  | `{"token": "<the environment's lake writer>"}`                                       |
+| `POST /maintenance-configs`                                         | `{"compaction": {"state": "enabled", "target_size_mb": "128"}}`                      |
+| `POST /maintenance-configs`                                         | `{"snapshot_expiration": {"state": "enabled", "max_snapshot_age": "7d", "min_snapshots_to_keep": 10}}` |
+| `GET /maintenance-configs` (read back)                              | `credential_status: present`, compaction `enabled` at `128`, snapshot expiration `enabled` at `7d` and `10` |
+
+Both buckets read back that state on 2026-12-15.
 
 ## Logpush job
 
@@ -41,6 +56,26 @@ The job's output field list is an allowlist naming exactly `EventTimestampMs`, `
 `ScriptVersion`, `Exceptions`, `Logs`. The `Event` envelope is excluded until the [export audit](#export-audit) clears
 it. Logpush job updates replace the options object wholesale, so this section records each job's full options object
 verbatim once created.
+
+### Pipeline SQL
+
+The wizard's Custom SQL step takes one statement per environment. Each selects only the allowlisted columns and only the
+environment's script, so the lake holds no other field even if the job's options are wrong. If the wizard assigns its own
+stream or sink names, the names it shows replace those in the `INSERT INTO` and `FROM` clauses and nothing else changes.
+
+```sql
+INSERT INTO anc_telemetry_staging_sink
+SELECT EventTimestampMs, EventType, Outcome, ScriptName, ScriptVersion, Exceptions, Logs
+FROM anc_telemetry_staging_stream
+WHERE ScriptName = 'agentnative-site-staging'
+```
+
+```sql
+INSERT INTO anc_telemetry_production_sink
+SELECT EventTimestampMs, EventType, Outcome, ScriptName, ScriptVersion, Exceptions, Logs
+FROM anc_telemetry_production_stream
+WHERE ScriptName = 'agentnative-site'
+```
 
 ### Staging job
 
@@ -198,7 +233,38 @@ invocation record by request id, because that record already holds the address i
 ## Credentials
 
 Records every credential minted for the pipeline: name, permission set, scope. All credentials are least-privilege,
-scoped to the two lake buckets only, with no public read path. None minted yet.
+scoped to the two lake buckets only, with no public read path. Each lives in 1Password vault `secrets-dev`; the item's
+`credential` field holds the token and `token_id` its ID. Read a value by item name through the 1Password skill's
+scripts, never on a command line or in a log.
+
+| Credential        | 1Password item                                                  | Permission set                                                                                       | Scope                                    | Expiry     | Consumer                                                                                          |
+| ----------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------- |
+| Setup token       | `CF Token - Telemetry Lake Setup (agentnative-site)`            | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read) | 2027-01-14 | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
+| Writer, staging   | `CF Token - Telemetry Lake Writer Staging (agentnative-site)`   | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                      | bucket `anc-telemetry-lake-staging`      | none       | the staging sink's catalog token; the staging catalog's maintenance credential                    |
+| Writer, production | `CF Token - Telemetry Lake Writer Production (agentnative-site)` | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                      | bucket `anc-telemetry-lake`              | none       | the production sink's catalog token; the production catalog's maintenance credential              |
+
+The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
+(`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object.
+
+### Writer isolation check
+
+Each writer lists its own catalog's namespaces and is refused the other's. The probe is
+`GET https://catalog.cloudflarestorage.com/<account_id>/<bucket>/v1/<prefix>/namespaces`, where `<prefix>` is
+`overrides.prefix` from `GET .../<bucket>/v1/config?warehouse=<account_id>_<bucket>`. The config call answers 200 for any
+valid token, so it proves nothing about scope. Run 2026-12-15:
+
+| Token             | Catalog                      | Result                                                          |
+| ----------------- | ---------------------------- | --------------------------------------------------------------- |
+| Writer, staging   | `anc-telemetry-lake-staging` | 200, no namespaces                                              |
+| Writer, staging   | `anc-telemetry-lake`         | 403, `Insufficient permission for R2 Data Catalog Warehouse`    |
+| Writer, production | `anc-telemetry-lake`        | 200, no namespaces                                              |
+| Writer, production | `anc-telemetry-lake-staging` | 403, `Insufficient permission for R2 Data Catalog Warehouse`   |
+
+### Script export state before the first wizard
+
+Read 2026-12-15 with the setup token through `GET /accounts/<account_id>/workers/scripts`: 26 Worker scripts, and
+only `agentnative-site` and `agentnative-site-staging` have `logpush` on. The account held no Logpush job, pipeline,
+stream, or sink.
 
 ## Canonical queries
 
