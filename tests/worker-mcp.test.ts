@@ -17,6 +17,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MCP_SERVER_REPOSITORY } from '../src/shared/mcp-discovery';
 import { FOLLOW_SLICE_MS } from '../src/worker/audit-web/follow';
 import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../src/worker/audit-web/follow-disclosure';
 import { MAX_FOLLOW_REQUESTS, MAX_FOLLOWED_HOSTS } from '../src/worker/audit-web/follow-requests';
@@ -198,13 +199,14 @@ function getJsonContent(body: JsonRpcBody): unknown {
 function expectedServerInfo(origin: string) {
   return {
     name: 'anc',
-    version: '0.1.0',
-    title: 'anc.dev agent-native standard',
+    version: '0.2.0',
+    title: 'Agent Native (anc.dev)',
     description: 'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards',
     websiteUrl: `${origin}/mcp-skill`,
     icons: [
+      { src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
       { src: `${origin}/apple-touch-icon-180.png`, mimeType: 'image/png', sizes: ['180x180'] },
-      { src: `${origin}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+      { src: `${origin}/logo.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     ],
   };
 }
@@ -224,12 +226,12 @@ afterEach(() => {
 });
 
 describe('MCP handshake', () => {
-  test('initialize returns serverInfo name anc and version 0.1.0', async () => {
+  test('initialize returns serverInfo name anc and version 0.2.0', async () => {
     const env = makeEnv();
     const result = await initialize(env);
     expect(result.error).toBeUndefined();
     expect(result.result?.serverInfo?.name).toBe('anc');
-    expect(result.result?.serverInfo?.version).toBe('0.1.0');
+    expect(result.result?.serverInfo?.version).toBe('0.2.0');
   });
 
   test('initialize returns the server title, description, website, and icons in serverInfo', async () => {
@@ -254,6 +256,24 @@ describe('MCP handshake', () => {
     const legacy = await mcpInitialize(env, { origin: STAGING_TEST_ORIGIN });
     expect(legacy.result?.serverInfo).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
     expect(await discoverServerInfo(env, STAGING_TEST_ORIGIN)).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
+  });
+
+  test('the first icon is the 512x512 PNG, on the origin the request arrived on', async () => {
+    const env = makeEnv();
+    for (const origin of [CANONICAL_TEST_ORIGIN, STAGING_TEST_ORIGIN]) {
+      const icons = (await mcpInitialize(env, { origin })).result?.serverInfo?.icons;
+      expect(icons?.[0]).toEqual({ src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] });
+      expect(icons?.some((icon) => 'theme' in icon)).toBe(false);
+    }
+  });
+
+  test('the repository names the GitHub project and the server subfolder in the form the registry accepts', () => {
+    expect(MCP_SERVER_REPOSITORY).toEqual({
+      url: 'https://github.com/brettdavies/agentnative-site',
+      source: 'github',
+      subfolder: 'src/worker/mcp',
+    });
+    expect(MCP_SERVER_REPOSITORY.url).toMatch(/^https?:\/\/(www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/);
   });
 
   test('initialize advertises declared spec revision in instructions', async () => {

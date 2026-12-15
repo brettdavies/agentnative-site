@@ -20,7 +20,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { OG_RENDERED_MAX_ATTEMPTS, OG_RENDERED_PURGE_TAG_LIMIT } from '../src/worker/og/rendered-consumer';
 
 const WRANGLER_PATH = join(import.meta.dir, '..', 'wrangler.jsonc');
@@ -607,12 +607,14 @@ describe('wrangler.jsonc — operator alert email binding', () => {
   test('the shared module holds the published contact and the onboarded sender', () => {
     expect(OPERATOR_CONTACT_EMAIL).toBe('97-boss-beetle@icloud.com');
     expect(ALERT_SENDER_EMAIL).toBe('alerts@anc.dev');
+    expect(SUPPORT_CONTACT_EMAIL).toBe('support@anc.dev');
   });
 
-  test('names neither alert address, which the shared module holds', () => {
+  test('names none of the addresses the shared module holds', () => {
     const raw = readFileSync(WRANGLER_PATH, 'utf8');
     expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
     expect(raw.includes(ALERT_SENDER_EMAIL), 'wrangler.jsonc names the alert sender').toBe(false);
+    expect(raw.includes(SUPPORT_CONTACT_EMAIL), 'wrangler.jsonc names the support address').toBe(false);
   });
 });
 

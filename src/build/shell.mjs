@@ -15,9 +15,15 @@ import {
   breadcrumbTrail,
   renderBreadcrumbNav,
 } from '../shared/breadcrumb.ts';
-import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-discovery';
+import {
+  MCP_DISCOVERY_DOCUMENTS,
+  MCP_SERVER_DESCRIPTION,
+  MCP_SERVER_TITLE,
+  MCP_SERVER_VERSION,
+  SEP_1649_CARD_PATH,
+} from '../shared/mcp-discovery';
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
-import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
@@ -384,7 +390,7 @@ export function emitShell({
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'technical support',
-          email: OPERATOR_CONTACT_EMAIL,
+          email: SUPPORT_CONTACT_EMAIL,
           url: `${base}/.well-known/security.txt`,
         },
       },
@@ -442,14 +448,13 @@ export function emitShell({
       {
         '@type': 'SoftwareApplication',
         '@id': `${base}/#mcp-server`,
-        name: 'anc.dev MCP server',
+        name: MCP_SERVER_TITLE,
         applicationCategory: 'WebApplication',
         operatingSystem: 'Any',
-        description:
-          'Streamable-HTTP MCP server exposing the agent-native CLI standard: scorecards, principles, vendored spec.',
+        description: MCP_SERVER_DESCRIPTION,
         url: `${base}/mcp`,
         documentation: `${base}/mcp-skill`,
-        softwareVersion: SITE_SPEC_VERSION,
+        softwareVersion: MCP_SERVER_VERSION,
         offers: FREE_OFFER,
         potentialAction: {
           '@type': 'ConsumeAction',
