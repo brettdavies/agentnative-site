@@ -51,7 +51,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - R4. Every audit a visitor started that day appears in its type's section, once per target, surface and result with its count. That includes the audits the daily audit-email cap left unemailed.
 - R5. Each audit line says how the audit was submitted: webapp, API or MCP.
 - R6. Each audit line links its scorecard when the run saved one.
-- R7. Each audit line links what was audited. A website audit links the site. A CLI audit links the repository, homepage or package page the tool's scorecard page links, and nothing when that page links nothing.
+- R7. Each audit line links what was audited. A website audit links the site. A CLI branch audit (`owner/repo@branch`) links the GitHub repository its target names. Any other CLI audit links the repository, homepage or package page the tool's scorecard page links, and nothing when that page links nothing.
 - R8. Answers from an existing scorecard are counted per type and surface (webapp, API, MCP) and never name a target.
 
 **Views and agent resources**
@@ -87,7 +87,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 
 ### Acceptance Examples
 
-- AE1. **Covers R4, R5, R6, R7.** Given a visitor on the audit page who audits `cargo install ripgrep` and gets a saved fresh scorecard, the next digest lists, under CLI audits, `ripgrep` with webapp, its result, `https://anc.dev/score/ripgrep`, and the crates.io page the stored record's install names.
+- AE1. **Covers R4, R5, R6, R7.** Given a visitor on the audit page who audits `cargo install grex` (a tool not in `registry.yaml`) and gets a saved fresh scorecard, the next digest lists, under CLI audits, `grex` with webapp, its result, `https://anc.dev/score/grex`, and the crates.io page the stored record's install names. A curated tool's install command, such as `cargo install ripgrep`, is answered from the registry without starting an audit (`lookupRegistry`'s install-command branch in `src/worker/score/registry-lookup.ts`), so it counts as an answer (R8) and lists no audit line.
 - AE2. **Covers R5, R7.** Given an MCP client whose `score_cli` call audits a branch target `owner/tool@main`, the line says MCP and links `https://github.com/owner/tool`.
 - AE3. **Covers R4, R1.** Given 150 visitor audits in one UTC day, the digest lists all 150 across the two audit sections, and the summary says 100 audit emails sent and 50 audits not emailed.
 - AE4. **Covers R6.** Given a website audit that ended `error: unreachable`, its line shows the outcome and the site link and no scorecard link.
@@ -96,15 +96,15 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - AE7. **Covers R16 to R20.** The per-audit email for AE1, before and after:
 
   ```text
-  target: cargo install ripgrep              target: cargo install ripgrep (CLI)
+  target: cargo install grex                 target: cargo install grex (CLI)
   kind: CLI                                  result: fresh
   score: 92%                                 score: 92%
   result: fresh, saved                       surface: webapp (POST /api/score)
   outcome: complete                          client: browser
-  surface: audit form (POST /api/score)      scorecard: https://anc.dev/score/ripgrep
-  client: browser                            source: https://crates.io/crates/ripgrep
+  surface: audit form (POST /api/score)      scorecard: https://anc.dev/score/grex
+  client: browser                            source: https://crates.io/crates/grex
   declared client: not declared              finished: 2026-12-14T18:48:44Z
-  scorecard: https://anc.dev/score/ripgrep   3 of 100 audit emails today (UTC)
+  scorecard: https://anc.dev/score/grex      3 of 100 audit emails today (UTC)
   finished: 2026-12-14T18:48:44.123Z         environment: production
   3 of 100 audit emails today (UTC)
   environment: production
@@ -120,7 +120,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 #### Considered and not built
 
 - **A cap on the number of audit lines.** Volume is a handful of form audits a day, and the current digest already lists every viewed scorecard uncapped. A failed source lookup degrades only its own line (KTD3). Evidence that would change this: a day with more audit lines than an email can carry.
-- **Showing the release day's `form` answers.** Answers counted before the release are stored under `form`, which the new closed set does not read, so the first digest after the release under-counts that day's answers. The tally keeps two days, so the gap ends on its own the next morning.
+- **Showing the release day's `form` answers.** Answers counted before the release are stored under `form`, which the new closed set does not read, so the first digest after the release under-counts that day's answers. The tally keeps two days, so the gap ends on its own the next morning. The same morning's audit count runs short of its audit-email count, because runs claimed before the release wrote a `notice` row and no `audit` row.
 - **Resisting a forged `Sec-Fetch-Site` or `Origin`.** A client that sends them relabels only its own request in an operator count; nothing is gated on the label.
 
 ---
@@ -155,19 +155,19 @@ So the digest takes the audit list from a new `tally` row (KTD2) and the source 
   - `claimAuditNotice` takes the audit's lane, surface, target and result and writes an `audit` row beside the `notice` row in the same storage transaction, so the listed audits are exactly the runs the notice counts: production, not the release smoke, `EMAIL` bound, the tally reachable.
   - A row is a UTC day, `audit`, the target, and the closed lane, surface and result labels, with a count; the two-day retention and pruning are the table's own.
   - The surface label maps `webapp` and `api` through, and `score_cli` and `audit_website` to `mcp`.
-  - The target is the scorecard's target when the run saved one, read back from the envelope's `scorecard_url` with the result route's splitter (`splitRepresentation` in `src/shared/audit-routes.ts`), so `cargo install ripgrep` lists as `ripgrep`. Otherwise it is the target the notice names, passed through `oneLine` and cut to `TARGET_MAX_LENGTH` (128). `score_cli` falls back to the raw argument when `normalizeTarget` refuses it (`inFlightKey` in `src/worker/mcp/tools/scorecard-audit.ts`), so the cut is what bounds a stored row.
-  - The result is one closed label from the terminal event the notice already reads: `fresh` or `cached` for a complete run with a scorecard URL, `unsaved` for a complete run without one, `incomplete`, or `error:<code>` from the closed audit error code set.
+  - The target is the scorecard's target when the run saved one, read back from the envelope's `scorecard_url` with the result route's splitter (`splitRepresentation` in `src/shared/audit-routes.ts`), so `cargo install grex` lists as `grex`. Otherwise it is the target the notice names, passed through `oneLine` and cut to `TARGET_MAX_LENGTH` (128). `score_cli` falls back to the raw argument when `normalizeTarget` refuses it (`inFlightKey` in `src/worker/mcp/tools/scorecard-audit.ts`), so the cut is what bounds a stored row.
+  - The result is one closed label from the terminal event the notice already reads: `fresh` or `cached` for a complete run with a scorecard URL, `unsaved` for a complete run without one, `incomplete`, or `error:<code>` from the closed audit error code set. Lane, surface and result share the row's `detail` column, joined by a separator no label contains (the result itself holds a `:`), and `read` drops a row whose parts do not parse into the closed sets. One function renders a result label for both emails, so the stored `error:unreachable` reads `error: unreachable` in the digest line and the per-audit `result:` line alike.
   - Rejected: a second Durable Object call, which could disagree with the notice count; recording at run start, which would list runs that never finish.
 - KTD3. **Source links are worked out at digest time from what is already stored, through the scorecard page's own `toolLink`** (`src/shared/scorecard-format.mjs`).
   - Website: `https://<host>` from the target; no read.
   - CLI branch target `owner/repo@branch`: the repository, from the target; no read.
-  - CLI target that resolves to a curated tool (`resolveCuratedSlug` over `loadRegistryIndex` in `src/worker/score/registry-lookup.ts`): the entry's `repo` or `url`.
+  - CLI target that resolves to a curated tool (`resolveCuratedSlug` over `loadRegistryIndex` in `src/worker/score/registry-lookup.ts`): the entry's `repo` or `url`, as the curated page links it. This is checked before the stored record, so a run that lands on a curated page such as `/score/ripgrep` links `https://github.com/BurntSushi/ripgrep`, not a package page.
   - Any other CLI target with a `fresh` or `cached` result: the `install` of the `SCORE_CACHE` record at `keyFor(target, SPEC_VERSION)` (`src/worker/score/cache.ts`), read through `cache.get`.
   - A missing record, a failed read, or a record without `install` prints the line without a source link.
   - The per-audit email's `site:` or `source:` line (R19) calls the same lookup at notice time.
   - Rejected: storing the source in the tally row, which adds a stored field and copies the scorecard record.
 - KTD4. **Scorecard links are `CANONICAL_SITE_URL` plus `scorePath(target)`,** built for an audit only when its result is `fresh` or `cached`, and for every viewed scorecard. `scorePath` throws on a target the result route would not read back, so such a line prints no scorecard link rather than failing the digest.
-- KTD5. **A view's type comes from `laneOf(target)`** (`src/shared/audit-routes.ts`), the classifier that routes `/score/<target>`.
+- KTD5. **A view's type comes from `laneOf(target)`** (`src/shared/audit-routes.ts`), the classifier that routes `/score/<target>`. A view target `laneOf` rejects (`splitRepresentation` does not apply `TARGET_MAX_LENGTH`) lists under CLI views, so no counted view drops out of the email.
 - KTD6. **The agent-resource section reads `resourceTally(env)` with `readResources(day, day, now)` and sums `count` over `agent` per kind and client class.** That read is separate from the tally read: when it fails, the email carries one line saying so and the record says `resources: unavailable`. The tally read's failure path stays as it is (R14).
 - KTD7. **The email stays plain text, with links as bare URLs on the item's line.** `sendOperatorEmail` sends `text` only, and mail clients link bare URLs. Rejected: an HTML part, a second rendering to build and test for no requested gain.
 - KTD8. **The `notify.views-digest` record adds `audits`, `agent_requests` and `resources` (`ok` or `unavailable`)** and keeps every field it has, so existing queries keep working.
@@ -211,7 +211,7 @@ example.com: 2 (webapp, fresh) https://anc.dev/score/example.com site https://ex
 docs.example.org: 1 (MCP, error: unreachable) site https://docs.example.org
 
 CLI audits
-ripgrep: 1 (webapp, fresh) https://anc.dev/score/ripgrep source https://crates.io/crates/ripgrep
+grex: 1 (webapp, fresh) https://anc.dev/score/grex source https://crates.io/crates/grex
 owner/tool@main: 1 (MCP, fresh) https://anc.dev/score/owner/tool@main source https://github.com/owner/tool
 
 Answered from an existing scorecard
@@ -282,7 +282,8 @@ U5 makes these edits to `content/privacy.md`.
 - `src/worker/telemetry/view-tally.ts`: `AnswerSurface`.
 - `src/worker/audit/notice.ts`: `AuditNotice.surface`, the surface line and the subject tag.
 - `tests/audit-form-surface.test.ts` (new): the rule over header combinations; it cannot see whether a real browser sends them.
-- `tests/audit-api.test.ts` § answers counted for the digest, `tests/audit-notice.test.ts`: the labels reaching the tally and the notice.
+- `tests/audit-api.test.ts` § answers counted for the digest and the relay notice assertion (`surface: audit form (POST /api/score)`), `tests/audit-notice.test.ts`: the labels reaching the tally and the notice.
+- `tests/e2e/web-audit.e2e.ts`: the real browser's `POST /api/score` from the audit page, which the suite already waits for, carries the headers the rule reads. Playwright runs it in Chromium and WebKit on the deep check, so this is the check that a browser sends them.
 
 **Approach:**
 
@@ -302,6 +303,7 @@ U5 makes these edits to `content/privacy.md`.
 - A cached answer through the relay with browser headers adds one answer under `webapp`; the same without them adds one under `api`. Covers AE5.
 - An attach through the relay counts under the surface its own request carries.
 - A notice for a webapp run says `surface: webapp (POST /api/score)` and tags the subject `webapp`; an API run says `surface: API (POST /api/score)` and tags `API`.
+- In the e2e suite, the audit page's `POST /api/score` request, read with `request.allHeaders()`, carries an `origin` equal to the page's origin, and the rule applied to those headers gives `webapp`, in both browser projects.
 
 **Verification:** no `'form'` surface value remains in Worker code, and the answer and notice tests pass with the three labels.
 
@@ -329,7 +331,7 @@ U5 makes these edits to `content/privacy.md`.
 
 **Test scenarios:**
 
-- A saved fresh CLI run from `cargo install ripgrep` claims and stores one `audit` row under `ripgrep`, `cli`, `webapp`, `fresh`.
+- A saved fresh CLI run from `cargo install grex` claims and stores one `audit` row under `grex`, `cli`, `webapp`, `fresh`.
 - Two runs of the same target, surface and result add to one row with count 2.
 - A run past the cap still stores its row, and the claim still returns the day count including it. Covers AE3.
 - A run that ended `error: unreachable` stores `error:unreachable` under the target as the request named it.
@@ -354,6 +356,7 @@ U5 makes these edits to `content/privacy.md`.
 - `src/worker/telemetry/digest-email.ts` (new): the subject and body from a summary.
 - `src/worker/telemetry/audit-source.ts` (new): the KTD3 lookup.
 - `tests/views-digest.test.ts`, `tests/telemetry-audit-source.test.ts` (new).
+- `tests/helpers/view-tally-state.ts`: a namespace whose `agent-resource` instance fails while `tally` reads, for AE6; `unreachableTallyNamespace` fails both.
 
 **Approach:**
 
@@ -370,9 +373,9 @@ U5 makes these edits to `content/privacy.md`.
 
 - A day with audits, answers, views, walks and resource rows renders the summary block first, then the sections in R3 order, with exact expected text.
 - The subject carries the day and the four totals.
-- A CLI audit whose stored record names `cargo-binstall` and `ripgrep` links `https://crates.io/crates/ripgrep`. Covers AE1.
+- A CLI audit whose stored record names `cargo-binstall` and `grex` links `https://crates.io/crates/grex`. Covers AE1.
 - A branch target links its GitHub repository with no read. Covers AE2.
-- A curated tool links its registry `repo`.
+- A curated tool links its registry `repo`, ahead of a stored record that names an `install`: an audit row under `ripgrep` links `https://github.com/BurntSushi/ripgrep`.
 - A CLI audit whose record is missing, unreadable or without `install` prints no source link and the rest of the line.
 - A website audit links `https://<host>`; an errored one has no scorecard link. Covers AE4.
 - 150 claimed audits in a day are all listed, and the summary says 100 sent and 50 not emailed. Covers AE3.
@@ -400,7 +403,7 @@ U5 makes these edits to `content/privacy.md`.
 **Approach:**
 
 1. Build the result line from the KTD2 label, the target line with the kind folded in, and the optional score and declared-client lines.
-2. Resolve the site or source link through `src/worker/telemetry/audit-source.ts` before building the email; a failed lookup leaves the line out.
+2. Resolve the site or source link through `src/worker/telemetry/audit-source.ts` before building the email, on the send branch only (day count within the cap), so a capped run makes no read; a failed lookup leaves the line out.
 3. Format `finished` to whole seconds.
 
 Each of R16 to R20 is its own small change inside `auditEmail`, so a cut at review removes one change and its test.
@@ -475,3 +478,4 @@ Brett answered the four questions sent through agentnative-site-prime on 2026-12
 
 - 2026-12-14: plan written, with Brett's 2026-12-14 answers applied. `/plan-devex-review` is not run: the plan adds no command, flag, setup step or output that a developer or agent runs; the digest is an email the operator reads, and the `notify.views-digest` record only gains fields.
 - 2026-12-14: `/plan-eng-review` round 1 started on `e81bcec`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
+- 2026-12-14: `/plan-eng-review` round 1 ended: no P0 or P1 findings; 3 P2 and 5 P3. Fixes applied to the plan: the AE1, AE7 and U2/U3 fixture moved from the curated `ripgrep` to `grex`; R7 names the branch repository link; KTD3 states the curated-entry precedence; KTD2 names the `detail` encoding and one result-label renderer; KTD5 places a view `laneOf` rejects; U1 adds a Playwright check of the browser's headers; U3 adds the half-failing namespace helper; U4 reads the source only on the send branch; the release-day audit gap is noted.
