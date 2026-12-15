@@ -46,7 +46,7 @@ body:
 
         1. **Search first.** Run `gh search issues --repo brettdavies/agentnative-site "<keywords>"` to check for duplicates.
         2. **AI disclosure is required.** Fill the field above honestly.
-        3. **Site bugs only.** A wrong website audit result goes in the Web audit bug template. For `anc` CLI bugs or a CLI scorecard dispute, file on [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). For spec questions or principle edits, file on [brettdavies/agentnative](https://github.com/brettdavies/agentnative).
+        3. **Site bugs only.** A wrong website audit result goes in the Web audit bug template. For `anc` CLI bugs, a CLI scorecard dispute, or a grading finding, file on [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). The standard is frozen at 0.8.0 and takes no spec questions or principle edits.
         4. See [CONTRIBUTING.md](https://github.com/brettdavies/agentnative-site/blob/main/CONTRIBUTING.md) for full guidelines.
         </details>
     validations:
