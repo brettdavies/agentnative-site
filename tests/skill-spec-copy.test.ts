@@ -1,7 +1,6 @@
-// scripts/sync-spec.sh writes the vendored spec twice: once for the site build
-// (src/data/spec/) and once for the skill bundle (skill/agent-native-cli/spec/).
-// A hand edit to either copy, or a sync that updates only one, breaks the
-// byte equality the bundle's published digest depends on.
+// skill/agent-native-cli/spec/ is a committed copy of src/data/spec/. A hand
+// edit to only one side breaks the byte equality the bundle's published digest
+// depends on.
 
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -40,5 +39,10 @@ describe('vendored spec copies', () => {
     const reading = readFileSync(join(BUNDLE_SPEC, 'reading-the-spec.md'), 'utf8');
     expect(reading.startsWith('## Reading the spec\n')).toBe(true);
     expect(reading).not.toMatch(/\]\((?!https?:|#)/);
+  });
+
+  test('the reading guide links no spec-repo URL', () => {
+    const reading = readFileSync(join(BUNDLE_SPEC, 'reading-the-spec.md'), 'utf8');
+    expect(reading).not.toContain('github.com/brettdavies/agentnative/');
   });
 });
