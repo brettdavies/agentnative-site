@@ -98,14 +98,14 @@ hex string reaches its output. Token permission sets stay in [Credentials](#cred
 
 ```bash
 RF=~/.claude/skills/1password/scripts/read_field.sh
-CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Telemetry Lake Setup (agentnative-site)' credential)" \
+CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-telemetry-lake.sh <staging|production>
 ```
 
-The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment and a token that reads Pipelines, Logpush jobs, and the
-R2 catalog's maintenance configs; the setup token holds all three. It exits 0 when the files are written, 3 for a
-usage or prerequisite error, and 4 when Cloudflare refuses a read or a resource is missing, with a `reason:` and a
-`next:` line.
+The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment. The config export token refreshes all five files and stays
+after the setup token is revoked. The script exits 0 when the files are written, 3 for a usage or prerequisite error, and
+4 when Cloudflare refuses a read or a resource is missing; a refused read names its file and Cloudflare's code, with a
+`reason:` and a `next:` line.
 
 ## Field-selection audit
 
@@ -268,11 +268,16 @@ item name through the 1Password skill's scripts, never on a command line or in a
 | Sink, production | `CF Token - Telemetry Lake Sink Production (agentnative-site)` | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write | account (catalog write); bucket `anc-telemetry-lake` (item write) | none | the production sink's catalog token |
 | Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
 | Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
+| Config export | `CF Token - Cloudflare Config Export (agentnative-site)` | account: Pipelines Read, Workers Scripts Read, Workers R2 Data Catalog Read, Turnstile Sites Read, Logs Write; zone `anc.dev`: Zone Read, DNS Read, Zone Settings Read, Bot Management Read | account; zone `anc.dev` (zone permissions) | none | every config export refresh; it outlives the setup token |
 
 The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
 (`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
 catalogs' maintenance credentials only; each sink runs on its own sink token. A Logpush job's destination carries the
 Send token of its own environment, so the setup token never reaches a job.
+
+The config export token is read-only apart from Logs Write, which it holds because Cloudflare has no Logpush read
+permission and the job list needs it. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`)
+although the OpenAPI spec names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
 
 ### Sink token scope
 
