@@ -241,11 +241,45 @@ describe('views digest: what the email says', () => {
     expect(lines(sent[0]).filter((line) => line.startsWith('onetwothree: 1 ('))).toHaveLength(1);
   });
 
-  test('an audit row the closed sets do not read is left out of the count', async () => {
+  test('an answer row under the retired form label is left out of the count', async () => {
     const { env, sent, tally } = setup();
     await tally.addCachedAnswer('web', 'form' as never, YESTERDAY_NOON);
     await digest(env);
     expect(sent[0]?.subject).toContain(': 0 audits, 0 answers,');
+  });
+
+  test('cached, unsaved and incomplete audits are counted by result, and only a saved one is linked', async () => {
+    const { env, sent, tally, reads } = setup();
+    await claim(tally, { lane: 'cli', target: 'grex', result: 'cached' });
+    await claim(tally, { target: 'unsaved.example', result: 'unsaved' });
+    await claim(tally, { target: 'incomplete.example', result: 'incomplete' });
+    await claim(tally, { target: 'bounced.example', result: 'bounce:chain_no_resolve' });
+    await digest(env);
+    expect(lines(sent[0])).toContain(
+      'Audits: 4 (website 3: webapp 3, API 0, MCP 0; CLI 1: webapp 1, API 0, MCP 0); 1 saved, 1 unsaved, 1 incomplete, 1 failed',
+    );
+    expect(lines(sent[0])).toEqual(
+      expect.arrayContaining([
+        'grex: 1 (webapp, cached) https://anc.dev/score/grex source https://crates.io/crates/grex',
+        'unsaved.example: 1 (webapp, unsaved) site https://unsaved.example',
+        'incomplete.example: 1 (webapp, incomplete) site https://incomplete.example',
+        'bounced.example: 1 (webapp, bounce: chain_no_resolve) site https://bounced.example',
+      ]),
+    );
+    expect(reads).toEqual([GREX_KEY]);
+  });
+
+  test('one saved CLI target audited on two surfaces reads its record once', async () => {
+    const { env, sent, tally, reads } = setup();
+    await claim(tally, { lane: 'cli', target: 'grex' });
+    await claim(tally, { lane: 'cli', target: 'grex', surface: 'mcp' });
+    await digest(env);
+    const listed = lines(sent[0]).filter((line) => line.startsWith('grex: 1'));
+    expect(listed).toEqual([
+      'grex: 1 (webapp, fresh) https://anc.dev/score/grex source https://crates.io/crates/grex',
+      'grex: 1 (MCP, fresh) https://anc.dev/score/grex source https://crates.io/crates/grex',
+    ]);
+    expect(reads).toEqual([GREX_KEY]);
   });
 });
 
