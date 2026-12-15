@@ -21,7 +21,7 @@ body:
     id: description
     attributes:
       label: What happened?
-      description: "Describe the bug. Include the URL, browser, and what you expected."
+      description: "Describe the bug, or ask your question. For a bug, include the URL, browser, and what you expected. For the spec or the skill package, name the file and section."
       placeholder: |
         URL: https://anc.dev/p3
         Browser: Firefox 130
