@@ -18,10 +18,11 @@ require_env() {
   [ -n "$JQ" ] || die missing-jq 3 "neither jq nor jaq is installed" "brew install jq"
   command -v curl >/dev/null || die missing-curl 3 "curl is not installed" "brew install curl"
   [ -n "${CLOUDFLARE_API_TOKEN:-}" ] \
-    || die missing-token 3 "CLOUDFLARE_API_TOKEN is not set" \
-      "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials)"
+    || die missing-token 3 "CLOUDFLARE_API_TOKEN is empty or unset" \
+      "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials); an empty value means the 1Password read before this command failed"
   [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] \
-    || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" "export CLOUDFLARE_ACCOUNT_ID for this one command"
+    || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" \
+      "export CLOUDFLARE_ACCOUNT_ID for this one command; the dashboard's account overview shows it"
 }
 
 shown_path() { # the path without its query string or any identifier, for messages
@@ -48,6 +49,11 @@ cf_get() { # path under /client/v4, then the export file the read fills; prints 
       "check the token's permission groups in docs/runbooks/sitewide-analytics.md § Credentials"
   fi
   printf '%s' "$body"
+}
+
+shape() { # export file the response fills
+  die unexpected-shape 4 "the response for $1 lacks a field this export names" \
+    "compare the response with this script's projection of $1"
 }
 
 refuse_identifiers() { # the assembled output

@@ -223,17 +223,43 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(existsSync(r.outDir)).toBe(false);
   });
 
-  test('a Cloudflare error stops the export and prints no credential or account id', () => {
+  test.each([
+    ['streams', 'stream.json'],
+    ['sinks', 'sink.json'],
+    ['pipelines', 'pipeline.sql'],
+    ['jobs', 'logpush-job.json'],
+    ['catalog', 'catalog.json'],
+  ] as const)(
+    'a refused %s read stops the export with that one error and prints no credential or account id',
+    (key, file) => {
+      const fx = fixtures();
+      fx[key] = { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null };
+      const r = run({ fixtures: fx });
+      expect(r.status).toBe(4);
+      expect(r.stderr).toContain('api-error');
+      expect(r.stderr).toContain(file);
+      expect(r.stderr).toContain('code 10000');
+      expect(r.stderr).toContain('Authentication error');
+      expect(r.stderr).not.toContain('resource-not-found');
+      expect(r.stderr).not.toContain(TOKEN);
+      expect(r.stderr).not.toContain(ACCOUNT);
+      expect(existsSync(r.outDir)).toBe(false);
+    },
+  );
+
+  test('a stream without the schema the export names stops with a reason, not a raw jq error', () => {
     const fx = fixtures();
-    fx.streams = { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null };
+    const streams = fx.streams as { result: Array<Record<string, unknown>> };
+    const stream = streams.result[0];
+    if (!stream) throw new Error('fixture shape');
+    delete stream.schema;
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
-    expect(r.stderr).toContain('api-error');
+    expect(r.stderr).toContain('unexpected-shape');
     expect(r.stderr).toContain('stream.json');
-    expect(r.stderr).toContain('code 10000');
-    expect(r.stderr).toContain('Authentication error');
-    expect(r.stderr).not.toContain(TOKEN);
-    expect(r.stderr).not.toContain(ACCOUNT);
+    expect(r.stderr).toContain('next:');
+    expect(r.stderr).not.toContain('jq: error');
+    expect(existsSync(r.outDir)).toBe(false);
   });
 
   test.each([
