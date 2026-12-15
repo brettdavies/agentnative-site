@@ -447,7 +447,11 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   - one **lake writer** per environment: an Account API token scoped to that environment's catalog and bucket, used as
     the sink's catalog token and as the catalog's maintenance credential.
 
-  Object-level catalog grants need an Account API token; User API tokens cannot carry them. The sink docs ask for R2
+  A writer is minted through the API with one policy that pairs Workers R2 Data Catalog Write with Workers R2 Storage
+  Bucket Item Write on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`),
+  the form the Basin Catalog docs give for API-minted tokens. The API names no resource string for a Basin Catalog
+  Object, so the dashboard's object-level grant is not used. Each writer's isolation is proved live: it lists its own
+  catalog's namespaces and is refused the other's. The sink docs ask for R2
   Admin Read & Write, which spans every bucket, so U1 checks that the sink runs on the scoped writer, and a sink that
   needs an account-wide token is a stop (R7). The operator reads the canonical queries in the dashboard's Basin SQL
   editor, so no standing reader token exists. Governs R7, R15.
@@ -461,7 +465,7 @@ a name the operator picks, and the runbook's Credentials section records it per 
 | Step | What the operator does | Where in the dashboard | Permission groups and scope | Cost |
 | ---- | ---------------------- | ---------------------- | --------------------------- | ---- |
 | OP1 | Mint the setup token (KTD8), expiring in 30 days | Manage Account → Account API Tokens → Create Token → Custom token | Account: Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read on both lake buckets | None |
-| OP2 | Mint the two lake writers (staging, production), no expiry, after U1 step 1 enables the catalogs | Same page; resource scope **Specified Basin Catalog Objects** | Basin Catalog Object: Edit on the environment's catalog; Workers R2 Storage Bucket Item Write on the environment's bucket, added as a second policy in the same token (an object-level catalog grant carries no storage access) | None |
+| OP2 | Mint the two lake writers (staging, production), no expiry, after U1 step 1 enables the catalogs | Same page, or the token API with the same policy | Workers R2 Data Catalog Write and Workers R2 Storage Bucket Item Write in one policy on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`) | None |
 | OP3 | Run the Logpush wizard for staging, once the agent has paused export on both site scripts (U1 step 2) | Account → Logpush → Create a Logpush job → **Basin Pipelines** | Dashboard session | Logpush: 10M requests/month included, then $0.05/million. Transforms and Iceberg sink: 50 GB/month each included, then $0.04/GB and $0.06/GB |
 | OP4 | Run the wizard for production, once the agent has paused export on both site scripts (U2) | Same | Dashboard session | Same tiers; production's ~250,000 invocations/month use about 2.5% of the Logpush tier |
 | OP5 | Revoke any token the wizard minted, after the agent moves the sink to the lake writer, or on any stop once the job reads back `enabled: false` and any purge is recorded | Account API Tokens, or R2 → Manage API tokens, wherever the wizard created it | None | None |
@@ -870,3 +874,7 @@ served responses and Worker-path reads — built output and CLI object reads are
   archive line's `Exceptions` and `Logs` clause now bounds those records by what the export audit scans for (no client
   IP address or raw User-Agent string). Not applied: a test pinning the line's field list to KTD2's allowlist, since
   U2's live check against the job's `field_names` is the gate.
+- 2026-12-15: OP2's writer policy changed by the coordinating session: the API has no resource string for a Basin
+  Catalog Object, so each writer pairs Workers R2 Data Catalog Write with Workers R2 Storage Bucket Item Write on its
+  environment's bucket (KTD8 and the OP2 row). The isolation check (each writer lists its own catalog and is refused
+  the other's) is the proof, and the runbook's Credentials section records it.
