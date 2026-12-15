@@ -121,8 +121,9 @@ class and a link to its scorecard. `TELEMETRY_ENVIRONMENT` gates sending: only `
 | `tally_unavailable`   | the tally could not be read (`error` says why); production emails that it could not |
 
 `resources` is `ok` when the day's agent-resource counts were read and `unavailable` when they were not. An unavailable
-read still sends the email, with one line in the agent-resource section saying so, and leaves `agent_requests` out of
-the record. The tally's own read failing is `tally_unavailable`, as above.
+read still sends the email: the subject ends `agent requests unavailable` in place of the count, the summary line and
+the agent-resource section each say so, and `agent_requests` is left out of the record. The tally's own read failing is
+`tally_unavailable`, as above.
 
 An audit's source link comes from what is already stored, in this order: the site for a website audit; the repository
 for a branch target (`owner/repo@branch`); the curated entry's repository or homepage for a curated tool; and otherwise
