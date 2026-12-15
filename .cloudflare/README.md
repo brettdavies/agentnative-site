@@ -8,11 +8,6 @@ allowlist, the script filter, and the pipeline SQL in a diff instead of in the d
 identifiers, and the stream ingest host are not in the export: the script builds each file from named fields and refuses
 to write when an identifier-shaped string reaches the output.
 
-Refresh one environment after a change to its live resources:
-
-```bash
-CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... scripts/ops/export-telemetry-lake.sh <staging|production>
-```
-
-The token needs read access to Pipelines, Logs, and the R2 catalog. Its permission sets, and the steps that change the
-live resources, are in [`docs/runbooks/sitewide-analytics.md`](../docs/runbooks/sitewide-analytics.md).
+`scripts/ops/export-telemetry-lake.sh <staging|production>` refreshes one environment after a change to its live
+resources. The refresh command, the token it needs, and the steps that change the live resources are in
+[`docs/runbooks/sitewide-analytics.md`](../docs/runbooks/sitewide-analytics.md) § Config export.

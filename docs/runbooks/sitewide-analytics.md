@@ -102,8 +102,10 @@ CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Telemetry Lake Setup (agentnative-site
   scripts/ops/export-telemetry-lake.sh <staging|production>
 ```
 
-The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment. It exits 0 when the files are written, 3 for a usage or
-prerequisite error, and 4 when Cloudflare refuses a read or a resource is missing, with a `reason:` and a `next:` line.
+The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment and a token that reads Pipelines, Logpush jobs, and the
+R2 catalog's maintenance configs; the setup token holds all three. It exits 0 when the files are written, 3 for a
+usage or prerequisite error, and 4 when Cloudflare refuses a read or a resource is missing, with a `reason:` and a
+`next:` line.
 
 ## Field-selection audit
 
