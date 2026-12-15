@@ -69,6 +69,16 @@ describe('the support address (built dist/)', () => {
   test('the privacy page says what an MCP tool call stores', async () => {
     const privacy = await dist('privacy.md');
     expect(privacy).toContain('## What an MCP tool call stores');
-    expect(privacy).toContain('The line carries no IP address, no target and no tool result.');
+    expect(privacy.replace(/\s+/g, ' ')).toContain('The line carries no IP address, no target and no tool result.');
+  });
+
+  test('the privacy page says the rate-limit counters are keyed on the client address and expire within the KV window', async () => {
+    const privacy = (await dist('privacy.md')).replace(/\s+/g, ' ');
+    expect(privacy).toContain("hourly windows kept in Workers KV are keyed on the client's IP address");
+    expect(privacy).toContain('Each counter expires within two hours');
+    const limiter = await readFile(join(REPO_ROOT, 'src/worker/audit-web/limiter.ts'), 'utf8');
+    const ttl = Number(/const HOURLY_KV_TTL_SECONDS = (\d+);/.exec(limiter)?.[1]);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(2 * 3600);
   });
 });

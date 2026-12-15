@@ -20,10 +20,14 @@ Requests arriving close together may share a journey key so the site can see whi
 exists only within that window: it is not stored in a cookie, is derived from nothing persistent, and cannot be
 reconstructed after the window closes.
 
-## What is never stored
+## Client addresses and User-Agent strings
 
-No record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent string.
-Both are read in the moment to derive the fields above, then discarded.
+No telemetry record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent
+string. Both are read in the moment to derive the fields above, then discarded.
+
+The rate-limit counters are the one place an address is held. The platform's rate-limit bindings and the hourly windows
+kept in Workers KV are keyed on the client's IP address, so one caller's requests are counted together. Each counter
+expires within two hours, and the site uses it for nothing but enforcing its limits.
 
 ## How long records are kept
 
@@ -83,10 +87,11 @@ User-Agent string, or any identifier that links one visit to another.
 
 ## What an MCP tool call stores
 
-A tool that only reads, such as `get_scorecard` or `list_tools`, stores nothing from the call. A call that runs an
-audit, `score_cli` or `audit_website`, stores the target it names and the resulting scorecard, which is public at its
-URL. Every call also writes one request log line: the method, the tool called, the client's self-reported name and
-protocol version, the outcome and a coarse timing. The line carries no IP address, no target and no tool result.
+A tool that only reads, such as `get_scorecard` or `list_tools`, stores nothing from the call beyond its place in the
+rate-limit counters. A call that runs an audit, `score_cli` or `audit_website`, stores the target it names and the
+resulting scorecard, which is public at its URL. Every call also writes one request log line: the method, the tool
+called, the client's self-reported name and protocol version, the outcome and a coarse timing. The line carries no IP
+address, no target and no tool result.
 
 ## The performance beacon
 
