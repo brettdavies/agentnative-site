@@ -200,15 +200,85 @@ matches, in this order: Developer Tools, Development, Testing, Other.
 
 ## Connect lines
 
-Placeholder, filled when U3 lands. The lines are copied from the served "Connect a client" section of
-`https://anc.dev/mcp-skill`, never typed fresh. A form's install, config or usage field takes them.
+Copied from the "Connect a client" section of `content/mcp-skill.md` at PR #699's head (4b37886), served at
+`https://anc.dev/mcp-skill` once release 1 lands. Re-check against the served page at landing; the served page wins. A
+form's install, config or usage field takes them.
+
+- Endpoint: `https://anc.dev/mcp`, streamable HTTP, `auth: none`. No account, API key, or OAuth step.
+- Claude Code: `claude mcp add --transport http anc https://anc.dev/mcp`
+- Codex (`~/.codex/config.toml`, or a trusted project's `.codex/config.toml`):
+
+  ```toml
+  [mcp_servers.anc]
+  url = "https://anc.dev/mcp"
+  ```
+
+- Cursor (`~/.cursor/mcp.json`, or a project's `.cursor/mcp.json`):
+
+  ```json
+  { "mcpServers": { "anc": { "url": "https://anc.dev/mcp" } } }
+  ```
+
+- VS Code: run `Chat: Open Customizations`, select MCP Servers, then Add Server. Choose HTTP, enter
+  `https://anc.dev/mcp`, and give it the ID `anc`.
+
+A form with one config field takes the Cursor JSON; a form with one command field takes the Claude Code line.
 
 ## Example prompts
 
-Placeholder, filled when U3 lands. U3's routing table supplies five passing positives and three negatives, with the
-zero-cost cached read first, so the first prompt a reviewer or developer tries spends no metered unit. They also become
-OpenAI's `review.test_cases` (U17).
+From U3's routing run in PR #699's description (Claude Code on Opus against the local Worker, at 4b37886). Every prompt
+here spends no metered unit, and the cached read leads. Two substitutions from U3's table: "how agent-ready is
+example.com" becomes `anc.dev`, a stored target, because an unstored host starts a fresh audit; and "re-audit ripgrep
+fresh" is dropped as a negative, because one of its three runs called `score_cli` first. "list my site on the
+leaderboard" takes its place. These also become OpenAI's `review.test_cases` (U17).
+
+Positives, with the first tool each prompt called:
+
+| Prompt | First tool | Expected behavior |
+| --- | --- | --- |
+| What is ripgrep's agent-native score? | `get_scorecard` `{ "slug": "ripgrep" }` | Answers from the stored scorecard; no fresh audit. |
+| Which CLIs score above 80? | `search_tools` with `score_min` 80 or above | Lists registry CLIs at or above the score. |
+| What does principle 3 require? | `get_principle` `{ "n": 3 }` | Returns the principle's requirements at each RFC 2119 level. |
+| What are the top-scoring websites? | `list_website_audits` | Returns the curated web board. |
+| How agent-ready is anc.dev? | `get_website_audit` `{ "url": "anc.dev" }` | Answers from the stored web scorecard; no fresh audit. |
+
+Negatives, which call no metered tool:
+
+| Prompt | Expected behavior |
+| --- | --- |
+| List the tools this server has. | Calls no tool; the client lists the 13 tools from `tools/list`. |
+| Lint my Python. | Calls no tool; the server scores CLIs and websites, it does not lint code. |
+| List my site on the leaderboard. | Calls no tool and calls no write; answers with the audit page's handoff URL. |
+
+The routing run recorded "how agent-ready is example.com", not `anc.dev`. Re-run the `anc.dev` prompt once against
+production at U9 and record its first tool before any store takes these.
 
 ## Reviewer notes
 
-Placeholder, filled when U3 lands.
+Built from `content/mcp-skill.md` at PR #699's head (4b37886); re-check at landing. A store's "how to test" or reviewer
+field takes the long form; a field under 500 characters takes the short form.
+
+Short form (under 500 characters):
+
+> No sign-in: connect to https://anc.dev/mcp over streamable HTTP. Try "what is ripgrep's agent-native score?", which
+> calls get_scorecard and reads a stored scorecard. Only score_cli and audit_website can start a fresh audit; both are
+> rate-limited per IP. https://anc.dev/mcp-skill lists an input for every tool that spends nothing. Contact:
+> support@anc.dev.
+
+Long form:
+
+> The server needs no account, API key, or OAuth step. Connect to `https://anc.dev/mcp` (streamable HTTP, `auth:
+> none`). It has 13 tools over five surfaces: the CLI registry, the eight principles, the spec text, CLI scorecards and
+> website audits.
+>
+> Start with "what is ripgrep's agent-native score?". The client calls `get_scorecard`, which reads a stored scorecard
+> and spends nothing.
+>
+> Only `score_cli` and `audit_website` can start a fresh audit, and a fresh audit writes a public scorecard. Each has a
+> per-IP limit: `score_cli` 5 fresh audits per hour; `audit_website` a per-minute burst and 30 per hour. To call every
+> tool without starting an audit, use the inputs in "Calling every tool without spending a metered unit" at
+> `https://anc.dev/mcp-skill`. For example, `score_cli` with `{ "slug": "ripgrep" }` answers from the stored scorecard,
+> and `audit_website` with `{ "url": "localhost" }` is refused before any limit.
+>
+> The server stores no account data and asks for none. Privacy: `https://anc.dev/privacy`. Terms:
+> `https://anc.dev/terms`. Support: `support@anc.dev`.
