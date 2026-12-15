@@ -1,0 +1,1373 @@
+# Channel catalog for listing anc.dev's MCP server. Formats and the writer rule: README.md in this folder.
+snapshot_date: "2026-12-12"
+channels:
+  # Appendix A.1: channels to submit
+  - id: C01
+    name: "MCP Registry (registry.modelcontextprotocol.io)"
+    url: "https://registry.modelcontextprotocol.io"
+    tier: "0"
+    mechanism: cli
+    sign_in: "none"
+    captcha: "none"
+    needs: ["U9 gate", "apex TXT (KTD9)", "U7"]
+    cost: "free"
+    paid_options: null
+    unit: U10
+    review_window: "none; publish is immediate"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/versioning.mdx"
+    verified_on: "2026-12-12"
+    rule_quote: "Once published, the version string (and other metadata) cannot be changed"
+    repo_url_keyed: true
+  - id: C02
+    name: "GitHub MCP Registry (github.com/mcp, VS Code gallery)"
+    url: "https://github.com/mcp"
+    tier: "1"
+    mechanism: discussion
+    sign_in: "GitHub (gh)"
+    captcha: "none"
+    needs: ["U9 gate", "REG active and latest", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U13
+    review_window: "no SLA; new versions sync automatically after onboarding"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/github/github-mcp-server/discussions/1257"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: manual curation; once the registry entry is active and isLatest, comment in Discussion #1257 with registry name, version, remote URL and auth, repo, license, a 1-2 line description and the registry curl proof"
+    repo_url_keyed: true
+  - id: C03
+    name: "Claude Connectors Directory"
+    url: "https://claude.ai/directory/manage"
+    tier: "1"
+    mechanism: form
+    sign_in: "Brett, paid plan"
+    captcha: "unknown"
+    needs: ["U9 gate", "MAIL", "pages (terms, support, privacy)", "icon", "example prompts"]
+    cost: "free on his plan"
+    paid_options: null
+    unit: U17
+    review_window: "not published; (S) 20 days to about four months"
+    disposition: submit
+    reason: null
+    source_url: "https://claude.com/docs/connectors/building/submission"
+    verified_on: "2026-12-12"
+    rule_quote: "OAuth 2.0 if your tools act on a user's account, or no authentication for public data"
+    repo_url_keyed: false
+  - id: C04
+    name: "OpenAI plugins (ChatGPT, Codex)"
+    url: "https://platform.openai.com/plugins"
+    tier: "1"
+    mechanism: form
+    sign_in: "Brett; individual verification"
+    captcha: "unknown"
+    needs: ["U9 gate", "VID", "challenge file release"]
+    cost: "free"
+    paid_options: null
+    unit: U17
+    review_window: "not published; (S) one listing went live 22 days after submission"
+    disposition: submit
+    reason: null
+    source_url: "https://developers.openai.com/plugins/deploy/submission.md"
+    verified_on: "2026-12-12"
+    rule_quote: "To publish under your own name, complete individual verification. (auth guide: anything that exposes customer-specific data or write actions should authenticate users)"
+    repo_url_keyed: false
+  - id: C05
+    name: "xAI marketplace form (Grok Bot, Cursor, Grok)"
+    url: "https://grok.com/marketplace/submit-a-plugin"
+    tier: "1"
+    mechanism: form
+    sign_in: "Brett"
+    captcha: "unknown"
+    needs: ["U9 gate", "MAIL", "logo URL"]
+    cost: "free"
+    paid_options: null
+    unit: U17
+    review_window: "not published; (S) more than five weeks; every update is re-reviewed"
+    disposition: submit
+    reason: null
+    source_url: "https://grok.com/marketplace/submit-a-plugin"
+    verified_on: "2026-12-12"
+    rule_quote: "Submit a plugin or MCP server ... by your organization"
+    repo_url_keyed: false
+  - id: C06
+    name: "Docker MCP Catalog"
+    url: "https://github.com/docker/mcp-registry"
+    tier: "1"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR", "docs URL"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "Docker team reviews every PR; merge latency unknown; live about 24 h after approval"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/docker/mcp-registry/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "MIT or Apache 2 are great, GPL is not"
+    repo_url_keyed: false
+  - id: C07
+    name: "Raycast MCP Registry extension"
+    url: "https://github.com/raycast/extensions"
+    tier: "1"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "sampled PRs merged in 2 to 3 days"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/raycast/extensions/tree/main/extensions/model-context-protocol-registry"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: one entry in the maker's own entries list with remoteUrl, one CHANGELOG line with {PR_MERGE_DATE}, npm test in the extension; the README documents an authless 'no account or API key' server"
+    repo_url_keyed: false
+  - id: C21
+    name: "Glama connectors"
+    url: "https://glama.ai/mcp/connectors"
+    tier: "2"
+    mechanism: auto
+    sign_in: "Brett, Glama (claim only)"
+    captcha: "none seen"
+    needs: ["U9 gate", "REG", "_glama-claim TXT for the claim"]
+    cost: "free"
+    paid_options: "listing boosts, price varies"
+    unit: U13
+    review_window: "registry ingest checks at 1 h, 1 day, 3 days, 7 days after U10 (KTD7); observed minutes"
+    disposition: submit
+    reason: null
+    source_url: "https://glama.ai/mcp/faq"
+    verified_on: "2026-12-12"
+    rule_quote: "Glama syncs published Streamable HTTP endpoints on an hourly schedule, without manual review"
+    repo_url_keyed: true
+  - id: C22
+    name: "PulseMCP"
+    url: "https://www.pulsemcp.com"
+    tier: "2"
+    mechanism: auto
+    sign_in: "none"
+    captcha: "n/a"
+    needs: ["U9 gate", "REG"]
+    cost: "free"
+    paid_options: null
+    unit: U13
+    review_window: "read monthly until it reopens, within 90 days of U10 (KTD7)"
+    disposition: submit
+    reason: null
+    source_url: "https://www.pulsemcp.com/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "temporarily paused ... We will pick it up automatically once we are back ... Last updated: September 3, 2026"
+    repo_url_keyed: true
+  - id: C23
+    name: "API Tracker"
+    url: "https://apitracker.io"
+    tier: "2"
+    mechanism: auto
+    sign_in: "none"
+    captcha: "honeypot only"
+    needs: ["U9 gate", "REG"]
+    cost: "free"
+    paid_options: null
+    unit: U13
+    review_window: "registry ingest checks at 1 h, 1 day, 3 days, 7 days after U10; form fallback at apitracker.io/submit at 7 days (KTD7); every form request is reviewed, time not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://apitracker.io/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "Basic listings and factual updates are free ... No payment or backlink is required; every request is reviewed for accuracy. No GitHub account is needed."
+    repo_url_keyed: false
+  - id: C24
+    name: "mcp.directory"
+    url: "https://mcp.directory"
+    tier: "2"
+    mechanism: auto
+    sign_in: "none"
+    captcha: "none seen"
+    needs: ["U9 gate", "REG", "repo URL for the form fallback"]
+    cost: "free"
+    paid_options: null
+    unit: U13
+    review_window: "registry ingest checks at 1 h, 1 day, 3 days, 7 days after U10; form fallback at 7 days (KTD7); form states within 24 hours"
+    disposition: submit
+    reason: null
+    source_url: "https://mcp.directory/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "GitHub Repository URL (required); Short Description: One sentence, max 100 characters"
+    repo_url_keyed: true
+  - id: C25
+    name: "Eclipse AI Registry (ai.open-vsx.org)"
+    url: "https://ai.open-vsx.org"
+    tier: "2"
+    mechanism: auto
+    sign_in: "none"
+    captcha: "n/a"
+    needs: ["U9 gate", "REG"]
+    cost: "free"
+    paid_options: null
+    unit: U13
+    review_window: "registry ingest checks at 1 h, 1 day, 3 days, 7 days after U10 (KTD7)"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/modelcontextprotocol/registry/blob/main/docs/community-projects.md"
+    verified_on: "2026-12-12"
+    rule_quote: "downstream aggregator"
+    repo_url_keyed: false
+  - id: C26
+    name: "punkpeye/awesome-remote-mcp-servers"
+    url: "https://github.com/punkpeye/awesome-remote-mcp-servers"
+    tier: "2"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "STAR", "BACK", "Glama badge", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "merged the day opened, typically"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/punkpeye/awesome-remote-mcp-servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: not merged unless the PR author starred the repo, the server is a Glama connector with its score badge, the product's own website links to the Glama connector page and the PR body names that page, an initialize handshake passes in CI, the description is one sentence of at most 120 characters ending in a period, and the entry links the homepage; CI labels: fix the entry rather than the check"
+    repo_url_keyed: false
+  - id: C27
+    name: "mcp.so"
+    url: "https://mcp.so"
+    tier: "2"
+    mechanism: issue
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: "paid listing, no review, badge: $69 one time"
+    unit: U15
+    review_window: "about 17 days observed"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/chatmcp/mcpso/issues"
+    verified_on: "2026-12-12"
+    rule_quote: "Choose free review or publish immediately with Premium (form meta); free route: an issue titled 'Submit Remote MCP Server: <name> (<registry name>)'; maintainer close: It's now listed on MCP.so"
+    repo_url_keyed: false
+  - id: C28
+    name: "mcpservers.org"
+    url: "https://mcpservers.org"
+    tier: "2"
+    mechanism: form
+    sign_in: "none"
+    captcha: "none seen"
+    needs: ["U9 gate", "MAIL"]
+    cost: "free"
+    paid_options: "Premium review: $39 one time"
+    unit: U16
+    review_window: "Review within 2 weeks (free plan)"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpservers.org/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "Plan: Free, Review within 2 weeks (summary: a Premium plan at $39 reviews in 24 hours)"
+    repo_url_keyed: false
+  - id: C29
+    name: "AllMCPs"
+    url: "https://allmcps.com"
+    tier: "2"
+    mechanism: api
+    sign_in: "none"
+    captcha: "none on the API (llms.txt); auth.md lists Turnstile / anti-abuse for the same endpoint"
+    needs: ["U9 gate", "MAIL"]
+    cost: "free"
+    paid_options: "listing boosts, price varies"
+    unit: U14
+    review_window: "human review; time not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://allmcps.com/terms"
+    verified_on: "2026-12-12"
+    rule_quote: "A single submission made by an AI assistant acting on your behalf through our submission form, API, or MCP server is permitted, and you remain responsible for its accuracy."
+    repo_url_keyed: false
+  - id: C30
+    name: "TensorBlock MCP Index"
+    url: "https://github.com/TensorBlock/awesome-mcp-servers"
+    tier: "2"
+    mechanism: issue
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "merged the same day, observed"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/TensorBlock/awesome-mcp-servers/blob/main/.github/ISSUE_TEMPLATE/add-mcp-server.yml"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: issue form add-mcp-server.yml (server name, project URL, best category, what an agent can do, connection instructions, transport, auth, clients, license); a PR to a category file is the fastest path"
+    repo_url_keyed: false
+  - id: C31
+    name: "toolsdk-ai/toolsdk-mcp-registry"
+    url: "https://github.com/toolsdk-ai/toolsdk-mcp-registry"
+    tier: "2"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "STAR", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "typically within a week"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/toolsdk-ai/toolsdk-mcp-registry/blob/main/docs/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "useful unauthenticated subset may be listed without auth (summary: the submitting account stars the repo before the PR, and an agent does it only with the account owner's authorization)"
+    repo_url_keyed: true
+  - id: C32
+    name: "Launch MCP"
+    url: "https://launchmcp.co"
+    tier: "2"
+    mechanism: api
+    sign_in: "none; creates an account"
+    captcha: "none"
+    needs: ["U9 gate", "MAIL", "3 upvotes from others"]
+    cost: "free"
+    paid_options: "Instant Launch: $39"
+    unit: U14
+    review_window: "a person reviews, usually within about 48 hours"
+    disposition: submit
+    reason: null
+    source_url: "https://launchmcp.co/llms-developers.txt"
+    verified_on: "2026-12-12"
+    rule_quote: "A submission also creates the maker's Launch MCP account for contact_email. Free community path needs 3 upvotes."
+    repo_url_keyed: false
+  - id: C33
+    name: "Manufact catalog"
+    url: "https://manufact.com/mcp-catalog"
+    tier: "2"
+    mechanism: none
+    sign_in: "none"
+    captcha: "n/a"
+    needs: []
+    cost: "free; rescore needs a go"
+    paid_options: null
+    unit: U18
+    review_window: "already listed; read with GET only (U18)"
+    disposition: submit
+    reason: null
+    source_url: "https://manufact.com/mcp-catalog"
+    verified_on: "2026-11-14"
+    rule_quote: "summary: already listed, slug anc-dev, per the 2026-11 note; not re-verified on 2026-12-12"
+    repo_url_keyed: false
+  - id: C34
+    name: "mcpub.dev"
+    url: "https://mcpub.dev"
+    tier: "2"
+    mechanism: mcp
+    sign_in: "none"
+    captcha: "none"
+    needs: ["U9 gate", "/.well-known/mcp.json (301 to the SEP-1649 card)"]
+    cost: "free"
+    paid_options: null
+    unit: U14
+    review_window: "none; liveness checked by its own spider"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpub.dev"
+    verified_on: "2026-12-12"
+    rule_quote: "no gatekeepers, no GitHub, no review"
+    repo_url_keyed: false
+  - id: C35
+    name: "mcpHQ/awesome-mcp-servers"
+    url: "https://github.com/mcpHQ/awesome-mcp-servers"
+    tier: "2-tail"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "daily merges observed"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/mcpHQ/awesome-mcp-servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: PR editing data/servers.json with name, url, description, category, provider, repository, license, pricing, transport, auth; remote servers accepted (PR #1498); insert the entry mid-array, not at the end"
+    repo_url_keyed: true
+  - id: C36
+    name: "AIAnytime/Awesome-MCP-Servers"
+    url: "https://github.com/AIAnytime/Awesome-MCP-Servers"
+    tier: "2-tail"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "merges observed 2026-12-11"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/AIAnytime/Awesome-MCP-Servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: PR adding servers/<name>.json (name, url docs-or-repo, category, transport http, description, endpoint); the hosted endpoint is probed nightly with initialize, then tools/list when no auth (PR #1008)"
+    repo_url_keyed: false
+  - id: C37
+    name: "sylviangth/awesome-remote-mcp-servers"
+    url: "https://github.com/sylviangth/awesome-remote-mcp-servers"
+    tier: "2-tail"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "last merge 2026-11-23; 371 open"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/sylviangth/awesome-remote-mcp-servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: PR to README with name, Offers, Access; hosted or managed servers only; free and commercial both accepted"
+    repo_url_keyed: false
+  - id: C38
+    name: "MobinX/awesome-mcp-list"
+    url: "https://github.com/MobinX/awesome-mcp-list"
+    tier: "2-tail"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR", "public repo"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "merged through 2026-11-17; 25 open"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/MobinX/awesome-mcp-list/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "website-only or hosted endpoints without a public repo are closed"
+    repo_url_keyed: true
+  - id: C39
+    name: "tolkonepiu/best-of-mcp-servers"
+    url: "https://github.com/tolkonepiu/best-of-mcp-servers"
+    tier: "2-tail"
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "STAR", "APPR"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "merges observed 2026-12-12"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/tolkonepiu/best-of-mcp-servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: PR to projects.yaml with github_id, description, category; PR title 'Add project: <name>'; agents star the repo first; ranks by GitHub metrics"
+    repo_url_keyed: true
+  - id: C40
+    name: "stacklok/toolhive-catalog"
+    url: "https://github.com/stacklok/toolhive-catalog"
+    tier: "2-tail"
+    mechanism: issue
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR", "fit for a remote server read at submission"]
+    cost: "free"
+    paid_options: null
+    unit: U15
+    review_window: "issues closed 2026-12-11; 240 open"
+    disposition: submit
+    reason: null
+    source_url: "https://github.com/stacklok/toolhive-catalog/issues/new/choose"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: issue template 'Add an MCP server' with name, repo URL, description and an open-source license checklist; repo and permissive license required"
+    repo_url_keyed: true
+  - id: C41
+    name: "AgenticSkills"
+    url: "https://agenticskills.io"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "none"
+    captcha: "unknown"
+    needs: ["U9 gate", "MAIL"]
+    cost: "free"
+    paid_options: null
+    unit: U16
+    review_window: "triaged weekly"
+    disposition: submit
+    reason: null
+    source_url: "https://agenticskills.io/submit?type=mcp"
+    verified_on: "2026-12-12"
+    rule_quote: "not every submission is added"
+    repo_url_keyed: false
+  - id: C42
+    name: "MCP Market"
+    url: "https://mcpmarket.com"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "unknown"
+    captcha: "Vercel checkpoint"
+    needs: ["U9 gate", "SIGN if asked"]
+    cost: "free queue"
+    paid_options: "fast track; remote-server form (S): $69 (S)"
+    unit: U16
+    review_window: "(S) 4 to 6 weeks"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpmarket.com/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): GitHub repo form with a free review queue of 4 to 6 weeks per roundups; the page blocked automated fetch (Vercel checkpoint, HTTP 429)"
+    repo_url_keyed: true
+  - id: C43
+    name: "MCP Atlas"
+    url: "https://mcpatlas.dev"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "none"
+    captcha: "unknown"
+    needs: ["U9 gate", "MAIL"]
+    cost: "free"
+    paid_options: "paid upgrades exist; price not recorded"
+    unit: U16
+    review_window: "hand-reviewed; time not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpatlas.dev/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: form with name, repo URL, package, category (12), description, capabilities, email; hand-reviewed, free with paid upgrades"
+    repo_url_keyed: true
+  - id: C44
+    name: "AIBase"
+    url: "https://mcp.aibase.com"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "Brett"
+    captcha: "unknown"
+    needs: ["U9 gate", "logo upload of at most 500 KB"]
+    cost: "free"
+    paid_options: null
+    unit: U16
+    review_window: "not published"
+    disposition: submit
+    reason: null
+    source_url: "https://mcp.aibase.com/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: account (Google, email or phone), then name, type, URL, logo upload of at most 500 KB, service config JSON; remote only; free"
+    repo_url_keyed: false
+  - id: C45
+    name: "MCP Pub (mcp.pub)"
+    url: "https://mcp.pub"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "none"
+    captcha: "Turnstile or reCAPTCHA"
+    needs: ["U9 gate", "MAIL", "repo"]
+    cost: "free"
+    paid_options: null
+    unit: U16
+    review_window: "editorial; time not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://mcp.pub/submit/"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: form with GitHub URL, contact email, notes; repo required; editorial"
+    repo_url_keyed: true
+  - id: C46
+    name: "mcprepository.com"
+    url: "https://mcprepository.com"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "none"
+    captcha: "none"
+    needs: ["U9 gate", "repo"]
+    cost: "free"
+    paid_options: null
+    unit: U16
+    review_window: "not stated; footer reads 2025"
+    disposition: submit
+    reason: null
+    source_url: "https://mcprepository.com/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: one field, the GitHub repo URL; no sign-in, no CAPTCHA"
+    repo_url_keyed: true
+  - id: C47
+    name: "MCP Server Hub (mcpserver.dev)"
+    url: "https://mcpserver.dev"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "maybe"
+    captcha: "unknown"
+    needs: ["U9 gate"]
+    cost: "not stated; read before sending"
+    paid_options: null
+    unit: U16
+    review_window: "not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpserver.dev/mcp-hub"
+    verified_on: "2026-12-12"
+    rule_quote: "public MCP server repository or page"
+    repo_url_keyed: false
+  - id: C48
+    name: "awesome-mcp.com"
+    url: "https://awesome-mcp.com"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "Brett, GitHub OAuth (refused if it asks repo write)"
+    captcha: "unknown"
+    needs: ["U9 gate", "repo"]
+    cost: "free"
+    paid_options: null
+    unit: U16
+    review_window: "not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://awesome-mcp.com/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "Sign in with GitHub to submit"
+    repo_url_keyed: true
+  - id: C49
+    name: "MCP Server Space"
+    url: "https://mcpserver.space"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "Brett"
+    captcha: "unknown"
+    needs: ["U9 gate"]
+    cost: "unknown"
+    paid_options: null
+    unit: U16
+    review_window: "unknown"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpserver.space/submit/"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): Google or GitHub sign-in per a roundup; the page itself is a JS shell"
+    repo_url_keyed: false
+  - id: C50
+    name: "MCP Store"
+    url: "https://mcpstore.co"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "Brett"
+    captcha: "unknown"
+    needs: ["U9 gate"]
+    cost: "unknown"
+    paid_options: null
+    unit: U16
+    review_window: "unknown"
+    disposition: submit
+    reason: null
+    source_url: "https://mcpstore.co"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): GitHub or Google sign-in; scope unverified"
+    repo_url_keyed: false
+  - id: C51
+    name: "Prowl"
+    url: "https://prowlrank.com"
+    tier: "2-tail"
+    mechanism: form
+    sign_in: "Brett"
+    captcha: "proof of work"
+    needs: ["U9 gate", "vendor account, then domain claim through POST /claim and /claim/verify"]
+    cost: "free listing"
+    paid_options: "paid benchmarks; price not recorded"
+    unit: U16
+    review_window: "not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://prowlrank.com/llms.txt"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: vendor account (email, password, proof of work), then POST /claim and /claim/verify by domain; anc.dev not indexed (by-domain lookup 404)"
+    repo_url_keyed: false
+  # Appendix A.2: skipped, deferred, and covered by the registry
+  - id: C08
+    name: "Google Connected Apps"
+    url: "https://developers.google.com/connected-apps"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "none of its nine categories fits a developer tool, a category is permanent, and its MCP ceiling is 2025-11-25"
+    source_url: "https://developers.google.com/connected-apps"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: categories are music, content creation, grocery, real estate, local services, events, productivity, business/CRM, small-business finance; category cannot be changed after creation"
+    repo_url_keyed: false
+  - id: C09
+    name: "Meta Muse"
+    url: "https://muse.ai/platform"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: U17
+    review_window: null
+    disposition: skip
+    reason: "organization verification (S) and the value rule below; U17 reads the live form once to confirm"
+    source_url: "https://platform.muse.ai/docs"
+    verified_on: "2026-12-12"
+    rule_quote: "a wrapper around public pages or a list of links alone is not enough"
+    repo_url_keyed: false
+  - id: C10
+    name: "Microsoft 365 Copilot, Copilot Studio"
+    url: "https://learn.microsoft.com/en-us/mcp-servers/mcp-certification"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "Partner Center business verification; no-auth is not an approved method"
+    source_url: "https://learn.microsoft.com/en-us/mcp-servers/mcp-certification"
+    verified_on: "2026-12-12"
+    rule_quote: "Support an approved authentication method"
+    repo_url_keyed: false
+  - id: C11
+    name: "Cursor Marketplace, direct publish"
+    url: "https://cursor.com/marketplace/publish"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package and business legitimacy; Cursor is reached through C05"
+    source_url: "https://cursor.com/marketplace-publisher-terms"
+    verified_on: "2026-12-12"
+    rule_quote: "verify Publisher's identity and business legitimacy"
+    repo_url_keyed: true
+  - id: C12
+    name: "Claude plugin directory"
+    url: "https://claude.ai/directory/manage"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package"
+    source_url: "https://claude.com/docs/plugins/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: submit from a GitHub repo that is public to go live; the portal checks the connected GitHub account can push; a person reviews a new plugin before it goes live"
+    repo_url_keyed: true
+  - id: C13
+    name: "xai-org/plugin-marketplace"
+    url: "https://github.com/xai-org/plugin-marketplace"
+    tier: null
+    mechanism: pr
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package; a branded plugin from a personal account will be questioned"
+    source_url: "https://github.com/xai-org/plugin-marketplace/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "will be questioned"
+    repo_url_keyed: true
+  - id: C14
+    name: "Gemini CLI extension gallery"
+    url: "https://geminicli.com/docs/extensions/releasing/"
+    tier: null
+    mechanism: auto
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "needs gemini-extension.json at a repo root plus a repo topic"
+    source_url: "https://geminicli.com/docs/extensions/releasing/"
+    verified_on: "2026-12-12"
+    rule_quote: "You don't need to submit an issue or email us."
+    repo_url_keyed: true
+  - id: C15
+    name: "Perplexity, Mistral"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "no public listing; users add a custom connector by URL"
+    source_url: "their connector docs (Perplexity help center, docs.mistral.ai MCP connectors)"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: Perplexity has no listing form, only self-serve custom remote connectors; Mistral's directory is a curated collection with custom connectors by URL"
+    repo_url_keyed: false
+  - id: C16
+    name: "Zed, Goose"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: covered
+    reason: "covered by C01: closed to new listings"
+    source_url: "https://zed.dev/docs/ai/mcp; aaif-goose/goose AGENTS.md"
+    verified_on: "2026-12-12"
+    rule_quote: "Do not add new third-party servers ... these contributions are no longer accepted. (Goose AGENTS.md)"
+    repo_url_keyed: false
+  - id: C17
+    name: "Windsurf (Devin Desktop), LM Studio"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "no submission path found"
+    source_url: "vendor docs (S)"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): Windsurf has a built-in MCP marketplace with no documented third-party submission; LM Studio has no directory, only a deeplink"
+    repo_url_keyed: false
+  - id: C18
+    name: "AWS Marketplace, Kiro, Postman"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "seller or partner programs, or vendor-curated catalogs"
+    source_url: "vendor docs (learning.postman.com, Kiro docs, AWS Marketplace)"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: Postman's MCP Catalog is 'curated' and lists verified publisher teams; AWS needs Partner Central seller registration (S); Kiro has no self-serve path"
+    repo_url_keyed: false
+  - id: C19
+    name: "Smithery"
+    url: "https://smithery.ai"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "submissions and accounts closed 2026-10-31; /new answers 404; Arcade issues unanswered"
+    source_url: "https://smithery.ai/future"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: proxy, API, accounts and CLI stopped 2026-10-31; a curated public registry with no way to add a server; smithery.ai/new answers 308 then 404"
+    repo_url_keyed: false
+  - id: C20
+    name: "Cline MCP Marketplace"
+    url: "https://github.com/cline/mcp-marketplace"
+    tier: null
+    mechanism: issue
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "repo last pushed 2025-06-24, backlog unattended"
+    source_url: "https://github.com/cline/mcp-marketplace"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: README promises a couple of days; code last pushed 2025-06-24, 4,274 issues open, a remote streamable-HTTP no-key submission (#4391) closed as a duplicate"
+    repo_url_keyed: false
+  - id: C52
+    name: "MCP Server Hub (mcpserverhub.com)"
+    url: "https://mcpserverhub.com"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "no readable form"
+    source_url: "its submit page"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: the submit page has no readable form in static HTML"
+    repo_url_keyed: false
+  - id: C53
+    name: "MCP Bundles"
+    url: "https://www.mcpbundles.com"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "a hosted-bundle product, not a server directory"
+    source_url: "https://www.mcpbundles.com"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: sign-up, then publish; hosted-bundle model"
+    repo_url_keyed: false
+  - id: C54
+    name: "The Clean Site"
+    url: "https://thecleansite.com"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "a product directory of pricing and support facts, not an MCP directory"
+    source_url: "https://thecleansite.com/submit/"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: lists products with pricing, security and support facts; not an installable registry"
+    repo_url_keyed: false
+  - id: C55
+    name: "HOL Plugins"
+    url: "https://hol.org/plugins"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "deferred with the plugin channels"
+    source_url: "https://hol.org/plugins"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: free registry account; plugin and registry oriented"
+    repo_url_keyed: false
+  - id: C56
+    name: "ClaudePluginHub"
+    url: "https://www.claudepluginhub.com"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package"
+    source_url: "https://www.claudepluginhub.com"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: GitHub sign-in and a public plugin repo URL; plugin only"
+    repo_url_keyed: true
+  - id: C57
+    name: "github/awesome-copilot"
+    url: "https://github.com/github/awesome-copilot"
+    tier: null
+    mechanism: issue
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package with root plugin.json and mcp.json"
+    source_url: "https://github.com/github/awesome-copilot/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: issue form 'external plugin' for a GitHub-only plugin repo with root plugin.json and mcp.json, a pinned tag and 40-character SHA, version, license, keywords"
+    repo_url_keyed: true
+  - id: C58
+    name: "grok-build.directory"
+    url: "https://grok-build.directory"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "reads a repo's .mcp.json, which this repo lacks"
+    source_url: "https://github.com/cursor/community-plugins"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: sign in with X, GitHub or Google, paste a GitHub repo URL; auto-detects .mcp.json"
+    repo_url_keyed: true
+  - id: C59
+    name: "hesreallyhim/awesome-claude-code"
+    url: "https://github.com/hesreallyhim/awesome-claude-code"
+    tier: null
+    mechanism: issue
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "plugin package"
+    source_url: "https://github.com/hesreallyhim/awesome-claude-code/issues/new/choose"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: its issue form takes a plugin package"
+    repo_url_keyed: true
+  - id: C60
+    name: "jaw9c/awesome-remote-mcp-servers"
+    url: "https://github.com/jaw9c/awesome-remote-mcp-servers"
+    tier: null
+    mechanism: pr
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "OAuth 2.0 is mandatory; a no-auth server fails the stated criteria"
+    source_url: "https://github.com/jaw9c/awesome-remote-mcp-servers/blob/main/CONTRIBUTING.md"
+    verified_on: "2026-12-12"
+    rule_quote: "Authentication: Must be OAuth 2.0, following the MCP spec"
+    repo_url_keyed: false
+  - id: C61
+    name: "punkpeye/awesome-mcp-servers"
+    url: "https://github.com/punkpeye/awesome-mcp-servers"
+    tier: null
+    mechanism: pr
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "installable servers only; remote servers go to C26"
+    source_url: "https://github.com/punkpeye/awesome-mcp-servers"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: servers with a public GitHub repo that you install and run yourself; remote-only servers go to the remote list"
+    repo_url_keyed: false
+  - id: C62
+    name: "wong2/awesome-mcp-servers"
+    url: "https://github.com/wong2/awesome-mcp-servers"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "takes no PRs; points at C28"
+    source_url: "https://github.com/wong2/awesome-mcp-servers"
+    verified_on: "2026-12-12"
+    rule_quote: "We do not accept PRs. Please submit your MCP on the website"
+    repo_url_keyed: false
+  - id: C63
+    name: "appcypher/awesome-mcp-servers"
+    url: "https://github.com/appcypher/awesome-mcp-servers"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "archived 2026-05-06"
+    source_url: "https://github.com/appcypher/awesome-mcp-servers"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: repository archived 2026-05-06"
+    repo_url_keyed: false
+  - id: C64
+    name: "modelcontextprotocol/servers"
+    url: "https://github.com/modelcontextprotocol/servers"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "reference servers only; points at C01"
+    source_url: "https://github.com/modelcontextprotocol/servers"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: the README sends every server to the registry; the repo holds reference servers only"
+    repo_url_keyed: false
+  - id: C65
+    name: "LobeHub"
+    url: "https://lobehub.com"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "publishing needs a GitHub grant reported as write on all repos (R9)"
+    source_url: "Linkly roundup (S)"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): the only publish and claim path is a GitHub OAuth grant with read and write on all public and private repos plus gists, workflows and org management"
+    repo_url_keyed: false
+  - id: C66
+    name: "OpenTools"
+    url: "https://opentools.ai"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: "paid subscription"
+    paid_options: "listing only through a subscription"
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "paid subscription only"
+    source_url: "https://opentools.ai/friends/launch-mcp"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: paid annual subscription only, sign-in required"
+    repo_url_keyed: false
+  - id: C67
+    name: "Claude Market"
+    url: "https://www.claudemarket.ai"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: "$29"
+    paid_options: "listing only through payment: $29"
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "$29 listing only"
+    source_url: "https://www.claudemarket.ai/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: one-time $29 listing"
+    repo_url_keyed: false
+  - id: C68
+    name: "AIMCP (aimcp.info)"
+    url: "https://www.aimcp.info"
+    tier: null
+    mechanism: form
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: "$9.90"
+    paid_options: "listing only through payment: $9.90"
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "$9.90 listing plus sign-in"
+    source_url: "https://www.aimcp.info/en/submit"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: US$9.90 one-time, plus sign-in"
+    repo_url_keyed: false
+  - id: C69
+    name: "mcp-get"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "npm and PyPI packages only"
+    source_url: "its README"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: npm and PyPI packages only"
+    repo_url_keyed: false
+  - id: C70
+    name: "mcphub.io, claudedirectory.org, mcpserverspot.com"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "deployments disabled (HTTP 402)"
+    source_url: "live fetch"
+    verified_on: "2026-12-12"
+    rule_quote: "Payment required / DEPLOYMENT_DISABLED"
+    repo_url_keyed: false
+  - id: C71
+    name: "mcp-servers-hub.net, mcpindex.net"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "TLS failure or no response"
+    source_url: "live fetch"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: mcp-servers-hub.net's TLS certificate does not verify; mcpindex.net does not respond"
+    repo_url_keyed: false
+  - id: C72
+    name: "mcpserverfinder.com"
+    url: "https://mcpserverfinder.com"
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "submit link answers 404"
+    source_url: "live fetch"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: submit link answers 404"
+    repo_url_keyed: false
+  - id: C73
+    name: "mcpservers.io, mcpservers.com"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "no submit route"
+    source_url: "live fetch"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: no submit route found"
+    repo_url_keyed: false
+  - id: C74
+    name: "Stork.AI"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "its MCP submit flow no longer exists"
+    source_url: "live fetch"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: the site fronts a video product; the MCP Test Lab submit flow was not found"
+    repo_url_keyed: false
+  - id: C75
+    name: "Composio, Pipedream, Apify"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: skip
+    reason: "they publish their own integrations only"
+    source_url: "their docs"
+    verified_on: "2026-12-12"
+    rule_quote: "summary: each publishes its own integrations; no third-party remote-server listing"
+    repo_url_keyed: false
+  - id: C76
+    name: "Kilo, Kimi, Langdock, HubSpot, Canva, Figma, Vercel Connect marketplaces"
+    url: null
+    tier: null
+    mechanism: none
+    sign_in: null
+    captcha: null
+    needs: []
+    cost: null
+    paid_options: null
+    unit: U16
+    review_window: null
+    disposition: deferred
+    reason: "not yet read: named in roundups as client marketplaces with no submission path found; U16 reads each once"
+    source_url: "roundups (S)"
+    verified_on: "2026-12-12"
+    rule_quote: "summary (S): vendor or client marketplaces named in roundups; no submission path found"
+    repo_url_keyed: false
