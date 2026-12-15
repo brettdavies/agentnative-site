@@ -46,10 +46,11 @@ JQ="$(command -v jq || command -v jaq || true)"
 [ -n "$JQ" ] || die missing-jq 3 "neither jq nor jaq is installed" "brew install jq"
 command -v curl >/dev/null || die missing-curl 3 "curl is not installed" "brew install curl"
 [ -n "${CLOUDFLARE_API_TOKEN:-}" ] \
-  || die missing-token 3 "CLOUDFLARE_API_TOKEN is not set" \
-    "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials)"
+  || die missing-token 3 "CLOUDFLARE_API_TOKEN is empty or unset" \
+    "export it for this one command from the config export token (docs/runbooks/sitewide-analytics.md § Credentials); an empty value means the 1Password read before this command failed"
 [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] \
-  || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" "export CLOUDFLARE_ACCOUNT_ID for this one command"
+  || die missing-account-id 3 "CLOUDFLARE_ACCOUNT_ID is not set" \
+    "export CLOUDFLARE_ACCOUNT_ID for this one command; the dashboard's account overview shows it"
 
 STREAM="anc_telemetry_${ENVIRONMENT}_stream"
 SINK="anc_telemetry_${ENVIRONMENT}_sink"
@@ -77,6 +78,11 @@ api() { # path under /accounts/<id>, then the export file the read fills
   printf '%s' "$body"
 }
 
+shape() { # export file the response fills
+  die unexpected-shape 4 "the response for $1 lacks a field this export names" \
+    "compare the response with this script's projection of $1"
+}
+
 pick() { # list_json name label -> the one result whose name matches
   local one
   # shellcheck disable=SC2016  # $n is a jq variable
@@ -90,17 +96,21 @@ pick() { # list_json name label -> the one result whose name matches
   printf '%s' "$one" | "$JQ" '.[0]'
 }
 
-stream="$(pick "$(api /pipelines/v1/streams stream.json)" "$STREAM" stream)"
-sink="$(pick "$(api /pipelines/v1/sinks sink.json)" "$SINK" sink)"
-pipeline="$(pick "$(api /pipelines/v1/pipelines pipeline.sql)" "$PIPELINE" pipeline)"
-job="$(pick "$(api /logpush/jobs logpush-job.json)" "$JOB" "Logpush job")"
+streams="$(api /pipelines/v1/streams stream.json)"
+sinks="$(api /pipelines/v1/sinks sink.json)"
+pipelines="$(api /pipelines/v1/pipelines pipeline.sql)"
+jobs="$(api /logpush/jobs logpush-job.json)"
+stream="$(pick "$streams" "$STREAM" stream)"
+sink="$(pick "$sinks" "$SINK" sink)"
+pipeline="$(pick "$pipelines" "$PIPELINE" pipeline)"
+job="$(pick "$jobs" "$JOB" "Logpush job")"
 catalog="$(api "/r2-catalog/$BUCKET/maintenance-configs" catalog.json)"
 
 [ "$(printf '%s' "$job" | "$JQ" -r '.dataset')" = workers_trace_events ] \
   || die unexpected-dataset 4 "the Logpush job $JOB reads a dataset other than workers_trace_events" \
     "inspect the job in the dashboard before exporting"
 
-unknown_options="$(printf '%s' "$job" | "$JQ" -r '[.output_options | keys[] | select(. != "field_names" and . != "timestamp_format")] | join(", ")')"
+unknown_options="$(printf '%s' "$job" | "$JQ" -r '[.output_options | keys[] | select(. != "field_names" and . != "timestamp_format")] | join(", ")' 2>/dev/null)" || shape logpush-job.json
 [ -z "$unknown_options" ] \
   || die unexpected-output-option 4 "the job carries output_options keys the export does not name: $unknown_options" \
     "review them, then add them to this script's job projection"
@@ -112,7 +122,7 @@ stream_json="$(printf '%s' "$stream" | "$JQ" '{
   worker_binding: {enabled: .worker_binding.enabled},
   schema: {fields: [.schema.fields[] | {name, type, required}
     + (if .items then {items: {type: .items.type, required: .items.required}} else {} end)]}
-}')"
+}' 2>/dev/null)" || shape stream.json
 
 sink_json="$(printf '%s' "$sink" | "$JQ" '{
   name,
@@ -127,9 +137,9 @@ sink_json="$(printf '%s' "$sink" | "$JQ" '{
       interval_seconds: .config.rolling_policy.interval_seconds
     }
   }
-}')"
+}' 2>/dev/null)" || shape sink.json
 
-pipeline_sql="$(printf '%s' "$pipeline" | "$JQ" -r '.sql')"
+pipeline_sql="$(printf '%s' "$pipeline" | "$JQ" -er '.sql | strings' 2>/dev/null)" || shape pipeline.sql
 
 job_json="$(printf '%s' "$job" | "$JQ" '
   def placeholder:
@@ -155,7 +165,7 @@ job_json="$(printf '%s' "$job" | "$JQ" '
       + ([.destination_conf | sub("^[^?]*\\??"; "") | split("&")[] | select(length > 0) | split("=")[0]]
          | sort | map(. + "=" + (. | placeholder)) | join("&"))
     )
-  }')"
+  }' 2>/dev/null)" || shape logpush-job.json
 
 # shellcheck disable=SC2016  # $b is a jq variable
 catalog_json="$(printf '%s' "$catalog" | "$JQ" --arg b "$BUCKET" '.result | {
@@ -173,7 +183,7 @@ catalog_json="$(printf '%s' "$catalog" | "$JQ" --arg b "$BUCKET" '.result | {
       max_snapshot_age: .maintenance_config.snapshot_expiration.max_snapshot_age
     }
   }
-}')"
+}' 2>/dev/null)" || shape catalog.json
 
 everything="$stream_json$sink_json$pipeline_sql$job_json$catalog_json"
 if grep -Eq '[0-9a-fA-F]{32}' <<<"$everything"; then

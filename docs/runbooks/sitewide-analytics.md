@@ -102,10 +102,11 @@ CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-
   scripts/ops/export-telemetry-lake.sh <staging|production>
 ```
 
-The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment. The config export token refreshes all five files and stays
-after the setup token is revoked. The script exits 0 when the files are written, 3 for a usage or prerequisite error, and
-4 when Cloudflare refuses a read or a resource is missing; a refused read names its file and Cloudflare's code, with a
-`reason:` and a `next:` line.
+The script needs `CLOUDFLARE_ACCOUNT_ID` in the environment; the dashboard's account overview shows it. The config
+export token refreshes all five files and stays after the setup token is revoked. The script exits 0 when the files are
+written, 3 for a usage or prerequisite error, and 4 when Cloudflare refuses a read, a response lacks a field the export
+names, or a resource is missing. An error prints `<script>: <reason>: <message>` and a `next:` line on stderr, and a
+refused read names its file and Cloudflare's code.
 
 ## Field-selection audit
 
