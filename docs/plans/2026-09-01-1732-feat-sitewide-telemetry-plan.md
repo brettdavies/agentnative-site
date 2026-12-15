@@ -388,8 +388,9 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   - the Logpush job's `output_options.field_names`, with the job's top-level `filter` (an escaped JSON string with a
     `where` key, not part of `output_options`) of `ScriptName` `eq` the environment's script name, so nothing else
     leaves the edge. The match is exact: `agentnative-site` is a prefix of `agentnative-site-staging`;
-  - the pipeline SQL, entered in the wizard's Custom SQL step, which selects only those columns where `ScriptName`
-    equals that name, so the lake holds no other field even if the job's options are wrong.
+  - the pipeline SQL, entered in the wizard's Custom SQL step or created through the API, which selects only those
+    columns where `ScriptName` equals that name, with every column double-quoted because Pipelines SQL folds an unquoted
+    identifier to lower case, so the lake holds no other field even if the job's options are wrong.
 
   The wizard has no field or filter step (Dataset, Destination, Transform, Review), and `workers_trace_events` is
   account-scoped, so until the PUT lands the new job carries every field, `Event` included, from every script with
@@ -399,8 +400,9 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   inspecting it would mean exporting it; the live layer's invocation envelope carries the client address and User-Agent
   (runbook § Platform keys that carry the client address), so U1's audit does not clear it. Adding `Event` after a later
   audit clears it needs a new sink and table, because only a sink's credentials and rolling policy, and nothing in the
-  pipeline SQL, can change after creation. Job updates replace the options object wholesale, so the runbook records the
-  full object verbatim, with any credential-bearing value replaced by the name of its 1Password item. Governs R5.
+  pipeline SQL, can change after creation. Job updates replace the options object wholesale, so the committed config
+  export (`.cloudflare/telemetry-lake/<environment>/logpush-job.json`) holds the full object, with the
+  credential-bearing destination value replaced by a placeholder. Governs R5.
 
 - KTD3. **Pipeline SQL lifts no field; queries reach console records through a bounded index join.** The pipeline
   projects and filters (KTD2) but never unnests or lifts fields out of `Logs[]`: a lifted schema needs a pipeline edit
@@ -447,7 +449,11 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   - one **lake writer** per environment: an Account API token scoped to that environment's catalog and bucket, used as
     the sink's catalog token and as the catalog's maintenance credential.
 
-  Object-level catalog grants need an Account API token; User API tokens cannot carry them. The sink docs ask for R2
+  A writer is minted through the API with one policy that pairs Workers R2 Data Catalog Write with Workers R2 Storage
+  Bucket Item Write on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`),
+  the form the Basin Catalog docs give for API-minted tokens. The API names no resource string for a Basin Catalog
+  Object, so the dashboard's object-level grant is not used. Each writer's isolation is proved live: it lists its own
+  catalog's namespaces and is refused the other's. The sink docs ask for R2
   Admin Read & Write, which spans every bucket, so U1 checks that the sink runs on the scoped writer, and a sink that
   needs an account-wide token is a stop (R7). The operator reads the canonical queries in the dashboard's Basin SQL
   editor, so no standing reader token exists. Governs R7, R15.
@@ -461,10 +467,10 @@ a name the operator picks, and the runbook's Credentials section records it per 
 | Step | What the operator does | Where in the dashboard | Permission groups and scope | Cost |
 | ---- | ---------------------- | ---------------------- | --------------------------- | ---- |
 | OP1 | Mint the setup token (KTD8), expiring in 30 days | Manage Account → Account API Tokens → Create Token → Custom token | Account: Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read on both lake buckets | None |
-| OP2 | Mint the two lake writers (staging, production), no expiry, after U1 step 1 enables the catalogs | Same page; resource scope **Specified Basin Catalog Objects** | Basin Catalog Object: Edit on the environment's catalog; Workers R2 Storage Bucket Item Write on the environment's bucket, added as a second policy in the same token (an object-level catalog grant carries no storage access) | None |
+| OP2 | Mint the two lake writers (staging, production), which become the catalogs' maintenance credentials, and the two sink tokens, no expiry, after U1 step 1 enables the catalogs | Same page, or the token API with the same policy | Workers R2 Data Catalog Write and Workers R2 Storage Bucket Item Write in one policy on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`) for a writer; Workers R2 Data Catalog Write at account scope and Workers R2 Storage Bucket Item Write on the environment's bucket resource for a sink token, because the sink refuses a catalog group scoped to a bucket resource | None |
 | OP3 | Run the Logpush wizard for staging, once the agent has paused export on both site scripts (U1 step 2) | Account → Logpush → Create a Logpush job → **Basin Pipelines** | Dashboard session | Logpush: 10M requests/month included, then $0.05/million. Transforms and Iceberg sink: 50 GB/month each included, then $0.04/GB and $0.06/GB |
-| OP4 | Run the wizard for production, once the agent has paused export on both site scripts (U2) | Same | Dashboard session | Same tiers; production's ~250,000 invocations/month use about 2.5% of the Logpush tier |
-| OP5 | Revoke any token the wizard minted, after the agent moves the sink to the lake writer, or on any stop once the job reads back `enabled: false` and any purge is recorded | Account API Tokens, or R2 → Manage API tokens, wherever the wizard created it | None | None |
+| OP4 | Build production through the API instead of the wizard, with the Logpush job created `enabled: false`, so no wizard runs and no script pauses (U2; Brett, 2026-12-15) | Account API Tokens for the production sink token and the Pipelines Send token | Pipelines Send at account scope, and the sink token of OP2 | Same tiers; production's ~250,000 invocations/month use about 2.5% of the Logpush tier |
+| OP5 | Revoke any token the wizard minted, after the agent moves the sink to its sink token and the job's destination carries the environment's Pipelines Send token, or on any stop once the job reads back `enabled: false` and any purge is recorded | Account API Tokens, or R2 → Manage API tokens, wherever the wizard created it | None | None |
 | OP6 | Revoke the setup token once U2's production export audit is recorded (clean, or its purge recorded) and every canonical query has run against production: the audit, the queries, and a purge's job disable and pipeline and sink deletion all run on it | Account API Tokens | None | None |
 | OP7 | Optional: save the canonical queries in the Basin SQL editor | Basin Catalog → the production catalog → SQL editor | Dashboard session | 10 GB scanned/month included, then $0.0025/GB; 10 MB minimum per query |
 
@@ -474,11 +480,11 @@ Wizard inputs for OP3 and OP4:
   sink names per KTD1 wherever the wizard asks for them;
 - destination: the environment's lake bucket, format **Basin Catalog (Apache Iceberg)**, namespace `telemetry`, table
   `trace_events`, roll interval 300 s;
-- transform: **Custom SQL**, the environment's KTD2 statement as U1 records it in the runbook. If the wizard assigns its
-  own stream or sink names, put the names it shows into the statement's `INSERT INTO` and `FROM` clauses and change
-  nothing else. If the wizard rejects the statement, cancel before Review, so no job is created, and hand the error to
-  the agent;
-- credentials: **Enter credentials** with the environment's lake writer when the wizard offers it.
+- transform: **Custom SQL**, the environment's KTD2 statement as the config export holds it (`pipeline.sql`). If the
+  wizard assigns its own stream or sink names, put the names it shows into the statement's `INSERT INTO` and `FROM`
+  clauses and change nothing else. If the wizard rejects the statement, cancel before Review, so no job is created, and
+  hand the error to the agent;
+- credentials: accept the token the wizard mints; U1 step 4 moves the sink to the environment's sink token.
 
 Paid toggles the agent turns on with the setup token, all usage-billed on the account's existing R2 and Workers Paid
 subscriptions; minting OP1 is the operator's go for them:
@@ -524,7 +530,7 @@ U1's gates:
 | ---- | -------- | ---------- |
 | Allowlist before export | the job's options read back with exactly KTD2's fields and the staging filter while export is paused | fix the options before resuming; if the API refuses the PUT, set the job's `enabled` to false, keep export paused, stop |
 | Script isolation | Basin SQL finds only `agentnative-site-staging` in the table's `ScriptName` column | disable the job, purge as the export audit does, stop |
-| Scoped credential | the pipeline is `running` on the staging writer, and the wizard-minted token is handed to OP5 | stop and ask (R7) |
+| Scoped credential | the pipeline is `running` on the staging sink token, and the wizard-minted tokens are handed to OP5 | stop and ask (R7) |
 | Field shape | the thesis-shaped query returns rows through KTD3's index join, and a throwaway field is queryable with no pipeline change | stop; re-plan the sink shape (KTD3's considered alternative) |
 | Export audit | a day of staging rows shows no client IP or User-Agent in `Logs` or `Exceptions` | disable the job, delete the pipeline and its sink, drop the table with purge through the catalog using the writer (U1 step 8, never by deleting objects), record the purge, stop |
 | Layout | data files, `compacted-` files, and metadata sit where KTD4 says | stop U3 for a re-plan |
@@ -606,13 +612,15 @@ merge and release. If the Layout gate stops U3, PR B merges without the `lake-fr
   expiration (`--older-than-days 7 --retain-last 10`, since Wrangler defaults to 30 days and 5 snapshots) take the
   writer as `--token`, read through the 1Password script; the pinned `catalog enable` lines stay),
   `docs/runbooks/sitewide-analytics.md` (lake state, the staging Custom SQL and job options, Credentials, Export audit,
-  Sink layout). `wrangler.jsonc` and its guards are done.
+  Sink layout), `scripts/ops/export-telemetry-lake.sh` with its test `tests/export-telemetry-lake-script.test.ts`, and
+  the config export `.cloudflare/` (`README.md` and `telemetry-lake/<environment>/`). `wrangler.jsonc` and its guards
+  are done.
 - **Approach:**
   1. Enable Basin Catalog on both buckets with the setup token and confirm with `catalog get`. After OP2, enable
      catalog-level compaction (128 MB) and snapshot expiration (7 days, keep 10) on each bucket with its writer as
-     `--token`. Write both environments' KTD2 statements into the runbook as complete statements:
-     `INSERT INTO anc_telemetry_<environment>_sink SELECT EventTimestampMs, EventType, Outcome, ScriptName,
-     ScriptVersion, Exceptions, Logs FROM anc_telemetry_<environment>_stream WHERE ScriptName = '<script>'`.
+     `--token`. Both environments' KTD2 statements, committed in the config export, read:
+     `INSERT INTO anc_telemetry_<environment>_sink SELECT "EventTimestampMs", "EventType", "Outcome", "ScriptName",
+     "ScriptVersion", "Exceptions", "Logs" FROM anc_telemetry_<environment>_stream WHERE "ScriptName" = '<script>'`.
   2. The field-selection audit recorded on 2026-09-02 satisfies R5's before-enable gate; step 8 is its live
      confirmation. Read every script's `logpush` setting on the account; one outside the two site scripts is a stop
      (KTD2). Pause export on both site scripts: set `logpush: false` on `agentnative-site-staging` and
@@ -622,16 +630,16 @@ merge and release. If the Layout gate stops U3, PR B merges without the `lake-fr
   3. OP3: the operator runs the wizard for staging.
   4. Read back the job, stream, sink, and pipeline through the API and `wrangler pipelines … get`, and record the column
      types of `Logs` and `Exceptions` (KTD3). Stop (R5) if the stream schema marks a field outside the allowlist as
-     required. Set `output_options.field_names` and the top-level `filter` per KTD2 with one
-     `PUT /accounts/{account_id}/logpush/jobs/{job_id}` carrying the full options object, and record it. If the sink
-     carries a wizard-minted token, move the sink to the writer through the API, since a sink's credentials and rolling
-     policy can change after creation and Wrangler has no sink update:
-     `PATCH /accounts/{account_id}/pipelines/v1/sinks/{sink_id}` with the writer as `config.token`, then
-     `POST /accounts/{account_id}/pipelines/v1/pipelines/{pipeline_id}/update_tables`. The stream and the Logpush job
-     stay. Confirm the pipeline is `running` and hand the old token to OP5; a pipeline that fails on the scoped writer
-     is a stop (R7). On any stop from here through step 8, set the job's `enabled` to false, and once it reads back
-     disabled, run `gh workflow enable deploy.yml`, hand any wizard-minted token to OP5, and name the hold's state in
-     the stop report. Keep the hold only while the job cannot be disabled.
+     required. Set `output_options.field_names` and the top-level `filter` per KTD2 with one `PUT
+     /accounts/{account_id}/logpush/jobs/{job_id}` carrying the full options object, and record it. If the sink carries
+     a wizard-minted token, move the sink to the environment's sink token through the API, since a sink's credentials
+     and rolling policy can change after creation and Wrangler has no sink update: `PATCH
+     /accounts/{account_id}/pipelines/v1/sinks/{sink_id}` with the sink token as `config.token`, then `POST
+     /accounts/{account_id}/pipelines/v1/pipelines/{pipeline_id}/update_tables`. The stream and the Logpush job stay.
+     Confirm the pipeline is `running` and hand the old token to OP5; a sink that refuses its sink token is a stop (R7).
+     On any stop from here through step 8, set the job's `enabled` to false, and once it reads back disabled, run `gh
+     workflow enable deploy.yml`, hand any wizard-minted token to OP5, and name the hold's state in the stop report.
+     Keep the hold only while the job cannot be disabled.
   5. Resume once the job change has reached the edge: Cloudflare documents that a Logpush job change takes effect in
      about 10–15 minutes, and a read-back shows the stored job, not what the edge runs, so wait that long after the
      PUT. Then set `logpush: true` on both site scripts, run `gh workflow enable deploy.yml`, and if a code push reached
@@ -678,20 +686,21 @@ merge and release. If the Layout gate stops U3, PR B merges without the `lake-fr
 - **Dependencies:** U1's allowlist-before-export, script-isolation, scoped-credential, field-shape, and export-audit
   gates passed (the Layout gate gates U3 only); the production writer from OP2, minted during U1; OP4. No coupling
   window applies (How This Work Fits Together).
-- **Files:** `docs/runbooks/sitewide-analytics.md` (Production job, Credentials, Canonical queries). The production
-  binding exists.
-- **Approach:** repeat U1 steps 2–6 for `agentnative-site` and the production bucket. Both site scripts pause again for
-  the OP4 window, because the production job is unfiltered until its PUT and staging exports by then; staging's lake
-  misses those minutes. Production deploys only through a release, so the export pause stays quiet. Record production's
-  catalog root and confirm its layout follows KTD4's `data/` and `compacted-` rule, and confirm that the production
-  table's only `ScriptName` is `agentnative-site`. Repeat U1 step 8's export audit over production's first day with the
-  scan text the runbook records: staging's traffic is synthetic and its configuration differs, so real visitor traffic
-  and production-only paths reach the lake unaudited until this scan. The same purge-and-stop applies on a finding.
-  Write the canonical queries into the runbook and run each once against production: the R1 headline (agent numerator),
-  the crawler top-level series with its ai/search and named-crawler breakouts, and the unknown line, each also returning
-  the longest `Logs[]` (KTD3). Record the job's options, enable date, sink, pipeline, and the production writer. Confirm
-  that the served `/privacy` archive line (PR A) names the fields the job exports, per R5 and R6. OP5 covers
-  production's wizard-minted token; OP6 follows.
+- **Files:** `docs/runbooks/sitewide-analytics.md` (Production job, Credentials, Canonical queries) and
+  `.cloudflare/telemetry-lake/production/`. The production binding exists.
+- **Approach:** build the production chain through the API (OP4): stream, sink, pipeline, and a Logpush job created with
+  `enabled: false` that carries KTD2's options from its first write, so no wizard runs, neither site script pauses, and
+  no unfiltered job exists. Read the job, stream, sink, and pipeline back through the API, and turn the job on with one
+  `enabled: true` update once U1's gates pass and PR A is live in production. Record production's catalog root and
+  confirm its layout follows KTD4's `data/` and `compacted-` rule, and confirm that the production table's only
+  `ScriptName` is `agentnative-site`. Repeat U1 step 8's export audit over production's first day with the scan text the
+  runbook records: staging's traffic is synthetic and its configuration differs, so real visitor traffic and
+  production-only paths reach the lake unaudited until this scan. The same purge-and-stop applies on a finding. Write
+  the canonical queries into the runbook and run each once against production: the R1 headline (agent numerator), the
+  crawler top-level series with its ai/search and named-crawler breakouts, and the unknown line, each also returning the
+  longest `Logs[]` (KTD3). Record the job's options, enable date, sink, pipeline, and the production writer. Confirm
+  that the served `/privacy` archive line (PR A) names the fields the job exports, per R5 and R6. No wizard-minted token
+  exists for production; OP6 follows.
 - **Test scenarios:**
   - Test expectation: none; U2 changes no code, and its proofs are live checks.
   - Live check — Covers AE2: a cache-HIT page's record appears as a lake row with its client class populated.
@@ -796,7 +805,7 @@ Waits on: U6 closes after PR B merges; U5 waits on nothing here.
 | e2e | existing suite plus the posture-page visit | U4 |
 | **Allowlist before export** | job options read back with KTD2's fields and filter while export is paused | U1, U2 |
 | **Script isolation** | each table's `ScriptName` column holds only its environment's script | U1, U2 |
-| **Scoped credential** | the pipeline is `running` on the environment's lake writer; the wizard-minted token is revoked (OP5) | U1, U2 |
+| **Scoped credential** | the pipeline is `running` on the environment's sink token; the wizard-minted tokens are revoked (OP5) | U1, U2 |
 | **Export audit** | a day of rows shows no client IP or User-Agent in `Logs` or `Exceptions` | U1 (staging), U2 (production) |
 | **Lake rows (staging)** | Basin SQL returns staged rows; new-field check passes with no re-plumb | U1 |
 | **Lake rows (prod)** | the headline query returns production rows | U2 |
@@ -870,3 +879,14 @@ served responses and Worker-path reads — built output and CLI object reads are
   archive line's `Exceptions` and `Logs` clause now bounds those records by what the export audit scans for (no client
   IP address or raw User-Agent string). Not applied: a test pinning the line's field list to KTD2's allowlist, since
   U2's live check against the job's `field_names` is the gate.
+- 2026-12-15: OP2's writer policy changed by the coordinating session: the API has no resource string for a Basin
+  Catalog Object, so each writer pairs Workers R2 Data Catalog Write with Workers R2 Storage Bucket Item Write on its
+  environment's bucket (KTD8 and the OP2 row). The isolation check (each writer lists its own catalog and is refused
+  the other's) is the proof, and the runbook's Credentials section records it.
+- 2026-12-15: the coordinating session relayed two changes from Brett. OP4 builds production through the API with its
+  job disabled (no wizard, no pause). The sink credential: the sink refuses a writer scoped to a bucket resource (code
+  1012), so each sink runs on a sink token with Workers R2 Data Catalog Write at account scope and Workers R2
+  Storage Bucket Item Write on the environment's bucket, and the writers stay as the catalogs' maintenance
+  credentials. The coordinating session also ruled that staging's job could be enabled with both site scripts
+  exporting, because it already read back with the allowlist and filter. A config export of both chains is committed
+  under `.cloudflare/`.

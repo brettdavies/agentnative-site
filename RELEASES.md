@@ -662,7 +662,7 @@ clip only when its cached copy expires.
 
 #### R2 telemetry-lake catalog
 
-Configure once per bucket. The lake stores raw telemetry events indefinitely, so NO object-expiry lifecycle rules are
+Configure once per bucket. The lake stores trace events indefinitely, so NO object-expiry lifecycle rules are
 configured on either lake bucket — permanence is the point, and `anc-score-cache`'s prefix-scoped expiry rules never
 apply here (dedicated buckets).
 
@@ -671,11 +671,25 @@ bun x wrangler r2 bucket create anc-telemetry-lake
 bun x wrangler r2 bucket create anc-telemetry-lake-staging
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake-staging
-bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake
-bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake-staging
-bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake
-bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake-staging
+RF=~/.claude/skills/1password/scripts/read_field.sh
+PROD_WRITER="$($RF 'CF Token - Telemetry Lake Writer Production (agentnative-site)' credential)"
+STAGING_WRITER="$($RF 'CF Token - Telemetry Lake Writer Staging (agentnative-site)' credential)"
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake --target-size 128 \
+  --token "$PROD_WRITER"
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake-staging --target-size 128 \
+  --token "$STAGING_WRITER"
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake \
+  --older-than-days 7 --retain-last 10 --token "$PROD_WRITER"
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake-staging \
+  --older-than-days 7 --retain-last 10 --token "$STAGING_WRITER"
 ```
+
+Compaction and snapshot expiration are catalog-level settings, so each bucket's command takes that bucket's lake writer
+as the catalog's service credential through `--token`; the writers' names and scopes are in the
+[runbook's Credentials section](./docs/runbooks/sitewide-analytics.md#credentials). The snapshot-expiration flags are
+explicit because Wrangler defaults to 30 days and 5 snapshots. `--token` puts the value on the command line, visible in
+the process list while the command runs, so run these on a machine only you use. Run the lines once per environment
+after `catalog enable`; they are idempotent.
 
 Verify:
 
@@ -684,9 +698,14 @@ bun x wrangler r2 bucket catalog get anc-telemetry-lake
 bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
 ```
 
-Both buckets were created on 2026-09-02; the catalog commands additionally require the R2 Data Catalog permission on the
-API token (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The `tests/wrangler-config.test.ts`
-drift-guard pins the exact literal catalog-enable commands above.
+`catalog get` reports the catalog's status. The maintenance state reads back from
+`GET /accounts/<account_id>/r2-catalog/<bucket>/maintenance-configs`: `credential_status` is `present`, compaction is
+`enabled` with `target_size_mb` `128`, and snapshot expiration is `enabled` with `max_snapshot_age` `7d` and
+`min_snapshots_to_keep` `10`.
+
+The catalog commands need an API token with the R2 Data Catalog permission, which the deploy token lacks; the lake's
+setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The
+`tests/wrangler-config.test.ts` drift-guard pins the exact literal catalog-enable commands above.
 
 ## Live-scoring (v3) release procedure
 
