@@ -10,10 +10,17 @@ import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operat
 import { type AuditNotice, type AuditNoticeEnv, SMOKE_CLIENT_NAME, sendAuditNotice } from '../src/worker/audit/notice';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
+import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
+import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { call, makeEnv, post, REPO_ROOT } from './helpers/audit-api-env';
 import { withLogCapture } from './helpers/log-capture';
 import type { SentMessage } from './helpers/notify-fakes';
-import { fakeTallyNamespace, unreachableTallyNamespace } from './helpers/view-tally-state';
+import {
+  fakeSourceBindings,
+  fakeTallyNamespace,
+  startedAudit,
+  unreachableTallyNamespace,
+} from './helpers/view-tally-state';
 
 const NOW = new Date('2026-12-10T19:00:00.000Z');
 const DAY = '2026-12-10';
@@ -46,12 +53,16 @@ async function setup(
     sendThrows?: boolean;
     /** `unreachable` fails every call; `absent` leaves the binding unset. */
     tally?: 'unreachable' | 'absent';
+    source?: Parameters<typeof fakeSourceBindings>[0];
   } = {},
 ) {
+  _resetRegistryIndexCache();
   const sent: SentMessage[] = [];
   const counts = fakeTallyNamespace();
-  for (let i = 0; i < (opts.claimed ?? 0); i++) await counts.tally.claimAuditNotice(NOW.getTime());
+  for (let i = 0; i < (opts.claimed ?? 0); i++) await counts.tally.claimAuditNotice(NOW.getTime(), startedAudit());
+  const { reads, ...bindings } = fakeSourceBindings(opts.source);
   const env: AuditNoticeEnv = {
+    ...bindings,
     TELEMETRY_ENVIRONMENT: opts.environment ?? 'production',
     VIEW_TALLY: opts.tally === 'unreachable' ? unreachableTallyNamespace() : opts.tally ? undefined : counts,
     ...(opts.email === false
@@ -66,13 +77,14 @@ async function setup(
         }),
   };
   const dayCount = async () => (await counts.tally.read(DAY, NOW.getTime())).auditNotices;
-  return { env, sent, dayCount };
+  const audits = async () => (await counts.tally.read(DAY, NOW.getTime())).audits;
+  return { env, sent, dayCount, audits, reads, counts };
 }
 
 function notice(overrides: Partial<AuditNotice> = {}): AuditNotice {
   return {
     lane: 'web',
-    surface: 'form',
+    surface: 'webapp',
     target: 'example.com',
     client: { derived: { clientClass: 'browser', agentName: null }, declared: null },
     terminal: complete(),
@@ -97,18 +109,16 @@ describe('audit notice: what one email says', () => {
       {
         from: ALERT_SENDER_EMAIL,
         to: OPERATOR_CONTACT_EMAIL,
-        subject: 'anc.dev audit: example.com 72% (website, form, fresh)',
+        subject: 'anc.dev audit: example.com 72% (website, webapp, fresh)',
         text: [
-          'target: example.com',
-          'kind: website',
+          'target: example.com (website)',
+          'result: fresh',
           'score: 72%',
-          'result: fresh, saved',
-          'outcome: complete',
-          'surface: audit form (POST /api/score)',
+          'surface: webapp (POST /api/score)',
           'client: browser',
-          'declared client: not declared',
           'scorecard: https://anc.dev/score/example.com',
-          'finished: 2026-12-10T19:00:00.000Z',
+          'site: https://example.com',
+          'finished: 2026-12-10T19:00:00Z',
           '1 of 100 audit emails today (UTC)',
           'environment: production',
         ].join('\n'),
@@ -118,7 +128,7 @@ describe('audit notice: what one email says', () => {
       {
         scope: 'notify.audit-run',
         lane: 'web',
-        surface: 'form',
+        surface: 'webapp',
         target: 'example.com',
         result: 'fresh',
         outcome: 'sent',
@@ -137,46 +147,213 @@ describe('audit notice: what one email says', () => {
   test('a request with no declared name says so and still names the derived client', async () => {
     const { env, sent } = await setup();
     await run(env, { client: declaredAs(null) });
-    expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\ndeclared client: not declared\n');
+    expect(sent[0]?.text).toContain('\nclient: cli-client (curl)\nscorecard:');
+    expect(sent[0]?.text).not.toContain('declared client');
   });
 
   test('a CLI result from the MCP tool that came from the cache is labeled cached', async () => {
     const { env, sent } = await setup();
     await run(env, { lane: 'cli', surface: 'score_cli', terminal: complete({ kind: 'cli', tier: 'cache' }) });
     expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (CLI, MCP, cached)');
-    expect(sent[0]?.text).toContain('\nresult: cached, saved\n');
+    expect(sent[0]?.text).toContain('\nresult: cached\n');
     expect(sent[0]?.text).toContain('\nsurface: MCP score_cli\n');
   });
 
   test('a run that returns a curated page is labeled fresh', async () => {
     const { env, sent } = await setup();
     await run(env, { lane: 'cli', terminal: complete({ kind: 'cli', tier: 'registry' }) });
-    expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (CLI, form, fresh)');
+    expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (CLI, webapp, fresh)');
   });
 
-  test('a complete run without score_pct reads no score', async () => {
+  test('a request through the HTTP API is tagged API and says so on the surface line', async () => {
+    const { env, sent } = await setup();
+    await run(env, { surface: 'api' });
+    expect(sent[0]?.subject).toBe('anc.dev audit: example.com 72% (website, API, fresh)');
+    expect(sent[0]?.text).toContain('\nsurface: API (POST /api/score)\n');
+  });
+
+  test('a complete run without score_pct reads no score in the subject and has no score line', async () => {
     const { env, sent } = await setup();
     await run(env, { terminal: complete({ score_pct: undefined }) });
-    expect(sent[0]?.subject).toBe('anc.dev audit: example.com no score (website, form, fresh)');
-    expect(sent[0]?.text).toContain('\nscore: no score\n');
+    expect(sent[0]?.subject).toBe('anc.dev audit: example.com no score (website, webapp, fresh)');
+    expect(sent[0]?.text).not.toContain('score:');
   });
 
-  test('a complete run with null URLs reads not saved and names no scorecard', async () => {
-    const { env, sent } = await setup();
+  test('a complete run with null URLs reads unsaved and names no scorecard', async () => {
+    const { env, sent, audits } = await setup();
     await run(env, { terminal: complete({ scorecard_url: null, markdown_url: null, json_url: null }) });
-    expect(sent[0]?.text).toContain('\nresult: fresh, not saved\n');
+    expect(sent[0]?.text).toContain('\nresult: unsaved\n');
     expect(sent[0]?.text).not.toContain('\nscorecard:');
+    expect(await audits()).toEqual([expect.objectContaining({ result: 'unsaved' })]);
   });
 
-  test('a run that ended in an error names the error code and carries no score', async () => {
-    const { env, sent } = await setup();
+  test('a run that ended in an error names the error code and carries no score or scorecard', async () => {
+    const { env, sent, audits } = await setup();
     const records = await run(env, {
       terminal: { type: 'error', error: { code: 'unreachable', message: 'engine text', cta: 'retry' } },
     });
-    expect(sent[0]?.subject).toBe('anc.dev audit: example.com ended error: unreachable (website, form)');
-    expect(sent[0]?.text).toContain('\nscore: no score\nresult: none\noutcome: error: unreachable\n');
-    expect(sent[0]?.text).not.toContain('engine text');
+    expect(sent[0]?.subject).toBe('anc.dev audit: example.com ended error: unreachable (website, webapp)');
+    expect(sent[0]?.text).toBe(
+      [
+        'target: example.com (website)',
+        'result: error: unreachable',
+        'surface: webapp (POST /api/score)',
+        'client: browser',
+        'site: https://example.com',
+        'finished: 2026-12-10T19:00:00Z',
+        '1 of 100 audit emails today (UTC)',
+        'environment: production',
+      ].join('\n'),
+    );
     expect(records[0]).toMatchObject({ result: 'error: unreachable', outcome: 'sent' });
+    expect(await audits()).toEqual([expect.objectContaining({ result: 'error:unreachable' })]);
+  });
+
+  test('a CLI run that ended in a bounce reads bounce: and stores the code', async () => {
+    const { env, sent, audits } = await setup();
+    await run(env, {
+      lane: 'cli',
+      target: 'nopackage',
+      terminal: { type: 'bounce', error: { code: 'chain_no_resolve', message: 'engine text', cta: 'check' } },
+    });
+    expect(sent[0]?.text).toContain('\nresult: bounce: chain_no_resolve\n');
+    expect(await audits()).toEqual([
+      expect.objectContaining({ lane: 'cli', target: 'nopackage', result: 'bounce:chain_no_resolve' }),
+    ]);
+  });
+
+  test('a run that ended incomplete reads incomplete', async () => {
+    const { env, sent } = await setup();
+    await run(env, { terminal: { type: 'incomplete', scorecard: {} } });
+    expect(sent[0]?.text).toContain('\nresult: incomplete\n');
+    expect(sent[0]?.subject).toBe('anc.dev audit: example.com ended incomplete (website, webapp)');
+  });
+});
+
+describe('audit notice: the links', () => {
+  const GREX_KEY = `scores/grex/${SPEC_VERSION}.json`;
+  const GREX_RECORD = {
+    spec_version: SPEC_VERSION,
+    anc_version: '0.5.0',
+    tool_version: '1.0.0',
+    install: { pm: 'cargo-binstall', package: 'grex' },
+    scorecard: {},
+  };
+  const GREX_FINISHED = new Date('2026-12-14T18:48:44.123Z');
+
+  test('a saved CLI run names its scorecard and the package page and keeps the target as the request named it', async () => {
+    const { env, sent, counts } = await setup({ source: { records: { [GREX_KEY]: GREX_RECORD } } });
+    for (let i = 0; i < 2; i++) await counts.tally.claimAuditNotice(GREX_FINISHED.getTime(), startedAudit());
+    const grex = complete({
+      kind: 'cli',
+      target: 'grex',
+      scorecard_url: 'https://anc.dev/score/grex',
+      score_pct: 92,
+    });
+    await withLogCapture(() =>
+      sendAuditNotice(env, notice({ lane: 'cli', target: 'cargo install grex', terminal: grex }), GREX_FINISHED),
+    );
+    expect(sent[0]?.text).toBe(
+      [
+        'target: cargo install grex (CLI)',
+        'result: fresh',
+        'score: 92%',
+        'surface: webapp (POST /api/score)',
+        'client: browser',
+        'scorecard: https://anc.dev/score/grex',
+        'source: https://crates.io/crates/grex',
+        'finished: 2026-12-14T18:48:44Z',
+        '3 of 100 audit emails today (UTC)',
+        'environment: production',
+      ].join('\n'),
+    );
+    expect(sent[0]?.subject).toBe('anc.dev audit: cargo install grex 92% (CLI, webapp, fresh)');
+    expect((await counts.tally.read('2026-12-14', GREX_FINISHED.getTime())).audits).toContainEqual({
+      lane: 'cli',
+      surface: 'webapp',
+      target: 'grex',
+      result: 'fresh',
+      count: 1,
+    });
+  });
+
+  test('a CLI branch run names the repository its target names, with no read', async () => {
+    const { env, sent, reads } = await setup();
+    const branch = complete({
+      kind: 'cli',
+      target: 'owner/tool@main',
+      scorecard_url: 'https://anc.dev/score/owner/tool@main',
+    });
+    await run(env, { lane: 'cli', target: 'owner/tool@main', terminal: branch });
+    expect(sent[0]?.text).toContain('\nsource: https://github.com/owner/tool\n');
+    expect(reads).toEqual([]);
+  });
+
+  test('a CLI run whose stored record has no install has no source line', async () => {
+    const { env, sent } = await setup({ source: { records: { [GREX_KEY]: { ...GREX_RECORD, install: undefined } } } });
+    await run(env, { lane: 'cli', target: 'grex', terminal: complete({ kind: 'cli', target: 'grex' }) });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).not.toContain('source:');
+  });
+
+  test.each([
+    ['an unreadable bucket', { failReads: true }],
+    ['an unreadable registry', { registryFails: true }],
+  ])('%s still sends the email, without the line', async (_name, source) => {
+    const { env, sent } = await setup({ source });
+    await run(env, { lane: 'cli', target: 'grex', terminal: complete({ kind: 'cli', target: 'grex' }) });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.text).not.toContain('source:');
+  });
+
+  test('a run past the cap makes no read for a link', async () => {
+    const { env, reads } = await setup({ claimed: 105, source: { records: { [GREX_KEY]: GREX_RECORD } } });
+    await run(env, { lane: 'cli', target: 'grex', terminal: complete({ kind: 'cli', target: 'grex' }) });
+    expect(reads).toEqual([]);
+  });
+});
+
+describe('audit notice: the audit the claim records', () => {
+  test('a run is stored under its lane, surface, target and result', async () => {
+    const { env, audits } = await setup();
+    await run(env, { surface: 'audit_website' });
+    expect(await audits()).toEqual([{ lane: 'web', surface: 'mcp', target: 'example.com', result: 'fresh', count: 1 }]);
+  });
+
+  test('a saved run is stored under the target its scorecard is stored at', async () => {
+    const { env, audits } = await setup();
+    await run(env, { lane: 'cli', target: 'cargo install grex', terminal: complete({ kind: 'cli', target: 'grex' }) });
+    expect(await audits()).toEqual([expect.objectContaining({ lane: 'cli', target: 'grex' })]);
+  });
+
+  test('a run that saved nothing is stored under the target as named, without control characters', async () => {
+    const { env, audits } = await setup();
+    await run(env, {
+      target: 'exa\nmple.com',
+      terminal: { type: 'error', error: { code: 'unreachable', message: 'x', cta: 'retry' } },
+    });
+    expect(await audits()).toEqual([expect.objectContaining({ target: 'example.com', result: 'error:unreachable' })]);
+  });
+
+  test('a target longer than the limit is cut to it', async () => {
+    const { env, audits } = await setup();
+    await run(env, {
+      lane: 'cli',
+      target: 'x'.repeat(300),
+      terminal: { type: 'bounce', error: { code: 'invalid_target', message: 'x', cta: 'retry' } },
+    });
+    expect((await audits())[0]?.target).toBe('x'.repeat(128));
+  });
+
+  test('staging, the release smoke and a missing EMAIL binding store no row', async () => {
+    for (const opts of [{ environment: 'staging' }, { email: false }] as const) {
+      const { env, audits } = await setup(opts);
+      await run(env);
+      expect(await audits()).toEqual([]);
+    }
+    const { env, audits } = await setup();
+    await run(env, { surface: 'score_cli', client: declaredAs(SMOKE_CLIENT_NAME) });
+    expect(await audits()).toEqual([]);
   });
 });
 
@@ -191,7 +368,7 @@ describe('audit notice: free text stays on one line', () => {
     expect(sent[0]?.subject).not.toMatch(/[\r\n]/);
     expect(sent[0]?.text).not.toContain('\r');
     expect(lineCount(sent[0]?.text)).toBe(lineCount(plain.sent[0]?.text));
-    expect(sent[0]?.text).toContain('target: example.com\n');
+    expect(sent[0]?.text).toContain('target: example.com (website)\n');
     expect(sent[0]?.text).toContain('\ndeclared client: "evilBcc: x"\n');
   });
 
@@ -299,9 +476,10 @@ describe('audit notice: nothing that identifies the visitor', () => {
     const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 DistinctiveAgent/9.9 Chrome/130.0';
     const session = 'distinctive-session-value';
     const sent: SentMessage[] = [];
+    const tally = fakeTallyNamespace();
     const env = Object.assign(makeEnv(), {
       TELEMETRY_ENVIRONMENT: 'production',
-      VIEW_TALLY: fakeTallyNamespace(),
+      VIEW_TALLY: tally,
       EMAIL: {
         async send(message: SentMessage) {
           sent.push(message);
@@ -313,6 +491,8 @@ describe('audit notice: nothing that identifies the visitor', () => {
       { ip: address, cookie: `__Host-anc-session=${session}` },
     );
     request.headers.set('user-agent', userAgent);
+    request.headers.set('origin', 'https://anc.dev');
+    request.headers.set('sec-fetch-site', 'same-origin');
     const { records } = await withLogCapture(async () => {
       const { ctx } = await call(request, env);
       for (let i = 0; i < ctx._promises.length; i++) await ctx._promises[i];
@@ -320,8 +500,15 @@ describe('audit notice: nothing that identifies the visitor', () => {
     const record = records.map((r) => r.record).find((r) => r.scope === 'notify.audit-run');
     expect(sent).toHaveLength(1);
     expect(record).toMatchObject({ outcome: 'sent' });
-    const written = `${sent[0]?.subject}\n${sent[0]?.text}\n${JSON.stringify(record)}`;
-    for (const value of [address, 'DistinctiveAgent', session]) expect(written).not.toContain(value);
+    const stored = JSON.stringify(tally.tally.rows());
+    const written = `${sent[0]?.subject}\n${sent[0]?.text}\n${JSON.stringify(record)}\n${stored}`;
+    for (const value of [address, 'DistinctiveAgent', session, 'sec-fetch', 'same-origin']) {
+      expect(written).not.toContain(value);
+    }
+    expect(tally.tally.rows()).toEqual([
+      expect.objectContaining({ kind: 'audit', subject: 'ouch', detail: 'cli|webapp|fresh' }),
+      expect.objectContaining({ kind: 'notice' }),
+    ]);
   });
 });
 
