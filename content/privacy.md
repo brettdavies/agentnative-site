@@ -96,8 +96,9 @@ also counted in the view tally and sent to the operator as an audit email, as de
 
 Every call writes one request log line: the protocol era, the method, the name of the tool or resource the call
 addresses, the client's self-reported name and protocol version, the host, the response format, the outcome, the error
-code when there is one, and a coarse timing. The line carries no IP address and no tool result. A tool call's line names
-no target. A read of a templated resource names the resource, which can be a scorecard's binary.
+code when there is one, whether the request came from a listed browser origin, and a coarse timing. The line carries no
+IP address and no tool result. A tool call's line names no target. A read of a templated resource names the resource,
+which can be a scorecard's binary.
 
 ## The performance beacon
 

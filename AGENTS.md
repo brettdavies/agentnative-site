@@ -209,20 +209,33 @@ the JSON-RPC envelope itself is successful. Transport-level failures return JSON
 (`-32099` for rate-limit breach at either limiter; `-32022` with `data.supported: ["2026-07-28"]` when the disabled
 legacy lane rejects a request) or at HTTP 400 (`-32700` for malformed JSON with `id: null`; `-32600` for an invalid
 batch; `-32020` for a header mismatch; `-32022` with `data.requested` for an unsupported version claim) or at HTTP 403
-(`-32000` with `id: null` for a non-localhost `Origin` header or a `Host` outside the allowlist). The
+(`-32000` with `id: null` for an `Origin` header that is neither localhost nor a listed browser origin, or a `Host`
+outside the allowlist). The
 `405 Method Not Allowed` for any method but POST and the `406 Not Acceptable` Accept-header rejection are the transport
 errors that bypass the JSON-RPC envelope. **Cache state is data, not failure**: a `get_scorecard` miss is
 `isError: false` with `found: false, next_tool`, and a `score_cli` hit is `isError: false` with
 `audited: false, next_tool`.
 
-**Origin posture: server-to-agent, no CORS.** `POST /mcp` returns no `Access-Control-Allow-Origin` header. MCP clients
-are agent runtimes (Claude Code, Codex, Cursor, custom CLIs) that do not issue CORS preflights and send no `Origin`. A
-POST carrying any non-localhost `Origin`, the site's own included, is rejected server-side with HTTP 403 and `-32000` on
-every deployment, which also refuses a CORS-simple cross-site POST that skips preflight. The allowlist is
-`localhostAllowedOrigins()`, passed explicitly in `src/worker/mcp/server.ts`. This is the deliberate posture, because a
-browser-reachable `/mcp` would let any malicious web page trigger `score_cli` runs charged against the visitor's
-`cf-connecting-ip`. A future use case needing browser access gets its own KTD revision, an explicit allow-list, and a
-rate-limit policy designed for browser traffic.
+**Origin posture: server-to-agent, one listed browser origin.** An MCP client is an agent runtime (Claude Code, Codex,
+Cursor, custom CLIs) that issues no CORS preflight and sends no `Origin`, so `POST /mcp` returns it no
+`Access-Control-Allow-Origin` header. A POST carrying a non-localhost `Origin`, the site's own included, is rejected
+server-side with HTTP 403 and `-32000` on every deployment, which also refuses a CORS-simple cross-site POST that skips
+preflight. The allowlist is `localhostAllowedOrigins()`, passed explicitly in `src/worker/mcp/server.ts`. A
+browser-reachable `/mcp` would let any web page trigger `score_cli` runs charged against the visitor's
+`cf-connecting-ip`, so one case is revised by an explicit allow-list: `MCP_BROWSER_ORIGINS` in
+`src/worker/mcp/browser-origins.ts` lists `https://glama.ai`, whose in-browser Inspector calls the server from a
+visitor's browser, with the evidence beside the entry. The Worker shell matches an `Origin` byte for byte, because the
+SDK's check compares hostnames only; `http://glama.ai`, a port, a subdomain, a suffix host, `null` and every other
+origin keep the 403. A listed origin's request runs on a second cached handler whose audit tools, `score_cli` and
+`audit_website`, answer `audited: false` naming the origin and draw nothing from `MCP_AUDIT_LIMITER`,
+`WEB_AUDIT_LIMITER_IP`, the hourly KV windows or the per-domain budget, so a page on a listed origin cannot spend a
+visitor's audit budget. The request still passes `MCP_LIMITER`. `OPTIONS /mcp` from a listed origin asking for `POST` or
+`GET` answers 204 with `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Methods: POST, GET`, the headers
+the SDK client sends, `Access-Control-Max-Age: 600` and `Vary: Origin`; every other `OPTIONS` keeps the 404 with no
+`Access-Control-*` header. Every response the `/mcp` branch returns to a listed origin carries
+`Access-Control-Allow-Origin` and `Vary: Origin`, never a credentials header, and its `mcp.request` line carries
+`browser_origin: true`. A new origin joins the list only with its evidence in the entry and a revision of this
+paragraph; its budget policy is the read-only one described here.
 
 **Request log: one structured line per call, AFTER the gate decision.** Every `POST /mcp` request emits one
 `event: mcp.request` JSON log line carrying era, method, client name, protocol version, host, response format, outcome,

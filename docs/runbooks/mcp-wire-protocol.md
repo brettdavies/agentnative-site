@@ -62,7 +62,7 @@ era reject`).
 | `-32020` | Header mismatch (SEP-2243) | SDK transport (layer 2)        | HTTP **400**, envelope                                       | `tests/worker-mcp-dispatch.test.ts#modern resources/read with a non-mirroring Mcp-Name is rejected -32020 at HTTP 400`; `tests/worker-mcp.test.ts#modern resources/read with a non-mirroring Mcp-Name is rejected -32020 (header mismatch)`                                                                       |
 | `-32022` | UnsupportedProtocolVersion | **two producers, split below** | shell HTTP **200**; SDK HTTP **400**                         | shell `tests/worker-mcp-dispatch.test.ts#MCP_LEGACY_ENABLED=false rejects legacy initialize with -32022 + data.supported at HTTP 200`; SDK `tests/worker-mcp-dispatch.test.ts#a modern claim of an unsupported protocol version draws the SDK -32022 at HTTP 400`                                                 |
 | `-32099` | Rate limit                 | dispatch shell (layer 1)       | HTTP **200**, envelope, request `id` echoed                  | `tests/worker-mcp-dispatch.test.ts#rate-limit breach returns -32099 JSON-RPC envelope at HTTP 200`; `tests/worker-mcp-dispatch.test.ts#the rate-limit envelope keeps -32099 with the request id echoed`                                                                                                           |
-| `-32000` | Host or Origin rejected    | SDK transport (layer 2)        | HTTP **403**, envelope, `id: null`, both lanes               | `tests/worker-mcp-dispatch.test.ts#a rebinding Host is rejected 403 with -32000 and no access-control headers`; `tests/worker-mcp-dispatch.test.ts#a browser Origin is rejected with the same -32000 the Host gate uses`; `tests/worker-mcp-dispatch.test.ts#production and staging each reject their own origin` |
+| `-32000` | Host or Origin rejected    | SDK transport (layer 2)        | HTTP **403**, envelope, `id: null`, both lanes               | `tests/worker-mcp-dispatch.test.ts#a rebinding Host is rejected 403 with -32000 and no access-control headers`; `tests/worker-mcp-dispatch.test.ts#a browser Origin is rejected with the same -32000 the Host gate uses`; `tests/worker-mcp-dispatch.test.ts#production and staging each reject their own origin`; `tests/worker-mcp-browser-origin.test.ts#every Origin outside the list is refused 403 -32000 with no Access-Control-* header` |
 | `-32002` | Resource not found         | resource handler tag only      | **never reaches the wire**; the encode seam rewrites it      | `src/worker/mcp/resources.ts#.code = -32002`; rewrite pinned at `tests/worker-mcp.test.ts#reading an unknown template URI surfaces a JSON-RPC -32602 error envelope`                                                                                                                                              |
 | `-32603` | Internal error             | not emitted deliberately       | not probed                                                   | excluded above `src/worker/audit-web/handlers/mcp.ts#CONFORMANCE_PROBES`                                                                                                                                                                                                                                          |
 
@@ -318,9 +318,10 @@ The response carries `Allow: POST`, `Link: <…/mcp-docs>; rel="service-doc"` (R
 URL (`/mcp-docs` on the request origin). The 405 is served even when `MCP_ENABLED` is off, so a disabled surface cannot
 fall through to a document. The gateway does not enter the cached entrypoint for `/mcp` or `/mcp/`, and the build does
 not emit `dist/mcp.html` or `dist/mcp.md`, so a previously cached page has no asset to replay. `PUT`, `DELETE`, and
-`PATCH` use the same 405 when the kill switch is on. `OPTIONS` is not handled: it falls through and 404s with no CORS
-headers (KTD-10 / R15). `/mcp/` is a 308 to `/mcp` for every other method, so a POST keeps its body and a client
-configured with the trailing slash still reaches the server.
+`PATCH` use the same 405 when the kill switch is on. `OPTIONS` answers a preflight from a listed browser origin (see
+"CORS for a listed browser origin") and otherwise falls through and 404s with no CORS headers (KTD-10 / R15). `/mcp/` is
+a 308 to `/mcp` for every other method, so a POST keeps its body and a client configured with the trailing slash still
+reaches the server.
 
 The human and agent description of the endpoint is `/mcp-docs` (HTML and markdown negotiation). `/mcp.md` and
 `/mcp.html` 301 there. The server card, the ARD manifest, and `rel="mcp"` still name `https://anc.dev/mcp` as the
@@ -331,6 +332,37 @@ server.
 is broken. Remediation says to return 405 or an SSE stream (`src/data/web-audit/remediation.yaml#mcp-get-fast-fail`).
 Pinned in `tests/worker-mcp-dispatch.test.ts#GET /mcp — protocol only` and the `mcp-get-fast-fail:` tests in
 `tests/web-audit-handlers.test.ts`.
+
+## CORS for a listed browser origin
+
+`MCP_BROWSER_ORIGINS` (`src/worker/mcp/browser-origins.ts`) names the directory origins whose browser pages call `/mcp`:
+`https://glama.ai`, whose Inspector runs in the visitor's browser, with the evidence beside the entry. The dispatch
+shell compares the request's `Origin` header with each entry byte for byte, because the SDK's Origin check compares
+hostnames only and would admit `http://glama.ai` or a port. A match runs on a second handler (`getMcpHandler({ browser:
+true })`, cached beside the others) whose `allowedOriginHostnames` adds the listed hostnames. Every other `Origin` runs
+on the default handler and gets the `-32000` 403 of the table above.
+
+| Request | Answer |
+| ------- | ------ |
+| `OPTIONS /mcp` from a listed origin with `Access-Control-Request-Method: POST` or `GET` | 204 with `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Methods: POST, GET`, `Access-Control-Allow-Headers: content-type, accept, mcp-protocol-version, mcp-method, mcp-name`, `Access-Control-Max-Age: 600` and `Vary: Origin` |
+| any other `OPTIONS /mcp` | the fall-through 404, with no `Access-Control-*` header |
+| any other request from a listed origin | the answer the branch gives anyone, from the shell's errors (`-32099`, `-32022`, the 406, the 503) through the SDK's and the tool results, plus `Access-Control-Allow-Origin: <origin>` and `Vary: Origin` |
+| a request from any other origin | no `Access-Control-*` header |
+
+The headers are added after `coerceMcpJsonResponse` and `stripCorsHeaders`, which remove the SDK's own
+`Access-Control-*`, so the shell is the only producer. No `Access-Control-Allow-Credentials` header is sent, since the
+endpoint reads no cookies. `GET` is in the preflight because the SDK client opens a GET stream after
+`notifications/initialized`; allowed, that GET reaches the 405 above, which the client reads as no stream offered,
+rather than a CORS error the Inspector shows.
+
+The browser handler changes one thing about the tools. `score_cli` and `audit_website`, the two whose `readOnlyHint` is
+false, answer `audited: false` with a message naming the browser origin, and draw nothing from `MCP_AUDIT_LIMITER`,
+`WEB_AUDIT_LIMITER_IP`, the hourly KV windows or the per-domain follow budget. A cached scorecard is still answered as
+data, as with the kill switches. The request still passes `MCP_LIMITER` on the visitor's IP key. A budget keyed on the
+origin was rejected, because every visitor to a listed site would share it and a page could spend it for all of them.
+The `mcp.request` line carries `browser_origin: true` for a listed origin and omits the field otherwise.
+
+Pinned at `tests/worker-mcp-browser-origin.test.ts`, on both lanes.
 
 ## Codes deliberately not probed
 
