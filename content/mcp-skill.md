@@ -639,7 +639,7 @@ The table applies to every other method.
 The card of record is the SEP-2127 server card at `https://anc.dev/mcp/server-card`, the location SEP-2127 reserves for
 an endpoint's card (the endpoint URL plus `/server-card`). It is served as `application/mcp-server-card+json` and
 carries the SEP-2127 `$schema`, the server's `name` (`dev.anc/anc`), `title`, `description`, `version`, a `websiteUrl`
-pointing at this guide, two `icons`, and one `streamable-http` remote, `https://anc.dev/mcp`. Its `title`,
+pointing at this guide, three `icons`, and one `streamable-http` remote, `https://anc.dev/mcp`. Its `title`,
 `description`, `websiteUrl`, and `icons` match the endpoint's `serverInfo`. It describes identity and connection only:
 list the tools and resources over the protocol.
 
