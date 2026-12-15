@@ -52,8 +52,8 @@ export function registerPrincipleTools(server: McpServer, catalog: Catalog): voi
         'Return one agent-native principle in full, by ordinal number n. list_principles summarizes every principle; ' +
         "get_spec_section reads the spec's own text for a principle, the scoring rules, or the changelog by slug. " +
         'Fields: n, slug, title, body_markdown, and requirements (each carrying id, level: must/should/may, summary, ' +
-        'and audit_ids, the verifier identifiers the anc CLI emits when it audits a binary). An n outside 1 to 8 ' +
-        'returns isError: false with { found: false, message }.',
+        'and audit_ids, the verifier identifiers the anc CLI emits when it audits a binary). An n above 8 ' +
+        'returns isError: false with { found: false, message }; an n below 1 is refused as an input error.',
       inputSchema: z.strictObject({ n: z.number().int().min(1).describe('Principle ordinal, 1-based.') }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
