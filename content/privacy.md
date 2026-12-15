@@ -25,8 +25,8 @@ reconstructed after the window closes.
 No telemetry record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent
 string. Both are read in the moment to derive the fields above, then discarded.
 
-The rate-limit counters are the one place an address is held. The platform's rate-limit bindings and the hourly windows
-kept in Workers KV are keyed on the client's IP address, so one caller's requests are counted together. Each counter
+The per-IP rate-limit counters are the one place an address is held. The platform's per-IP rate-limit bindings and the
+hourly windows kept in Workers KV are keyed on the client's IP address, so one caller's requests are counted together. Each counter
 expires within two hours, and the site uses it for nothing but enforcing its limits.
 
 ## How long records are kept
@@ -88,10 +88,16 @@ User-Agent string, or any identifier that links one visit to another.
 ## What an MCP tool call stores
 
 A tool that only reads, such as `get_scorecard` or `list_tools`, stores nothing from the call beyond its place in the
-rate-limit counters. A call that runs an audit, `score_cli` or `audit_website`, stores the target it names and the
-resulting scorecard, which is public at its URL. Every call also writes one request log line: the method, the tool
-called, the client's self-reported name and protocol version, the outcome and a coarse timing. The line carries no IP
-address, no target and no tool result.
+rate-limit counters, one unit in the daily count of MCP calls described under
+[How long records are kept](#how-long-records-are-kept), and the request log line below. A call that runs an audit,
+`score_cli` or `audit_website`, stores the target it names and the resulting scorecard, which is public at its URL. It is
+also counted in the view tally and sent to the operator as an audit email, as described under
+[How long records are kept](#how-long-records-are-kept) and [Email to the operator](#email-to-the-operator).
+
+Every call writes one request log line: the protocol era, the method, the name of the tool or resource the call
+addresses, the client's self-reported name and protocol version, the host, the response format, the outcome, the error
+code when there is one, and a coarse timing. The line carries no IP address and no tool result. A tool call's line names
+no target. A read of a templated resource names the resource, which can be a scorecard's binary.
 
 ## The performance beacon
 
