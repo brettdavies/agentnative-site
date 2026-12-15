@@ -7,7 +7,8 @@ the upper bound of what the site collects.
 
 For every request, whoever or whatever sent it, the site derives at most:
 
-- the path requested and the surface that served it (HTML page, markdown twin, or [MCP](/mcp-docs))
+- the path requested and the surface that served it (HTML page, markdown twin, or [MCP](/mcp-docs)), and for an audit
+  request, whether it came from the site's own audit page or from another client
 - the response status, latency, and cache state
 - a client class from a closed taxonomy: a human browser, or one of four automated classes (AI fetcher, AI crawler,
   search crawler, CLI client)
@@ -30,10 +31,13 @@ Every telemetry record the site keeps lives in one of six retention tiers, all o
 (Cloudflare), except the operator emails described under [Email to the operator](#email-to-the-operator), which stay in
 the operator's mailbox until the operator deletes them. No third-party analytics infrastructure is involved.
 
-- **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary:
-  scorecard page views per scorecard and client class; audit requests answered from an existing scorecard, per kind of
-  audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the
-  next daily summary, whichever comes first.
+- **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary
+  and to hold the audit emails to their daily limit: each audit a visitor started, per target (the audited site or tool,
+  or the text typed when no scorecard was saved, cut to 128 characters), kind of audit, surface (the site's audit page,
+  its HTTP API, or MCP) and result; how many audits the day has counted against the audit-email limit; scorecard page
+  views per scorecard and client class; audit requests answered from an existing scorecard, per kind of audit and
+  surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the next daily
+  summary, whichever comes first.
 - **Agent-resource counts, 90 days.** How often the site's agent-facing resources are requested: `/llms.txt`,
   `/llms-full.txt`, anything served as markdown, the MCP server cards, and [MCP](/mcp-docs) calls. One count per day
   (UTC), resource, client class, and product name of an automated client. A count holds no address, no path, and no
@@ -64,14 +68,18 @@ journey keys cannot be recovered once their window closes. Cross-window linkage 
 
 The site emails the operator through Cloudflare's email service, to a mailbox at the operator's email provider, outside
 Cloudflare, where messages stay until the operator deletes them. An audit email goes out for each audit a visitor starts,
-up to a daily limit. It names the audited site or tool, its score, when the audit ran, whether the result was fresh or
-cached, whether it came from the site's audit form or from the MCP server, the client class and tool name the site
-derives for every request, and the MCP client's self-reported tool name when the request carries one. The site also
-emails the operator when an audit fails or a monitoring check finds a problem; those messages name what failed and, for
-an audit, its target. A daily summary counts the previous day's scorecard page views per scorecard and client class; the
-audit requests answered from an existing scorecard without a new audit, which send no email; and the scorecard requests
-made by the site's own sitemap checks, which name themselves in their User-Agent and are counted apart from views. No
-email contains an IP address, a User-Agent string, or any identifier that links one visit to another.
+up to a daily limit. It names the audited site or tool, with links to its scorecard and to the site or the tool's source,
+its score, when the audit ran, whether the result was fresh or cached, whether it came from the site's audit page, its
+HTTP API, or the MCP server, the client class and tool name the site derives for every request, and the MCP client's
+self-reported tool name when the request carries one. The site also emails the operator when an audit fails or a
+monitoring check finds a problem; those messages name what failed and, for an audit, its target. A daily summary opens
+with the previous day's totals. It then lists each audit a visitor started, with the audited site or tool, its kind, the
+surface it came through, its result, and links to its scorecard and to the site or the tool's source; the audit requests
+answered from an existing scorecard without a new audit, which send no email, per kind of audit and surface; the
+scorecard page views per scorecard and client class, each with a link to the scorecard; the requests for the
+agent-facing resources per resource and client class; and the scorecard requests made by the site's own sitemap checks,
+which name themselves in their User-Agent and are counted apart from views. No email contains an IP address, a
+User-Agent string, or any identifier that links one visit to another.
 
 ## The performance beacon
 

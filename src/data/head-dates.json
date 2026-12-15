@@ -4,7 +4,7 @@
   "/audit": { "head": "4f0352da1bb13f49", "day": "2026-12-08" },
   "/badge": { "head": "b925cc1284d90df9", "day": "2026-12-08" },
   "/changelog": { "head": "426722e2c96ca058", "day": "2026-12-08" },
-  "/contribute": { "head": "0b52e87259fd81a9", "day": "2026-12-08" },
+  "/contribute": { "head": "293b880fb6356e5b", "day": "2026-12-15" },
   "/coverage": { "head": "bf253285f8dbf640", "day": "2026-12-08" },
   "/fix/a2a-agent-card": { "head": "5ee13565a04dca39", "day": "2026-12-08" },
   "/fix/accept-markdown": { "head": "6f1ce543afba1682", "day": "2026-12-08" },

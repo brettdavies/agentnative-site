@@ -2,15 +2,24 @@
 // ends send it: the POST /api/score relay, score_cli's own run, and
 // audit_website's. Only production sends, the release smoke's run sends
 // nothing, and a per-UTC-day count in the view tally caps the volume. The
-// message names the target, the result, and the client the site derives for
-// every request; it carries no address, User-Agent, session, or request header.
+// claim that counts a run also records it for the daily digest. The message
+// names the target, the result, and the client the site derives for every
+// request; it carries no address, User-Agent, session, or request header.
 
 import type { TerminalEvent } from '../../shared/audit-events';
-import { API_SCORE_PATH, type Lane } from '../../shared/audit-routes';
+import { API_SCORE_PATH, type Lane, TARGET_MAX_LENGTH } from '../../shared/audit-routes';
 import { type NotifyEnv, sendOperatorEmail } from '../notify';
+import { type AuditSourceEnv, auditSourceLink } from '../telemetry/audit-source';
 import type { ClientClassification } from '../telemetry/client-class';
 import { emitLog } from '../telemetry/log';
-import { reportLostCount, type TallyEnv, viewTally } from '../telemetry/view-tally';
+import {
+  type AnswerSurface,
+  type AuditResult,
+  isSavedResult,
+  reportLostCount,
+  type TallyEnv,
+  viewTally,
+} from '../telemetry/view-tally';
 
 /** The MCP client name the release smoke declares on its live audit, so that run sends no email. */
 export const SMOKE_CLIENT_NAME = 'anc-mcp-smoke';
@@ -21,11 +30,14 @@ export const DAILY_CAP = 100;
 // them a request's free text stays on its own line of the message.
 const UNPRINTABLE = /[\p{C}\p{Zl}\p{Zp}]/gu;
 
-export type AuditNoticeEnv = NotifyEnv & TallyEnv & { TELEMETRY_ENVIRONMENT?: string };
+export type AuditNoticeEnv = NotifyEnv & TallyEnv & AuditSourceEnv & { TELEMETRY_ENVIRONMENT?: string };
+
+/** How each surface reads in the operator's emails. */
+export const SURFACE_LABELS: Readonly<Record<AnswerSurface, string>> = { webapp: 'webapp', api: 'API', mcp: 'MCP' };
 
 export type AuditNotice = {
   lane: Lane;
-  surface: 'form' | 'score_cli' | 'audit_website';
+  surface: 'webapp' | 'api' | 'score_cli' | 'audit_website';
   /** The target as the request named it. */
   target: string;
   /** `declared` is the name an MCP client gave itself, or null when the request carried none. */
@@ -53,42 +65,62 @@ type Delivery = { outcome: NoticeOutcome; dayCount: number | null };
 
 export const oneLine = (text: string): string => text.replace(UNPRINTABLE, '');
 
-function runOutcome(terminal: TerminalEvent): string {
-  if (terminal.type === 'complete' || terminal.type === 'incomplete') return terminal.type;
-  return `${terminal.type}: ${terminal.error.code}`;
-}
-
 // A run that lands on a curated tool's page comes back at the registry tier,
 // so only the cache tier reads as cached.
 function freshness(terminal: Extract<TerminalEvent, { type: 'complete' }>): 'fresh' | 'cached' {
   return terminal.tier === 'cache' ? 'cached' : 'fresh';
 }
 
-function auditEmail(notice: AuditNotice, finishedAt: Date, dayCount: number) {
+function auditResult(terminal: TerminalEvent): AuditResult {
+  if (terminal.type === 'complete') return terminal.scorecard_url ? freshness(terminal) : 'unsaved';
+  if (terminal.type === 'incomplete') return 'incomplete';
+  return `${terminal.type}:${terminal.error.code}`;
+}
+
+/** A result label as the operator reads it: `error:unreachable` is `error: unreachable`. */
+export const resultText = (result: AuditResult): string => result.replace(':', ': ');
+
+const rowSurface = (surface: AuditNotice['surface']): AnswerSurface =>
+  surface === 'webapp' || surface === 'api' ? surface : 'mcp';
+
+// A saved run is listed under the target its scorecard is stored at, so
+// `cargo install grex` reads `grex`. The cut is what bounds a stored row: a
+// run that saved nothing keeps whatever the request named.
+function auditTarget({ terminal, target }: AuditNotice): string {
+  const named = terminal.type === 'complete' && terminal.scorecard_url ? terminal.target : target;
+  return Array.from(oneLine(named)).slice(0, TARGET_MAX_LENGTH).join('');
+}
+
+function surfaceLine(surface: AuditNotice['surface']): string {
+  return surface === 'webapp' || surface === 'api'
+    ? `${SURFACE_LABELS[surface]} (POST ${API_SCORE_PATH})`
+    : `MCP ${surface}`;
+}
+
+function auditEmail(notice: AuditNotice, finishedAt: Date, dayCount: number, source: string | null) {
   const { terminal, surface } = notice;
   const complete = terminal.type === 'complete' ? terminal : null;
-  const result = complete ? freshness(complete) : null;
-  const score = complete?.score_pct === undefined ? 'no score' : `${complete.score_pct}%`;
+  const result = auditResult(terminal);
   const target = oneLine(notice.target);
   const kind = notice.lane === 'web' ? 'website' : 'CLI';
-  const headline = complete ? score : `ended ${runOutcome(terminal)}`;
-  const tags = [kind, surface === 'form' ? 'form' : 'MCP', ...(result ? [result] : [])];
+  const score = complete?.score_pct === undefined ? null : `${complete.score_pct}%`;
+  const headline = complete ? (score ?? 'no score') : `ended ${resultText(result)}`;
+  const tags = [kind, SURFACE_LABELS[rowSurface(surface)], ...(complete ? [freshness(complete)] : [])];
   const { derived, declared } = notice.client;
   const agent = derived.agentName ? ` (${oneLine(derived.agentName)})` : '';
   const url = complete?.scorecard_url;
   return {
     subject: `anc.dev audit: ${target} ${headline} (${tags.join(', ')})`,
     text: [
-      `target: ${target}`,
-      `kind: ${kind}`,
-      `score: ${score}`,
-      `result: ${result ? `${result}, ${url ? 'saved' : 'not saved'}` : 'none'}`,
-      `outcome: ${runOutcome(terminal)}`,
-      `surface: ${surface === 'form' ? `audit form (POST ${API_SCORE_PATH})` : `MCP ${surface}`}`,
+      `target: ${target} (${kind})`,
+      `result: ${resultText(result)}`,
+      ...(score ? [`score: ${score}`] : []),
+      `surface: ${surfaceLine(surface)}`,
       `client: ${derived.clientClass}${agent}`,
-      `declared client: ${declared === null ? 'not declared' : `"${oneLine(declared)}"`}`,
+      ...(declared === null ? [] : [`declared client: "${oneLine(declared)}"`]),
       ...(url ? [`scorecard: ${url}`] : []),
-      `finished: ${finishedAt.toISOString()}`,
+      ...(source ? [`${notice.lane === 'web' ? 'site' : 'source'}: ${source}`] : []),
+      `finished: ${finishedAt.toISOString().replace(/\.\d{3}Z$/, 'Z')}`,
       `${dayCount} of ${DAILY_CAP} audit emails today (UTC)`,
       'environment: production',
     ].join('\n'),
@@ -111,16 +143,27 @@ async function deliver(env: AuditNoticeEnv, notice: AuditNotice, finishedAt: Dat
   if (!env.EMAIL) return uncounted('unprovisioned');
   const tally = viewTally(env);
   if (!tally) return uncounted('counter_unavailable');
+  const result = auditResult(notice.terminal);
+  const target = auditTarget(notice);
   let dayCount: number;
   try {
-    dayCount = await tally.claimAuditNotice(finishedAt.getTime());
+    dayCount = await tally.claimAuditNotice(finishedAt.getTime(), {
+      lane: notice.lane,
+      surface: rowSurface(notice.surface),
+      target,
+      result,
+    });
   } catch (err) {
     reportLostCount('notice', err);
     return uncounted('counter_unavailable');
   }
   let outcome: NoticeOutcome = 'capped';
   if (dayCount <= DAILY_CAP) {
-    outcome = await sendOperatorEmail(env, { key: 'audit-notice', ...auditEmail(notice, finishedAt, dayCount) });
+    const source = await auditSourceLink(env, { lane: notice.lane, target, saved: isSavedResult(result) });
+    outcome = await sendOperatorEmail(env, {
+      key: 'audit-notice',
+      ...auditEmail(notice, finishedAt, dayCount, source),
+    });
   } else if (dayCount === DAILY_CAP + 1) {
     const sent = await sendOperatorEmail(env, { key: 'audit-notice-cap', ...CAP_EMAIL });
     outcome = sent === 'sent' ? 'cap_notice' : sent;
@@ -138,7 +181,7 @@ export async function sendAuditNotice(env: AuditNoticeEnv, notice: AuditNotice, 
       lane: notice.lane,
       surface: notice.surface,
       target: oneLine(notice.target),
-      result: terminal.type === 'complete' ? freshness(terminal) : runOutcome(terminal),
+      result: terminal.type === 'complete' ? freshness(terminal) : resultText(auditResult(terminal)),
       outcome,
       day_count: dayCount,
     },

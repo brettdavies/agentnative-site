@@ -173,10 +173,6 @@ done
 #      never reaches the changed-only list.
 #   6. `src/data/web-audit/contract/{build,test}/` — generated files compared
 #      byte for byte; a finding there is fixed in the generator's template.
-# These edits are restored after each `bash scripts/sync-prose-tooling.sh` run
-# until upstream lands the `--exclude PATTERN` flag tracked at
-# `agentnative-spec/.context/compound-engineering/todos/010-pending-p0-prose-check-consumer-exclusion-config.md`.
-# Re-apply after sync; `git diff scripts/prose-check.sh` surfaces the regression.
 # ==========================================================================
 if ((CHANGED_ONLY)); then
   mapfile -t MD_FILES < <(

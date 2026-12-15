@@ -88,18 +88,18 @@ export {
 // Version constants — four distinct concepts, three files plus per-scorecard.
 // =====================================================================
 //
-// 1. SPEC_VERSION  — the spec version we last *vendored* (src/data/spec/VERSION).
-//    Updated by `./scripts/sync-spec.sh`. Kept around as a reference / diff
-//    target. NOT used for any user-visible surface — the moment of vendoring
-//    and the moment of site reconciliation are different events.
+// 1. SPEC_VERSION  — the version of the spec this repo holds, frozen at 0.8.0
+//    (src/data/spec/VERSION). It keys stored scorecards and board aggregates,
+//    so a changed value would orphan them. NOT used for any user-visible
+//    surface — the spec's version and the site prose's reconciliation are
+//    different events.
 //
 // 2. SITE_SPEC_VERSION — the spec version this site's principle prose has
 //    been *reconciled to* (content/principles/VERSION). Bumped MANUALLY by
-//    the contributor who reconciles content/principles/p*-*.md after a
-//    sync-spec.sh run. Always ≤ SPEC_VERSION; lag during the manual
-//    reconciliation window is honest (footer correctly says the site hasn't
-//    caught up yet). USED BY: site footer and the OG card
-//    (scripts/og/generate.ts reads the same file).
+//    the contributor who reconciles content/principles/p*-*.md against
+//    src/data/spec/. Never above SPEC_VERSION; a lag is honest (footer
+//    correctly says the site hasn't caught up yet). USED BY: site footer and
+//    the OG card (scripts/og/generate.ts reads the same file).
 //
 // 3. ANC_VERSION — the currently-published `anc` binary release
 //    (src/data/anc/VERSION). Updated by `./scripts/sync-cli-version.sh`,
@@ -136,10 +136,7 @@ function readVersionFile(path, remediation) {
   }
 }
 
-export const SPEC_VERSION = readVersionFile(
-  SPEC_VERSION_PATH,
-  'Run ./scripts/sync-spec.sh to vendor the latest spec, then retry.',
-);
+export const SPEC_VERSION = readVersionFile(SPEC_VERSION_PATH, 'Run `git restore src/data/spec/VERSION`, then retry.');
 
 export const SITE_SPEC_VERSION = readVersionFile(
   SITE_SPEC_VERSION_PATH,

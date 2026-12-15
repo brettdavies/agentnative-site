@@ -181,9 +181,8 @@ Driven by `scripts/release/preflight.sh coord`.
 
 - [ ] **Production container pin baked anc supports the same vocabulary.** Repeat the check above against the top-level
   `containers[0].image` pin if production scoring is enabled OR if this release will lockstep-bump both pins.
-- [ ] **Vendored spec VERSION coherence.** `src/data/spec/VERSION` must match the expected spec version for this
-  release. If the spec repo cut a new VERSION, this site needs the vendored copy updated and committed in the same
-  release window. Confirm:
+- [ ] **Spec VERSION coherence.** `src/data/spec/VERSION` reads `0.8.0`, the frozen spec version: no later spec
+  version exists. Confirm:
 
   ```bash
   cat src/data/spec/VERSION
@@ -191,10 +190,10 @@ Driven by `scripts/release/preflight.sh coord`.
   cat content/principles/VERSION
   ```
 
-  The site footer renders `spec/VERSION`; the `/api/score` response envelope embeds `site_spec_version` from
-  `content/principles/VERSION`. Drift between the two is a footer-vs-API contradiction. The Worker's build-time
-  `SPEC_VERSION` constant in `src/worker/spec-version.gen.ts` is regenerated from `src/data/spec/VERSION`; if you
-  bumped one without regenerating the other, the build will fail loud — confirm `bun run build` ran clean during CI.
+  The site footer and the `/api/score` response envelope's `site_spec_version` read `content/principles/VERSION`, and
+  the envelope's `spec_version` reads `src/data/spec/VERSION`. The Worker's build-time `SPEC_VERSION` constant in
+  `src/worker/spec-version.gen.ts` is regenerated from `src/data/spec/VERSION`; if you bumped one without regenerating
+  the other, the build will fail loud — confirm `bun run build` ran clean during CI.
 - [ ] **CLI release URL in `docker/sandbox/Dockerfile` resolves.** The Dockerfile fetches a specific anc release tarball
   at build time. Confirm the URL is reachable and that the recorded sha256 matches. The recorded sha is the one on the
   `sha256sum -c` line after the tarball URL; the file's first digest belongs to the base image:

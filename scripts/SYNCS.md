@@ -1,6 +1,6 @@
 # Cross-repo sync map
 
-How CLI / spec / skill data flows into this repo, and how site artifacts flow out.
+How CLI data flows into this repo, and how spec, skill and site artifacts flow out.
 
 This is the source of truth for sync mechanisms: the scripts, the directions, the drift checks, and what is *planned but
 not built*. Update this file whenever a sync script, workflow, endpoint, or vendored artifact changes shape.
@@ -19,7 +19,6 @@ This file gives the bidirectional view in one place. Per-script detail still liv
 ```mermaid
 flowchart LR
     subgraph In ["Inbound"]
-        spec[brettdavies/agentnative<br/>spec @ pinned tag]
         cliRegistry[brettdavies/agentnative-cli<br/>coverage/matrix.json]
         cliVersion[brettdavies/agentnative-cli<br/>Cargo.toml @ pinned tag]
         dockerImage[docker/score/ image<br/>anc + scored binaries pre-installed]
@@ -28,17 +27,18 @@ flowchart LR
     site[("agentnative-site<br/>this repo")]
 
     subgraph Out ["Outbound"]
+        cliSpec[brettdavies/agentnative-cli<br/>src/principles/spec/<br/><i>(SoT lives here, pinned copy lives there)</i>]
         cliFixture[brettdavies/agentnative-cli<br/>src/skill_install/skill.json<br/><i>(SoT lives here, fixture lives there)</i>]
         cliContract[brettdavies/agentnative-cli<br/>src/web_audit/vendored/contract/<br/>tests/fixtures/web-audit-contract/<br/><i>(generated here, pinned copy lives there)</i>]
         cf[Cloudflare Workers<br/>anc.dev]
         agentHosts[External agents,<br/>scorecard consumers,<br/>badge embedders]
     end
 
-    spec -- "scripts/sync-spec.sh<br/>(gh api, manual, latest v* tag<br/>or --ref &lt;branch|tag|SHA&gt;)" --> site
     cliRegistry -- "scripts/sync-coverage-matrix.sh<br/>(manual)" --> site
     cliVersion -- "scripts/sync-cli-version.sh<br/>(gh api, manual, latest v* tag<br/>or --ref &lt;branch|tag|SHA&gt;)" --> site
     dockerImage -- "docker/score/build.sh --run<br/>(anc audit JSON inside container)" --> site
 
+    site -- "CLI's sync-spec.sh<br/>(gh api, latest release tag<br/>or --ref &lt;branch|tag|SHA&gt;)" --> cliSpec
     site -- "git pull from CLI's<br/>sync-skill-fixture.sh" --> cliFixture
     site -- "CLI's sync-web-audit.sh<br/>at a pinned site commit" --> cliContract
     site -- "wrangler deploy<br/>via deploy.yml" --> cf
@@ -50,7 +50,6 @@ flowchart LR
 | Source                                                                                                                                                                                                                                              | Mechanism                                                                                                                                                                                                                                                                         | What's synced                                                                                                                                                                                                                                                                                                                                            | Trigger / cadence                                                                                                                                                                                                                                                                                                  | Drift check                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `brettdavies/agentnative-cli` `coverage/matrix.json`                                                                                                                                                                                                | `scripts/sync-coverage-matrix.sh` (manual `cp` from `$ANC_ROOT/coverage/matrix.json`)                                                                                                                                                                                             | → `src/data/coverage-matrix.json`                                                                                                                                                                                                                                                                                                                        | After CLI bumps the matrix (new checks, registry changes)                                                                                                                                                                                                                                                          | CLI's CI enforces `anc generate coverage-matrix --check` against the committed CLI artifact. Site trusts the synced copy; no site-side `--check` mode. Resync is manual; `git diff` after sync is the review surface.                                                                                                                                                                                                                                                                                      |
-| `brettdavies/agentnative` (spec) `principles/p*-*.md` + `VERSION` + `CHANGELOG.md`                                                                                                                                                                  | `scripts/sync-spec.sh` (manual; `gh api` against `SPEC_REMOTE_URL`, falls back to local `SPEC_ROOT` when offline; default resolves latest `v*` tag; `--ref <branch\|tag\|SHA>` or `SPEC_REF` env var vendors any explicit ref for cross-repo coordination of in-flight spec work) | → `src/data/spec/{VERSION,CHANGELOG.md,principles/p*-*.md}` (`principles/AGENTS.md` filtered out, spec-side internal)                                                                                                                                                                                                                                    | After a spec release. Spec's `repository_dispatch:spec-release` already fires here on tag publish. Cross-repo coordination: rerun with `--ref dev` (or a SHA) to consume in-flight spec work before a release cuts; record the resolved SHA the script prints in the consumer PR body for post-merge traceability. | None automated on this side (consumer-side handler that auto-PRs the resync is tracked as follow-up). Spec repo's `scripts/hooks/pre-push` enforces source-side correctness. `git diff src/data/spec/` after sync is the review surface. `src/data/spec/README.md` documents the workflow.                                                                                                                                                                                                                 |
 | `brettdavies/agentnative-cli` `Cargo.toml` `[package].version`                                                                                                                                                                                      | `scripts/sync-cli-version.sh` (manual; `gh api` against `CLI_REMOTE_URL`, falls back to local `CLI_ROOT` when offline; default resolves latest `v*` tag; `--ref <branch\|tag\|SHA>` or `CLI_REF` env var vendors any explicit ref)                                                | → `src/data/anc/VERSION` (one-line semver). Build-time emitter `00-spec-version-gen.mjs` reads it and emits `ANC_VERSION` into `src/worker/spec-version.gen.ts`. The same PR advances the live-scoring image: the `docker/sandbox/Dockerfile` anc tarball URL + sha256 and the staging pin in `wrangler.jsonc` (`RELEASES.md` § Sandbox image releases). | After an agentnative-cli release. The default API query picks up new tags automatically; rerun with `--ref dev` (or a SHA) during cross-repo coordination of an in-flight cli release.                                                                                                                             | `tests/spec-version-gen.test.ts` (drift guard) fails CI if `spec-version.gen.ts` lags the vendored `src/data/anc/VERSION`. `tests/spec-version-hardcoding.test.ts` (red-team) fails CI if a test file carries `ANC_VERSION`-shaped string literals instead of importing the constant. `tests/sandbox-anc-version.test.ts` fails CI if the `docker/sandbox/Dockerfile` anc tarball differs from `src/data/anc/VERSION`; `scripts/release/preflight.sh coord` fails if a pinned image bakes a different anc. |
 | `docker/score/` image: pre-installs the full ANC 100 toolset (`anc` + 96 scored binaries) inside a reproducible Ubuntu container; iterates `registry.yaml` and runs `anc audit --command <bin> [--audit-profile <category>] --output json` for each | `bash docker/score/build.sh --run` (default: installs the `anc` release `src/data/anc/VERSION` names from its sha256-pinned archive; with `--from-source <cli-repo>` cargo-builds anc on the host and injects the binary into the image instead)                                  | → `scorecards/<name>-v<version>.json` (96 files) + `docker/score/out/score-failures.txt` for any install/score failures                                                                                                                                                                                                                                  | After a new `anc` release, after registry changes, or to refresh the full leaderboard. Inject mode is also the way to score against an unreleased anc (feature branch in agentnative-cli before tag + bottle).                                                                                                     | Build-time schema 0.5 invariant validation in `src/build/scorecards.mjs`; auto-discovery picks the highest-versioned scorecard per slug, silently superseding stale ones. Filename's `-v<version>` suffix is the version anchor (registry no longer carries `version:` per entry post-U4). The container is the source of truth; host-side ad-hoc scoring is deprecated.                                                                                                                                   |
 | `modelcontextprotocol/experimental-ext-server-card` `schema.json` (the MCP Server Card extension schema, SEP-2127)                                                                                                                                  | `scripts/sync-server-card-schema.sh` (manual; `gh api` at the commit pinned in the script's `PINNED_REF`; `--ref <branch\|tag\|SHA>` or `SERVER_CARD_SCHEMA_REF` env var vendors any explicit ref and prints its full SHA)                                                        | → `src/data/web-audit/server-card.schema.json`, byte for byte                                                                                                                                                                                                                                                                                            | When the spec-drift poll reports `mcp-server-card-schema` drift and the new shape has been reviewed: vendor the new commit, then re-pin the manifest entry and `PINNED_REF`.                                                                                                                                       | `tests/standards-drift.test.ts` fails CI when the vendored file's canonical hash differs from the `mcp-server-card-schema` pin in `src/data/standards/watch.yaml`; `bun scripts/standards/check-drift.ts` reports upstream movement against that pin.                                                                                                                                                                                                                                                      |
@@ -86,12 +85,12 @@ and the `ard-entry-schema` entry's is the canonical hash of `src/data/web-audit/
 ### How spec versions flow into rendering surfaces
 
 The site shows version labels in three places. **Each pulls from a different source by design** because the three
-sources move at different cadences (vendoring, scoring, manual reconciliation), and conflating them into one would lie
-about at least one of those movements.
+sources move at different cadences (the spec's version, scoring, manual reconciliation), and conflating them into one
+would lie about at least one of those movements.
 
 ```mermaid
 flowchart LR
-    vendoredVersion[src/data/spec/VERSION<br/>vendored snapshot]
+    specVersion[src/data/spec/VERSION<br/>frozen at 0.8.0]
     siteVersion[content/principles/VERSION<br/>site reconciliation marker]
     scorecardJsons[scorecards/&lt;tool&gt;-v&lt;ver&gt;.json<br/>per-tool, embeds spec_version]
 
@@ -100,28 +99,28 @@ flowchart LR
     footer[src/build/shell.mjs<br/>footer: v$&#123;SITE_SPEC_VERSION&#125;]
     badges[src/build/build.mjs:377<br/>renderBadgeSvg&#40;score, scorecard.spec_version&#41;]
     og[scripts/og/generate.ts<br/>reads content/principles/VERSION]
-    diff[git diff workflow<br/>operator-only — no rendered surface]
+    keys[scorecard and board cache keys<br/>no rendered surface]
 
-    vendoredVersion --> util
+    specVersion --> util
     siteVersion --> util
     util -- "SITE_SPEC_VERSION" --> footer
     scorecardJsons -- "scorecard.spec_version" --> badges
     siteVersion -- "same file as the footer" --> og
-    util -. "SPEC_VERSION (reference only)" .-> diff
+    util -. "SPEC_VERSION" .-> keys
 ```
 
 | Surface         | Source                                             | Bumped by                                                                                                |
 | --------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Footer          | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual, by the contributor who reconciles `content/principles/p*-*.md` after a `sync-spec.sh` run.       |
+| Footer          | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual, by the contributor who reconciles `content/principles/p*-*.md` against `src/data/spec/`.         |
 | Per-tool badges | Each scorecard's `spec_version` field              | Automatic; bumps when the scorecard is regenerated against a newer `anc` build (via `docker/score/`).    |
 | OG card         | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual: `bun run og` after the footer bump; the regenerated `public/og-image.png` is committed.          |
-| (no surface)    | `SPEC_VERSION` ← `src/data/spec/VERSION`           | Automatic; `./scripts/sync-spec.sh` overwrites whenever the spec ships a new tag. Reference / diff only. |
+| (no surface)    | `SPEC_VERSION` ← `src/data/spec/VERSION`           | Frozen at 0.8.0; the spec takes no later version. Keys scorecards and boards. No rendered surface.       |
 
-Why three sources, not one: vendoring (we got a snapshot), scoring (anc was compiled against this spec), and site
+Why three sources, not one: the spec's version (frozen), scoring (anc was compiled against this spec), and site
 reconciliation (the prose has been updated to match) are three independent events. Conflating them into one constant
-forces at least one surface to lie about its actual currency. Full rationale in `src/data/spec/README.md` and the
-cross-repo version-model doc at `docs/solutions/best-practices/agentnative-version-model-2026-05-01.md`. There is no
-site-own version (`package.json` is `"0.0.0"` deliberately: the spec version IS the site's "version" by intent).
+forces at least one surface to lie about its actual currency. Full rationale in the cross-repo version-model doc at
+`docs/solutions/best-practices/agentnative-version-model-2026-05-01.md`. There is no site-own version (`package.json` is
+`"0.0.0"` deliberately: the spec version IS the site's "version" by intent).
 
 ## Downstream: data flowing OUT of this repo
 
@@ -129,6 +128,7 @@ site-own version (`package.json` is `"0.0.0"` deliberately: the spec version IS 
 
 | Consumer                                                     | Mechanism                                                                                | What's exported        | Trigger / cadence                                                                                                         | Drift check                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brettdavies/agentnative-cli` `src/principles/spec/`         | CLI's `scripts/sync-spec.sh`: `gh api` reads this repo's latest release tag; `--ref <branch\|tag\|SHA>` reads any ref | `src/data/spec/{VERSION,CHANGELOG.md,principles/p*-*.md,scoring.md,flag-names.md}` | When the CLI re-vendors. The spec is frozen at 0.8.0, so a sync with no arguments changes no vendored principle byte      | The CLI's release checklist: a sync with no arguments leaves no diff. `git diff src/principles/spec/` after a sync is the review surface.                                                                                                                                    |
 | `brettdavies/agentnative-cli` `src/skill_install/skill.json` | CLI's `scripts/sync-skill-fixture.sh` pulls from this repo's `src/data/skill/skill.json` | Skill host map fixture | When this repo changes `src/data/skill/skill.json` (a host or stable metadata change; a skill release changes none of it) | CLI's `skill-fixture-drift` GitHub Actions workflow runs the fixture's `--check` equivalent on every PR; CLI side fails if its vendored copy lags this repo. Effectively the inverse of the coverage-matrix arrangement: source-of-truth lives here, drift gate lives there. |
 | `brettdavies/agentnative-cli` `src/web_audit/vendored/contract/` + `tests/fixtures/web-audit-contract/` | CLI's `scripts/sync-web-audit.sh` maps this repo's `src/data/web-audit/contract/build/` and `test/` whole, at the site commit its `SITE_SHA` pins | The web-audit vendoring contract: the normalized registry and fix catalog, the engine settings and user agents, the server card and ARD entry schemas, the conformance corpus with each scenario's request set, the score-parity cases, and `build/FINGERPRINT`, a hash over them (layout and consumers in `src/data/web-audit/contract/README.md`) | A site PR that changes the registry, the fix catalog, the vendored schema, a conformance scenario, an engine setting, or the requests the engine sends regenerates the contract in that PR with `bun scripts/web-audit/gen-fixtures.ts`. The CLI picks it up when it moves its pin. | `tests/web-audit-contract.test.ts` fails the site PR on a stale file or an unpinned entry, naming the file and the command; `tests/regression.test.ts` holds `build/`, compacted by the build's JSON minify step, equal to the `dist/_internal/` projections. CLI's `web-audit-drift` workflow holds its copy to the pin. `.github/workflows/web-audit-cli-parity.yml` reports on each contract-changing PR what the CLI's next bump would carry, against CLI `dev` and its ledger at its pin (a `workflow_dispatch` input selects another ref); it is informational and in no ruleset. |
 
@@ -159,16 +159,10 @@ The flows interact, but each is independently triggered:
    auto-discovery → next build refreshes the badge SVG and `/score/<tool>` page. The container is the source of truth
    for scoring; host-side ad-hoc scoring (the prior `regen-scorecards.sh` flow) is deprecated.
 
-3. **Spec cuts a new tag (principles/contract)** → maintainer runs `bash scripts/sync-spec.sh` (auto-picks the latest v*
-   tag from the spec remote via `gh api`) → vendored `src/data/spec/{VERSION,CHANGELOG.md,principles/p*-*.md}` updates →
-   next site build picks up the new `SPEC_VERSION`, which no rendered surface displays (the footer and the OG card move
-   only when `content/principles/VERSION` is bumped after reconciliation). For cross-repo coordination of in-flight spec
-   work that hasn't tagged yet, pass `--ref dev` (or a specific commit SHA, or set `SPEC_REF=<ref>`) — the script prints
-   the resolved short SHA on every run so the consumer PR body can record the exact pin. Site contributor reviews
-   `git diff src/data/spec/principles/` and decides whether to manually reconcile any prose changes into
-   `content/principles/p*-*.md` (the two file shapes are intentionally different; see `src/data/spec/README.md` for the
-   workflow). Spec's `repository_dispatch:spec-release` event already fires here on tag publish; a consumer-side handler
-   that auto-PRs the resync is tracked as follow-up work.
+3. **Spec files** → none: the spec is frozen at 0.8.0, so `src/data/spec/{VERSION,CHANGELOG.md,principles/}` holds its
+   bytes for good and `SPEC_VERSION` stays `0.8.0`. The CLI's `scripts/sync-spec.sh` reads them from this repo's latest
+   release tag. `skill/agent-native-cli/spec/` is a committed copy that `tests/skill-spec-copy.test.ts` holds byte-equal.
+   A prose edit to `content/principles/p*-*.md` is editorial and changes no version.
 
 4. **CLI cuts a new tag (binary release)** → maintainer runs `bash scripts/sync-cli-version.sh` (auto-picks the latest
    v\* tag from the cli remote via `gh api`, extracts `Cargo.toml [package].version`) → vendored `src/data/anc/VERSION`
@@ -193,11 +187,8 @@ The flows interact, but each is independently triggered:
 ## Reference
 
 - `scripts/sync-coverage-matrix.sh`: header comment for usage and `ANC_ROOT` env var.
-- `scripts/sync-spec.sh`: header comment for usage; `--ref <branch|tag|SHA>` flag and `SPEC_REF` env var for vendoring
-  explicit refs; `SPEC_REMOTE_URL` / `SPEC_ROOT` env vars; `gh api`-based resolution with local-checkout fallback for
-  offline use.
 - `scripts/sync-cli-version.sh`: header comment for usage; `--ref` flag and `CLI_REF` env var for vendoring explicit
-  refs; `CLI_REMOTE_URL` / `CLI_ROOT` env vars; same `gh api` + local-fallback resolution shape as `sync-spec.sh`.
+  refs; `CLI_REMOTE_URL` / `CLI_ROOT` env vars; `gh api` with a local-checkout fallback.
   Writes the resolved cli release version to `src/data/anc/VERSION`; consumed by `src/build/00-spec-version-gen.mjs` and
   re-exported as `ANC_VERSION` from `src/build/util.mjs` and `src/worker/spec-version.gen.ts`.
 - `scripts/standards/check-drift.ts`: header comment for usage, exit codes, and the canonicalization rules;
@@ -206,17 +197,15 @@ The flows interact, but each is independently triggered:
 - `docker/score/README.md` + `docker/score/build.sh`: the canonical scoring pipeline. `build.sh --run` builds the image
   and runs `score-anc100.sh` inside the container, writing scorecards back to the host via bind mount. The container is
   the single source of truth for scoring; host-side `regen-scorecards.sh` is deprecated.
-- `src/data/spec/README.md`: what's vendored, why, and the manual reconciliation workflow when spec prose drifts.
+- `src/data/spec/README.md`: what the frozen spec folder holds and who reads it.
 - `RELEASES.md` §"Skill releases": the skill versioning contract and the release procedure end-to-end (package change →
   preflight identity gate → cache-purge → live verify → rollback).
 - `DESIGN.md` §3.9 (`/skill` + `/skill.json` build contract) and §3.10 (`/install` HTML-only contract).
 - `AGENTS.md`: repo conventions and the `content/principles/` vs `src/data/spec/principles/` separation rule.
-- `docs/plans/2026-04-23-001-feat-sync-spec-plan.md` (dev branch only, gated off main): the plan that introduced
-  `sync-spec.sh` + vendored `src/data/spec/` + the SPEC_VERSION wiring.
 - `docs/solutions/best-practices/agentnative-version-model-2026-05-01.md`: cross-repo version model. What version means
   in each of the four agentnative repos, why the site has no own version, where each version is read or displayed.
 - `docs/solutions/best-practices/cross-repo-artifact-consumption-static-sites-2026-04-21.md`: governing pattern
   (commit-a-copy over build-time fetch over symlinks).
-- CLI's reference implementation of `sync-spec.sh`: `~/dev/agentnative-cli/scripts/sync-spec.sh`.
+- CLI's `scripts/sync-spec.sh`: vendors `src/data/spec/` from this repo into the CLI.
 - CLI's `scripts/sync-skill-fixture.sh` and `skill-fixture-drift` workflow: the inverse-direction drift gate that
   protects the `src/data/skill/skill.json` → CLI fixture flow (the host map, not the built record).
