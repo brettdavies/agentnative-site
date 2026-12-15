@@ -20,7 +20,7 @@ Each repo handles a different layer of the project. File against the one that ma
 ### Spec: [`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec)
 
 The principle text, the requirement IDs and the scoring rules, frozen at 0.8.0. The spec takes no changes, so it has
-no issue intake. A grading finding on a scorecard goes to the linter's scoring-bug template below.
+no issue intake. A grading finding on a scorecard goes to the CLI repo's scoring-bug template below.
 
 - [`src/data/spec/CHANGELOG.md`](https://github.com/brettdavies/agentnative-site/blob/main/src/data/spec/CHANGELOG.md):
   what changed in each version through 0.8.0
