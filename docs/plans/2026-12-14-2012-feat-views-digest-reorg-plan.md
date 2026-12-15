@@ -113,7 +113,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 ### Scope Boundaries
 
 - The per-audit email changes only as R11 and R16 to R20 say. Its subject shape, its target text, its client line, the day-count line, the cap, and the cap-reached email stay.
-- The email stays plain text (KTD6).
+- The email stays plain text (KTD7).
 - No day-over-day change: the tally keeps two days, so the 06:00 read has no earlier day to compare.
 - Agent names are not listed; the agent-resource section stops at kind and client class (R10).
 
@@ -155,8 +155,8 @@ So the digest takes the audit list from a new `tally` row (KTD2) and the source 
   - `claimAuditNotice` takes the audit's lane, surface, target and result and writes an `audit` row beside the `notice` row in the same storage transaction, so the listed audits are exactly the runs the notice counts: production, not the release smoke, `EMAIL` bound, the tally reachable.
   - A row is a UTC day, `audit`, the target, and the closed lane, surface and result labels, with a count; the two-day retention and pruning are the table's own.
   - The surface label maps `webapp` and `api` through, and `score_cli` and `audit_website` to `mcp`.
-  - The target is the scorecard's target when the run saved one, read back from the envelope's `scorecard_url` with the result route's splitter (`splitRepresentation` in `src/shared/audit-routes.ts`), so `cargo install grex` lists as `grex`. Otherwise it is the target the notice names, passed through `oneLine` and cut to `TARGET_MAX_LENGTH` (128). `score_cli` falls back to the raw argument when `normalizeTarget` refuses it (`inFlightKey` in `src/worker/mcp/tools/scorecard-audit.ts`), so the cut is what bounds a stored row.
-  - The result is one closed label from the terminal event the notice already reads: `fresh` or `cached` for a complete run with a scorecard URL, `unsaved` for a complete run without one, `incomplete`, or `error:<code>` from the closed audit error code set. Lane, surface and result share the row's `detail` column, joined by a separator no label contains (the result itself holds a `:`), and `read` drops a row whose parts do not parse into the closed sets. One function renders a result label for both emails, so the stored `error:unreachable` reads `error: unreachable` in the digest line and the per-audit `result:` line alike.
+  - The target is the scorecard's target when the run saved one: the complete envelope's own `target` field, the value its `scorecard_url` is built from (`urlsFor` in `src/shared/audit-envelope.ts`), so `cargo install grex` lists as `grex`. Otherwise it is the target the notice names, passed through `oneLine` and cut to `TARGET_MAX_LENGTH` (128). `score_cli` falls back to the raw argument when `normalizeTarget` refuses it (`inFlightKey` in `src/worker/mcp/tools/scorecard-audit.ts`), so the cut is what bounds a stored row.
+  - The result is one closed label from the terminal event the notice already reads: `fresh` or `cached` for a complete run with a scorecard URL, `unsaved` for a complete run without one, `incomplete`, or `bounce:<code>` or `error:<code>`, each with a code from the closed audit error code set. A `bounce` terminal is how the CLI lane ends a run it could not resolve, install or gate (`src/worker/score/core.ts`), so it is the common CLI failure and has its own label. Lane, surface and result share the row's `detail` column, joined by a separator no label contains (the result itself holds a `:`), and `read` drops a row whose parts do not parse into the closed sets. One function renders a result label for both emails, so the stored `error:unreachable` reads `error: unreachable` and `bounce:chain_no_resolve` reads `bounce: chain_no_resolve` in the digest line and the per-audit `result:` line alike.
   - Rejected: a second Durable Object call, which could disagree with the notice count; recording at run start, which would list runs that never finish.
 - KTD3. **Source links are worked out at digest time from what is already stored, through the scorecard page's own `toolLink`** (`src/shared/scorecard-format.mjs`).
   - Website: `https://<host>` from the target; no read.
@@ -283,7 +283,7 @@ U5 makes these edits to `content/privacy.md`.
 - `src/worker/audit/notice.ts`: `AuditNotice.surface`, the surface line and the subject tag.
 - `tests/audit-form-surface.test.ts` (new): the rule over header combinations; it cannot see whether a real browser sends them.
 - `tests/audit-api.test.ts` § answers counted for the digest and the relay notice assertion (`surface: audit form (POST /api/score)`), `tests/audit-notice.test.ts`: the labels reaching the tally and the notice.
-- `tests/e2e/web-audit.e2e.ts`: the real browser's `POST /api/score` from the audit page, which the suite already waits for, carries the headers the rule reads. Playwright runs it in Chromium and WebKit on the deep check, so this is the check that a browser sends them.
+- `tests/e2e/web-audit.e2e.ts`: the real browser's `POST /api/score` from the audit page, which the suite already waits for, carries the headers the rule reads. Its `web-audit` and `web-audit-webkit` projects run it in Chromium and WebKit, against staging on the deep check and against a local `bun run dev` in § Verification Contract's browser gate, so this is the check that a browser sends them.
 
 **Approach:**
 
@@ -303,7 +303,7 @@ U5 makes these edits to `content/privacy.md`.
 - A cached answer through the relay with browser headers adds one answer under `webapp`; the same without them adds one under `api`. Covers AE5.
 - An attach through the relay counts under the surface its own request carries.
 - A notice for a webapp run says `surface: webapp (POST /api/score)` and tags the subject `webapp`; an API run says `surface: API (POST /api/score)` and tags `API`.
-- In the e2e suite, the audit page's `POST /api/score` request, read with `request.allHeaders()`, carries an `origin` equal to the page's origin, and the rule applied to those headers gives `webapp`, in both browser projects.
+- In the e2e suite, in a test whose title contains `fetch metadata`, the audit page's `POST /api/score` request, read with `request.allHeaders()`, carries an `origin` equal to the page's origin, and the rule applied to those headers gives `webapp`, in both browser projects.
 
 **Verification:** no `'form'` surface value remains in Worker code, and the answer and notice tests pass with the three labels.
 
@@ -324,7 +324,7 @@ U5 makes these edits to `content/privacy.md`.
 **Approach:**
 
 1. Extend the claim to write the `audit` row and the `notice` row with no await between them, so both land in one storage transaction and the returned count is unchanged (KTD2).
-2. Add the result-label function beside `freshness` and `runOutcome` in `notice.ts`, and the target read-back through `splitRepresentation`.
+2. Add the result-label function beside `freshness` and `runOutcome` in `notice.ts`, and take the target from the envelope's `target` when `scorecard_url` is set (KTD2).
 3. Return `audits` from `read` with the labels parsed back into their closed types.
 
 **Patterns to follow:** `addCachedAnswer` and its `answer` row for a labeled count; the existing `add` helper's single-transaction note.
@@ -335,8 +335,10 @@ U5 makes these edits to `content/privacy.md`.
 - Two runs of the same target, surface and result add to one row with count 2.
 - A run past the cap still stores its row, and the claim still returns the day count including it. Covers AE3.
 - A run that ended `error: unreachable` stores `error:unreachable` under the target as the request named it.
+- A CLI run that ends in a `chain_no_resolve` bounce stores `bounce:chain_no_resolve`, and `read` returns it.
 - A complete run with a null `scorecard_url` stores `unsaved`.
 - A target carrying a control character is stored without it.
+- A run whose request carried a User-Agent, an `Origin` and a `cf-connecting-ip` stores a row whose columns hold only the day, `audit`, the target and the closed labels; none of those header values appears in it (R13).
 - Staging, the release smoke's client name and a missing `EMAIL` binding store no row, as they claim nothing.
 - A row from two days back is gone after the next claim or read.
 
@@ -361,7 +363,7 @@ U5 makes these edits to `content/privacy.md`.
 **Approach:**
 
 1. Read the tally for the day as now, then the agent-resource rows through `readResources(day, day, now)` in their own `try` (KTD6).
-2. Build one summary: audits by lane, surface and result; answers by lane and surface; views by type with their per-class counts; resource counts by kind and class; the audit-email numbers.
+2. Build one summary: audits by lane, surface and result, where the summary line's groups count `fresh` and `cached` as saved, `unsaved` as unsaved, `incomplete` as incomplete, and every `bounce` or `error` label as failed, a group with no runs left out; answers by lane and surface; views by type with their per-class counts; resource counts by kind and class; the audit-email numbers.
 3. Resolve each audit's scorecard link (KTD4) and source link (KTD3) before rendering, so the renderer stays pure.
 4. Render the summary block, then the R3 sections, with the KTD7 line shapes; order audits and views by count, then target.
 5. Write the record with the KTD8 fields; keep the failure email and the environment gate (R14).
@@ -452,6 +454,7 @@ Each of R16 to R20 is its own small change inside `auditEmail`, so a cut at revi
 | Types | `bun run typecheck` | the surface and claim signature changes reach every caller |
 | Lint | `bun run lint` | biome, markdownlint and knip, including the new modules' exports |
 | Worker config | `bun run deploy:dryrun` | the Worker still bundles with the new modules |
+| Browser fetch metadata | `ANC_STAGING_BASE_URL=http://localhost:8787 bun x playwright test --project=web-audit --project=web-audit-webkit -g 'fetch metadata'` under `bun run dev` | the audit page's real `POST /api/score` carries the headers KTD1 reads, in Chromium and WebKit; `bun test` does not run `*.e2e.ts`, and the deep check runs only after merge |
 | Privacy page | `curl -H 'Accept: text/html' http://localhost:8787/privacy` and the `.md` twin under `bun run dev` | both representations carry the § Privacy page text |
 
 No email is sent from a slot or from staging. The first production digest after the release is the end-to-end check (§ Operator steps).
@@ -480,3 +483,4 @@ Brett answered the four questions sent through agentnative-site-prime on 2026-12
 - 2026-12-14: `/plan-eng-review` round 1 started on `e81bcec`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
 - 2026-12-14: `/plan-eng-review` round 1 ended: no P0 or P1 findings; 3 P2 and 5 P3. Fixes applied to the plan: the AE1, AE7 and U2/U3 fixture moved from the curated `ripgrep` to `grex`; R7 names the branch repository link; KTD3 states the curated-entry precedence; KTD2 names the `detail` encoding and one result-label renderer; KTD5 places a view `laneOf` rejects; U1 adds a Playwright check of the browser's headers; U3 adds the half-failing namespace helper; U4 reads the source only on the send branch; the release-day audit gap is noted.
 - 2026-12-14: `/compound-engineering:ce-doc-review` round 1 started on `74f23c7`, `mode:non-interactive`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
+- 2026-12-14: `/compound-engineering:ce-doc-review` round 1 ended: no P0 or P1 findings. The review applied 2 P2 fixes: a `bounce:<code>` result label, since a bounce is how most CLI runs fail, and a local Playwright gate that checks the browser fetch metadata. It left 4 P3 findings open, all applied by the author: Scope Boundaries now points at KTD7, KTD2 takes the stored target from the envelope's `target`, U3 says which result labels each summary group counts, and U2 tests that the audit row holds nothing beyond its columns (R13). Its cross-model pass did not run, because the reviewer would not send the plan to another provider without approval.
