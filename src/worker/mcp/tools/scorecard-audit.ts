@@ -82,6 +82,7 @@ import {
 import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer } from '../../telemetry/view-tally';
+import { browserAuditRefusal } from '../browser-origins';
 import type { Catalog } from '../catalog';
 import { CLI_HOURLY_AUDIT_CEILING } from '../rate-limit';
 import { getMcpCaller, getMcpRequest } from '../request-context';
@@ -162,7 +163,12 @@ function attachedResult(terminal: TerminalEvent) {
   };
 }
 
-export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog, env: ScorecardAuditEnv): void {
+export function registerScorecardAuditTool(
+  server: McpServer,
+  _catalog: Catalog,
+  env: ScorecardAuditEnv,
+  browser = false,
+): void {
   server.registerTool(
     'score_cli',
     {
@@ -284,6 +290,16 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
           next_tool: 'get_scorecard',
           ...tier.envelope,
           message: 'a cached live-score result already exists; call get_scorecard for the inline record.',
+        });
+      }
+
+      // A request from a listed browser origin reads what is stored and starts nothing, so the
+      // visitor's audit budget is out of reach of any page on that origin.
+      if (browser) {
+        return textContent({
+          audited: false,
+          message: browserAuditRefusal(requestHeader(extra, 'origin')),
+          next_tool: 'get_scorecard',
         });
       }
 
