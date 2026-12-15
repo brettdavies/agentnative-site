@@ -2697,7 +2697,7 @@ describe('audit_website: the operator audit email', () => {
       expect.stringMatching(/^anc\.dev audit: example\.com (\d+%|no score) \(website, MCP, fresh\)$/),
     ]);
     expect(sent[0]?.text).toContain('\nsurface: MCP audit_website\n');
-    expect(sent[0]?.text).toContain('\nresult: fresh, saved\n');
+    expect(sent[0]?.text).toContain('\nresult: fresh\n');
   });
 
   async function storedExample(scored_at: string) {
@@ -2792,7 +2792,7 @@ describe('audit_website: the operator audit email', () => {
     const { env, sent } = await notifying();
     await callAs(env, { url: 'example.com', follow_declarations: false });
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.text).toContain('\nresult: fresh, not saved\n');
+    expect(sent[0]?.text).toContain('\nresult: unsaved\n');
     expect(sent[0]?.text).not.toContain('\nscorecard:');
   });
 

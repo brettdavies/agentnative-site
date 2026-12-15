@@ -68,7 +68,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - R14. Only production sends. Other environments write only the `notify.views-digest` record. A tally that cannot be read still sends the short failure email on production.
 - R15. `resourceTally(env)` and `readResources(from, to, now)` keep what they take and return.
 
-**Per-audit email cleanup** (each item stands alone, so Brett can cut any one at review; § Open Questions)
+**Per-audit email cleanup** (each item stands alone; Brett confirmed all five on 2026-12-15)
 
 - R16. One `result:` line carries the run's result label (KTD2) in place of the separate `result:` and `outcome:` lines.
 - R17. The `kind:` line folds into the target line: `target: example.com (website)`.
@@ -83,7 +83,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - **Answer counts keep their closed key.** Brett chose lane and surface labels over a count per target on 2026-12-10 (predecessor plan, OQ8). The surface label set grows from two to three; the key still holds no target. Governs R8.
 - **The three surfaces are webapp, API and MCP**, Brett's words. The web app covers the audit form, the progress page and WebMCP, which drives the same form (`src/client/webmcp-lib.ts`); Brett confirmed on 2026-12-14 that WebMCP counts as webapp. Governs R5, R8, R11.
 - **A viewed scorecard's line links the scorecard and nothing else.** A source link on every CLI view line would cost a stored-record read per viewed scorecard (up to about 1,400 views a day across a few hundred targets), and the request ties the source link to the CLIs "we installed". Governs R9.
-- **The per-audit emails stay as they are, cap included, with a small cleanup.** In Brett's words: "keep them as tgey are but clean them up a bit". He named no change, so R16 to R20 are the planner's proposals, each small and separable. (session-settled: user-directed, chosen over dropping them for the digest and over keeping them only for failed runs.) Governs R11, R16 to R20.
+- **The per-audit emails stay as they are, cap included, with a small cleanup.** In Brett's words: "keep them as tgey are but clean them up a bit". He named no change, so R16 to R20 are the planner's proposals, each small and separable, and Brett confirmed all five on 2026-12-15. (session-settled: user-directed, chosen over dropping them for the digest and over keeping them only for failed runs.) Governs R11, R16 to R20.
 - **The summary's five lines, no day-over-day change, and the new subject.** (session-settled: user-approved, chosen over adding or dropping lines and over keeping the old subject.) Governs R1, R2.
 
 ### Acceptance Examples
@@ -170,7 +170,7 @@ So the digest takes the audit list from a new `tally` row (KTD2) and the source 
 - KTD4. **Scorecard links are `CANONICAL_SITE_URL` plus `scorePath(target)`,** built for an audit only when its result is `fresh` or `cached`, and for every viewed scorecard. `scorePath` throws on a target the result route would not read back, so such a line prints no scorecard link rather than failing the digest.
 - KTD5. **A view's type comes from `laneOf(target)`** (`src/shared/audit-routes.ts`), the classifier that routes `/score/<target>`. A view target `laneOf` rejects (`splitRepresentation` does not apply `TARGET_MAX_LENGTH`) lists under CLI views, so no counted view drops out of the email.
 - KTD6. **The agent-resource section reads `resourceTally(env)` with `readResources(day, day, now)` and sums `count` over `agent` per kind and client class.** That read is separate from the tally read: when it fails, the email carries one line saying so and the record says `resources: unavailable`. The tally read's failure path stays as it is (R14).
-- KTD7. **The email stays plain text, with links as bare URLs on the item's line.** `sendOperatorEmail` sends `text` only, and mail clients link bare URLs. Rejected: an HTML part, a second rendering to build and test for no requested gain.
+- KTD7. **The email stays plain text, with links as bare URLs on the item's line.** `sendOperatorEmail` sends `text` only, and mail clients link bare URLs. Rejected: an HTML part, a second rendering to build and test for no requested gain. A target whose run saved no scorecard is the text the visitor typed, so a digest line prints it as a JSON string, where no part of it can read as a count, label or link of the line.
 - KTD8. **The `notify.views-digest` record adds `audits`, `agent_requests` and `resources` (`ok` or `unavailable`)** and keeps every field it has, so existing queries keep working.
 - KTD9. **The digest module splits by job.** The run (reads, record, send), the email rendering (pure, from a summary), and the source lookup each get their own module, because the reorganized digest would put all three past the 200-line trigger in one file.
 
@@ -245,7 +245,7 @@ U5 makes these edits to `content/privacy.md`.
 
 § How long records are kept, the View tally bullet:
 
-> - **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary and to hold the audit emails to their daily limit: each audit a visitor started, per audited site or tool, kind of audit, surface (the site's audit page, its HTTP API, or MCP) and result; how many audits the day has counted against the audit-email limit; scorecard page views per scorecard and client class; audit requests answered from an existing scorecard, per kind of audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the next daily summary, whichever comes first.
+> - **View tally, 2 days.** Counts for the current and previous day (UTC), kept only to build the operator's daily summary and to hold the audit emails to their daily limit: each audit a visitor started, per target (the audited site or tool, or the text typed when no scorecard was saved, cut to 128 characters), kind of audit, surface (the site's audit page, its HTTP API, or MCP) and result; how many audits the day has counted against the audit-email limit; scorecard page views per scorecard and client class; audit requests answered from an existing scorecard, per kind of audit and surface; and scorecard requests per site sitemap check. Older counts are deleted at the next count or the next daily summary, whichever comes first.
 
 § Email to the operator, the audit-email sentence: "It names the audited site or tool, its score," becomes "It names the audited site or tool, with links to its scorecard and to the site or the tool's source, its score,", and "whether it came from the site's audit form or from the MCP server" becomes "whether it came from the site's audit page, its HTTP API, or the MCP server". The daily-summary sentence becomes:
 
@@ -470,9 +470,9 @@ No email is sent from a slot or from staging. The first production digest after 
 
 ## Open Questions
 
-Brett answered the four questions sent through agentnative-site-prime on 2026-12-14; each answer sits on the Key Decision or KTD it settled. One item stays open:
+Brett answered the four questions sent through agentnative-site-prime on 2026-12-14; each answer sits on the Key Decision or KTD it settled. None is open:
 
-- Q5 (deferred; gates the merge, not the build). R16 to R20 are the planner's reading of "clean them up a bit". Brett confirms or cuts each at review, and a cut item comes out with its test.
+- Q5 (settled). R16 to R20 are the planner's reading of "clean them up a bit". Brett confirmed all five on 2026-12-15, so nothing is cut.
 
 ## Operator steps
 
@@ -485,3 +485,7 @@ Brett answered the four questions sent through agentnative-site-prime on 2026-12
 - 2026-12-14: `/plan-eng-review` round 1 ended: no P0 or P1 findings; 3 P2 and 5 P3. Fixes applied to the plan: the AE1, AE7 and U2/U3 fixture moved from the curated `ripgrep` to `grex`; R7 names the branch repository link; KTD3 states the curated-entry precedence; KTD2 names the `detail` encoding and one result-label renderer; KTD5 places a view `laneOf` rejects; U1 adds a Playwright check of the browser's headers; U3 adds the half-failing namespace helper; U4 reads the source only on the send branch; the release-day audit gap is noted.
 - 2026-12-14: `/compound-engineering:ce-doc-review` round 1 started on `74f23c7`, `mode:non-interactive`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
 - 2026-12-14: `/compound-engineering:ce-doc-review` round 1 ended: no P0 or P1 findings. The review applied 2 P2 fixes: a `bounce:<code>` result label, since a bounce is how most CLI runs fail, and a local Playwright gate that checks the browser fetch metadata. It left 4 P3 findings open, all applied by the author: Scope Boundaries now points at KTD7, KTD2 takes the stored target from the envelope's `target`, U3 says which result labels each summary group counts, and U2 tests that the audit row holds nothing beyond its columns (R13). Its cross-model pass did not run, because the reviewer would not send the plan to another provider without approval.
+- 2026-12-15: `/compound-engineering:ce-code-review` round 1 started on `fd6d171` (PR 692), run as its own `claude -p` process (Opus, effort high) from a throwaway clone.
+- 2026-12-15: `/compound-engineering:ce-code-review` round 1 ended on `27747a2`: no P0 or P1 findings; 1 P2, 1 P3 (advisory) and 2 testing gaps. R1 to R20 and U1 to U5 are met. Fixes: a digest test for cached, unsaved and incomplete audits (`da89c30`), a test that one CLI target on two surfaces reads its record once, the retired-label test renamed, and the runbook names the subject and summary when the agent-resource read fails (`dbd089f`). No second round, since one runs only for P0 or P1 fixes.
+- 2026-12-15: security audit round 1 started on `fa0126d` (PR 692), a plain-prompt Opus session (effort high) run as its own `claude -p` process from a throwaway clone, under a 1200 s bound.
+- 2026-12-15: security audit round 1 ended on `fa0126d`: no P0 or P1; 1 P2 and 2 P3 (both accepted by design). R13 holds. Fix: the digest prints the target of an audit that saved no scorecard as a quoted string, and the privacy page, the runbook and this plan say the typed text is kept (`5884a46`, `a95e352`). The per-audit email and a stored CLI target carrying only the install command's own tokens are follow-ups, listed under Not in scope. No second round, since one runs only for P0 or P1 fixes.
