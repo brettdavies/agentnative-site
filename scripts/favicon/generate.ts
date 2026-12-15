@@ -20,6 +20,12 @@
  *       Browsers and crawlers request /favicon.ico by convention, without
  *       a `<link>` naming it.
  *
+ *   - public/logo-512.png, public/logo-400.png  (square, opaque)
+ *       Store listings and MCP clients render these on light and dark
+ *       surfaces, so each draws its own background. They rasterize
+ *       public/logo.svg, whose fills are attributes with no <style> block,
+ *       because a sanitizer that strips <style> would render a blank mark.
+ *
  * Determinism: same input SVG always produces byte-identical files. Verify
  * by running `bun run favicon` twice and comparing each output's sha256.
  *
@@ -43,12 +49,22 @@ const SVG_IN = `${REPO_ROOT}/public/favicon.svg`;
 const PNG_FAVICON = `${REPO_ROOT}/public/favicon-32.png`;
 const PNG_APPLE = `${REPO_ROOT}/public/apple-touch-icon-180.png`;
 const ICO_FAVICON = `${REPO_ROOT}/public/favicon.ico`;
+const LOGO_SVG_IN = `${REPO_ROOT}/public/logo.svg`;
+export const LOGO_SIZES = [512, 400] as const;
 const ICO_SIZES = [16, 32, 48];
 const FAVICON_SIZE = 32;
 const APPLE_SIZE = 180;
 // Light-mode `--accent` from src/styles/foundation.css, hex-equivalent of
 // `oklch(46% 0.155 250)`. Kept in sync with public/favicon.svg's `.bg` fill.
 const ACCENT_HEX = '#0058aa';
+
+export async function renderLogoPng(svg: Buffer, size: number): Promise<Buffer> {
+  return sharp(svg, { density: 288 })
+    .resize(size, size, { kernel: 'lanczos3' })
+    .flatten({ background: ACCENT_HEX })
+    .png({ palette: true, quality: 100, effort: 10, colors: 64 })
+    .toBuffer();
+}
 
 // A 6-byte ICONDIR, one 16-byte ICONDIRENTRY per image, then the PNG files.
 function encodeIco(images: { size: number; png: Buffer }[]): Buffer {
@@ -106,8 +122,14 @@ async function main(): Promise<number> {
   await writeFile(ICO_FAVICON, ico);
   process.stderr.write(`wrote public/favicon.ico  (${ICO_SIZES.join('/')} px, ${ico.length} bytes)\n`);
 
+  const logoSvg = await readFile(LOGO_SVG_IN);
+  for (const size of LOGO_SIZES) {
+    const logo = await renderLogoPng(logoSvg, size);
+    await writeFile(`${REPO_ROOT}/public/logo-${size}.png`, logo);
+    process.stderr.write(`wrote public/logo-${size}.png  (${size}x${size}, ${logo.length} bytes)\n`);
+  }
+
   return 0;
 }
 
-const code = await main();
-process.exit(code);
+if (import.meta.main) process.exit(await main());

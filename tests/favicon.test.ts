@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { LOGO_SIZES, renderLogoPng } from '../scripts/favicon/generate';
 import { requireDistBuild } from './helpers/dist';
 import { REPO_ROOT } from './helpers/workflows';
 
@@ -33,5 +34,48 @@ describe('favicon.ico (built dist/)', () => {
     }
     expect(sizes).toEqual([16, 32, 48]);
     expect(ico.length).toBe(end);
+  });
+});
+
+describe('square logos', () => {
+  const PUBLIC_DIR = join(REPO_ROOT, 'public');
+
+  test.each([...LOGO_SIZES])('logo-%i.png has its exact dimensions and no transparent pixel', async (size) => {
+    const { data, info } = await sharp(await readFile(join(PUBLIC_DIR, `logo-${size}.png`)))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([size, size]);
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] !== 255) throw new Error(`logo-${size}.png has a non-opaque pixel at byte ${i}`);
+    }
+  });
+
+  test('logo.svg declares width, height and viewBox and carries no <style> element', async () => {
+    const svg = (await readFile(join(PUBLIC_DIR, 'logo.svg'))).toString('utf8');
+    expect(svg).toMatch(/<svg[^>]*\swidth="512"/);
+    expect(svg).toMatch(/<svg[^>]*\sheight="512"/);
+    expect(svg).toMatch(/<svg[^>]*\sviewBox="0 0 32 32"/);
+    expect(svg).not.toMatch(/<style[\s>]/i);
+    expect(svg).not.toContain('prefers-color-scheme');
+  });
+
+  test.each([...LOGO_SIZES])(
+    'two renders of logo-%i.png are byte-identical and equal the committed file',
+    async (size) => {
+      const svg = await readFile(join(PUBLIC_DIR, 'logo.svg'));
+      const first = await renderLogoPng(svg, size);
+      const second = await renderLogoPng(svg, size);
+      expect(first.equals(second)).toBe(true);
+      expect(first.equals(await readFile(join(PUBLIC_DIR, `logo-${size}.png`)))).toBe(true);
+    },
+  );
+
+  test('the build copies all three into dist/', async () => {
+    requireDistBuild(DIST_DIR);
+    for (const name of ['logo.svg', ...LOGO_SIZES.map((size) => `logo-${size}.png`)]) {
+      const built = await readFile(join(DIST_DIR, name));
+      expect(built.equals(await readFile(join(PUBLIC_DIR, name)))).toBe(true);
+    }
   });
 });

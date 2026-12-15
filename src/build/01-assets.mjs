@@ -66,11 +66,15 @@ export async function copyAssets({ repoRoot, distDir }) {
   // 5. Favicon set. SVG is the primary surface (modern browsers); the
   // 32×32 PNG is a fallback for older Safari, apple-touch-icon-180 covers
   // iOS Home Screen pinning, and favicon.ico answers the conventional
-  // request no <link> names. See scripts/favicon/generate.ts.
+  // request no <link> names. The logo-* files are the square marks that
+  // MCP clients and directory listings render. See scripts/favicon/generate.ts.
   await copyBinary(join(repoRoot, 'public/favicon.svg'), join(distDir, 'favicon.svg'));
   await copyBinary(join(repoRoot, 'public/favicon.ico'), join(distDir, 'favicon.ico'));
   await copyBinary(join(repoRoot, 'public/favicon-32.png'), join(distDir, 'favicon-32.png'));
   await copyBinary(join(repoRoot, 'public/apple-touch-icon-180.png'), join(distDir, 'apple-touch-icon-180.png'));
+  await copyBinary(join(repoRoot, 'public/logo.svg'), join(distDir, 'logo.svg'));
+  await copyBinary(join(repoRoot, 'public/logo-512.png'), join(distDir, 'logo-512.png'));
+  await copyBinary(join(repoRoot, 'public/logo-400.png'), join(distDir, 'logo-400.png'));
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
