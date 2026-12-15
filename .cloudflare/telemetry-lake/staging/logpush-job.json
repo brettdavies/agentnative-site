@@ -1,0 +1,24 @@
+{
+  "name": "anc_telemetry_staging",
+  "dataset": "workers_trace_events",
+  "enabled": true,
+  "kind": "",
+  "frequency": "high",
+  "max_upload_bytes": 5000000,
+  "max_upload_records": null,
+  "max_upload_interval_seconds": null,
+  "output_options": {
+    "field_names": [
+      "EventTimestampMs",
+      "EventType",
+      "Outcome",
+      "ScriptName",
+      "ScriptVersion",
+      "Exceptions",
+      "Logs"
+    ],
+    "timestamp_format": "unixnano"
+  },
+  "filter": "{\"where\":{\"key\":\"ScriptName\",\"operator\":\"eq\",\"value\":\"agentnative-site-staging\"}}",
+  "destination_conf": "https://<stream ingest host>?header_Authorization=<secret: stream token>&pipeline_id=<pipeline id>"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "anc_telemetry_production_sink",
+  "type": "r2_data_catalog",
+  "format": {
+    "type": "parquet",
+    "compression": "zstd"
+  },
+  "config": {
+    "bucket": "anc-telemetry-lake",
+    "namespace": "telemetry",
+    "table_name": "trace_events",
+    "rolling_policy": {
+      "file_size_bytes": 104857600,
+      "interval_seconds": 300
+    }
+  }
+}
