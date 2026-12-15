@@ -67,7 +67,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - R14. Only production sends. Other environments write only the `notify.views-digest` record. A tally that cannot be read still sends the short failure email on production.
 - R15. `resourceTally(env)` and `readResources(from, to, now)` keep what they take and return.
 
-**Per-audit email cleanup** (each item stands alone, so Brett can cut any one at review; § Open Questions)
+**Per-audit email cleanup** (each item stands alone; Brett confirmed all five on 2026-12-15)
 
 - R16. One `result:` line carries the run's result label (KTD2) in place of the separate `result:` and `outcome:` lines.
 - R17. The `kind:` line folds into the target line: `target: example.com (website)`.
@@ -82,7 +82,7 @@ Today's digest (`src/worker/telemetry/views-digest.ts`) opens with a list of eve
 - **Answer counts keep their closed key.** Brett chose lane and surface labels over a count per target on 2026-12-10 (predecessor plan, OQ8). The surface label set grows from two to three; the key still holds no target. Governs R8.
 - **The three surfaces are webapp, API and MCP**, Brett's words. The web app covers the audit form, the progress page and WebMCP, which drives the same form (`src/client/webmcp-lib.ts`); Brett confirmed on 2026-12-14 that WebMCP counts as webapp. Governs R5, R8, R11.
 - **A viewed scorecard's line links the scorecard and nothing else.** A source link on every CLI view line would cost a stored-record read per viewed scorecard (up to about 1,400 views a day across a few hundred targets), and the request ties the source link to the CLIs "we installed". Governs R9.
-- **The per-audit emails stay as they are, cap included, with a small cleanup.** In Brett's words: "keep them as tgey are but clean them up a bit". He named no change, so R16 to R20 are the planner's proposals, each small and separable. (session-settled: user-directed, chosen over dropping them for the digest and over keeping them only for failed runs.) Governs R11, R16 to R20.
+- **The per-audit emails stay as they are, cap included, with a small cleanup.** In Brett's words: "keep them as tgey are but clean them up a bit". He named no change, so R16 to R20 are the planner's proposals, each small and separable, and Brett confirmed all five on 2026-12-15. (session-settled: user-directed, chosen over dropping them for the digest and over keeping them only for failed runs.) Governs R11, R16 to R20.
 - **The summary's five lines, no day-over-day change, and the new subject.** (session-settled: user-approved, chosen over adding or dropping lines and over keeping the old subject.) Governs R1, R2.
 
 ### Acceptance Examples
@@ -469,9 +469,9 @@ No email is sent from a slot or from staging. The first production digest after 
 
 ## Open Questions
 
-Brett answered the four questions sent through agentnative-site-prime on 2026-12-14; each answer sits on the Key Decision or KTD it settled. One item stays open:
+Brett answered the four questions sent through agentnative-site-prime on 2026-12-14; each answer sits on the Key Decision or KTD it settled. None is open:
 
-- Q5 (deferred; gates the merge, not the build). R16 to R20 are the planner's reading of "clean them up a bit". Brett confirms or cuts each at review, and a cut item comes out with its test.
+- Q5 (settled). R16 to R20 are the planner's reading of "clean them up a bit". Brett confirmed all five on 2026-12-15, so nothing is cut.
 
 ## Operator steps
 
