@@ -4,7 +4,7 @@ execution: code
 product_contract_source: brief
 title: "List anc.dev's MCP server in every free MCP registry, directory, store and list that fits it - Plan"
 type: feat
-status: proposed
+status: active
 date: 2026-12-12
 topic: mcp-directory-listings
 ---
