@@ -4,10 +4,10 @@ Agent instructions for `skill/`, the producer side of the `agent-native-cli` ski
 [`AGENTS.md`](../AGENTS.md) covers the site; this file covers what an agent changing the skill needs to know.
 
 The skill is not a Rust CLI and not a compliance auditor. It is the agent-facing guide that pairs with
-[`anc`](https://github.com/brettdavies/agentnative-cli) (the canonical auditor) and the
-[`agentnative` spec](https://github.com/brettdavies/agentnative) (the canonical principle text, vendored at
-`skill/agent-native-cli/spec/`). It teaches agents how to use `anc` and supplies the context (spec, idioms, templates)
-that `anc` findings reference.
+[`anc`](https://github.com/brettdavies/agentnative-cli) (the canonical auditor) and the spec in
+[`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec) (the canonical principle
+text, copied to `skill/agent-native-cli/spec/`). It teaches agents how to use `anc` and supplies the context (spec,
+idioms, templates) that `anc` findings reference.
 
 ## Layout
 
@@ -44,11 +44,11 @@ host.
 - `SKILL.md`'s `description` stays within 1,024 characters. The discovery index at
   `/.well-known/agent-skills/index.json` carries it, and the Agent Skills spec sets that limit.
 
-## Spec sync
+## Spec copy
 
-The canonical principle text lives in the spec repo. `scripts/sync-spec.sh` vendors the latest released `v*` tag into
-`src/data/spec/` and `skill/agent-native-cli/spec/` together; run it, review `git diff`, and commit. A re-vendor changes
-the package bytes, so the same PR bumps `VERSION`.
+The canonical principle text lives in `src/data/spec/`, frozen at 0.8.0. `skill/agent-native-cli/spec/` is a committed
+copy that `tests/skill-spec-copy.test.ts` holds byte-equal. A change to any byte there changes the package, so the same
+PR bumps `VERSION`.
 
 ## Voice and prose rules
 
@@ -57,8 +57,8 @@ both before authoring skill prose (`SKILL.md`, `getting-started.md`, `references
 
 ## What an agent should NEVER do
 
-- Edit anything under `skill/agent-native-cli/spec/` by hand. A required change is a PR against the spec repo, then a
-  `scripts/sync-spec.sh` run here.
+- Edit the copied spec files under `skill/agent-native-cli/spec/` by hand. The spec takes no changes, so they stay
+  byte-equal to `src/data/spec/`.
 - Reimplement `anc`. The skill holds no shell-script duplicates of `anc`'s checks; point at `anc audit --output json`.
 - Change `SKILL.md`'s `name` or `description` frontmatter without coordinating with consumers; those fields drive skill
   discovery on every host.
@@ -69,9 +69,8 @@ both before authoring skill prose (`SKILL.md`, `getting-started.md`, `references
 
 - `templates/agents-md-template.md` is for downstream Rust CLI tools (`cargo build`, `cargo test`). This file describes
   the skill's producer side and is intentionally different.
-- `skill/agent-native-cli/spec/` is a vendored copy, not a symlink or submodule. Stale orphan files can appear when the
-  spec renames or removes a principle; `git status` after `scripts/sync-spec.sh` surfaces them, and deletion resolves
-  them.
+- `skill/agent-native-cli/spec/` is a copy, not a symlink or submodule, so a `principles/` file there without a source
+  in `src/data/spec/principles/` fails `tests/skill-spec-copy.test.ts`.
 
 ## References
 

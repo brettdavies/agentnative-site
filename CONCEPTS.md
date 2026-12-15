@@ -18,7 +18,8 @@ One of the eight principles (P1 through P8) that define what makes a CLI usable 
 non-interactive defaults, structured parseable output, progressive help discovery, fail-fast actionable errors, safe
 retries with explicit mutation boundaries, composable predictable commands, bounded high-signal responses, and a
 discoverable skill bundle. A scorecard asserts which principles a tool meets and at what score. The canonical principle
-text is the vendored spec; site copy is written from it deliberately, not imported at build time.
+text is the spec in `src/data/spec/`, frozen at 0.8.0; site copy is written from it deliberately, not imported at
+build time.
 
 ### Flag-name reading rule
 
@@ -31,7 +32,7 @@ through it, and the site states it once and links to it from each principle rath
 
 The spec version the site's hand-written principle copy has been checked against, bullet by bullet, and brought in line
 with; it is the version the footer and the social card claim. It moves only after that reconciliation, so it may trail
-the version of the vendored spec snapshot but never leads it, and it is independent of the spec version each
+the spec version but never leads it, and it is independent of the spec version each
 **Scorecard** records about the auditor that produced it.
 
 ### Badge
@@ -48,7 +49,7 @@ the leaderboard callout, whether an on-demand website result is indexed, whether
 link to the site, which website results the sitemap lists, and whether a scorecard carries a star rating. Each reader
 adds its own conditions to the shared number, and a headline that is not a number never clears it. The CLI writes a
 scorecard's `badge.eligible` against its own copy of the floor, which on-demand CLI indexing reads; a test holds that
-copy, the vendored spec's floor, and the constant to one value.
+copy, the floor in `src/data/spec/principles/scoring.md`, and the constant to one value.
 
 ## Visitor preference
 

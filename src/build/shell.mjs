@@ -151,12 +151,14 @@ const GITHUB_SVG =
 // page's bytes unchanged.
 const SKILL_SOURCE_URL = 'https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli';
 
+const SPEC_SOURCE_URL = 'https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec';
+
 // Source-of-truth repos linked from the footer. Order: spec first (the
 // canonical SoT), then the three channel implementations in increasing
 // audience reach (cli for tool authors, site for visitors, skill for
-// agents). Names match the repo slugs on github.com/brettdavies.
+// agents). The spec and skill entries name folders of this repo.
 const SOURCE_REPOS = [
-  { name: 'spec', url: 'https://github.com/brettdavies/agentnative' },
+  { name: 'spec', url: SPEC_SOURCE_URL },
   { name: 'cli', url: 'https://github.com/brettdavies/agentnative-cli' },
   { name: 'site', url: 'https://github.com/brettdavies/agentnative-site' },
   { name: 'skill', url: SKILL_SOURCE_URL },
