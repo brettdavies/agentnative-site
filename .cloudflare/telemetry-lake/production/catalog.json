@@ -1,0 +1,16 @@
+{
+  "bucket": "anc-telemetry-lake",
+  "credential_status": "present",
+  "maintenance_config": {
+    "interval": "1h",
+    "compaction": {
+      "state": "enabled",
+      "target_size_mb": "128"
+    },
+    "snapshot_expiration": {
+      "state": "enabled",
+      "min_snapshots_to_keep": 10,
+      "max_snapshot_age": "7d"
+    }
+  }
+}

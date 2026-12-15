@@ -1,0 +1,1 @@
+INSERT INTO anc_telemetry_production_sink SELECT "EventTimestampMs", "EventType", "Outcome", "ScriptName", "ScriptVersion", "Exceptions", "Logs" FROM anc_telemetry_production_stream WHERE "ScriptName" = 'agentnative-site'
