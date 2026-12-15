@@ -27,6 +27,9 @@ date is the UTC day the release shipped.
 - Live CLI scoring and every CLI scorecard on [/scorecards](/scorecards) run on anc 0.9.1. The gh scorecard rises
   from 69 to 71 and earns the badge, and anc's own new `web` command takes anc from 100 to 99. When anc audits a
   GitHub branch's source, it no longer flags code inside an inline `#[cfg(test)]` item.
+- [/privacy](/privacy) states that anc.dev counts requests for its agent-facing resources (`/llms.txt`,
+  `/llms-full.txt`, anything served as markdown, the MCP server cards and MCP calls) per day by client class and an
+  automated client's product name, keeps the counts 90 days, and records no address, path or User-Agent text.
 
 ### Fixed
 
