@@ -113,9 +113,10 @@ bun test
 ```
 
 The full tier breakdown, pre-push hook contents, and PR conventions live in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
-Cross-repo routing: the spec is frozen at 0.8.0 and takes no changes; scoring-engine and registry work, and grading
-findings, go to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle
-changes to this repo's [issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose).
+Cross-repo routing: `anc` CLI bugs, scoring-engine work, and grading findings go to
+[agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose). Everything else goes to this repo's
+[issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose), including tool proposals for the
+registry, skill bundle issues, and questions about the spec, which is frozen at 0.8.0 and takes no changes.
 
 ## License
 
