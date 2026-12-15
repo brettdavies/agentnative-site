@@ -484,7 +484,7 @@ vale --no-global --output=line --minAlertLevel=error /tmp/body.md
 
 # 3. LanguageTool grammar check via lt_check (~/dotfiles/config/shell/languagetool.sh).
 #    Skips cleanly if LT is unreachable. Inspect: `lt_rules`, `lt_info`. See
-#    ~/dev/agentnative-spec/CONTRIBUTING.md § Voice enforcement for the
+#    § Voice enforcement of CONTRIBUTING.md in agentnative-spec-archive for the
 #    install-vs-required nuance.
 lt_check /tmp/body.md
 

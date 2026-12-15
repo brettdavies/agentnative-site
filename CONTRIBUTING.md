@@ -1,8 +1,8 @@
 # Contributing to `agentnative-site`
 
 This is the source for [anc.dev](https://anc.dev): the rendered spec, the live leaderboard, the live-scoring loop, the
-per-tool scorecard pages, the badge surface, and the skill-distribution endpoint. Principle-level discussion belongs in
-the [spec repo](https://github.com/brettdavies/agentnative); scoring-engine work belongs in the
+per-tool scorecard pages, the badge surface, and the skill-distribution endpoint. The spec in
+[`src/data/spec/`](./src/data/spec) is frozen at 0.8.0 and takes no changes; scoring-engine work belongs in the
 [CLI repo](https://github.com/brettdavies/agentnative-cli). For visitor-facing cross-repo navigation, see
 [`anc.dev/contribute`](https://anc.dev/contribute).
 
@@ -120,8 +120,8 @@ minutes; the tag, the GitHub Release, and the backport to `dev` follow the merge
 
 ## AI disclosure
 
-Inherits from the spec's AI disclosure policy. See
-[agentnative/CONTRIBUTING.md § AI disclosure policy](https://github.com/brettdavies/agentnative/blob/main/CONTRIBUTING.md#ai-disclosure-policy).
+Inherits from the spec's AI disclosure policy, which `CONTRIBUTING.md` § AI disclosure policy in
+`brettdavies/agentnative-spec-archive` holds.
 
 ## Security
 
@@ -137,7 +137,7 @@ See [`LICENSE`](./LICENSE).
 
 The full visitor-facing menu lives at [`anc.dev/contribute`](https://anc.dev/contribute). Per-repo intakes:
 
-- [Spec](https://github.com/brettdavies/agentnative): principle text, pressure-tests, versioning policy
+- [Spec](./src/data/spec): principle text, frozen at 0.8.0; it takes no changes
 - [Linter](https://github.com/brettdavies/agentnative-cli): `anc`, the scoring engine, the registry
 - This repo: the site, the leaderboard renderer, the live-scoring loop, and the skill bundle
   ([`skill/agent-native-cli/`](./skill/agent-native-cli): agent-facing bundle, install paths)
