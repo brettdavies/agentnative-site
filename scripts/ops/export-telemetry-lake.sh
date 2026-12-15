@@ -59,7 +59,7 @@ DEST="$ROOT/.cloudflare/telemetry-lake/$ENVIRONMENT"
 api() { # path under /accounts/<id>
   local body
   body="$(
-    curl -K <(
+    curl -q -K <(
       printf 'url = "https://api.cloudflare.com/client/v4/accounts/%s%s"\n' "$CLOUDFLARE_ACCOUNT_ID" "$1"
       printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN"
       printf 'user-agent = "%s"\n' "$UA"

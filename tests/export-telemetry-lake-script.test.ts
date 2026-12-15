@@ -131,7 +131,11 @@ function fixtures(): Fixtures {
 const STUB_CURL = `#!/usr/bin/env bash
 # Serves the fixture for the URL in the -K config, and records argv apart from the config.
 printf '%s\\n' "$*" >>"$STUB_DIR/argv.log"
-cfg="$(cat "$2")"
+cfgfile=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in -K) cfgfile="$2"; shift 2 ;; *) shift ;; esac
+done
+cfg="$(cat "$cfgfile")"
 printf '%s\\n' "$cfg" >>"$STUB_DIR/config.log"
 url="$(printf '%s\\n' "$cfg" | sed -n 's/^url = "\\(.*\\)"$/\\1/p')"
 case "$url" in
