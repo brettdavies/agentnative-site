@@ -9,6 +9,8 @@
 //   walk ...... one of the site's own sitemap walks
 //   answer .... an audit request answered without a new run, by lane and surface
 //   notice .... the audit emails claimed that day, which the daily cap counts
+//   audit ..... an audit a visitor started: its target, lane, surface and
+//               result, written with the notice claim
 //
 // `agent_resource` holds how often the agent-facing resources were requested.
 // A row is a UTC day, a resource kind, a client class, and an agent name from
@@ -22,6 +24,7 @@
 // `views.tally` record and changes nothing else.
 
 import { DurableObject } from 'cloudflare:workers';
+import { AUDIT_ERROR_MESSAGES, type AuditErrorCode } from '../../shared/audit-events';
 import { type Lane, splitRepresentation } from '../../shared/audit-routes';
 import type { ResourceKind } from './agent-resource';
 import type { AgentName, ClientClass } from './client-class';
@@ -33,12 +36,28 @@ export const SITE_WALKS = ['anc-sitemap-walk', 'search-presence'] as const satis
 
 export type SiteWalk = (typeof SITE_WALKS)[number];
 
-export type AnswerSurface = 'form' | 'mcp';
+export const SURFACES = ['webapp', 'api', 'mcp'] as const;
+
+export type AnswerSurface = (typeof SURFACES)[number];
+
+const LANES = ['cli', 'web'] as const satisfies readonly Lane[];
+
+const SETTLED_RESULTS = ['fresh', 'cached', 'unsaved', 'incomplete'] as const;
+
+/** How a started audit ended: a settled label, or the code of the bounce or error that ended it. */
+export type AuditResult = (typeof SETTLED_RESULTS)[number] | `${'bounce' | 'error'}:${AuditErrorCode}`;
+
+/** Whether a run with this result saved a scorecard that its page serves. */
+export const isSavedResult = (result: AuditResult): boolean => result === 'fresh' || result === 'cached';
+
+/** A started audit as a row keeps it. */
+export type ClaimedAudit = { lane: Lane; surface: AnswerSurface; target: string; result: AuditResult };
 
 export type DayTally = {
   views: Array<{ target: string; clientClass: ClientClass; count: number }>;
   walks: Array<{ walk: SiteWalk; count: number }>;
   answers: Array<{ lane: Lane; surface: AnswerSurface; count: number }>;
+  audits: Array<ClaimedAudit & { count: number }>;
   auditNotices: number;
 };
 
@@ -52,7 +71,7 @@ export type ResourceCount = {
   count: number;
 };
 
-type Kind = 'view' | 'walk' | 'answer' | 'notice';
+type Kind = 'view' | 'walk' | 'answer' | 'notice' | 'audit';
 
 /** What a failed count's record says was lost. */
 type LostCount = Kind | 'resource';
@@ -65,6 +84,29 @@ const DAY_MS = 86_400_000;
 
 /** How many UTC days of agent-resource rows are kept, today included. */
 const RESOURCE_RETENTION_DAYS = 90;
+
+// A row's `detail` holds the audit's lane, surface and result. No label
+// contains the separator; a result holds a `:`.
+const AUDIT_SEPARATOR = '|';
+
+const isOneOf = <T extends string>(set: readonly T[], value: string | undefined): value is T =>
+  value !== undefined && (set as readonly string[]).includes(value);
+
+function parseResult(label: string): AuditResult | null {
+  if (isOneOf(SETTLED_RESULTS, label)) return label;
+  const [kind, code, ...rest] = label.split(':');
+  if (kind !== 'bounce' && kind !== 'error') return null;
+  return rest.length === 0 && code !== undefined && Object.hasOwn(AUDIT_ERROR_MESSAGES, code)
+    ? (label as AuditResult)
+    : null;
+}
+
+function parseAudit(row: Row): (ClaimedAudit & { count: number }) | null {
+  const [lane, surface, result, ...rest] = row.detail.split(AUDIT_SEPARATOR);
+  const parsed = result === undefined ? null : parseResult(result);
+  if (rest.length > 0 || !isOneOf(LANES, lane) || !isOneOf(SURFACES, surface) || parsed === null) return null;
+  return { lane, surface, target: row.subject, result: parsed, count: row.n };
+}
 
 /** The `YYYY-MM-DD` UTC date of a moment in epoch milliseconds. */
 export function utcDay(at: number): string {
@@ -86,8 +128,13 @@ export class ViewTally extends DurableObject {
     this.add(now, 'answer', lane, surface);
   }
 
-  /** Count one audit notice and return the day's count including it. */
-  async claimAuditNotice(now: number): Promise<number> {
+  /**
+   * Count one audit notice and return the day's count including it. The audit
+   * is recorded with it, in the same transaction, so the listed audits are
+   * exactly the runs the count holds.
+   */
+  async claimAuditNotice(now: number, audit: ClaimedAudit): Promise<number> {
+    this.add(now, 'audit', audit.target, [audit.lane, audit.surface, audit.result].join(AUDIT_SEPARATOR));
     return this.add(now, 'notice', '', '');
   }
 
@@ -99,7 +146,12 @@ export class ViewTally extends DurableObject {
     return {
       views: of('view').map((r) => ({ target: r.subject, clientClass: r.detail as ClientClass, count: r.n })),
       walks: of('walk').map((r) => ({ walk: r.subject as SiteWalk, count: r.n })),
-      answers: of('answer').map((r) => ({ lane: r.subject as Lane, surface: r.detail as AnswerSurface, count: r.n })),
+      answers: of('answer').flatMap((r) =>
+        isOneOf(LANES, r.subject) && isOneOf(SURFACES, r.detail)
+          ? [{ lane: r.subject, surface: r.detail, count: r.n }]
+          : [],
+      ),
+      audits: of('audit').flatMap((r) => parseAudit(r) ?? []),
       auditNotices: of('notice')[0]?.n ?? 0,
     };
   }
