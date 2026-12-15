@@ -37,6 +37,8 @@ export function buildSitemap({ principleNumbers, extraPaths = [], baseUrl, lastm
     '/contribute',
     '/methodology',
     '/privacy',
+    '/terms',
+    '/support',
     '/scorecard-schema',
     '/mcp-skill',
     '/mcp-docs',

@@ -92,9 +92,9 @@ describe('JSON-LD graph', () => {
     expect(org?.contactPoint).toMatchObject({ '@type': 'ContactPoint', contactType: 'technical support' });
   });
 
-  test('the contact point names the support address', () => {
+  test('the contact point names the support address and the support page', () => {
     const org = nodeOf(graphOf(shell()), 'Organization');
-    expect(org?.contactPoint).toMatchObject({ email: 'support@anc.dev' });
+    expect(org?.contactPoint).toMatchObject({ email: 'support@anc.dev', url: `${CANONICAL_SITE_URL}/support` });
   });
 
   test('a subpage carries a breadcrumb trail from the home page to itself', () => {

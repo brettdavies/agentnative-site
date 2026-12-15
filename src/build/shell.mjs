@@ -391,7 +391,7 @@ export function emitShell({
           '@type': 'ContactPoint',
           contactType: 'technical support',
           email: SUPPORT_CONTACT_EMAIL,
-          url: `${base}/.well-known/security.txt`,
+          url: `${base}/support`,
         },
       },
       {
@@ -607,6 +607,8 @@ ${SOURCE_REPOS.map(
           <a href="/coverage">Coverage</a>
           <a href="/contribute">Contribute</a>
           <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="/support">Support</a>
           <a href="/scorecard-schema">Scorecard schema</a>
           <a href="/web-scorecard-schema">Web scorecard schema</a>
           <a href="/llms.txt">llms.txt</a>

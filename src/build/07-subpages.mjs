@@ -61,6 +61,8 @@ export const SUB_PAGES = [
   { name: 'contribute', breadcrumb: 'Contribute' },
   { name: 'methodology', breadcrumb: 'Methodology' },
   { name: 'privacy', breadcrumb: 'Privacy' },
+  { name: 'terms', breadcrumb: 'Terms' },
+  { name: 'support', breadcrumb: 'Support' },
   { name: 'scorecard-schema', breadcrumb: 'Scorecard schema' },
   { name: 'web-scorecard-schema', breadcrumb: 'Web scorecard schema', lane: 'web' },
   // /mcp-skill/ is the client-facing skill page advertised by the

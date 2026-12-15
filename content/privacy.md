@@ -81,6 +81,13 @@ agent-facing resources per resource and client class; and the scorecard requests
 which name themselves in their User-Agent and are counted apart from views. No email contains an IP address, a
 User-Agent string, or any identifier that links one visit to another.
 
+## What an MCP tool call stores
+
+A tool that only reads, such as `get_scorecard` or `list_tools`, stores nothing from the call. A call that runs an
+audit, `score_cli` or `audit_website`, stores the target it names and the resulting scorecard, which is public at its
+URL. Every call also writes one request log line: the method, the tool called, the client's self-reported name and
+protocol version, the outcome and a coarse timing. The line carries no IP address, no target and no tool result.
+
 ## The performance beacon
 
 Pages served to browsers load the Cloudflare Web Analytics beacon, which measures page views and Core Web Vitals. The
@@ -89,12 +96,11 @@ cookies and does no cross-site tracking.
 
 ## Who is responsible
 
-The site is operated by Brett Davies, who is the data controller for the processing described on this page; the
-[site repository](https://github.com/brettdavies/agentnative-site) is the contact channel. The lawful basis is
-legitimate interest: operating the site and measuring, in aggregate, how it is used. Cloudflare processes all traffic as
-the hosting platform under its standard data processing addendum, with its EU-approved safeguards covering international
-transfers. The operator's email provider receives and stores the operator emails described under
-[Email to the operator](#email-to-the-operator).
+The site is operated by Brett Davies, who is the data controller for the processing described on this page; the address
+to write to is support@anc.dev. The lawful basis is legitimate interest: operating the site and measuring, in aggregate,
+how it is used. Cloudflare processes all traffic as the hosting platform under its standard data processing addendum,
+with its EU-approved safeguards covering international transfers. The operator's email provider receives and stores the
+operator emails described under [Email to the operator](#email-to-the-operator).
 
 Requests that require identifying you, such as access or erasure, cannot be honored: nothing the site retains identifies
 you, so there is no record to look up.
