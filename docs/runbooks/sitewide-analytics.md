@@ -266,6 +266,15 @@ Read 2026-12-15 with the setup token through `GET /accounts/<account_id>/workers
 only `agentnative-site` and `agentnative-site-staging` have `logpush` on. The account held no Logpush job, pipeline,
 stream, or sink.
 
+### Wizard attempts
+
+| Attempt | Window (UTC)              | Pause and hold                                                                                         | Outcome                                                                                                                          |
+| ------- | ------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | 2026-12-15 12:50 to 13:31 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened         | The wizard's Dataset step listed no datasets, so no job was created. The account held 0 jobs, pipelines, streams, and sinks afterwards. Both scripts read `logpush: true` again and `deploy.yml` read active. |
+
+With the setup token, `GET /accounts/<account_id>/logpush/datasets/workers_trace_events/fields` returns 13 fields, so the
+dataset exists at the account scope the wizard uses.
+
 ## Canonical queries
 
 Reserved for the saved R2 SQL queries: the headline agent-share query, the crawler series with ai/search and
