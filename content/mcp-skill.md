@@ -317,8 +317,8 @@ the audited site writes its own evidence strings and names the hosts it declares
 ### Listing a site
 
 An audit never changes a site's leaderboard listing, and no tool does: a first audit saves the site unlisted, and a
-later one keeps the stored choice. To list or unlist a site on the user-submitted rows of `list_website_audits`, give
-the person `https://anc.dev/audit?lane=web&target=<domain>`. The audit form there carries a "List this site on the
+later one keeps the stored choice. To add a site to or remove it from the user-submitted rows of `list_website_audits`,
+give the person `https://anc.dev/audit?lane=web&target=<domain>`. The audit form there carries a "List this site on the
 public web leaderboard" box, behind a Turnstile check. A call to `audit_website` that passes `public_listing` is refused
 with `isError: true` and that URL, before a limit is spent or an audit runs.
 
@@ -537,7 +537,7 @@ client's calls to one tool do not use up another tool's requests. The audit coun
 `cf-connecting-ip` header rather than consuming a shared bucket, because an audit's cost is non-trivial and a shared
 bucket would be a denial-of-service vector. Each hourly ceiling is enforced in two layers (a Cloudflare binding burst
 gate and a KV-backed per-hour window); both surface as `-32099` on breach. The per-domain counter protects the sites an
-audit follows: an audit past it leaves that domain's hosts unprobed, and the audit still returns.
+audit follows: an audit past it leaves that domain's hosts without a probe, and the audit still returns.
 
 Read-tier breach is recoverable by waiting out the 60-second window. Audit-tier breach needs an hour-bucket window to
 roll. A `-32099` from `score_cli` or `audit_website` whose message reads
