@@ -750,6 +750,9 @@ test.describe('web audit — fetch metadata on the audit POST', () => {
     const request = await posted;
     const headers = await request.allHeaders();
     expect(headers.origin).toBe(new URL(page.url()).origin);
-    expect(formSurface({ headers: new Headers(headers), url: request.url() })).toBe('webapp');
+    // Chromium reports HTTP/2 pseudo-headers (`:authority`, `:path`), which a
+    // Worker's request never carries and the Headers constructor refuses.
+    const fields = Object.entries(headers).filter(([name]) => !name.startsWith(':'));
+    expect(formSurface({ headers: new Headers(fields), url: request.url() })).toBe('webapp');
   });
 });
