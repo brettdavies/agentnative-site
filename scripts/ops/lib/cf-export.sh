@@ -25,10 +25,10 @@ require_env() {
       "export CLOUDFLARE_ACCOUNT_ID for this one command; the dashboard's account overview shows it"
 }
 
-shown_path() { # the path without its query string or any identifier, for messages
-  local path="${1%%\?*}"
-  path="${path//"$CLOUDFLARE_ACCOUNT_ID"/<account>}"
-  sed -E 's/[0-9a-fA-F]{32}/<id>/g' <<<"$path"
+redact() { # text -> the text without the account id or any 32-hex identifier
+  local text="$1"
+  text="${text//"$CLOUDFLARE_ACCOUNT_ID"/<account>}"
+  sed -E 's/[0-9a-fA-F]{32}/<id>/g' <<<"$text"
 }
 
 cf_get() { # path under /client/v4, then the export file the read fills; prints the response body
@@ -43,9 +43,9 @@ cf_get() { # path under /client/v4, then the export file the read fills; prints 
   )" || die api-unreachable 4 "the request for $2 did not complete" "check the network, then rerun"
   if ! printf '%s' "$body" | "$JQ" -e '.success == true' >/dev/null 2>&1; then
     local detail codes
-    detail="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.message] | join("; ")' 2>/dev/null || true)"
+    detail="$(redact "$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.message] | join("; ")' 2>/dev/null || true)")"
     codes="$(printf '%s' "$body" | "$JQ" -r '[.errors[]?.code | tostring] | join(", ")' 2>/dev/null || true)"
-    die api-error 4 "Cloudflare refused the read of $(shown_path "$1") for $2 (code ${codes:-none}): ${detail:-no error detail}" \
+    die api-error 4 "Cloudflare refused the read of $(redact "${1%%\?*}") for $2 (code ${codes:-none}): ${detail:-no error detail}" \
       "check the token's permission groups in docs/runbooks/sitewide-analytics.md § Credentials"
   fi
   printf '%s' "$body"

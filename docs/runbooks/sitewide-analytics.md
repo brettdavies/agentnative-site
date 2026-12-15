@@ -97,8 +97,10 @@ manages each record), `zone-settings.json` (a named list of twelve zone settings
 switches), and `turnstile.json` (the widget `anc.dev - prod`: name, mode, domains). Nothing applies either area to
 Cloudflare, so a change to a live resource is not complete until its export is refreshed and committed. The export
 holds no token, account or zone identifier, stream ingest host, Turnstile site key, or widget secret; each script builds
-its files from named fields and writes nothing when a 32-character hex string reaches its output, except that a DNS
-record whose content holds one is written with `content: null` and `content_withheld: true`. Token permission sets stay
+its files from named fields and writes nothing when a 32-character hex string reaches its output. A DNS record whose
+content holds one, or whose content is the origin behind the proxy (a proxied record that is not a Worker custom
+domain), is written with `content: null` and `content_withheld: true`. A record's `comment` is exported as written, so
+a comment on a record in the dashboard is public once the export is committed. Token permission sets stay
 in [Credentials](#credentials).
 
 ```bash

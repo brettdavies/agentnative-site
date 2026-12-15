@@ -9,7 +9,7 @@ Nothing here is applied to Cloudflare. The files are an export of live state, so
 allowlist, the script filter, the pipeline SQL, a DNS record, or a zone setting in a diff instead of in the dashboard.
 Token values, account and zone identifiers, the stream ingest host, and the Turnstile site key and secret are not in the
 export: each script builds its files from named fields and refuses to write when an identifier-shaped string reaches the
-output, except that a DNS record whose content holds one is written with its content withheld.
+output. A DNS record whose content holds one, or is the origin behind the proxy, is written with its content withheld.
 
 `scripts/ops/export-telemetry-lake.sh <staging|production>` refreshes one environment's lake after a change to its live
 resources, and `scripts/ops/export-anc-dev-config.sh` refreshes `anc-dev/`. The refresh commands, the token they need,

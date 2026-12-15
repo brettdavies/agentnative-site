@@ -351,6 +351,79 @@ describe('export-anc-dev-config refuses before writing', () => {
     },
   );
 
+  test('a proxied record that is not a Worker custom domain is written with its content withheld', () => {
+    const fx = fixtures();
+    const dns = fx.dns as { result: unknown[] };
+    dns.result.push(dnsRecord({ type: 'A', name: 'origin.anc.dev', content: '203.0.113.7', proxied: true }));
+    dns.result.push(
+      dnsRecord({
+        type: 'CNAME',
+        name: 'tunnel.anc.dev',
+        content: '11111111-2222-4333-8444-555555555555.cfargotunnel.com',
+        proxied: true,
+      }),
+    );
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(0);
+    const records = (json(r, 'dns.json') as { records: Array<Record<string, unknown>> }).records;
+    for (const name of ['origin.anc.dev', 'tunnel.anc.dev']) {
+      expect(records.find((rec) => rec.name === name)).toMatchObject({ content: null, content_withheld: true });
+    }
+    const worker = records.find((rec) => rec.type === 'AAAA' && rec.name === 'anc.dev');
+    expect(worker).toMatchObject({ content: '100::', proxied: true });
+    expect(exported(r)['dns.json']).not.toContain('203.0.113.7');
+  });
+
+  test('Cloudflare error text that names the account or an identifier is redacted', () => {
+    const fx = fixtures();
+    fx.widgets = {
+      success: false,
+      errors: [
+        { code: 7003, message: `Could not route to /client/v4/accounts/${ACCOUNT}/challenges/widgets, zone ${HEX}` },
+      ],
+      result: null,
+    };
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('code 7003');
+    for (const value of [ACCOUNT, HEX, ZONE_ID]) expect(r.stderr).not.toContain(value);
+  });
+
+  test('a zone id that is not 32 lowercase hex characters stops the export before it reaches a request', () => {
+    const fx = fixtures();
+    fx.zones = page([{ id: 'abc"\nurl = "https://elsewhere.example/', name: 'anc.dev' }]);
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('unexpected-shape');
+    expect(r.config).not.toContain('elsewhere.example');
+    expect(existsSync(outDir(r))).toBe(false);
+  });
+
+  test.each([
+    ['a DNS record without content', 'dns', 'dns.json'],
+    ['a widget without domains', 'widgets', 'turnstile.json'],
+  ] as const)('%s stops with a reason, not a raw jq error', (_name, key, file) => {
+    const fx = fixtures();
+    if (key === 'dns') {
+      const dns = fx.dns as { result: Array<Record<string, unknown>> };
+      const first = dns.result[0];
+      if (!first) throw new Error('fixture shape');
+      delete first.content;
+    } else {
+      const widgets = fx.widgets as { result: Array<Record<string, unknown>> };
+      const widget = widgets.result.find((w) => w.name === 'anc.dev - prod');
+      if (!widget) throw new Error('fixture shape');
+      delete widget.domains;
+    }
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('unexpected-shape');
+    expect(r.stderr).toContain(file);
+    expect(r.stderr).toContain('next:');
+    expect(r.stderr).not.toContain('jq: error');
+    expect(existsSync(outDir(r))).toBe(false);
+  });
+
   test.each([
     ['an argument', ['staging'], {}, 'invalid-argument'],
     ['no token', [], { CLOUDFLARE_API_TOKEN: '' }, 'missing-token'],

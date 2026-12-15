@@ -47,6 +47,7 @@ zones="$(cf_get "/zones?name=$ZONE_NAME" zone)"
 # shellcheck disable=SC2016  # $n is a jq variable
 zone_id="$(printf '%s' "$zones" | "$JQ" -r --arg n "$ZONE_NAME" '[.result[] | select(.name == $n)] | if length == 1 then .[0].id else empty end')"
 [ -n "$zone_id" ] || die resource-not-found 4 "no single zone named $ZONE_NAME" "check the token's zone scope (docs/runbooks/sitewide-analytics.md § Credentials)"
+[[ "$zone_id" =~ ^[0-9a-f]{32}$ ]] || shape zone
 
 dns="$(cf_get "/zones/$zone_id/dns_records?per_page=100" dns.json)"
 paged "$dns" "DNS record"
@@ -55,6 +56,7 @@ dnssec="$(cf_get "/zones/$zone_id/dnssec" dns.json)"
 # shellcheck disable=SC2016  # $z and $s are jq variables
 dns_json="$(printf '%s' "$dns" | "$JQ" --arg z "$ZONE_NAME" --argjson s "$(printf '%s' "$dnssec" | "$JQ" '{status: .result.status}')" '
   def hex: test("[0-9a-fA-F]{32}");
+  def withheld: (.content | hex) or (.proxied == true and ((.meta // {}).origin_worker_id == null));
   def owner:
     (.meta // {}) as $m
     | if $m.email_routing == true then "Cloudflare Email Sending (read-only)"
@@ -67,10 +69,10 @@ dns_json="$(printf '%s' "$dns" | "$JQ" --arg z "$ZONE_NAME" --argjson s "$(print
     records: ([.result[] | (
       {type, name}
       + (if .type == "MX" then {priority} else {} end)
-      + (if (.content | hex) then {content: null, content_withheld: true} else {content} end)
+      + (if withheld then {content: null, content_withheld: true} else {content} end)
       + {ttl, proxied, comment, owner: owner}
     )] | sort_by([.type, .name, (.priority // 0), (.content // "")]))
-  }')"
+  }' 2>/dev/null)" || shape dns.json
 
 settings="$(cf_get "/zones/$zone_id/settings" zone-settings.json)"
 # shellcheck disable=SC2016  # $names is a jq variable
@@ -91,13 +93,15 @@ settings_json="$(printf '%s' "$settings" | "$JQ" --argjson names "$SETTINGS" '
     "check the setting names in this script against the zone's settings"
 
 bot="$(cf_get "/zones/$zone_id/bot_management" bot-management.json)"
-bot_json="$(printf '%s' "$bot" | "$JQ" '.result | {fight_mode, ai_bots_protection, crawler_protection, is_robots_txt_managed}')"
+bot_json="$(printf '%s' "$bot" | "$JQ" '.result | {fight_mode, ai_bots_protection, crawler_protection, is_robots_txt_managed}' 2>/dev/null)" \
+  || shape bot-management.json
 
 widgets="$(cf_get "/accounts/$CLOUDFLARE_ACCOUNT_ID/challenges/widgets?per_page=100" turnstile.json)"
 paged "$widgets" "Turnstile widget"
 # shellcheck disable=SC2016  # $n is a jq variable
 turnstile_json="$(printf '%s' "$widgets" | "$JQ" --arg n "$WIDGET_NAME" '
-  [.result[] | select(.name == $n)] | if length == 1 then .[0] | {name, mode, domains: (.domains | sort)} else empty end')"
+  [.result[] | select(.name == $n)] | if length == 1 then .[0] | {name, mode, domains: (.domains | sort)} else empty end' 2>/dev/null)" \
+  || shape turnstile.json
 [ -n "$turnstile_json" ] || die resource-not-found 4 "no single Turnstile widget named $WIDGET_NAME" \
   "check the widget's name in the dashboard, then in this script"
 
