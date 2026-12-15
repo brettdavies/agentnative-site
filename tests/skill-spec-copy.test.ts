@@ -43,6 +43,6 @@ describe('vendored spec copies', () => {
 
   test('the reading guide links no spec-repo URL', () => {
     const reading = readFileSync(join(BUNDLE_SPEC, 'reading-the-spec.md'), 'utf8');
-    expect(reading).not.toContain('github.com/brettdavies/agentnative/');
+    expect(reading).not.toMatch(/github\.com\/brettdavies\/agentnative\//);
   });
 });
