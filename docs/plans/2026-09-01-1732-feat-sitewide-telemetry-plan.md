@@ -819,3 +819,5 @@ served responses and Worker-path reads — built output and CLI object reads are
   script-isolation and scoped-credential rows join the Verification Contract, and wizard-minted tokens join the
   Definition of Done. Not applied: P3-15 (the daily listing's growth, measured after a month of production data) and
   P3-16 (a stale entry in a file outside this plan).
+- 2026-12-14: `/compound-engineering:ce-doc-review` round 1 started on `b65c8a5` (headless `claude -p`, Opus, throwaway
+  clone).
