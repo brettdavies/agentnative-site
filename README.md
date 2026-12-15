@@ -83,8 +83,7 @@ Feature branches PR to `dev`. Production cuts via `release/v<version>`, built as
 
 ## Related repositories
 
-- [agentnative](https://github.com/brettdavies/agentnative): the canonical spec (principle text, pressure-tests,
-  versioning policy)
+- [`src/data/spec/`](./src/data/spec): the canonical spec (principle text), frozen at 0.8.0 and held in this repo
 - [agentnative-cli](https://github.com/brettdavies/agentnative-cli): `anc`, the CLI linter and scoring engine, plus the
   tool registry
 
@@ -114,11 +113,11 @@ bun test
 ```
 
 The full tier breakdown, pre-push hook contents, and PR conventions live in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
-Cross-repo routing: principle-level discussion (MUST/SHOULD/MAY tier changes, new principles, applicability clauses)
-goes to the [spec repo](https://github.com/brettdavies/agentnative/issues/new/choose); scoring-engine and registry work
-to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle changes to this
-repo's [issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose).
+Cross-repo routing: the spec is frozen at 0.8.0 and takes no changes; scoring-engine and registry work, and grading
+findings, go to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle
+changes to this repo's [issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose).
 
 ## License
 
-See [`LICENSE`](./LICENSE).
+See [`LICENSE`](./LICENSE). The spec text in [`src/data/spec/`](./src/data/spec) carries its own terms, CC BY 4.0, stated
+in [its README](./src/data/spec/README.md).

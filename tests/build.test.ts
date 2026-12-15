@@ -566,6 +566,16 @@ describe('emitShell — OG image alt text', () => {
     // Negative assertion: the prior stub literal must never come back.
     expect(html).not.toContain('v0.1.0</span>');
   });
+
+  test('the footer spec link and the JSON-LD sameAs name src/data/spec/ in this repo, never the spec repo', () => {
+    const html = shell();
+    const specTree = 'https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec';
+    expect(html).toContain(`<a href="${specTree}" rel="noopener">spec</a>`);
+    const jsonLd = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '';
+    const sameAs = (JSON.parse(jsonLd)['@graph'] as { sameAs?: string[] }[]).flatMap((node) => node.sameAs ?? []);
+    expect(sameAs).toContain(specTree);
+    expect(html).not.toMatch(/github\.com\/brettdavies\/agentnative(?![-\w])/);
+  });
 });
 
 describe('emitShell — one Leaderboards anchor + surface script', () => {

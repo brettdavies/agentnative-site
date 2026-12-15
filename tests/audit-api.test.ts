@@ -1509,8 +1509,15 @@ describe('POST /api/score: the operator audit email', () => {
 
   const WEB_POST = { target: 'anc.dev', turnstile_token: 'x' };
   const CLI_POST = { target: 'cargo binstall ouch', turnstile_token: 'x' };
+
+  // The headers the audit page's own fetch carries, which the surface rule reads.
+  function fromAuditPage(request: Request): Request {
+    request.headers.set('origin', 'https://anc.dev');
+    request.headers.set('sec-fetch-site', 'same-origin');
+    return request;
+  }
   const STREAM = { accept: 'application/x-ndjson' };
-  const FRESH_WEB = /^anc\.dev audit: anc\.dev \d+% \(website, form, fresh\)$/;
+  const FRESH_WEB = /^anc\.dev audit: anc\.dev \d+% \(website, API, fresh\)$/;
 
   test('an admitted website run answered as one JSON body sends one email', async () => {
     const { env, sent, subjects } = notifying();
@@ -1519,7 +1526,15 @@ describe('POST /api/score: the operator audit email', () => {
     await settle(ctx);
     expect(subjects()).toEqual([expect.stringMatching(FRESH_WEB)]);
     expect(sent[0]?.text).toContain('\nscorecard: https://anc.dev/score/anc.dev\n');
-    expect(sent[0]?.text).toContain('\nsurface: audit form (POST /api/score)\n');
+    expect(sent[0]?.text).toContain('\nsurface: API (POST /api/score)\n');
+  });
+
+  test('a run started from the audit page is tagged webapp and says so on the surface line', async () => {
+    const { env, sent, subjects } = notifying();
+    const { ctx } = await call(fromAuditPage(post(WEB_POST)), env);
+    await settle(ctx);
+    expect(subjects()).toEqual([expect.stringMatching(/\(website, webapp, fresh\)$/)]);
+    expect(sent[0]?.text).toContain('\nsurface: webapp (POST /api/score)\n');
   });
 
   test('an admitted website run read as a stream sends one email once the run ends', async () => {
@@ -1544,7 +1559,7 @@ describe('POST /api/score: the operator audit email', () => {
     expect(tracker.doCalls).toBe(1);
     expect(a.at(-1)?.type).toBe('complete');
     expect(b.at(-1)?.type).toBe('complete');
-    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, fresh)']);
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, API, fresh)']);
   });
 
   test('a request that starts no run sends nothing', async () => {
@@ -1585,7 +1600,7 @@ describe('POST /api/score: the operator audit email', () => {
     expect(res.status).toBe(200);
     await settle(ctx);
     expect(tracker.doCalls).toBe(0);
-    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, cached)']);
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, API, cached)']);
   });
 
   test('a run that bounces after admission sends one email naming the error', async () => {
@@ -1602,7 +1617,7 @@ describe('POST /api/score: the operator audit email', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
-    expect(subjects()).toEqual([expect.stringContaining('ended bounce: github_repo_not_accessible (CLI, form)')]);
+    expect(subjects()).toEqual([expect.stringContaining('ended bounce: github_repo_not_accessible (CLI, API)')]);
   });
 
   test('a stream reader that leaves early still gets one email sent when the run ends', async () => {
@@ -1617,7 +1632,7 @@ describe('POST /api/score: the operator audit email', () => {
     expect(subjects()).toEqual([]);
     sandbox.release();
     await settle(ctx);
-    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, form, fresh)']);
+    expect(subjects()).toEqual(['anc.dev audit: cargo binstall ouch 71% (CLI, API, fresh)']);
   });
 
   test('a run whose engine throws sends the failure alert and one audit email', async () => {
@@ -1638,7 +1653,7 @@ describe('POST /api/score: the operator audit email', () => {
       resetWebAuditRegistryCacheForTests();
     }
     expect(subjects().sort()).toEqual([
-      'anc.dev audit: anc.dev ended error: unreachable (website, form)',
+      'anc.dev audit: anc.dev ended error: unreachable (website, API)',
       'web-audit stream task failed (production)',
     ]);
   });
@@ -1660,18 +1675,29 @@ describe('POST /api/score: the operator audit email', () => {
 
     const webKey = () => webKeyFor('https://anc.dev/', SPEC_VERSION);
 
-    test('a website scorecard served from the cache counts one website form answer and sends no email', async () => {
+    test('a website scorecard served from the cache counts one website API answer and sends no email', async () => {
       const { env, sent, answers } = notifying({ cacheContent: { [await webKey()]: WEB_RECORD('anc.dev') } });
       expect(await status(env, post(WEB_POST))).toBe(200);
-      expect(await answers()).toEqual([{ lane: 'web', surface: 'form', count: 1 }]);
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'api', count: 1 }]);
       expect(sent).toEqual([]);
     });
 
-    test('a registry hit and a CLI cache hit each count one CLI form answer', async () => {
+    test('the same cached answer counts under webapp with the audit page headers and under api without them', async () => {
+      const { env, answers } = notifying({ cacheContent: { [await webKey()]: WEB_RECORD('anc.dev') } });
+      expect(await status(env, fromAuditPage(post(WEB_POST)))).toBe(200);
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'webapp', count: 1 }]);
+      expect(await status(env, post(WEB_POST))).toBe(200);
+      expect(await answers()).toEqual([
+        { lane: 'web', surface: 'api', count: 1 },
+        { lane: 'web', surface: 'webapp', count: 1 },
+      ]);
+    });
+
+    test('a registry hit and a CLI cache hit each count one CLI API answer', async () => {
       const { env, answers } = notifying({ cacheContent: { [cliKeyFor('ouch', SPEC_VERSION)]: CLI_RECORD } });
       expect(await status(env, post({ target: 'ripgrep', turnstile_token: 'x' }))).toBe(200);
       expect(await status(env, post(CLI_POST))).toBe(200);
-      expect(await answers()).toEqual([{ lane: 'cli', surface: 'form', count: 2 }]);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'api', count: 2 }]);
     });
 
     test('a stale scorecard served while website audits are off counts one answer', async () => {
@@ -1681,19 +1707,19 @@ describe('POST /api/score: the operator audit email', () => {
         cacheContent: { [await webKey()]: { ...WEB_RECORD('anc.dev'), scored_at } },
       });
       expect(await status(env, post(WEB_POST))).toBe(200);
-      expect(await answers()).toEqual([{ lane: 'web', surface: 'form', count: 1 }]);
+      expect(await answers()).toEqual([{ lane: 'web', surface: 'api', count: 1 }]);
     });
 
     test('a request that attaches to a run in flight counts one answer', async () => {
       const sandbox = heldSandbox();
       const { env, answers } = notifying({ doFetch: sandbox.doFetch });
       const first = await call(post(CLI_POST, STREAM), env);
-      const second = await call(post(CLI_POST, STREAM), env);
+      const second = await call(fromAuditPage(post(CLI_POST, STREAM)), env);
       sandbox.release();
       await Promise.all([ndjson(first.res), ndjson(second.res)]);
       await settle(first.ctx);
       await settle(second.ctx);
-      expect(await answers()).toEqual([{ lane: 'cli', surface: 'form', count: 1 }]);
+      expect(await answers()).toEqual([{ lane: 'cli', surface: 'webapp', count: 1 }]);
     });
 
     test('a fresh run, a tokenless request and a listing change count nothing', async () => {

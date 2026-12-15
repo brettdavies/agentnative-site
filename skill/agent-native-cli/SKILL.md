@@ -16,11 +16,11 @@ description: >-
 
 The standard for CLI tools designed to be operated by AI agents. Three artifacts work together:
 
-| Artifact                                                         | Role                                                                                                                                                                                                     |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`agentnative-spec`](https://github.com/brettdavies/agentnative) | Canonical text of the eight principles. Frontmatter `requirements[]` is the machine-readable contract. Vendored into [`spec/`](./spec/); snapshot refreshed each release.                                |
-| [`anc`](https://github.com/brettdavies/agentnative-cli)          | The compliance auditor. Reads target source/binary, emits a JSON scorecard whose entries cite the spec requirement `id` (e.g. `p1-must-no-interactive`) and the probe `audit_id`. The runtime authority. |
-| **This skill** (`agent-native-cli`)                              | The agent-facing guide. Tells the agent how to invoke `anc`, how to navigate the spec when remediating findings, and where the implementation patterns and starter templates live.                       |
+| Artifact                                                                                    | Role                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec) | Canonical text of the eight principles, frozen at 0.8.0. Frontmatter `requirements[]` is the machine-readable contract. Copied into [`spec/`](./spec/).                                |
+| [`anc`](https://github.com/brettdavies/agentnative-cli)                                     | The compliance auditor. Reads target source/binary, emits a JSON scorecard whose entries cite the spec requirement `id` (e.g. `p1-must-no-interactive`) and the probe `audit_id`. The runtime authority. |
+| **This skill** (`agent-native-cli`)                                                         | The agent-facing guide. Tells the agent how to invoke `anc`, how to navigate the spec when remediating findings, and where the implementation patterns and starter templates live.                       |
 
 The skill does **not** implement principles auditing. `anc` does. The skill teaches agents to use `anc` and supplies the
 surrounding context (spec, idioms, templates) that `anc`'s findings reference.
@@ -49,9 +49,10 @@ map.
 
 ## The eight principles
 
-Defined in [`spec/principles/`](./spec/principles/) (vendored from `agentnative-spec` at the version in
-[`spec/VERSION`](./spec/VERSION); see [`spec/README.md`](./spec/README.md) for resync instructions). One file per
-principle, each with machine-readable `requirements[]` frontmatter:
+Defined in [`spec/principles/`](./spec/principles/) (a copy of
+[`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec) at the version in
+[`spec/VERSION`](./spec/VERSION); see [`spec/README.md`](./spec/README.md)). One file per principle, each with
+machine-readable `requirements[]` frontmatter:
 
 | #   | File                                                                                                                 | Subject                           |
 | --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
@@ -66,7 +67,7 @@ principle, each with machine-readable `requirements[]` frontmatter:
 
 Do not paraphrase the principles inside this skill. Read the spec files directly; they are the source of truth.
 
-[`spec/reading-the-spec.md`](./spec/reading-the-spec.md), vendored from the spec README, defines the `requirements[]`
+[`spec/reading-the-spec.md`](./spec/reading-the-spec.md), authored in this bundle, defines the `requirements[]`
 fields. [`spec/principles/flag-names.md`](./spec/principles/flag-names.md) defines how a flag name in requirement text
 applies to single-dash and single-letter flags; read it before judging whether a tool's flag meets a requirement.
 
@@ -200,7 +201,8 @@ approach could produce.
 
 ## Sources
 
-- [`agentnative-spec`](https://github.com/brettdavies/agentnative): canonical principle text (CC BY 4.0)
+- [`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec): canonical principle text
+  (CC BY 4.0)
 - [`agentnative-cli`](https://github.com/brettdavies/agentnative-cli): `anc`, the canonical auditor (MIT / Apache-2.0)
 - [`agent-native-cli`](https://anc.dev/skill): this skill, published on anc.dev; source in
   [`agentnative-site`](https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli) (MIT)

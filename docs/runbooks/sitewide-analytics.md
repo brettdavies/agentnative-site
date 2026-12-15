@@ -98,13 +98,20 @@ with key `telemetry-lake-check-failed`; off production it is log-only.
 
 ## Views digest
 
-`src/worker/telemetry/views-digest.ts`, run from the same daily `0 6 * * *` tick as the lake freshness check; a freshness
-check that fails does not skip it. It reads the previous UTC day from the view tally and mails one plain-text email: every
-scorecard viewed that day with its count per client class, ordered by total; the audit emails sent and the audits past
-their daily cap; the audit requests answered without a new run, by kind of audit and surface; and the requests of the
-site's two sitemap walks, which are not counted as views. `TELEMETRY_ENVIRONMENT` gates sending: only `production`
-emails. Every run writes one `notify.views-digest` record with `environment`, `day`, `scorecards`, `views`,
-`cached_answers`, `walk_requests`, and `outcome`:
+`src/worker/telemetry/views-digest.ts`, run from the same daily `0 6 * * *` tick as the lake freshness check; a
+freshness check that fails does not skip it. It reads the previous UTC day from the view tally and the agent-resource
+counts and mails one plain-text email, `anc.dev daily <day>: <n> audits, <n> answers, <n> views, <n> agent requests`. It
+opens with a summary: the audits started (by kind and surface, with how many saved, ended unsaved, ended incomplete, or
+failed), the audit requests answered from an existing scorecard, the scorecard views per client class, the
+agent-resource requests per resource kind, and the audit emails sent against the audits past their daily cap. Sections
+follow in this order: website audits, CLI audits, answers from an existing scorecard, website scorecard views, CLI
+scorecard views, agent-resource requests, and the requests of the site's two sitemap walks, which are not counted as
+views. An audit line names the target, its count, its surface (webapp, API, or MCP) and its result; a target prints as a
+quoted string when its run saved no scorecard, because it is then the text the visitor typed, kept as typed and cut to
+128 characters. The line goes on with a link to its scorecard when the run saved one and a link to the site or the
+tool's source. A view line carries its count per client class and a link to its scorecard. `TELEMETRY_ENVIRONMENT` gates
+sending: only `production` emails. Every run writes one `notify.views-digest` record with `environment`, `day`,
+`scorecards`, `views`, `cached_answers`, `audits`, `agent_requests`, `resources`, `walk_requests`, and `outcome`:
 
 | `outcome`             | What happened                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------- |
@@ -114,9 +121,22 @@ emails. Every run writes one `notify.views-digest` record with `environment`, `d
 | `skipped_environment` | not production                                                                      |
 | `tally_unavailable`   | the tally could not be read (`error` says why); production emails that it could not |
 
+`resources` is `ok` when the day's agent-resource counts were read and `unavailable` when they were not. An unavailable
+read still sends the email: the subject ends `agent requests unavailable` in place of the count, the summary line and
+the agent-resource section each say so, and `agent_requests` is left out of the record. The tally's own read failing is
+`tally_unavailable`, as above.
+
+An audit's source link comes from what is already stored, in this order: the site for a website audit; the repository
+for a branch target (`owner/repo@branch`); the curated entry's repository or homepage for a curated tool; and otherwise
+the package page named by the stored scorecard record's `install`, read only for a run that saved a scorecard. A record
+that is missing, unreadable, or without `install` leaves the link out, and the line prints without it.
+
 The view tally is the `ViewTally` Durable Object (`src/worker/telemetry/view-tally.ts`), one per environment, bound as
-`VIEW_TALLY`. The digest's counts cover the current and previous UTC day, and every count and read deletes any older.
-The gateway counts a view for each `GET` of a scorecard page answered 200 in HTML or markdown, cache hits included. Two
+`VIEW_TALLY`. The digest's counts cover the current and previous UTC day, and every count and read deletes any older. A
+visitor-started audit is recorded as an `audit` row, a target with its kind, surface, and result, in the same storage
+transaction as the `notice` row that counts its email against the daily cap. The audits listed are therefore the runs
+that count: production only, not the release smoke, with the `EMAIL` binding present and the tally reachable. The
+gateway counts a view for each `GET` of a scorecard page answered 200 in HTML or markdown, cache hits included. Two
 walks fetch every scorecard and are counted apart, told by their User-Agent: the release postflight's `sitemap` gate
 (`anc-sitemap-walk/`) and the search-presence skill's page walk (`search-presence/`). A search-presence run under a
 crawler preset sends that crawler's User-Agent, so it counts as the crawler's views.
@@ -134,13 +154,13 @@ reading of these resources cannot crowd out the digest's counts or the audit-ema
 kind, a client class, the classifier's name for the client (empty for a browser or an unknown client), and a count. It
 holds no path, address, or User-Agent text. Older rows are deleted at the next count or read.
 
-| Kind          | What it counts                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `llms-txt`    | `/llms.txt`                                                                                    |
-| `llms-full`   | `/llms-full.txt`                                                                               |
-| `twin`        | any other response served as markdown, by `.md` URL or content negotiation                     |
+| Kind          | What it counts                                                                                  |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `llms-txt`    | `/llms.txt`                                                                                     |
+| `llms-full`   | `/llms-full.txt`                                                                                |
+| `twin`        | any other response served as markdown, by `.md` URL or content negotiation                      |
 | `server-card` | `/mcp/server-card` and `/.well-known/mcp/server-card.json` (their redirecting aliases add none) |
-| `mcp`         | a `POST /mcp` whose `mcp.request` outcome is `ok`, or `error` answered 2xx                     |
+| `mcp`         | a `POST /mcp` whose `mcp.request` outcome is `ok`, or `error` answered 2xx                      |
 
 A `GET` or `HEAD` counts when it is answered 2xx or 304, cache hits included. `src/worker/telemetry/agent-resource.ts`
 holds the rule.
@@ -154,6 +174,7 @@ what it tests; the audit's `curl/8.7.1` probe; and any request that sends a craw
 not verify.
 
 `resourceTally(env)` is the instance to read; `readResources(from, to, now)` returns its rows for a span of UTC days.
+The daily digest reads the previous UTC day this way and sums the counts per resource kind and client class.
 
 ## Live-layer field index
 

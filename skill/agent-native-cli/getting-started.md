@@ -102,6 +102,5 @@ its SHA-256 digest, and extracts it into any directory.
 | How do I test my CLI against the principles?    | `references/testing.md` + `templates/tests/`                  |
 | How does the badge eligibility threshold work?  | `SKILL.md` § "The anc loop" (70% credit-weighted floor)       |
 | What does the scorecard JSON look like?         | `anc emit schema` (schema 0.10) or `SKILL.md` § "The anc loop" |
-| File a spec question or proposal                | <https://github.com/brettdavies/agentnative>                  |
 | File an `anc` bug                               | <https://github.com/brettdavies/agentnative-cli>              |
 | File a skill-bundle issue                       | <https://github.com/brettdavies/agentnative-site/issues/new/choose> |

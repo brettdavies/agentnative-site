@@ -4,9 +4,8 @@ Source of truth for the voice and identity of the agentnative standard. Shared a
 the skill bundle, and any future channel. Each channel inherits from this document and adds channel-specific register
 and artifacts in its own `PRODUCT.md`.
 
-> **Source of truth: `agentnative-spec/BRAND.md`.** This file is vendored into each channel repo (`agentnative-site`,
-> `agentnative-cli`) via `scripts/sync-prose-tooling.sh`. Edits in
-> a consumer repo will be overwritten on the next sync. File issues and PRs against this repo.
+> **Source of truth: this file.** `agentnative-site` holds the authoritative copy. No script syncs it into another repo;
+> a copy elsewhere follows by hand. File issues and PRs against this repo.
 
 ## Brand identity
 
@@ -68,8 +67,8 @@ phrases. The category labels describe the shape of the failure each ✓ phrasing
 
 The shared identity above applies to every channel. Each channel adds register and artifacts in its own `PRODUCT.md`:
 
-- **Spec** (`agentnative-spec/PRODUCT.md`): RFC 2119 register, third-person standards voice, present tense, no
-  first-person plural, no implementation leakage in MUSTs.
+- **Spec** (`PRODUCT.md` in `agentnative-spec-archive`): RFC 2119 register, third-person standards voice, present tense,
+  no first-person plural, no implementation leakage in MUSTs.
 - **Site** (`agentnative-site/PRODUCT.md`): visual system (palette, typography, code-block treatment, OG image),
   tech-stack decisions (SSG, Worker, content negotiation), JS budget, dark-mode design.
 - **Skill bundle**: instructional voice, second-person imperative is allowed, agent-loadable.
@@ -80,12 +79,12 @@ The shared identity above applies to every channel. Each channel adds register a
 
 Each channel's repo carries its own narrow stack on top of this universal `BRAND.md`. The canonical layout:
 
-| Channel      | `PRODUCT.md` location               | Deep tier-3                                            | Vale rule pack            | How `BRAND.md` arrives          |
-| ------------ | ----------------------------------- | ------------------------------------------------------ | ------------------------- | ------------------------------- |
-| Spec         | `agentnative-spec/PRODUCT.md`       | `principles/`, `docs/architecture/`, `docs/decisions/` | `styles/spec/` (dev-only) | (origin — this repo)            |
-| Site         | `agentnative-site/PRODUCT.md`       | `DESIGN.md` (root)                                     | (none yet)                | `scripts/sync-prose-tooling.sh` |
-| CLI (`anc`)  | `agentnative-cli/PRODUCT.md`        | `src/` (Rust source IS the artifact)                   | (planned)                 | `scripts/sync-prose-tooling.sh` |
-| Skill bundle | `agentnative-site/skill/PRODUCT.md` | `skill/agent-native-cli/`                              | (planned)                 | (the site's copy covers it)     |
+| Channel      | `PRODUCT.md` location                 | Deep tier-3                          | Vale rule pack                | How `BRAND.md` arrives      |
+| ------------ | ------------------------------------- | ------------------------------------ | ----------------------------- | --------------------------- |
+| Spec         | `agentnative-spec-archive/PRODUCT.md` | `src/data/spec/principles/`          | `styles/spec/` (archive only) | (none; the spec is frozen)  |
+| Site         | `agentnative-site/PRODUCT.md`         | `DESIGN.md` (root)                   | (none yet)                    | (origin: this file)         |
+| CLI (`anc`)  | `agentnative-cli/PRODUCT.md`          | `src/` (Rust source IS the artifact) | (planned)                     | a CLI-owned copy            |
+| Skill bundle | `agentnative-site/skill/PRODUCT.md`   | `skill/agent-native-cli/`            | (planned)                     | (the site's copy covers it) |
 
 Every channel has earned a `PRODUCT.md` today: each holds channel-specific decisions (visual system, error rubric,
 instructional voice, etc.) that the universal `BRAND.md` cannot carry.
@@ -97,11 +96,5 @@ artifacts and historical plans live under `docs/`.
 
 ## Sync
 
-This document is the source of truth. Each consumer channel (`agentnative-site`, `agentnative-cli`)
-vendors a copy via its own `scripts/sync-prose-tooling.sh`, decoupled from `scripts/sync-spec.sh` (which vendors
-`principles/p*-*.md`, `VERSION`, and `CHANGELOG.md` into each consumer's `spec/`). The split exists because brand prose
-and the principle contract release on different cadences.
-
-`sync-prose-tooling.sh` tracks this repo's `main` HEAD, not tagged releases. Prose tooling is shared infrastructure
-across channels, not pinned per-version. Edits land here first; consumer repos pick up the change in a follow-on commit
-(batched into a release branch or maintenance PR).
+This document is the source of truth, and no script syncs it. The CLI repo keeps its own copy, edited by its own PRs. The
+Vale brand rules in `styles/brand/` link to this file's `#universal-anti-patterns` section.

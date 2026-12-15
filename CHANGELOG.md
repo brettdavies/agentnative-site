@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797347131-g20e121e] - 2026-12-15
+
+### Changed
+
+- Change the daily operator email to open with a summary and group audits, answers, views and agent-resource requests by type, with each audit's surface, result and links. by @brettdavies in [#692](https://github.com/brettdavies/agentnative-site/pull/692)
+- Change the per-audit operator email to a single `result:` line, with the audited site or tool source linked.
+- Change the privacy page to describe the stored per-audit rows (including the text typed when no scorecard was saved), the web app and API surface labels, and the links in the operator emails.
+
+### Fixed
+
+- Fix the archive tier line on `/privacy`: it now lists the trace-event fields the tier holds, states that collection begins on the date its export is enabled, and no longer describes the tier as holding raw events. by @brettdavies in [#689](https://github.com/brettdavies/agentnative-site/pull/689)
+- Fix the `readme` section of `get_spec_section` to describe `src/data/spec/` as the frozen spec's home at 0.8.0. `list_spec_sections` lists the same slugs. by @brettdavies in [#693](https://github.com/brettdavies/agentnative-site/pull/693)
+- Fix the footer `spec` link, the `sameAs` entry, `/coverage` and `/contribute` to point at `src/data/spec` in this repo, and state on `/contribute` that the spec takes no changes.
+- Fix the `agent-native-cli` skill's links to the spec: the bundle's spec README and reading guide, `SKILL.md` and `getting-started.md` point at this repo. The skill is now 0.7.5.
+
+### Documentation
+
+- Document that the spec is frozen at 0.8.0 in the README, CONTRIBUTING, AGENTS, PRODUCT, BRAND and the sync map, and remove the spec repo from issue routing. by @brettdavies in [#693](https://github.com/brettdavies/agentnative-site/pull/693)
+
+**Full Changelog**: [v0.0.1797273852-g31df6e9...v0.0.1797347131-g20e121e](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797273852-g31df6e9...v0.0.1797347131-g20e121e)
+
 ## [0.0.1797273852-g31df6e9] - 2026-12-14
 
 ### Changed

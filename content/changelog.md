@@ -4,9 +4,21 @@ A record of what changed on anc.dev, newest first: the published standard, the s
 MCP server, and the files agents read.
 
 The standard's own version history lives in the
-[spec repository's changelog](https://github.com/brettdavies/agentnative/blob/main/CHANGELOG.md). When a release moves
-the site's principle pages to a new spec version, its entry here names the version and links the pages it touched. Each
-date is the UTC day the release shipped.
+[spec changelog](https://github.com/brettdavies/agentnative-site/blob/main/src/data/spec/CHANGELOG.md). When a release
+moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
+touched. Each date is the UTC day the release shipped.
+
+## 2026-12-15
+
+### Changed
+
+- The standard's source now lives in this site's repository at `src/data/spec/`, frozen at 0.8.0. The spec link in
+  the footer, [/coverage](/coverage), [/contribute](/contribute), the MCP server's `get_spec_section` readme section,
+  and the [`agent-native-cli` skill](/skill), now 0.7.5, point there, and /contribute states that the spec takes no
+  changes.
+- [/privacy](/privacy) names the trace-event fields the archive tier holds and states that its collection begins on
+  the day its export is enabled. It also lists the per-audit counts the daily summary is built from and what the audit
+  emails and the daily summary now carry.
 
 ## 2026-12-14
 

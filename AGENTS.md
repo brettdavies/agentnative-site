@@ -16,26 +16,23 @@ The scope for v0 is decided and lives in:
   deployment ordering, test plan. Read this before making scope choices.
 - `docs/TODOS.md`: deferred work for later phases (live scorecard embed, versioned spec, community PR flow,
   `--agent-caps` docs, davies.fyi cross-link).
-- `~/obsidian-vault/Projects/brettdavies-agentnative/principles/`: authoritative spec for the 8 principles (one file per
-  principle, MUST/SHOULD/MAY requirements, pressure-testable). The site's principle copy in `content/principles/` is
-  written **manually** from these files. No build-time import, no live link. When you write or edit site copy, read the
-  relevant `p<n>-*.md` spec file first. Do not edit the spec to match the site; propagate in the other direction,
-  deliberately.
-- `src/data/spec/`: vendored snapshot of `brettdavies/agentnative` (the canonical spec repo) at a pinned tag. Contains
-  `VERSION` (the spec version this snapshot is at; exported as `SPEC_VERSION` from `src/build/util.mjs`, a reference /
-  diff target rendered on no page, and a data field on `/api/score` and `/api/web-audit/version`), `CHANGELOG.md`, and
-  `principles/p*-*.md` (machine-readable frontmatter, diff target only, NOT consumed by site rendering). Refreshed via
-  `scripts/sync-spec.sh` (remote-first; auto-picks the latest v* tag). The site copy in `content/principles/` and the
-  vendored spec at `src/data/spec/principles/` coexist intentionally, because they serve different audiences (humans vs
-  machines) and their reconciliation is a deliberate editorial act, not a derivation.
+- `src/data/spec/`: the spec's home, frozen at 0.8.0. Contains `VERSION` (the spec version, `0.8.0`; exported as
+  `SPEC_VERSION` from `src/build/util.mjs`, rendered on no page, and a data field on `/api/score` and
+  `/api/web-audit/version`), `CHANGELOG.md`, `principles/p*-*.md` (machine-readable frontmatter, NOT consumed by site
+  rendering), `principles/scoring.md`, `principles/flag-names.md`, and a README note. No spec version follows 0.8.0 and
+  no change to spec text lands, so never edit these files to match the site. The site's principle copy in
+  `content/principles/` is written **manually** from them: no build-time import, no live link. When you write or edit
+  site copy, read the relevant `src/data/spec/principles/p<n>-*.md` file first. The two coexist intentionally, because
+  they serve different audiences (humans vs machines) and the copy's reconciliation is a deliberate editorial act, not a
+  derivation.
 - `content/principles/VERSION`: the spec version the site's PROSE has been **reconciled to**. Exported as
   `SITE_SPEC_VERSION` from `src/build/util.mjs` and rendered in the site footer. Bumped MANUALLY by the contributor who
-  reconciles `content/principles/p*-*.md` after a `sync-spec.sh` run, because bumping before reconciliation lies to
-  visitors about site currency. Always ≤ `SPEC_VERSION`; lag during the manual reconciliation window is honest. The OG
-  card renders the same value; regenerate `public/og-image.png` with `bun run og` after a bump. The badge SVGs use a
-  different source (each scorecard's own `spec_version` field). Three sources for three different events (vendor / score
-  / reconcile).
-- Workflow detail in [`src/data/spec/README.md`](src/data/spec/README.md); cross-repo version model at
+  reconciles `content/principles/p*-*.md` against `src/data/spec/`, because bumping before reconciliation lies to
+  visitors about site currency. Never above `SPEC_VERSION`; a lag is honest. The OG card renders the same value;
+  regenerate `public/og-image.png` with `bun run og` after a bump. The badge SVGs use a different source (each
+  scorecard's own `spec_version` field). Three sources for three different events (spec / score / reconcile).
+- Folder contents in [`src/data/spec/README.md`](src/data/spec/README.md); the version table and the cross-repo sync map
+  in [`scripts/SYNCS.md`](scripts/SYNCS.md); cross-repo version model at
   [`docs/solutions/best-practices/agentnative-version-model-2026-05-01.md`](docs/solutions/best-practices/agentnative-version-model-2026-05-01.md);
   governing pattern at
   [`docs/solutions/best-practices/cross-repo-artifact-consumption-static-sites-2026-04-21.md`](docs/solutions/best-practices/cross-repo-artifact-consumption-static-sites-2026-04-21.md).
@@ -448,7 +445,6 @@ engine against a public URL) and for operating the web-board rescore (weekly cro
 | `docs/solutions/` (symlink to `~/dev/solutions-docs/`)                                              | Cross-repo documented solutions; includes the agent-native documentation surface pattern that informs this site's architecture | Organized by category with YAML frontmatter (`module`, `tags`, `problem_type`). Search with `qmd query "<topic>" --collection solutions`. Relevant when researching architecture or tooling patterns before building from scratch. |
 | `CONCEPTS.md`                                                                                       | Shared domain vocabulary for this project                                                                                      | Glossary of project-specific terms (entities, named processes, status concepts). Accretes via `ce-compound` / `ce-compound-refresh`; direct edits fine. Relevant when orienting to the codebase or discussing domain concepts.     |
 | `~/obsidian-vault/Projects/brettdavies-agentnative/research/index.md`                               | Shared research index for both this site and the `agentnative` CLI linter                                                      | External signal (blog posts, HN threads, competitor CLIs) extracted into curated quotes + principle mapping. Read before writing principle copy or launch framing that cites third parties.                                        |
-| `~/obsidian-vault/Projects/brettdavies-agentnative/principles/index.md`                             | Canonical spec for P1-P8 (one file per principle, pressure-testable)                                                           | Source of truth for principle meaning. Site copy in `content/principles/` is written **manually** from these files. No build-time import, no live link. When principle spec changes, propagate to site copy deliberately.          |
 | `~/.gstack/projects/brettdavies-agentnative-site/brett-main-build-plan-20260414-130000.md`          | Build & distribution plan                                                                                                      | Scaffolding decisions for /ce-plan and /ce-work: target repo tree, build pipeline, deployment. Locked decisions; Cloudflare-specifics verified.                                                                                    |
 | `~/.gstack/projects/brettdavies-agentnative-site/brett-main-eng-review-20260414-123800.md`          | Eng review                                                                                                                     | Architecture + code quality + test coverage review for M1. §12 lists all DESIGN.md edits. Decisions resolved; no blockers.                                                                                                         |
 | `docs/plans/2026-04-17-001-feat-registry-leaderboard-scorecard-pages-plan.md`                       | Registry + leaderboard plan                                                                                                    | Plan 1 scope: tool registry, pre-computed scorecards, `/scorecards` leaderboard, `/score/<tool>` pages. Plan 2 (live scoring via CF Sandbox) is separate.                                                                          |
@@ -539,8 +535,8 @@ The production domain (candidates: agentnative.dev / .io / .org) is **Brett's pu
 ## First action for a fresh agent session
 
 1. Read the CEO plan (link above). This is the single source of truth for v0 scope.
-2. Read `~/obsidian-vault/Projects/brettdavies-agentnative/principles/index.md` and the eight `p<n>-*.md` files: the
-   authoritative spec that the site's `content/principles/` copy is written from (manually, not auto-derived).
+2. Read the eight `src/data/spec/principles/p<n>-*.md` files: the authoritative spec that the site's
+   `content/principles/` copy is written from (manually, not auto-derived).
 3. Run a reference-site survey for visual design (clig.dev, 12factor.net, htmx.org, rust-lang.org book, json-schema.org,
    fly.io docs, matklad.github.io; pick 3-4 that embody "simple, traditional, modern flair" and extract tokens). Produce
    `DESIGN.md` before writing any HTML.
