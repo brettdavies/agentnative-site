@@ -561,7 +561,7 @@ Waits on: nothing.
 #### U4. Publish the privacy posture page
 
 - [x] Built in #322 and in production.
-- [ ] Archive line (PR A): the live line implies the archive tier holds raw events, and it holds none. Rewrite it once,
+- [x] Archive line (PR A): the live line implies the archive tier holds raw events, and it holds none. Rewrite it once,
   in a form true before and after U2 enables production export: what the tier holds (KTD2's allowlisted trace-event
   fields), that it collects only from the date its export is enabled, and its retention. It names no date, claims
   neither that records exist nor that none do, keeps its place among the six tiers, and no later unit edits it. Files:
