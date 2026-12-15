@@ -769,3 +769,6 @@ served responses and Worker-path reads — built output and CLI object reads are
 
 - 2026-12-14: deepened with `/compound-engineering:ce-plan` against the platform and repo state of that day (KTD1–KTD4,
   KTD7, KTD8, operator-only steps, U1–U4, verification, done criteria); committed to `dev`.
+- 2026-12-14: `/plan-devex-review` skipped: the plan adds no command or script an operator or agent runs; its steps call
+  existing Wrangler and Cloudflare API commands.
+- 2026-12-14: `/plan-eng-review` round 1 started on `9440437` (headless `claude -p`, Opus, throwaway clone).
