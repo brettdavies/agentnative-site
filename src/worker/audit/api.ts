@@ -85,6 +85,7 @@ import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge
 import { localTargetRefusal, refusalForUrl } from '../audit-web/local-target';
 import type { WebSiteType } from '../audit-web/registry';
 import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
+import { hmacClientIp } from '../client-key';
 import { CliCacheUnavailableError } from '../score/cache';
 import {
   branchResultTarget,
@@ -445,7 +446,7 @@ async function mayAttach(common: Common, lane: Lane): Promise<boolean> {
   const limiter = lane === 'cli' ? common.env.SCORE_LIMITER_IP : common.env.WEB_AUDIT_LIMITER_IP;
   if (!ip || !limiter) return false;
   try {
-    return (await limiter.limit({ key: ip })).success;
+    return (await limiter.limit({ key: await hmacClientIp(common.env, ip) })).success;
   } catch {
     return false;
   }

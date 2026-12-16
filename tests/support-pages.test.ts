@@ -77,11 +77,13 @@ describe('the support address (built dist/)', () => {
     expect(text).toContain("A tool call's line names no target.");
   });
 
-  test('the privacy page says the rate-limit counters are keyed on the client address and expire within the KV window', async () => {
+  test('the privacy page says the rate-limit counters hold an HMAC of the address and expire within the KV window', async () => {
     const privacy = (await dist('privacy.md')).replace(/\s+/g, ' ');
     expect(privacy).toContain(
-      "per-IP rate-limit bindings and the hourly windows kept in Workers KV are keyed on the client's IP address",
+      'No record the site writes, and no rate-limit key or hourly window, holds a client IP address.',
     );
+    expect(privacy).toContain('keyed on an HMAC-SHA-256 of the address under a secret only the site holds');
+    expect(privacy).not.toContain("keyed on the client's IP address");
     expect(privacy).toContain('Each counter expires within two hours');
     const limiter = await readFile(join(REPO_ROOT, 'src/worker/audit-web/limiter.ts'), 'utf8');
     const ttl = Number(/const HOURLY_KV_TTL_SECONDS = (\d+);/.exec(limiter)?.[1]);

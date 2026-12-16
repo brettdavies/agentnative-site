@@ -939,7 +939,8 @@ characteristics differ from `/api/score` and merit explicit verification at each
 
 Both rate-limit bindings carry `namespace_id` values pinned in `wrangler.jsonc`. The CF Rate Limiting platform only
 accepts `period: 10 | 60`, so `MCP_AUDIT_LIMITER` enforces a 5-per-60-seconds burst floor; the per-hour ceiling lives in
-an application-side KV-backed window in `SCORE_KV` keyed `mcp_audit:<ip>:<hour_bucket>` with a 2-hour TTL.
+an application-side KV-backed window in `SCORE_KV` keyed `mcp_audit:<hmac>:<hour_bucket>` with a 2-hour TTL, where
+`<hmac>` is the HMAC-SHA-256 of the client address under the `CLIENT_IP_HMAC_SECRET` Worker secret (§ Secrets).
 
 The two kill-switch shapes are not interchangeable. Secrets are set out of band and survive every deploy, which is what
 makes them usable mid-incident; an unset secret reads as off, so absence fails closed. The var is part of the deploy
@@ -1068,6 +1069,13 @@ GitHub Actions secrets on `brettdavies/agentnative-site`:
 | `CF_ACCOUNT_ID` | Cloudflare account ID. Surfaces to wrangler via `CLOUDFLARE_ACCOUNT_ID` env.                            | Changes only if the CF account changes. |
 
 `GITHUB_TOKEN` is provided by GitHub Actions automatically.
+
+Worker secrets, set with `wrangler secret put` on each site Worker (`agentnative-site` and `agentnative-site-staging`).
+The kill-switch secrets are in § Bindings added by the MCP endpoint.
+
+| Worker secret           | Purpose                                                                                                                                                                                                                               | Rotation                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `CLIENT_IP_HMAC_SECRET` | HMAC key for the client address in every rate-limit key and hourly window. Generate it (`openssl rand -hex 32`), a different value on each Worker. Both Workers MUST hold it before a deploy, production before a release: without it `POST /mcp` answers 500 and every fresh audit on that Worker is refused. | Any time; rotating starts every bucket and window over. |
 
 Secrets are also mirrored in 1Password for disaster recovery and cross-device use.
 

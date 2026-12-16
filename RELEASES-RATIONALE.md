@@ -388,8 +388,8 @@ significantly.
 `MCP_AUDIT_LIMITER` (5 req / 60s binding burst floor + KV-backed hourly window) gates only `score_cli` cache-miss
 audits. The two layers exist because Cloudflare Rate Limiting only accepts `period: 10 | 60` seconds. The plan's "5 per
 60 minutes" ceiling cannot be expressed in the binding alone; the binding holds the burst floor and an application-side
-KV window in `SCORE_KV` (`mcp_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the hourly ceiling. **No anon fallback at
-this tier** (KTD-4 of the MCP plan): a request with no `cf-connecting-ip` returns `-32099` immediately rather than
+KV window in `SCORE_KV` (`mcp_audit:<hmac>:<hour_bucket>`, 2-hour TTL) enforces the hourly ceiling. **No anon fallback
+at this tier** (KTD-4 of the MCP plan): a request with no `cf-connecting-ip` returns `-32099` immediately rather than
 consuming a shared bucket, because container-run cost is non-trivial and a shared anon audit budget is a DoS vector.
 
 The two-layer enforcement has a small TOCTOU race between the binding read and the KV write inside `score_cli`. The race

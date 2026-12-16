@@ -30,9 +30,11 @@ import { resetCatalogCacheForTests } from '../src/worker/mcp/catalog';
 import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { resetWebRemediationCacheForTests } from '../src/worker/mcp/tools/web-remediation';
+import { CTA } from '../src/worker/score/response-shape';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { webRegistryJson } from './helpers/audit-api-env';
 import { countClaims, fakeJobNamespace } from './helpers/audit-job-state';
+import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import {
   at,
   REGISTRY,
@@ -214,6 +216,7 @@ async function makeEnv(opts: WebEnvOpts = {}): Promise<McpEnv> {
     WEB_AUDIT_ENABLED: (opts.webEnabled ?? true) ? 'true' : undefined,
     WEB_AUDIT_FOLLOW_ENABLED: opts.followSwitch,
     MCP_ENABLED: (opts.mcpEnabled ?? true) ? 'true' : undefined,
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     WEB_AUDIT_LIMITER_IP: {
       async limit() {
         return { success: opts.limiterOk ?? true };
@@ -708,6 +711,48 @@ describe('audit_website gates', () => {
     expect(res.result?.isError).toBe(true);
     const body = jsonContent(res) as { error?: { code: number } };
     expect(body.error?.code).toBe(-32099);
+  });
+
+  test('the burst limiter and the hourly window count the HMAC of the address, not the address', async () => {
+    const hashed = clientIpHmac('203.0.113.4');
+    const bucket = Math.floor(Date.now() / 3_600_000);
+    const env = await makeEnv({ kvSeed: { [`audit:web:${hashed}:${bucket}`]: '30' } });
+    const keys: string[] = [];
+    const keyed = {
+      async limit({ key }: { key: string }) {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const res = await callTool(
+      { ...env, WEB_AUDIT_LIMITER_IP: keyed },
+      'audit_website',
+      { url: 'never-seen.dev' },
+      '203.0.113.4',
+    );
+    expect(keys).toEqual([hashed]);
+    expect(res.result?.content?.[0]?.text ?? '').toContain('per hour');
+  });
+
+  test('with CLIENT_IP_HMAC_SECRET unset a fresh audit answers service_misconfigured and draws no unit', async () => {
+    const kvPuts: string[] = [];
+    const env = await makeEnv({ kvPuts });
+    let burst = 0;
+    const counting = {
+      async limit() {
+        burst += 1;
+        return { success: true };
+      },
+    };
+    const res = await callTool(
+      { ...env, CLIENT_IP_HMAC_SECRET: undefined, WEB_AUDIT_LIMITER_IP: counting },
+      'audit_website',
+      { url: 'never-seen.dev' },
+      '203.0.113.4',
+    );
+    expect(res.result?.isError).toBe(true);
+    expect(jsonContent(res)).toMatchObject({ error: { code: 'service_misconfigured', cta: CTA.installAnc } });
+    expect({ burst, kvPuts }).toEqual({ burst: 0, kvPuts: [] });
   });
 
   test('SSRF-blocked url returns isError before any probe', async () => {
@@ -1934,7 +1979,10 @@ describe('audit_website with follow_declarations false', () => {
 
   test('with the hourly window exhausted it is refused and runs no audit', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const out = await run({ follow_declarations: false }, { kvSeed: { [`audit:web:${IP}:${bucket}`]: '30' } });
+    const out = await run(
+      { follow_declarations: false },
+      { kvSeed: { [`audit:web:${clientIpHmac(IP)}:${bucket}`]: '30' } },
+    );
     expect(out.result.result?.isError).toBe(true);
     expect(out.result.result?.content?.[0]?.text).toContain('30 fresh audits per hour');
     expect(out.runRecord).toBeUndefined();

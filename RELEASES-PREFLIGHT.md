@@ -49,7 +49,7 @@ Sub-commands let you re-run one section in isolation:
 | `mcp`       | Delegates to `scripts/release/mcp-smoke.sh` against the `--env` target                                                                        | `scripts/release/mcp-smoke.sh` + `~/.claude/skills/1password` (staging mode) |
 | `dist`      | Served `skill.json` version and archive SHA-256 vs source against the `--env` target; `X-Robots-Tag: noindex` only in staging mode            | `curl`                                                                       |
 | `e2e`       | The four live Playwright projects against the `--env` target: `staging-mcp`, `edge-hit`, `web-audit`, `web-audit-webkit`. SKIPs in local mode | `bun x playwright test` + `~/.claude/skills/1password` (staging mode)        |
-| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set                               | `git`, `scripts/release/guarded-paths.sh`                                    |
+| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set, both Workers' HMAC secret    | `git`, `scripts/release/guarded-paths.sh`, `wrangler` (skips logged out)     |
 | `all`       | every above sequentially, drift first                                                                                                         |                                                                              |
 
 Flags:
@@ -665,6 +665,16 @@ guarded planning paths as leaked.
   release was cut from, and the file has no `[Unreleased]` placeholder. The gate runs
   `scripts/release/site-version.sh --verify v<version>`, and fails a section that is already tagged or whose stamp does
   not match its commit on `origin/dev`.
+
+- [ ] **Both site Workers hold `CLIENT_IP_HMAC_SECRET`.** A deploy onto a Worker without it fails closed: `POST /mcp`
+  answers 500 and every fresh audit is refused. The gate lists each Worker's secret names, fails a Worker that lacks it,
+  and skips when wrangler is not logged in. Set a missing one with a generated value, a different one on each Worker.
+  `--env=` selects the top-level config, so `--name` is taken as written:
+
+  ```bash
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site-staging --env=
+  ```
 
 - [ ] **og:video production setup is in place.** Run `scripts/og/setup.sh production --check`; it reads `ok` once
   og:video is live in production. Before the release that first ships og:video, run `scripts/og/setup.sh production`

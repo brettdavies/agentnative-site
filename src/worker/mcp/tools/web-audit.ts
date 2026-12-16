@@ -54,6 +54,7 @@ import { ANC_WEB_RELEASED } from '../../audit-web/provenance-copy';
 import { standingPublicListing } from '../../audit-web/public-listing';
 import { withoutRerunStep } from '../../audit-web/registry-currency';
 import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target';
+import type { ClientKeyEnv } from '../../client-key';
 import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer, type TallyEnv } from '../../telemetry/view-tally';
@@ -70,6 +71,7 @@ import {
   jsonRpcError32099,
   SOURCE_IP_REQUIRED,
   siteTarget,
+  sourceKey,
   textContent,
 } from './web-tool-results';
 
@@ -79,7 +81,8 @@ export interface WebAuditToolsEnv
     InFlightEnv,
     FollowSwitchEnv,
     DomainBudgetEnv,
-    TallyEnv {
+    TallyEnv,
+    ClientKeyEnv {
   ASSETS: Fetcher;
   SCORE_CACHE: R2Bucket;
   SCORE_KV?: KVNamespace;
@@ -345,9 +348,11 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       // cf-connecting-ip presence (no anon fallback).
       const ipString = requestHeader(extra, 'cf-connecting-ip');
       if (!ipString) return jsonRpcError32099(SOURCE_IP_REQUIRED);
+      const source = await sourceKey(env, ipString);
+      if (source.refusal) return source.refusal;
       // Per-IP burst limiter.
       if (env.WEB_AUDIT_LIMITER_IP) {
-        const { success } = await env.WEB_AUDIT_LIMITER_IP.limit({ key: ipString });
+        const { success } = await env.WEB_AUDIT_LIMITER_IP.limit({ key: source.key });
         if (!success) return jsonRpcError32099(BURST_REFUSED);
       }
       // A run already in flight for this domain is attached to rather than
@@ -364,7 +369,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
 
       // Hourly window (shared with the webapp route).
       if (env.SCORE_KV) {
-        const hourly = await consumeWebAuditHourlyBudget(env.SCORE_KV, ipString);
+        const hourly = await consumeWebAuditHourlyBudget(env.SCORE_KV, source.key);
         if (hourly === 'full') return jsonRpcError32099(HOURLY_FULL);
         if (hourly === 'contended') return jsonRpcError32099(HOURLY_CONTENTION_MESSAGE);
       }

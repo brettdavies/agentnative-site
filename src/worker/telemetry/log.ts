@@ -17,6 +17,7 @@ export type LogScope =
   | 'cache.get'
   | 'cache.put'
   | 'cache.write'
+  | 'client-key'
   | 'hit-min-purge'
   | 'notify.audit-run'
   | 'notify.send_failed'

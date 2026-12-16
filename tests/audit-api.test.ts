@@ -26,6 +26,7 @@ import {
   WEB_RECORD,
   webRegistryJson,
 } from './helpers/audit-api-env';
+import { clientIpHmac } from './helpers/client-key';
 import { budgetKeyPrefix, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
   ardManifest,
@@ -329,7 +330,7 @@ describe('POST /api/score: admission', () => {
     );
     const hourly = tracker.kvPuts.find((k) => k.startsWith('audit:web:'));
     expect(hourly).toBeDefined();
-    expect(hourly).toContain('2001:db8:abcd::/48');
+    expect(hourly).toStartWith(`audit:web:${clientIpHmac('2001:db8:abcd::/48')}:`);
   });
 
   test('a missing limiter or KV binding is service_misconfigured', async () => {
@@ -364,7 +365,7 @@ describe('POST /api/score: admission', () => {
 
   test('exhausting the CLI hourly window leaves the website window untouched for the same IP', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const env = makeEnv({ kvSeed: { [`audit:cli:203.0.113.9:${bucket}`]: '30' } });
+    const env = makeEnv({ kvSeed: { [`audit:cli:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } });
     const cli = await call(post({ target: 'cargo binstall ouch', turnstile_token: 'x' }), env);
     expect(cli.res.status).toBe(429);
     const web = await call(post({ target: 'anc.dev', turnstile_token: 'x' }, { accept: 'application/x-ndjson' }), env);
@@ -784,7 +785,7 @@ describe('POST /api/score: review pins', () => {
 
   test('the website lane draws from the hourly bucket the legacy route and the MCP tool share', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const env = makeEnv({ kvSeed: { [`audit:web:203.0.113.9:${bucket}`]: '30' } });
+    const env = makeEnv({ kvSeed: { [`audit:web:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } });
     const { res } = await call(post({ target: 'anc.dev', turnstile_token: 'x' }), env);
     expect(res.status).toBe(429);
     expect((await errorOf(res)).code).toBe('rate_limited');
@@ -1403,7 +1404,11 @@ describe('POST /api/score: a run that does not follow declared hosts', () => {
     const refusals: Array<{ overrides: Parameters<typeof makeEnv>[0]; status: number; code: string }> = [
       { overrides: { limiter: false }, status: 429, code: 'rate_limited' },
       { overrides: { ipLimiter: false }, status: 429, code: 'rate_limited' },
-      { overrides: { kvSeed: { [`audit:web:203.0.113.9:${bucket}`]: '30' } }, status: 429, code: 'rate_limited' },
+      {
+        overrides: { kvSeed: { [`audit:web:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } },
+        status: 429,
+        code: 'rate_limited',
+      },
       { overrides: { turnstile: 'reject' }, status: 403, code: 'turnstile_failed' },
       { overrides: { turnstile: 'transport' }, status: 503, code: 'turnstile_unavailable' },
     ];

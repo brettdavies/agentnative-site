@@ -68,6 +68,7 @@ export interface McpEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
   MCP_LEGACY_ENABLED?: string;
   MCP_CACHE_BYPASS_ALLOWED?: string;
+  CLIENT_IP_HMAC_SECRET?: string;
   WEB_AUDIT_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   WEB_AUDIT_LIMITER_IP?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   WEB_AUDIT_DOMAIN_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };

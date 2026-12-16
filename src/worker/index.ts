@@ -64,6 +64,7 @@ import {
 import type { WebRescoreWorkflowBinding } from './audit-web/rescore-workflow';
 import { handleWebAuditVersion } from './audit-web/version-signal';
 import { canonicalHostRedirect } from './canonical-host';
+import { ClientKeyConfigError, hmacClientIp } from './client-key';
 import { DISCOVERY_CORS_HEADERS } from './discovery-cors';
 import { applyHeaders, isRepresentationPinned, withTransportSecurity } from './headers';
 import { browserPreflightResponse, listedBrowserOrigin, withBrowserCors } from './mcp/browser-origins';
@@ -198,6 +199,9 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITEKEY?: string;
   SESSION_HMAC_SECRET?: string;
+  // Secret under which a client address is HMACed before it keys a rate limit
+  // or an hourly window (client-key.ts). Unset, those paths refuse.
+  CLIENT_IP_HMAC_SECRET?: string;
   // MCP endpoint bindings (added in U4 of docs/plans/2026-06-05-001-
   // feat-mcp-endpoint-plan.md). MCP_LIMITER gates every POST /mcp;
   // MCP_AUDIT_LIMITER gates only score_cli cache-miss audits (used
@@ -778,8 +782,33 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     // Step 5: MCP_LIMITER gate (era-aware read tier).
     let gateResult: 'passed' | 'rate_limited' = 'passed';
     if (env.MCP_LIMITER) {
+      let ip: string;
+      try {
+        ip = (await hmacClientIp(env, request.headers.get('cf-connecting-ip'))) ?? 'anon';
+      } catch (err) {
+        if (!(err instanceof ClientKeyConfigError)) throw err;
+        const misconfigured = new Response('mcp is misconfigured on the server\n', {
+          status: 500,
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'cache-control': 'no-store',
+          },
+        });
+        logCall({
+          era,
+          method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
+          name: headerMcpName(request) ?? classifyToolName(parsedBody),
+          client_name: extractClientNameFromBody(parsedBody),
+          protocol_version: extractProtocolVersion(parsedBody, request),
+          host,
+          response_format: servedResponseFormat(misconfigured),
+          outcome: 'error',
+          error_code: null,
+          duration_ms: Date.now() - started,
+        });
+        return answer(misconfigured);
+      }
       const catalog = await loadCatalog(env as McpEnv);
-      const ip = request.headers.get('cf-connecting-ip') ?? 'anon';
       const key = buildMcpRateLimitKey({
         era,
         ip,

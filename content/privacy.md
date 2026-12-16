@@ -25,9 +25,10 @@ reconstructed after the window closes.
 No telemetry record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent
 string. Both are read in the moment to derive the fields above, then discarded.
 
-The per-IP rate-limit counters are the one place an address is held. The platform's per-IP rate-limit bindings and the
-hourly windows kept in Workers KV are keyed on the client's IP address, so one caller's requests are counted together. Each counter
-expires within two hours, and the site uses it for nothing but enforcing its limits.
+No record the site writes, and no rate-limit key or hourly window, holds a client IP address. The platform's per-IP
+rate-limit bindings and the hourly windows kept in Workers KV are keyed on an HMAC-SHA-256 of the address under a secret
+only the site holds, so one caller's requests are still counted together. Each counter expires within two hours, and the
+site uses it for nothing but enforcing its limits.
 
 ## How long records are kept
 
