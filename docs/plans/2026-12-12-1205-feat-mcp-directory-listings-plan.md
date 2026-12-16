@@ -4,7 +4,7 @@ execution: code
 product_contract_source: brief
 title: "List anc.dev's MCP server in every free MCP registry, directory, store and list that fits it - Plan"
 type: feat
-status: proposed
+status: active
 date: 2026-12-12
 topic: mcp-directory-listings
 ---
@@ -33,7 +33,7 @@ topic: mcp-directory-listings
   - An OAuth consent screen asks for write access to repositories: refuse it and record the channel `skipped` with reason `repo-write-grant`.
   - A channel asks for money: stop and add the price to Appendix A.3.
   - A PR, issue, comment or star on a third-party repo lacks Brett's recorded approval (Decision 3): stop.
-  - A maintainer asks for a CLA, a sign-off, or a change to the entry beyond the copy sheet: stop, record `needs-operator`, hand off. Replies on approved threads carry copy-sheet facts only.
+  - A maintainer asks for a CLA, a sign-off, or a change to the entry beyond the copy sheet: stop, record `needs-operator`, hand off. Replies on approved threads carry copy-sheet facts only. The one exception is C40's DCO sign-off (Brett, 2026-12-16): once the maintainers approve its issue, each commit of its PR carries a `Signed-off-by` trailer with Brett's name and his GitHub noreply address, and no other email.
   - U9's served-state gate has not passed, or U8's test message has not arrived: send no submission (R14).
   - A guard refusal or a failing check: stop and report to agentnative-site-prime rather than working around it.
   - Evidence that a settled decision cannot work: report it to agentnative-site-prime.
@@ -168,6 +168,7 @@ Brett answered Decisions 1 to 5 on 2026-12-12; each answer is settled and his. A
 - Context: Brett's standing rule is no PR, issue or comment on a third-party repo until he approves. The channels that file upstream are C02 (a Discussion comment), C06, C07, C26, C27, C30, C31 and C35 to C40. Three lists also require the PR's author to star the repo first: C26 (`punkpeye/awesome-remote-mcp-servers`), C31 (`toolsdk-ai/toolsdk-mcp-registry`) and C39 (`tolkonepiu/best-of-mcp-servers`). A star is a public action under his GitHub account.
 - Options: (a) approve the list and the three stars; (b) approve the list without stars, which skips C26, C31 and C39 (C26 is the most active remote-server list); (c) approve each item when it comes up.
 - Brett's answer: (a). Approving Appendix A.1 approves each PR, issue and Discussion comment on it and the replies on those threads, and the stars for C26, C31 and C39. Nothing outside A.1 is approved by it. (session-settled: user-directed; chosen over skipping the starred lists and approving item by item: one approval covers the reviewed list.)
+- Brett, 2026-12-16: C48 goes by PR to `Xwordsman/awesome-mcp`, the companion catalog its submit page names, and that PR counts as C48's approved item in place of the form. C76's Kilo marketplace, outside A.1, is approved as a free PR channel: one PR to `Kilo-Org/kilo-marketplace`.
 
 **Decision 4. Do browser-based testers stay refused?** Settled by Brett, 2026-12-12: (b).
 
@@ -358,6 +359,7 @@ Everything Brett does, by unit:
 | O7 | Pass OpenAI's individual verification. | U17 |
 | O8 | Click the confirmation links the ledger names, and pass on store review mail. | U14, U16, U17 |
 | O9 | Approve any paid option, if one is ever wanted (none is recommended). | Appendix A.3 |
+| O10 | Create the Prowl vendor account once, in his own browser, which solves its proof of work at sign-up; agentnative-site-prime then adds the `_prowl-verify` TXT record on anc.dev and completes the claim (Brett, 2026-12-16). | U16 |
 
 ### System-Wide Impact
 
@@ -772,7 +774,7 @@ Waits on: PR1 deployed to production through release 1 (U9), needed before this 
 - **Files:** the ledger and catalog.
 - **Approach:**
   1. C29 AllMCPs: check for an existing entry, call `GET /api/v1/categories`, then send one `POST /api/v1/submit` or one MCP `submit_mcp_server`, with `authType` no auth and `email` `support@anc.dev`. Its terms allow one submission by an AI assistant per server and ban unattended or bulk runs.
-  2. C32 Launch MCP: `GET /api/v1/check`, then `POST /api/v1/submissions` with `endpoint_url`, `contact_email` `support@anc.dev`, and `newsletter` omitted. A submission creates an account for that address, and the free path needs 3 upvotes from others, so a listing may never come; KTD7 ends it.
+  2. C32 Launch MCP: `GET /api/v1/check`, then `POST /api/v1/submissions` with `endpoint_url`, `contact_email` `support@anc.dev`, and `newsletter` `false` (Brett, 2026-12-16). A submission creates an account for that address, and the free path needs 3 upvotes from others, so a listing may never come; KTD7 ends it.
   3. C34 mcpub.dev: one MCP `submit` call. `/.well-known/mcp.json` answers 301 to the SEP-1649 card (`src/worker/mcp/descriptor-paths.ts`), so mcpub's fetch has to follow the redirect; the submit call's answer shows whether it read the card.
   4. Record each id and status URL, and each confirmation mail that arrives (O8).
 - **Test expectation:** none, because this is operational.
@@ -785,17 +787,20 @@ Waits on: PR1 deployed to production through release 1 (U9), needed before this 
 - **Dependencies:** U10, U1; Decision 3 approves each A.1 item. C26 also needs U11 released and Glama's connector badge.
 - **Files:** the ledger and catalog; forks under Brett's GitHub account.
 - **Approach:**
-  1. Before each target, read its CONTRIBUTING file, templates and recent merged PRs, and match the shape exactly. Every install, test, validate or import step a target repo defines (C06's import test, C07's `npm test`, C31's validator) runs in a throwaway container (`docker run --rm`) that mounts only the fork's checkout, with no host home, no inherited environment, no `gh` config and no `$HOME/.gstack`. Commits and pushes stay on the host. No third-party script runs in a shell that holds `CLOUDFLARE_API_TOKEN`, a 1Password token or the `gh` login.
+  1. Before each target, read its CONTRIBUTING file, templates and recent merged PRs, and match the shape exactly. Every install, test, validate or import step a target repo defines (C06's validate and build, C07's `npm test`, C31's validator) runs in a throwaway container (`docker run --rm`) that mounts only the fork's checkout, with no host home, no inherited environment, no `gh` config and no `$HOME/.gstack`. Commits and pushes stay on the host. No third-party script runs in a shell that holds `CLOUDFLARE_API_TOKEN`, a 1Password token or the `gh` login.
   2. One entry per PR. Search the repo for an existing entry first.
   3. Stars go first where required. Decision 3 approves the stars for C26, C31 and C39 and no other.
   4. The targets:
-     - C06 Docker: `servers/<name>/{server.yaml, tools.json = [], readme.md}`, remote streamable-HTTP, docs URL `https://anc.dev/mcp-skill`, after a local import test.
+     - C06 Docker: `servers/<name>/{server.yaml, tools.json = [], readme.md}`, remote streamable-HTTP, docs URL `https://anc.dev/mcp-skill`, after Docker's validate and build in the throwaway container. The import test needs Docker Desktop's MCP Toolkit, so it is skipped and the PR body says so (Brett, 2026-12-16).
      - C07 Raycast: one `OFFICIAL_ENTRIES` entry with `remoteUrl`, one CHANGELOG line with `{PR_MERGE_DATE}`, `npm test` in the extension.
      - C27 mcp.so: an issue titled "Submit Remote MCP Server: <name> (dev.anc/anc)" with the fields live issues use.
      - C30 TensorBlock: the `add-mcp-server.yml` form.
      - C31 toolsdk: one `@toolsdk-remote/` JSON file without `auth`, validated with `node scripts/validate-registry.mjs --base origin/main`.
-     - C26 punkpeye remote: the three-line entry with the Glama badge and the open-lock marker, and U11's page URL in the PR body.
+     - C26 punkpeye remote: the three-line entry with the Glama badge and the open-lock marker, and U11's page URL in the PR body. The marker, which the list requires, is the one emoji Brett allows, inside that entry only (Brett, 2026-12-16).
      - C35 to C40: each list's own format.
+     - C40 stacklok/toolhive-catalog: the issue at release 1; if the maintainers approve it, the PR's commits carry the DCO sign-off the Goal Capsule allows (Brett, 2026-12-16).
+     - C48 awesome-mcp.com: one PR to `Xwordsman/awesome-mcp` in place of the form (Decision 3).
+     - C76 Kilo: one PR to `Kilo-Org/kilo-marketplace` (Decision 3).
   5. Commits for these PRs use the configured noreply identity (`docs/solutions/security-issues/never-send-guard-blocks-account-address-in-tool-calls.md`).
 - **Test expectation:** none, because this is operational; each target's own CI is the check.
 - **Verification:** each PR or issue URL is in the ledger, with its CI result where it has one.
@@ -807,10 +812,11 @@ Waits on: PR1 deployed to production through release 1 (U9), needed before this 
 - **Dependencies:** U13 to U15 started, U1, O5 for the channels that need an account.
 - **Files:** the ledger and catalog; local screenshots.
 - **Approach:**
-  1. Order: C28 mcpservers.org, then C41 to C51 in Appendix A.1's order.
+  1. Order: C28 mcpservers.org, then C41 to C51 in Appendix A.1's order, except C48, which goes by PR under U15.
   2. Each form follows KTD6 in one `$B chain`.
   3. A GitHub OAuth screen is read before Brett approves it; a request for repository write is refused (R9).
   4. Before the first form, read C76's marketplaces once and add a row for each that has a submission path, or record why not.
+  5. C51 Prowl registers through its open API (`POST /v1/register`). After the listing, Brett creates the vendor account once in his own browser (O10), and agentnative-site-prime adds the `_prowl-verify` TXT record on anc.dev and completes the claim, which lifts the 75 score cap and enables benchmarks (Brett, 2026-12-16).
 - **Test expectation:** none, because this is operational.
 - **Verification:** every form channel has a `submitted`, `needs-operator`, `skipped` or `held-for-rename` row with a screenshot name or reason.
 
@@ -949,10 +955,10 @@ Every row needs U9's gate (R14). "S" marks a fact from a roundup only, which U16
 | C45 | MCP Pub (mcp.pub) | 2-tail | form | none | Turnstile or reCAPTCHA | MAIL, repo | free | U16 | mcp.pub/submit/ |
 | C46 | mcprepository.com | 2-tail | form, one repo field | none | none | repo | free | U16 | mcprepository.com/submit |
 | C47 | MCP Server Hub (mcpserver.dev) | 2-tail | form | maybe | unknown | none | not stated; read before sending | U16 | mcpserver.dev/mcp-hub |
-| C48 | awesome-mcp.com | 2-tail | form behind GitHub sign-in | Brett, OAuth (refused if it asks repo write) | unknown | repo | free | U16 | awesome-mcp.com/submit |
+| C48 | awesome-mcp.com | 2-tail | PR to `Xwordsman/awesome-mcp` (Brett, 2026-12-16) | GitHub | none | APPR, repo | free | U15 | awesome-mcp.com/submit |
 | C49 | MCP Server Space | 2-tail | form behind sign-in (S) | Brett | unknown | none | unknown | U16 | mcpserver.space/submit/ |
 | C50 | MCP Store | 2-tail | sign-in (S) | Brett | unknown | none | unknown | U16 | mcpstore.co |
-| C51 | Prowl | 2-tail | vendor account, then domain claim | Brett | proof of work | none | free listing | U16 | prowlrank.com/llms.txt |
+| C51 | Prowl | 2-tail | open API registration, then domain claim (Brett, 2026-12-16) | none to register; Brett's vendor account for the claim (O10) | proof of work at vendor sign-up, in Brett's browser | none | free listing | U16 | prowlrank.com/llms.txt |
 
 ### A.2 Skipped, deferred, and covered by the registry
 
@@ -961,7 +967,7 @@ Every row needs U9's gate (R14). "S" marks a fact from a roundup only, which U16
 | C08 | Google Connected Apps | skip: none of its nine categories fits a developer tool, a category is permanent, and its MCP ceiling is 2025-11-25 | developers.google.com/connected-apps |
 | C09 | Meta Muse | skip: organization verification (S) and "a wrapper around public pages or a list of links alone is not enough"; U17 reads the live form once to confirm | platform.muse.ai/docs |
 | C10 | Microsoft 365 Copilot, Copilot Studio | skip: Partner Center business verification; no-auth is not an approved method | learn.microsoft.com/en-us/mcp-servers/mcp-certification |
-| C11 | Cursor Marketplace, direct publish | deferred: plugin package and "business legitimacy"; Cursor is reached through C05 | cursor.com/marketplace-publisher-terms |
+| C11 | Cursor Marketplace, direct publish | deferred: plugin package; Cursor is reached through C05 | cursor.com/marketplace-publisher-terms |
 | C12 | Claude plugin directory | deferred: plugin package | claude.com/docs/plugins/submit |
 | C13 | xai-org/plugin-marketplace | deferred: plugin package; a branded plugin from a personal account "will be questioned" | its CONTRIBUTING.md |
 | C14 | Gemini CLI extension gallery | deferred: `gemini-extension.json` at a repo root plus a repo topic | geminicli.com/docs/extensions/releasing/ |
@@ -995,7 +1001,7 @@ Every row needs U9's gate (R14). "S" marks a fact from a roundup only, which U16
 | C73 | mcpservers.io, mcpservers.com | skip: no submit route | live fetch |
 | C74 | Stork.AI | skip: its MCP submit flow no longer exists | live fetch |
 | C75 | Composio, Pipedream, Apify | skip: they publish their own integrations only | their docs |
-| C76 | Kilo, Kimi, Langdock, HubSpot, Canva, Figma, Vercel Connect marketplaces | not yet read: named in roundups as client marketplaces with no submission path found; U16 reads each once | roundups (S) |
+| C76 | Kilo, Kimi, Langdock, HubSpot, Canva, Figma, Vercel Connect marketplaces | Kilo: submit, one PR to `Kilo-Org/kilo-marketplace` under U15, approved as a free PR channel (Decision 3; Brett, 2026-12-16). The other six: named in roundups as client marketplaces with no submission path found; U16 reads each once | roundups (S) |
 
 ### A.3 Paid options, for approval only
 
@@ -1275,3 +1281,4 @@ Lane A: U2, U3. Lane B: U5, U4, U6, then U7. Lane C: U1 on `dev`. Launch A, B an
 - 2026-12-15: security audit round 1 started on 10327e2 for PR d (#702), Opus, headless plain prompt, from a throwaway clone of the pushed head; it runs no audit and calls no third-party service.
 - 2026-12-15: /compound-engineering:ce-code-review round 1 ended (reviewed 10327e2 for PR d, #702): no P0, no P1, 1 P2, 4 P3 (Opus, 990 s, headless; nine reviewers, one finding validator-confirmed). Verdict: ready with fixes. All applied in PR d at d4b5c66: the P2 (score_cli's refusal for a listed browser origin pointed `next_tool` at a certain `get_scorecard` miss; it now names the cause and carries no `next_tool`, and KTD17's budget-policy bullet states that shape), three tests holding the 406, the disabled legacy lane's -32022 and the 405 to the CORS headers, a registry-hit case for score_cli, a canonical-origin check on the allow-list, and the `browser_origin` row in the operator runbook's log table.
 - 2026-12-15: security audit round 1 ended (reviewed 10327e2 for PR d): no P0, no P1, no P2, 2 P3 (Opus, 212 s, headless plain prompt). Verdict: safe to merge. One P3 applied in PR d at 140bc2a (the browser-origin tests stub the global fetch with one that throws and assert no outbound fetch); one accepted as the documented design (a page on the listed origin can draw down the visitor's per-IP request bucket).
+- 2026-12-16: Brett's decisions on the prepared listing sheets in `docs/research/mcp-listings/`, applied there and in this plan. C03's slug is `agentnative` ("for discoverability"), and the proposed portal answers stand. C04's publisher identity is settled: a stacked site PR adds a line naming the operator to `/support`, `/terms` and `/privacy`, so the public URLs name the same publisher as the submission; C04 still waits for release 2. The business-legitimacy term defers neither C05 nor C11 ("defer neither for this reason"). C26's required open-lock marker is allowed inside that one entry; our own text stays emoji-free. C32 sends `newsletter: false`. C40's issue is filed at release 1; if the maintainers approve it, the PR's commits carry the DCO sign-off with Brett's name and his GitHub noreply address (the Goal Capsule's one exception), and its Security Contact is `security@anc.dev`. C06 runs Docker's validate and build in the throwaway container and skips the import test, which needs Docker Desktop's MCP Toolkit, saying so in the PR body. C48 goes by PR to `Xwordsman/awesome-mcp` as its approved item under Decision 3. C76's Kilo marketplace is approved as a free PR channel. C51 registers through the open API, then Brett creates the vendor account in his own browser (O10) and agentnative-site-prime completes the domain claim; R9 stands. anc.dev publishes two addresses: `security@anc.dev` for security.txt and every security-contact field, and `support@anc.dev` for every other contact field. Confirmed as drafted: C35's language `TypeScript`; the one-sentence description of at most 120 characters for C35 and C38; C30's category "Developer Productivity & Utilities"; C39 showing the repository name; example prompts that avoid "re-audit ripgrep fresh" and unstored targets; the KTD17 amendment, kept; U10 running with the bounded 1Password residual.
