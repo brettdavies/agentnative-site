@@ -10,11 +10,10 @@ import {
   type AskAiFooter,
   askAiFooter,
   bothLanesFooter,
-  LEADERBOARD_ASK_AI_PROMPTS,
   laneFooter,
-  pageFooter,
-  principleAskAiPrompt,
-  scorecardAskAiPrompt,
+  leaderboardFooter,
+  principleFooter,
+  scorecardFooter,
 } from './helpers/ask-ai';
 
 const DIST = join(import.meta.dir, '..', 'dist');
@@ -31,7 +30,7 @@ async function builtPages(): Promise<string[]> {
 
 describe('the ask-an-AI footer on built pages', () => {
   test.each([1, 2, 3, 4, 5, 6, 7, 8])('/p%i asks about that principle from its own twin', async (n) => {
-    expect(await footerOn(`p${n}.html`)).toEqual(pageFooter(principleAskAiPrompt(n)));
+    expect(await footerOn(`p${n}.html`)).toEqual(principleFooter(n));
   });
 
   test('every CLI scorecard asks about its tool from its own twin', async () => {
@@ -39,7 +38,7 @@ describe('the ask-an-AI footer on built pages', () => {
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) {
       const name = page.slice('score/'.length, -'.html'.length);
-      expect(await footerOn(page), page).toEqual(pageFooter(scorecardAskAiPrompt(name)));
+      expect(await footerOn(page), page).toEqual(scorecardFooter(name));
     }
   });
 
@@ -62,7 +61,7 @@ describe('the ask-an-AI footer on built pages', () => {
       links: links.filter((link) => link.set === lane),
       headings: headings.filter((heading) => heading.set === lane),
     });
-    expect(inLane(await footerOn('scorecards.html'))).toEqual(inLane(bothLanesFooter(LEADERBOARD_ASK_AI_PROMPTS)));
+    expect(inLane(await footerOn('scorecards.html'))).toEqual(inLane(leaderboardFooter()));
   });
 });
 

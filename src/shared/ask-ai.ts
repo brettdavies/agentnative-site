@@ -16,26 +16,32 @@ export const AI_SUMMARY_PROMPTS = {
 export const AI_SUMMARY_HEADINGS = {
   cli: 'Ask an AI about this standard',
   web: 'Ask an AI about this audit',
-  page: 'Ask an AI about this page',
+  scorecard: 'Ask an AI about this scorecard',
+  principle: 'Ask an AI about this principle',
+  leaderboard: 'Ask an AI about this leaderboard',
 };
 
 export type AskAi = { heading: string; prompt: string };
 
-const aboutThisPage = (prompt: string): AskAi => ({ heading: AI_SUMMARY_HEADINGS.page, prompt });
+export const scorecardAskAi = (target: string): AskAi => ({
+  heading: AI_SUMMARY_HEADINGS.scorecard,
+  prompt: `Read ${CANONICAL_SITE_URL}${scoreMarkdownPath(target)}: how agent-ready is ${target}, and what should it fix first?`,
+});
 
-export const scorecardAskAi = (target: string): AskAi =>
-  aboutThisPage(
-    `Read ${CANONICAL_SITE_URL}${scoreMarkdownPath(target)}: how agent-ready is ${target}, and what should it fix first?`,
-  );
-
-export const principleAskAi = (n: number): AskAi =>
-  aboutThisPage(`Explain principle ${n} from ${CANONICAL_SITE_URL}/p${n}.md: what does it require and why?`);
+export const principleAskAi = (n: number): AskAi => ({
+  heading: AI_SUMMARY_HEADINGS.principle,
+  prompt: `Explain principle ${n} from ${CANONICAL_SITE_URL}/p${n}.md: what does it require and why?`,
+});
 
 // The leaderboard's twin carries both boards, so each segment's question names its own.
 export const leaderboardAskAi = (): Record<Lane, AskAi> => {
   const twin = `${CANONICAL_SITE_URL}${SCORECARDS_PATH}.md`;
+  const about = (question: string): AskAi => ({
+    heading: AI_SUMMARY_HEADINGS.leaderboard,
+    prompt: `Read ${twin}: ${question}`,
+  });
   return {
-    cli: aboutThisPage(`Read ${twin}: which CLI tools lead on the CLI leaderboard, and why?`),
-    web: aboutThisPage(`Read ${twin}: which websites lead on the web leaderboard, and why?`),
+    cli: about('which CLI tools lead on the CLI leaderboard, and why?'),
+    web: about('which websites lead on the web leaderboard, and why?'),
   };
 };

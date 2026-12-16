@@ -4,7 +4,12 @@
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { CLI_ASK_AI_HEADING, PAGE_ASK_AI_HEADING, WEB_ASK_AI_HEADING } from '../helpers/ask-ai';
+import {
+  CLI_ASK_AI_HEADING,
+  LEADERBOARD_ASK_AI_HEADING,
+  PRINCIPLE_ASK_AI_HEADING,
+  WEB_ASK_AI_HEADING,
+} from '../helpers/ask-ai';
 import { AI_PROVIDER_COUNT, NAV_ENTRY_COUNT, PRINCIPLE_COUNT, WEB_CHECK_COUNT } from '../helpers/site-facts';
 
 // A bare overflow delta names no culprit, and these assertions have failed on
@@ -688,7 +693,7 @@ test.describe('footer AI-provider icons', () => {
 test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
   // Both of the leaderboard's blocks ask about the board's own twin.
   const heading = (path: string, lane: 'cli' | 'web') => {
-    if (path === '/scorecards') return PAGE_ASK_AI_HEADING;
+    if (path === '/scorecards') return LEADERBOARD_ASK_AI_HEADING;
     return lane === 'web' ? WEB_ASK_AI_HEADING : CLI_ASK_AI_HEADING;
   };
   const block = (page: Page, lane: 'cli' | 'web') => page.locator(`[data-ask-lane="${lane}"]`);
@@ -733,7 +738,7 @@ test.describe('footer ask-an-AI block follows the CLI | Website segment', () => 
   test('/p1 keeps its one block for a Website visitor', async ({ page }) => {
     await storeWebsiteLane(page);
     await page.goto('/p1');
-    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(PAGE_ASK_AI_HEADING);
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(PRINCIPLE_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
 

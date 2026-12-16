@@ -23,7 +23,7 @@ import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { _resetShellTemplateCache } from '../src/worker/shell-template';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
-import { askAiFooter, laneFooter, pageFooter, scorecardAskAiPrompt } from './helpers/ask-ai';
+import { askAiFooter, laneFooter, scorecardFooter } from './helpers/ask-ai';
 import { parseHtml, scriptSources } from './helpers/html-elements';
 import { captureLogs } from './helpers/log-capture';
 import { fakeRender } from './helpers/og-site-fakes';
@@ -1886,9 +1886,9 @@ describe('a Worker-rendered page takes its ask-an-AI heading and prompt from wha
     [...html.matchAll(/<a href="([^"]*)"[^>]*class="ai-summary__link"/g)].map((match) => match[1]);
 
   test.each<[string, string, number, ReturnType<typeof laneFooter>]>([
-    ['a website scorecard', '/score/anc.dev', 200, pageFooter(scorecardAskAiPrompt('anc.dev'))],
-    ['a live CLI scorecard', '/score/ouch', 200, pageFooter(scorecardAskAiPrompt('ouch'))],
-    ['a branch scorecard', '/score/o/r@feature', 200, pageFooter(scorecardAskAiPrompt('o/r@feature'))],
+    ['a website scorecard', '/score/anc.dev', 200, scorecardFooter('anc.dev')],
+    ['a live CLI scorecard', '/score/ouch', 200, scorecardFooter('ouch')],
+    ['a branch scorecard', '/score/o/r@feature', 200, scorecardFooter('o/r@feature')],
     ['the not-audited page for a website', '/score/nosuchsite.example.com', 404, laneFooter('web')],
     ['the not-audited page for a CLI tool', '/score/nosuchtool', 404, laneFooter('web')],
     ['the not-audited page for a reserved name', '/score/scoring', 404, laneFooter('web')],
@@ -1906,7 +1906,7 @@ describe('a Worker-rendered page takes its ask-an-AI heading and prompt from wha
       headers: { accept: 'text/html' },
     });
     const res = await handleResultRoute(request, env, {});
-    expect(await askAiFooter(await res.text())).toEqual(pageFooter(scorecardAskAiPrompt('ouch')));
+    expect(await askAiFooter(await res.text())).toEqual(scorecardFooter('ouch'));
   });
 
   test('a stored target holding markup and replacement characters reaches the prompt as its own text', async () => {
@@ -1916,7 +1916,7 @@ describe('a Worker-rendered page takes its ask-an-AI heading and prompt from wha
     expect(res.status).toBe(200);
     const html = await res.text();
     const segment = scorePath(target).slice('/score/'.length);
-    expect(await askAiFooter(html)).toEqual(pageFooter(scorecardAskAiPrompt(target, segment)));
+    expect(await askAiFooter(html)).toEqual(scorecardFooter(target, segment));
     const hrefs = askAiHrefs(html);
     expect(hrefs).toHaveLength(AI_PROVIDERS.length);
     for (const href of hrefs) expect(href).not.toMatch(/['"<>\s{}]/);
