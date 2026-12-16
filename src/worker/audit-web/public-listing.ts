@@ -34,15 +34,24 @@ export function standingPublicListing(cached: CachedWebAudit | null): boolean {
 }
 
 /**
+ * A request's listing choice as it applies to a site. A curated site is always
+ * listed, so any choice made about one lists it; a blank stays blank.
+ */
+export function listingChoiceFor(curated: boolean, explicit: boolean | undefined): boolean | undefined {
+  return curated && explicit !== undefined ? true : explicit;
+}
+
+/**
  * The write path a resolved request takes.
  *
  * `flagChanges` reports whether the write alters the stored listing value
  * (as opposed to a no-op serve or a same-value re-audit), letting a caller
- * meter flag flips separately from audit volume.
+ * meter flag flips separately from audit volume. It is false for a curated
+ * site, whose flag is nobody's choice to flip.
  */
 export type PublicListingWrite =
   | { path: 'serve-cached'; flagChanges: false }
-  | { path: 'patch'; value: boolean; cached: CachedWebAudit; flagChanges: true }
+  | { path: 'patch'; value: boolean; cached: CachedWebAudit; flagChanges: boolean }
   | { path: 'audit'; value: boolean; flagChanges: boolean };
 
 /**
@@ -56,24 +65,27 @@ export type PublicListingWrite =
  * to make the stored schema exact. A stale hit or a first-ever miss
  * re-audits, resolving the flag as `explicit ?? prior ?? false` so a blank
  * preserves a prior stored choice and only a first-ever audit defaults off.
+ * A curated site resolves to listed on every path.
  */
 export function decidePublicListingWrite(input: {
   explicit: boolean | undefined;
   cached: CachedWebAudit | null;
+  curated?: boolean;
   now?: number;
 }): PublicListingWrite {
-  const { explicit, cached } = input;
+  const { cached, curated = false } = input;
+  const explicit = listingChoiceFor(curated, input.explicit);
   const prior = storedPublicListing(cached);
 
   if (cached && !isStale(cached.scored_at, WEB_AUDIT_STALE_AFTER_MS, input.now)) {
     if (explicit === undefined || explicit === prior) {
       return { path: 'serve-cached', flagChanges: false };
     }
-    return { path: 'patch', value: explicit, cached, flagChanges: true };
+    return { path: 'patch', value: explicit, cached, flagChanges: !curated };
   }
 
-  const value = explicit ?? prior ?? false;
-  return { path: 'audit', value, flagChanges: value !== (prior ?? false) };
+  const value = curated || (explicit ?? prior ?? false);
+  return { path: 'audit', value, flagChanges: !curated && value !== (prior ?? false) };
 }
 
 /**

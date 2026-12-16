@@ -84,6 +84,7 @@ import {
 import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge';
 import { localTargetRefusal, refusalForUrl } from '../audit-web/local-target';
 import type { WebSiteType } from '../audit-web/registry';
+import { isCurated } from '../audit-web/seed';
 import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
 import { hmacClientIp } from '../client-key';
 import { CliCacheUnavailableError } from '../score/cache';
@@ -577,7 +578,9 @@ async function handleTransientWeb(common: Common, input: string, resolution: Web
   const { env, row, parsed, origin } = common;
   const { target } = resolution;
   const listing = await readStandingListing(env, target, resolution.stored);
-  if (parsed.publicListing !== undefined && parsed.publicListing !== listing) {
+  const asksToChange = parsed.publicListing !== undefined && parsed.publicListing !== listing;
+  // A curated site is always listed, so no choice about it asks for a change.
+  if (asksToChange && !(await isCurated(env, target.host))) {
     row.outcome = 'error_listing_requires_follow';
     return errorResponse(
       400,

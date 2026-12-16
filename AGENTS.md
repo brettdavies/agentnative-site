@@ -161,7 +161,8 @@ audits only, at 5 fresh audits per 60 minutes per IP, with **no anon fallback**.
 `WEB_AUDIT_LIMITER_IP` (30 per 60 seconds per IP burst, no anon fallback) plus a shared 30-per-hour-per-IP ceiling;
 missing IP returns `-32099` rather than consuming a shared bucket, because the audit cost is non-trivial. A listing
 change through the browser form spends one unit of the per-domain flip budget (5 per hour per domain across all
-callers); a value already stored takes none. The browser path reaches the same hourly counter through `POST /api/score`,
+callers); a value already stored takes none. A curated website (one on the web seed) is always listed: a request to
+unlist it stores it listed and takes no unit. The browser path reaches the same hourly counter through `POST /api/score`,
 gated on a session rather than an IP: a Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10
 audits per session per 60 seconds keyed `<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP
 fallback. The hourly window is enforced in two layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so
