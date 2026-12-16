@@ -400,37 +400,56 @@ describe('get_scorecard: the shared envelope', () => {
   });
 });
 
-describe('score_cli: MCP_LIVE_SCORING_ENABLED kill switch', () => {
-  test('disabled returns isError: false, audited: false, next_tool get_scorecard; downstream never runs', async () => {
-    const { env, doSpy, kv } = makeEnv({ liveScoringEnabled: false });
-    const result = await callScoreCli(env, { slug: 'curl' }, '198.51.100.7');
+// The two switches that stop a live CLI audit: the MCP-only secret and the KV key.
+const LIVE_SCORING_OFF: Array<[string, () => Parameters<typeof makeEnv>[0]]> = [
+  ['MCP_LIVE_SCORING_ENABLED off', () => ({ liveScoringEnabled: false })],
+  [
+    'SCORE_KV scoring_disabled set',
+    () => ({ kv: { store: new Map([['scoring_disabled', 'true']]), getCalls: 0, putCalls: 0 } }),
+  ],
+];
+
+describe.each(LIVE_SCORING_OFF)('score_cli with %s', (_label, switchedOff) => {
+  test('an input with no stored scorecard gets no next tool and runs nothing', async () => {
+    const audit: RateStub = { calls: 0, shouldSucceed: true };
+    const { env, doSpy, kv } = makeEnv({ ...switchedOff(), auditLimiter: audit });
+    const result = await callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
     expect(result.result?.isError).toBeFalsy();
     expect(getJsonContent(result)).toEqual({
       audited: false,
       message:
-        'live scoring is currently disabled by the operator; cached scorecards remain available via get_scorecard.',
-      next_tool: 'get_scorecard',
+        'no stored scorecard exists for this input, and live scoring is currently disabled by the operator, so no audit can run now.',
     });
-    expect(doSpy.calls.length).toBe(0);
-    expect(kv.getCalls).toBe(0);
+    expect({ runs: doSpy.calls.length, burst: audit.calls, kvPuts: kv.putCalls }).toEqual({
+      runs: 0,
+      burst: 0,
+      kvPuts: 0,
+    });
   });
-});
 
-describe('score_cli: SCORE_KV scoring_disabled kill switch', () => {
-  test('scoring_disabled on runs no container audit and answers as the MCP live-scoring switch does', async () => {
-    const offEnv = makeEnv({ liveScoringEnabled: false }).env;
-    const switchedOff = getJsonContent(
-      await callScoreCli(offEnv, { install: 'npm install -g newcli' }, '198.51.100.7'),
-    );
-
-    const kv: KvStub = { store: new Map([['scoring_disabled', 'true']]), getCalls: 0, putCalls: 0 };
-    const { env, doSpy } = makeEnv({ kv });
-    const result = await callScoreCli(env, { install: 'npm install -g newcli' }, '198.51.100.7');
-
-    expect(result.result?.isError).toBeFalsy();
-    expect(getJsonContent(result)).toEqual(switchedOff);
+  test('a registry hit keeps its normal answer', async () => {
+    const { env, doSpy } = makeEnv(switchedOff());
+    const result = await callScoreCli(env, { slug: 'curl' }, '198.51.100.7');
+    expect(getJsonContent(result)).toMatchObject({ audited: false, source: 'registry', next_tool: 'get_scorecard' });
     expect(doSpy.calls.length).toBe(0);
-    expect(kv.store.size).toBe(1);
+  });
+
+  test('a cached scorecard keeps its normal answer, even for a caller asking to bypass the cache', async () => {
+    const { env, doSpy } = makeEnv({
+      ...switchedOff(),
+      cacheBypassAllowed: 'true',
+      cacheContent: {
+        [`scores/somelib/${SPEC_VERSION}.json`]: {
+          spec_version: SPEC_VERSION,
+          scorecard: { tool: { binary: 'somelib' }, results: [] },
+          anc_version: SPEC_VERSION,
+          tool_version: '1.0.0',
+        },
+      },
+    });
+    const result = await callScoreCli(env, { install: 'npm install -g somelib', bypass_cache: true }, '198.51.100.7');
+    expect(getJsonContent(result)).toMatchObject({ audited: false, source: 'live-cache', next_tool: 'get_scorecard' });
+    expect(doSpy.calls.length).toBe(0);
   });
 });
 

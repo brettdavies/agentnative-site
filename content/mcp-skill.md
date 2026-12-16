@@ -212,8 +212,8 @@ call runs a fresh, metered audit.
 The tools are symmetric: `get_scorecard` returns `found: true` exactly when `score_cli` returns `audited: false` on the
 same input. The cost difference (registry/cache lookup vs container run) is the only reason to choose between them. The
 one exception is the operator's disabled answer (see [When things fail](#when-things-fail)): while live scoring is off,
-`score_cli` returns `audited: false` for every input, and a `get_scorecard` miss after it means no scorecard exists yet.
-Do not call `score_cli` again for that input until live scoring is back.
+an input with no stored scorecard gets `audited: false` with a message and no `next_tool`. No scorecard exists for it,
+and no audit can run. Do not call `score_cli` again for that input until live scoring is back.
 
 When a stored scorecard cannot be read right now, both tools return `isError: true` with plain text that starts with
 `cache_unavailable:`, not JSON, and `score_cli` runs no audit. Retry in 30 seconds, because the scorecard has not been
@@ -496,9 +496,9 @@ Two error layers. The discriminator is whether the JSON-RPC envelope itself succ
   "text": "{\"error\": \"invalid_input\", \"code\": \"unsupported_install_target\"}"
 }]}
 
-// score_cli when live-scoring is disabled by the operator
-// isError: false — read tier still works; a get_scorecard miss after this means no scorecard exists yet
-{ "audited": false, "message": "live scoring is currently disabled by the operator; cached scorecards remain available via get_scorecard.", "next_tool": "get_scorecard" }
+// score_cli on an input with no stored scorecard while live scoring is disabled by the operator
+// isError: false; a stored scorecard is still returned, and this answer names no next tool
+{ "audited": false, "message": "no stored scorecard exists for this input, and live scoring is currently disabled by the operator, so no audit can run now." }
 
 // any tool when MCP_LIMITER trips
 { "isError": true, "content": [{
@@ -571,7 +571,8 @@ A page on `https://glama.ai` may call the endpoint from a visitor's browser: its
 `Access-Control-Allow-Origin: https://glama.ai` and `Vary: Origin` on every answer, and `OPTIONS /mcp` from that origin
 answers the preflight for `POST` and `GET`. It reaches every tool, but `score_cli` and `audit_website` start no audit
 for it: each answers `isError: false` with `audited: false`, a message naming the origin, and the stored scorecard where
-one exists, and draws on none of the audit counters. The request still counts against `MCP_LIMITER` on the visitor's IP.
+one exists, and draws on none of the audit counters. While live scoring is off, `score_cli` answers as it does for every
+other caller. The request still counts against `MCP_LIMITER` on the visitor's IP.
 Every other `Origin` header, a localhost one aside, is refused with HTTP 403 and `-32000`: `http://glama.ai`, a port, a
 subdomain, a suffix host and `null` are among them.
 
@@ -583,7 +584,7 @@ scorecard.
 | Switch                     | Off means                                                                                                         |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `MCP_ENABLED`              | the whole `/mcp` endpoint answers `503` with `Retry-After`                                                        |
-| `MCP_LIVE_SCORING_ENABLED` | `score_cli` answers `isError: false` with `audited: false` and `next_tool: "get_scorecard"`                       |
+| `MCP_LIVE_SCORING_ENABLED` | `score_cli` still answers a stored scorecard; other inputs get `audited: false`, a message and no `next_tool`     |
 | `WEB_AUDIT_ENABLED`        | `audit_website` answers `isError: false` with `audited: false`: the stored result if one exists, else a message   |
 | `WEB_AUDIT_FOLLOW_ENABLED` | audits run on the site's own origin only; rows that need a declared host read `n_a` with reason `follow-disabled` |
 

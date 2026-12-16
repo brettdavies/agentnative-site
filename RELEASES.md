@@ -934,7 +934,7 @@ characteristics differ from `/api/score` and merit explicit verification at each
 | `MCP_LIMITER`              | Rate Limit | 60 req / 60s per IP   | same                                | Gates every `POST /mcp`. Anon fallback on missing `cf-connecting-ip`.                                                              |
 | `MCP_AUDIT_LIMITER`        | Rate Limit | 5 req / 60s per IP    | same                                | Gates `score_cli` cache-miss audits. **No anon fallback.** Binding floor only; hourly window enforced in `SCORE_KV` (see below).   |
 | `MCP_ENABLED`              | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for the whole `/mcp` branch. Falsy returns 503 with `Retry-After: 3600` and plain text body (no JSON-RPC envelope).    |
-| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy returns `isError: false` with `audited: false, next_tool: get_scorecard`. Reads stay live. |
+| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy starts no audit; a miss gets `audited: false`, no `next_tool`. Reads stay live.            |
 | `MCP_LEGACY_ENABLED`       | `vars`     | `"true"` (top-level)  | `"true"` (`env.staging`)            | Kill switch for the legacy `initialize` lane only. Falsy returns JSON-RPC `-32022` with `data.supported`. Modern lane stays live.  |
 
 Both rate-limit bindings carry `namespace_id` values pinned in `wrangler.jsonc`. The CF Rate Limiting platform only

@@ -541,13 +541,18 @@ grade_score_cli() {
     gate_fail "$label" "error: $SCORE_CLI_ERR"
     return
   fi
+  if [[ "$SCORE_CLI_AUDITED" == "false" && -z "$SCORE_CLI_SOURCE" && -z "$SCORE_CLI_NEXT" ]]; then
+    gate_fail "$label" \
+      "score_cli started no audit: MCP_LIVE_SCORING_ENABLED is off or SCORE_KV scoring_disabled is set"
+    return
+  fi
   case "$required" in
     fresh-audit)
       if [[ "$SCORE_CLI_SOURCE" == "fresh-audit" && "$SCORE_CLI_AUDITED" == "true" && "$SCORE_CLI_HAS_SC" == "true" && -n "$SCORE_CLI_ANC" ]]; then
         gate_pass "$label: source=fresh-audit anc=$SCORE_CLI_ANC (full DO path exercised)"
       elif [[ "$SCORE_CLI_SOURCE" == "live-cache" ]]; then
         gate_fail "$label" \
-          "expected source=fresh-audit but got live-cache. MCP_CACHE_BYPASS_ALLOWED not bound? (staging env.staging.vars; absent on prod). Or bypass_cache silently ignored by an older deploy."
+          "expected source=fresh-audit but got live-cache. MCP_LIVE_SCORING_ENABLED off or scoring_disabled set? MCP_CACHE_BYPASS_ALLOWED not bound? (staging env.staging.vars; absent on prod). Or bypass_cache silently ignored by an older deploy."
       else
         gate_fail "$label" \
           "audited=$SCORE_CLI_AUDITED has_scorecard=$SCORE_CLI_HAS_SC source=$SCORE_CLI_SOURCE next_tool=$SCORE_CLI_NEXT anc=$SCORE_CLI_ANC err=$SCORE_CLI_ERR"

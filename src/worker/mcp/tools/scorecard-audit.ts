@@ -5,20 +5,18 @@
 // cannot drift on cache semantics, DO dispatch, or the envelope they hand
 // back. Every scorecard-bearing answer here is that one envelope. The flow:
 //
-//   1. Kill switches: MCP_LIVE_SCORING_ENABLED, then SCORE_KV
-//      `scoring_disabled`, the switch that stops every live CLI audit.
-//      Either one off returns isError: false with content
-//      { audited: false, message: "...disabled by the operator...",
-//      next_tool: "get_scorecard" }.
-//      The read tier stays alive on get_scorecard so the cached
-//      scorecards remain available.
-//   2. validateInput on the raw input. Rejection returns isError: true
+//   1. validateInput on the raw input. Rejection returns isError: true
 //      with the validator's typed error envelope (security gate).
-//   3. readCliTier first. Curated and cached hits return isError: false
+//   2. readCliTier. Curated and cached hits return isError: false
 //      with audited: false + next_tool: get_scorecard beside the envelope
-//      — cache state is data, not failure. Miss continues to the audit path.
+//      — cache state is data, not failure. Miss continues to step 3.
 //      A stored record R2 could not read returns isError: true with
 //      cache_unavailable and runs nothing, since the record still exists.
+//   3. A miss that may start no audit: MCP_LIVE_SCORING_ENABLED off, SCORE_KV
+//      `scoring_disabled` (the switch that stops every live CLI audit), or a
+//      request from a listed browser origin. Returns isError: false with
+//      { audited: false, message } and no next_tool, because no tool can
+//      produce the scorecard for this caller.
 //   4. cf-connecting-ip presence check. Missing IP returns isError: true
 //      with the -32099 envelope. No anon fallback at the audit tier:
 //      container-run cost is non-trivial and a shared anon bucket would
@@ -182,10 +180,11 @@ export function registerScorecardAuditTool(
         'binary, install, github_url, as get_scorecard takes them. A miss runs the audit and returns the scorecard ' +
         'envelope. A refused audit, from the quota or a request with no source IP, returns isError: true with a ' +
         'JSON-RPC -32099 error in the text. A stored scorecard that cannot be read right now returns isError: true ' +
-        'with cache_unavailable and runs no audit; retry in 30 seconds. While live scoring is off the answer is ' +
-        'isError: false with audited: false and next_tool: get_scorecard. A fresh audit whose scorecard reports ' +
-        'summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after are null, and the ' +
-        'next call runs a fresh audit.',
+        'with cache_unavailable and runs no audit; retry in 30 seconds. While live scoring is off, a stored ' +
+        'scorecard is answered as above and any other input gets isError: false with audited: false, a message ' +
+        'and no next_tool; calling again returns the same answer while scoring stays off. A fresh audit whose ' +
+        'scorecard reports summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after ' +
+        'are null, and the next call runs a fresh audit.',
       inputSchema: z.strictObject({
         slug: z.string().optional().describe('Registry slug, e.g. "ripgrep".'),
         binary: z.string().optional().describe('CLI binary name.'),
@@ -202,21 +201,11 @@ export function registerScorecardAuditTool(
     },
     async (args, extra) => {
       const siteUrl = siteOrigin();
-      // Step 1: kill switches.
-      if (
+      const liveOff =
         env.MCP_LIVE_SCORING_ENABLED !== 'true' ||
-        (env.SCORE_KV !== undefined && (await isScoringDisabled({ SCORE_KV: env.SCORE_KV })))
-      ) {
-        return textContent({
-          audited: false,
-          message:
-            'live scoring is currently disabled by the operator; cached scorecards remain available via ' +
-            'get_scorecard.',
-          next_tool: 'get_scorecard',
-        });
-      }
+        (env.SCORE_KV !== undefined && (await isScoringDisabled({ SCORE_KV: env.SCORE_KV })));
 
-      // Step 2: validateInput security gate (HTTPS-only, github.com
+      // Step 1: validateInput security gate (HTTPS-only, github.com
       // exact match, homoglyph guard, branch-name regex, shell-
       // metacharacter exclusion, unsupported-PM rejection).
       const choice = rawFromInput(args);
@@ -248,7 +237,7 @@ export function registerScorecardAuditTool(
         };
       }
 
-      // Step 3: lookupOnly — registry tier + R2 cache tier. A hit
+      // Step 2: lookupOnly — registry tier + R2 cache tier. A hit
       // short-circuits the entire audit path; cache state is data.
       //
       // Cache bypass: when the caller asks for bypass_cache and the env binding
@@ -257,7 +246,9 @@ export function registerScorecardAuditTool(
       // entries always win regardless; the bypass only affects the R2 cache tier.
       // Without the env binding, bypass_cache is silently ignored, so prod
       // behavior is unchanged even if the arg is forged in the request.
-      const bypassCache = args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
+      // With live scoring off nothing can replace a skipped record, so the
+      // bypass is ignored too and a stored scorecard is never reported missing.
+      const bypassCache = !liveOff && args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
       // An answer that starts no run sends no notice; the daily digest counts it.
       const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'cli', 'mcp');
       const joined = (terminal: TerminalEvent) => {
@@ -295,12 +286,17 @@ export function registerScorecardAuditTool(
         });
       }
 
-      // A request from a listed browser origin reads what is stored and starts nothing, so the
-      // visitor's audit budget is out of reach of any page on that origin.
-      if (browser) {
+      // Step 3: a miss that may start no audit. A request from a listed browser origin reads what
+      // is stored and starts nothing, so the visitor's audit budget is out of reach of any page on
+      // that origin. With live scoring off the origin refusal would be false, since no client can
+      // run the audit, so that message comes first.
+      if (liveOff || browser) {
         return textContent({
           audited: false,
-          message: browserAuditRefusal(requestHeader(extra, 'origin')),
+          message: liveOff
+            ? 'no stored scorecard exists for this input, and live scoring is currently disabled by the operator, ' +
+              'so no audit can run now.'
+            : browserAuditRefusal(requestHeader(extra, 'origin')),
         });
       }
 

@@ -412,9 +412,10 @@ JSON-RPC envelope, because the surface is off, not in-error; an agent that gets 
 a JSON-RPC handler.
 
 A cost-level emergency (audit budget overrun, container instability surfacing only on `score_cli` runs) needs the
-expensive tool off but the read tier alive. `MCP_LIVE_SCORING_ENABLED=false` returns `isError: false` with
-`audited: false` and `next_tool: get_scorecard` — the agent learns the score is unavailable and that the cached path is
-still there. Read tools (`list_tools`, `get_principle`, etc.) keep serving.
+expensive tool off but the read tier alive. `MCP_LIVE_SCORING_ENABLED=false` starts no audit. A stored scorecard is
+still answered, and an input with none returns `isError: false` with `audited: false` and a message that names no next
+tool, because a `get_scorecard` miss names `score_cli` and naming either one would loop. Read tools (`list_tools`,
+`get_principle`, etc.) keep serving.
 
 Collapsing the two into a single switch would force the operator to choose between losing the catalog and losing the
 audits. The split lets the cost emergency cost the operator nothing visible on the read surface.

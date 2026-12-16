@@ -18,7 +18,7 @@ environment, and the flip verb follows the shape.
 | Flag                       | Binding shape                                       | Scope                                     | Falsy behavior                                                                                                                                                                                                                          |
 | -------------------------- | --------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MCP_ENABLED`              | secret, both environments                           | the entire `/mcp` branch                  | `503 Service Unavailable` with `Retry-After: 3600` and a one-line plain-text body. No JSON-RPC envelope, because the surface is off, not in-error. Discoverability siblings stay live.                                                  |
-| `MCP_LIVE_SCORING_ENABLED` | secret, both environments                           | only the `score_cli` tool                 | `score_cli` returns `isError: false` with `audited: false, message: "live scoring is currently disabled by the operator; cached scorecards remain available via get_scorecard", next_tool: "get_scorecard"`. `SCORE_KV` `scoring_disabled` gives the same answer. Read tier stays alive. |
+| `MCP_LIVE_SCORING_ENABLED` | secret, both environments                           | only the `score_cli` tool                 | `score_cli` starts no audit. A registry or cache hit answers as usual; any other input gets `isError: false` with `audited: false`, a "no stored scorecard exists" message and no `next_tool`. `SCORE_KV` `scoring_disabled` answers the same. Read tier stays alive.                    |
 | `MCP_LEGACY_ENABLED`       | committed var `"true"`, top-level and `env.staging` | legacy `initialize` lane                  | When `'false'`, shell logs `legacy_rejected` with `error_code: -32022` and returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`) before SDK dispatch. Modern lane unaffected.                                                    |
 | `WEB_AUDIT_FOLLOW_ENABLED` | var `"true"` on `env.staging`, secret in production | following declared hosts, every web audit | Audits keep running on the site's own origin. The stored scorecard records `follow_declarations: false`, and rows that need a declared host read `n_a` with reason `follow-disabled`. Re-audits save with following off; see the decision flow. |
 
@@ -49,8 +49,8 @@ Decision flow:
   set `scoring_disabled` in `SCORE_KV`, which stops every live CLI audit, `score_cli` included (see
   [Live-scoring kill switch interplay](#live-scoring-kill-switch-interplay)). To stop only the MCP audit path and leave
   `/api/score` running, flip `MCP_LIVE_SCORING_ENABLED` instead. Either way the catalog tools and `get_scorecard` keep
-  serving cached scorecards; agents that were about to call `score_cli` get a typed "disabled" response with
-  `next_tool: "get_scorecard"` and route themselves back to it.
+  serving cached scorecards, and `score_cli` still answers a stored one. An agent that calls it for an input with none
+  gets a typed "disabled" response that names no next tool.
 - **A declared host objects to being probed, or the follow phase misbehaves** → flip `WEB_AUDIT_FOLLOW_ENABLED` to
   `false`. Audits keep running and scoring each site's own origin. A stored scorecard keeps the follow state it was
   scored with until it is re-audited, but while following is off every re-audit saves as not followed: the next board

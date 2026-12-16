@@ -226,8 +226,10 @@ catches and the preflight could not: deploy-side rate-limiter bindings (`MCP_LIM
 burst + 5/60min per-IP KV ceiling), binding drift between `wrangler.jsonc` and the live Worker, and either secret kill
 switch (`MCP_ENABLED`, `MCP_LIVE_SCORING_ENABLED`) left off in the target environment. Those two are
 `wrangler secret put` values that appear in no wrangler block, and an unset secret reads as off, so absence fails
-closed. The committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the deploy, so drift there is a
-`wrangler.jsonc` question, not a secret one. Shapes and flip verbs:
+closed. `score_cli` answers a stored scorecard with live scoring off, so `MCP_LIVE_SCORING_ENABLED` left off shows only
+where the smoke needs a fresh audit: a binary with no stored scorecard, or staging's `bypass_cache` sub-gate. The
+committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the deploy, so drift there is a `wrangler.jsonc`
+question, not a secret one. Shapes and flip verbs:
 [`RELEASES.md` § Bindings added by the MCP endpoint](./RELEASES.md#bindings-added-by-the-mcp-endpoint).
 
 Runs against both envs:

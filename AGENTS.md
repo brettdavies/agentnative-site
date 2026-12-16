@@ -192,8 +192,9 @@ config and there is no `env.production` block. Per-flag shapes, flip verbs, and 
 
 - `MCP_ENABLED`: gates the whole `/mcp` branch. Falsy returns `503 Service Unavailable` with `Retry-After: 3600` and a
   one-line plain-text body. No JSON-RPC envelope, because the surface is off, not in-error.
-- `MCP_LIVE_SCORING_ENABLED`: gates only `score_cli`. Falsy returns `isError: false` with `audited: false` and a typed
-  `next_tool: get_scorecard` redirect; the read tier stays alive.
+- `MCP_LIVE_SCORING_ENABLED`: gates only `score_cli`, which then starts no audit. A registry or cache hit keeps its
+  normal answer, and any other input returns `isError: false` with `audited: false`, a message and no `next_tool`; the
+  read tier stays alive.
 - `MCP_LEGACY_ENABLED`: gates the legacy lane only. Falsy returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`)
   at the shell before the SDK handles legacy `initialize` / stateless legacy calls; modern SEP-2243 requests stay live.
 - `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane, whose listing-only change
