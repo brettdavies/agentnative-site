@@ -590,10 +590,11 @@ and call). The SEP-1649 server card's `protocolVersion` is pinned in lockstep; t
 the build.
 
 **Server identity.** Legacy `initialize` returns `serverInfo` with `name` (`anc`), `version`, `title`, `description`,
-`websiteUrl` (this guide), and `icons`: `https://anc.dev/apple-touch-icon-180.png` (`image/png`, `sizes: ["180x180"]`),
-then `https://anc.dev/favicon.svg` (`image/svg+xml`, `sizes: ["any"]`). The modern `server/discover` result has no
-`serverInfo` field; every modern result carries the same object under `_meta["io.modelcontextprotocol/serverInfo"]`. The
-URLs name the host that served the request.
+`websiteUrl` (this guide), and `icons`: `https://anc.dev/logo-512.png` (`image/png`, `sizes: ["512x512"]`), then
+`https://anc.dev/apple-touch-icon-180.png` (`image/png`, `sizes: ["180x180"]`), then `https://anc.dev/logo.svg`
+(`image/svg+xml`, `sizes: ["any"]`). The modern `server/discover` result has no `serverInfo` field; every modern result
+carries the same object under `_meta["io.modelcontextprotocol/serverInfo"]`. The URLs name the host that served the
+request.
 
 **Tool metadata.** Every `tools/list` entry carries a `title` (a short display name) alongside `description` and
 `inputSchema`, plus an `annotations` object describing the tool's posture. The eleven read tools carry
@@ -638,7 +639,7 @@ The table applies to every other method.
 The card of record is the SEP-2127 server card at `https://anc.dev/mcp/server-card`, the location SEP-2127 reserves for
 an endpoint's card (the endpoint URL plus `/server-card`). It is served as `application/mcp-server-card+json` and
 carries the SEP-2127 `$schema`, the server's `name` (`dev.anc/anc`), `title`, `description`, `version`, a `websiteUrl`
-pointing at this guide, two `icons`, and one `streamable-http` remote, `https://anc.dev/mcp`. Its `title`,
+pointing at this guide, three `icons`, and one `streamable-http` remote, `https://anc.dev/mcp`. Its `title`,
 `description`, `websiteUrl`, and `icons` match the endpoint's `serverInfo`. It describes identity and connection only:
 list the tools and resources over the protocol.
 

@@ -186,5 +186,7 @@
   "/scorecard-schema": { "head": "2cac0562dd63a6a2", "day": "2026-12-08" },
   "/scorecards": { "head": "97d8104ab661041d", "day": "2026-12-08" },
   "/skill": { "head": "23a951af924d741a", "day": "2026-12-08" },
+  "/support": { "head": "b0de67a81a28e84d", "day": "2026-12-15" },
+  "/terms": { "head": "4ba244cdac45c72e", "day": "2026-12-15" },
   "/web-scorecard-schema": { "head": "8e5cd4219e25191d", "day": "2026-12-08" }
 }
