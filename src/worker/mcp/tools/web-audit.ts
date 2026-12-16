@@ -261,7 +261,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         'A fresh audit spends one of 30 fresh audits per 60 minutes per IP, behind a per-IP burst limit; a breach, ' +
         'or a request with no source IP, returns isError: true with a JSON-RPC -32099 error in the text, so read ' +
         'get_website_audit or retry later. While the audit is off the answer is isError: false with audited: false: ' +
-        'the stored result if one exists, otherwise a message that points at get_website_audit. ' +
+        'the stored result if one exists (with follow_declarations false, a message naming get_website_audit), ' +
+        'otherwise a message that no audit can run, and no next_tool. ' +
         `${LOCAL_TARGET_DISCLOSURE}`,
       inputSchema: z.strictObject(
         {
@@ -327,7 +328,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       }
 
       // Kill switches, and a request from a listed browser origin, which starts no
-      // audit: a stale hit is still data, so only a true miss surfaces the message.
+      // audit: a stale hit is still data, served unless the caller opted out.
       if (browser || env.MCP_ENABLED !== 'true' || env.WEB_AUDIT_ENABLED !== 'true') {
         if (cached && !optedOut) {
           countAnswer();
@@ -337,12 +338,14 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
             ...(await webEnvelope(env, { tier: 'cache', host: domain, record: cached, origin: siteUrl })),
           });
         }
+        const disabled = cached
+          ? 'the website audit is currently disabled by the operator, so no audit can run now; ' +
+            'get_website_audit returns the stored scorecard for this site.'
+          : 'no stored scorecard exists for this site, and the website audit is currently disabled by the operator, ' +
+            'so no audit can run now.';
         return textContent({
           audited: false,
-          message: browser
-            ? browserAuditRefusal(requestHeader(extra, 'origin'))
-            : 'no stored scorecard exists for this site, and the website audit is currently disabled by the operator, ' +
-              'so no audit can run now.',
+          message: browser ? browserAuditRefusal(requestHeader(extra, 'origin')) : disabled,
         });
       }
 

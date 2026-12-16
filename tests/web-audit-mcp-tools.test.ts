@@ -1964,6 +1964,9 @@ describe('audit_website with follow_declarations false', () => {
       );
       expect(disabled.body).toMatchObject({ audited: false });
       expect(String(disabled.body?.message)).toContain('disabled');
+      // A stored scorecard exists, so the message points at it rather than denying it.
+      expect(String(disabled.body?.message)).toContain('get_website_audit');
+      expect(String(disabled.body?.message)).not.toContain('no stored scorecard exists');
       expect(disabled.body).not.toHaveProperty('scorecard');
     }
   });
