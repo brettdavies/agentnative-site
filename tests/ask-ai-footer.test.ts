@@ -7,9 +7,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { emitShell } from '../src/build/shell.mjs';
 import {
+  type AskAiFooter,
   askAiFooter,
   bothLanesFooter,
-  LEADERBOARD_ASK_AI_PROMPT,
+  LEADERBOARD_ASK_AI_PROMPTS,
   laneFooter,
   pageFooter,
   principleAskAiPrompt,
@@ -56,8 +57,12 @@ describe('the ask-an-AI footer on built pages', () => {
     expect(await footerOn(page)).toEqual(bothLanesFooter());
   });
 
-  test('the leaderboard asks about its own twin in the CLI block and the website audit in the web block', async () => {
-    expect(await footerOn('scorecards.html')).toEqual(bothLanesFooter(LEADERBOARD_ASK_AI_PROMPT));
+  test.each(['cli', 'web'] as const)('the leaderboard %s segment asks who leads on its own board', async (lane) => {
+    const inLane = ({ links, headings }: AskAiFooter) => ({
+      links: links.filter((link) => link.set === lane),
+      headings: headings.filter((heading) => heading.set === lane),
+    });
+    expect(inLane(await footerOn('scorecards.html'))).toEqual(inLane(bothLanesFooter(LEADERBOARD_ASK_AI_PROMPTS)));
   });
 });
 

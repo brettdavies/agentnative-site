@@ -5,7 +5,7 @@
 // publicly reachable URL, and staging sits behind Cloudflare Access, so every
 // URL names the canonical host on every build.
 
-import { SCORECARDS_PATH, scoreMarkdownPath } from './audit-routes';
+import { type Lane, SCORECARDS_PATH, scoreMarkdownPath } from './audit-routes';
 import { CANONICAL_SITE_URL } from './site-url';
 
 export const AI_SUMMARY_PROMPTS = {
@@ -31,5 +31,11 @@ export const scorecardAskAi = (target: string): AskAi =>
 export const principleAskAi = (n: number): AskAi =>
   aboutThisPage(`Explain principle ${n} from ${CANONICAL_SITE_URL}/p${n}.md: what does it require and why?`);
 
-export const leaderboardAskAi = (): AskAi =>
-  aboutThisPage(`Read ${CANONICAL_SITE_URL}${SCORECARDS_PATH}.md: which entries lead, and why?`);
+// The leaderboard's twin carries both boards, so each segment's question names its own.
+export const leaderboardAskAi = (): Record<Lane, AskAi> => {
+  const twin = `${CANONICAL_SITE_URL}${SCORECARDS_PATH}.md`;
+  return {
+    cli: aboutThisPage(`Read ${twin}: which CLI tools lead on the CLI leaderboard, and why?`),
+    web: aboutThisPage(`Read ${twin}: which websites lead on the web leaderboard, and why?`),
+  };
+};

@@ -686,10 +686,10 @@ test.describe('footer AI-provider icons', () => {
 });
 
 test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
-  // The leaderboard's CLI block asks about the board's own twin.
+  // Both of the leaderboard's blocks ask about the board's own twin.
   const heading = (path: string, lane: 'cli' | 'web') => {
-    if (lane === 'web') return WEB_ASK_AI_HEADING;
-    return path === '/scorecards' ? PAGE_ASK_AI_HEADING : CLI_ASK_AI_HEADING;
+    if (path === '/scorecards') return PAGE_ASK_AI_HEADING;
+    return lane === 'web' ? WEB_ASK_AI_HEADING : CLI_ASK_AI_HEADING;
   };
   const block = (page: Page, lane: 'cli' | 'web') => page.locator(`[data-ask-lane="${lane}"]`);
 

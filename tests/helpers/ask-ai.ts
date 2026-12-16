@@ -18,7 +18,10 @@ export const scorecardAskAiPrompt = (target: string, segment = target) =>
   `Read https://anc.dev/score/${segment}/md: how agent-ready is ${target}, and what should it fix first?`;
 export const principleAskAiPrompt = (n: number) =>
   `Explain principle ${n} from https://anc.dev/p${n}.md: what does it require and why?`;
-export const LEADERBOARD_ASK_AI_PROMPT = 'Read https://anc.dev/scorecards.md: which entries lead, and why?';
+export const LEADERBOARD_ASK_AI_PROMPTS = {
+  cli: 'Read https://anc.dev/scorecards.md: which CLI tools lead on the CLI leaderboard, and why?',
+  web: 'Read https://anc.dev/scorecards.md: which websites lead on the web leaderboard, and why?',
+};
 
 /** `set` is the lane marker on the block holding the link, null on a page with one block. */
 export type AskAiLink = { set: string | null; prompt: string | null };
@@ -85,11 +88,13 @@ export function pageFooter(prompt: string): AskAiFooter {
 
 /**
  * The footer of a page that follows the CLI | Website segment: both blocks, each marked with its lane.
- * `cliPagePrompt` is the question a page puts in its CLI block when it asks about itself there.
+ * `pagePrompts` holds each block's question on a page that asks about itself.
  */
-export function bothLanesFooter(cliPagePrompt?: string): AskAiFooter {
-  return footerOf([
-    { set: 'cli', ...(cliPagePrompt ? ownPage(cliPagePrompt) : GENERIC.cli) },
-    { set: 'web', ...GENERIC.web },
-  ]);
+export function bothLanesFooter(pagePrompts?: Record<'cli' | 'web', string>): AskAiFooter {
+  return footerOf(
+    (['cli', 'web'] as const).map((lane) => ({
+      set: lane,
+      ...(pagePrompts ? ownPage(pagePrompts[lane]) : GENERIC[lane]),
+    })),
+  );
 }

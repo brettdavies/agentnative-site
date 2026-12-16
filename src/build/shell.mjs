@@ -127,15 +127,12 @@ const laneAskAi = (lane) => ({ heading: AI_SUMMARY_HEADINGS[lane], prompt: AI_SU
 
 // `both` ships a block per lane, and the `data-ask-lane` marker is what the
 // CSS swaps on, so a one-lane block carries none. A page's own question takes
-// the lane's place, which on a `both` page is the CLI block's. `deferred` is the
+// the lane's place, and a `both` page gives one per lane. `deferred` is the
 // Worker's template, whose heading and query `substituteShell` fills.
 function aiSummaryBlocks(lane, pageAskAi) {
   if (lane === 'deferred') return aiSummaryBlock('{{ASK_AI_HEADING}}', '{{ASK_AI_PROMPT}}');
   if (lane === 'both') {
-    return [
-      askAiBlock(pageAskAi ?? laneAskAi('cli'), ' data-ask-lane="cli"'),
-      askAiBlock(laneAskAi('web'), ' data-ask-lane="web"'),
-    ].join('\n');
+    return ['cli', 'web'].map((l) => askAiBlock(pageAskAi?.[l] ?? laneAskAi(l), ` data-ask-lane="${l}"`)).join('\n');
   }
   return askAiBlock(pageAskAi ?? laneAskAi(lane));
 }
@@ -263,8 +260,8 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  * @param {string} args.themeInitJs          — inline head script source.
  * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
  *     and links ask about (default `web`). `both` is for a page with the CLI | Website segment.
- * @param {import('../shared/ask-ai.ts').AskAi | null=} args.askAi — the page's own question, asked
- *     in place of the lane's (on a `both` page, in the CLI block).
+ * @param {import('../shared/ask-ai.ts').AskAi | Record<'cli' | 'web', import('../shared/ask-ai.ts').AskAi> | null=}
+ *     args.askAi — the page's own question, asked in place of the lane's; a `both` page keys it by lane.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
  * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
