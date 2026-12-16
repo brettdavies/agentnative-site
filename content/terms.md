@@ -52,4 +52,5 @@ These terms change by a commit to the site repository, whose history is the reco
 
 ## Contact
 
-Questions about these terms go to support@anc.dev. [Support](/support) lists where each kind of issue is filed.
+Questions about these terms go to support@anc.dev. [Support](/support) lists where each kind of issue is filed. The
+operator of anc.dev is Brett Davies.
