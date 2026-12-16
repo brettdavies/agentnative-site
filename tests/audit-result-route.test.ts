@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
-import { emitShellTemplate } from '../src/build/shell.mjs';
+import { AI_PROVIDERS, emitShellTemplate } from '../src/build/shell.mjs';
 import { scoreJsonPath, scoreMarkdownPath, scorePath, TARGET_MAX_LENGTH } from '../src/shared/audit-routes';
 import type { RenderService } from '../src/shared/og-render';
 import { SCORE_OG_TEMPLATE, scoreOgClipPath, scoreOgPath } from '../src/shared/score-og';
@@ -23,7 +23,7 @@ import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { _resetShellTemplateCache } from '../src/worker/shell-template';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
-import { askAiFooter, laneFooter } from './helpers/ask-ai';
+import { askAiFooter, laneFooter, scorecardFooter } from './helpers/ask-ai';
 import { parseHtml, scriptSources } from './helpers/html-elements';
 import { captureLogs } from './helpers/log-capture';
 import { fakeRender } from './helpers/og-site-fakes';
@@ -1880,19 +1880,46 @@ describe('a Worker-rendered result page states a title that names the brand', ()
   });
 });
 
-describe('a Worker-rendered page takes its ask-an-AI heading and prompt from its lane', () => {
+describe('a Worker-rendered page takes its ask-an-AI heading and prompt from what it renders', () => {
   const realShell = { '/_internal/score-live-shell.html': emitShellTemplate() };
+  const askAiHrefs = (html: string) =>
+    [...html.matchAll(/<a href="([^"]*)"[^>]*class="ai-summary__link"/g)].map((match) => match[1]);
 
-  test.each<[string, string, number, 'cli' | 'web']>([
-    ['a website scorecard', '/score/anc.dev', 200, 'web'],
-    ['a live CLI scorecard', '/score/ouch', 200, 'cli'],
-    ['the not-audited page for a website', '/score/nosuchsite.example.com', 404, 'web'],
-    ['the not-audited page for a CLI tool', '/score/nosuchtool', 404, 'cli'],
-  ])('%s', async (_label, path, status, lane) => {
+  test.each<[string, string, number, ReturnType<typeof laneFooter>]>([
+    ['a website scorecard', '/score/anc.dev', 200, scorecardFooter('anc.dev')],
+    ['a live CLI scorecard', '/score/ouch', 200, scorecardFooter('ouch')],
+    ['a branch scorecard', '/score/o/r@feature', 200, scorecardFooter('o/r@feature')],
+    ['the not-audited page for a website', '/score/nosuchsite.example.com', 404, laneFooter('web')],
+    ['the not-audited page for a CLI tool', '/score/nosuchtool', 404, laneFooter('web')],
+    ['the not-audited page for a reserved name', '/score/scoring', 404, laneFooter('web')],
+    ['the refused page for a local target', '/score/localhost', 400, laneFooter('web')],
+  ])('%s', async (_label, path, status, footer) => {
     const env = await seededEnv({ assets: realShell });
     const res = await route(path, env, { accept: 'text/html' });
     expect(res.status).toBe(status);
-    expect(await askAiFooter(await res.text())).toEqual(laneFooter(lane));
+    expect(await askAiFooter(await res.text())).toEqual(footer);
+  });
+
+  test('the prompt names the canonical host on a page served from another one', async () => {
+    const env = await seededEnv({ assets: realShell });
+    const request = new Request('https://staging.example.workers.dev/score/ouch', {
+      headers: { accept: 'text/html' },
+    });
+    const res = await handleResultRoute(request, env, {});
+    expect(await askAiFooter(await res.text())).toEqual(scorecardFooter('ouch'));
+  });
+
+  test('a stored target holding markup and replacement characters reaches the prompt as its own text', async () => {
+    const target = `it's "new" & <odd> $& {{BODY}}`;
+    const env = await seededEnv({ assets: realShell, cache: { [cliKeyFor(target, SPEC_VERSION)]: CLI_RECORD } });
+    const res = await route(scorePath(target), env, { accept: 'text/html' });
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    const segment = scorePath(target).slice('/score/'.length);
+    expect(await askAiFooter(html)).toEqual(scorecardFooter(target, segment));
+    const hrefs = askAiHrefs(html);
+    expect(hrefs).toHaveLength(AI_PROVIDERS.length);
+    for (const href of hrefs) expect(href).not.toMatch(/['"<>\s{}]/);
   });
 });
 

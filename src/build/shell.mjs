@@ -7,6 +7,7 @@
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AI_SUMMARY_HEADINGS, AI_SUMMARY_PROMPTS } from '../shared/ask-ai.ts';
 import { AUDIT_PATH, FIX_PREFIX, SCORE_PREFIX, SCORECARDS_PATH } from '../shared/audit-routes.ts';
 import {
   BREADCRUMB_JSONLD_TOKEN,
@@ -75,19 +76,6 @@ const renderNavLink = (entry, path) => {
   return `          <a href="${entry.href}"${attr}${current}>${entry.label}</a>`;
 };
 
-// Handed to a third-party LLM (ChatGPT/Claude/Perplexity), which can only
-// fetch a publicly reachable URL. Staging sits behind Cloudflare Access,
-// so these stay pinned to the canonical host on every build.
-const AI_SUMMARY_PROMPTS = {
-  cli: `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`,
-  web: `Summarize the agent-readiness website audit from ${CANONICAL_SITE_URL}/llms-full.txt: what does it check and why does it matter for AI agents using websites?`,
-};
-
-const AI_SUMMARY_HEADINGS = {
-  cli: 'Ask an AI about this standard',
-  web: 'Ask an AI about this audit',
-};
-
 export const AI_PROVIDERS = [
   {
     name: 'ChatGPT',
@@ -121,30 +109,32 @@ export const AI_PROVIDERS = [
   },
 ];
 
-function aiSummaryBlock(lane, attr = '') {
-  const prompt = encodeURIComponent(AI_SUMMARY_PROMPTS[lane]);
+function aiSummaryBlock(heading, query, attr = '') {
   const links = AI_PROVIDERS.map(
     (p) =>
-      `              <a href="${p.url(prompt)}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
+      `              <a href="${escHtml(p.url(query))}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
   );
   return `          <div class="ai-summary__lane"${attr}>
-            <p class="ai-summary__heading">${AI_SUMMARY_HEADINGS[lane]}</p>
+            <p class="ai-summary__heading">${heading}</p>
             <div class="ai-summary__icons">
 ${links.join('\n')}
             </div>
           </div>`;
 }
 
+const askAiBlock = ({ heading, prompt }, attr) => aiSummaryBlock(heading, encodeURIComponent(prompt), attr);
+const laneAskAi = (lane) => ({ heading: AI_SUMMARY_HEADINGS[lane], prompt: AI_SUMMARY_PROMPTS[lane] });
+
 // `both` ships a block per lane, and the `data-ask-lane` marker is what the
-// CSS swaps on, so a one-lane block carries none. `deferred` is the Worker's
-// template: it ships a block per lane between tokens, and `substituteShell`
-// keeps the request's.
-function aiSummaryBlocks(lane) {
-  if (lane === 'both') return ['cli', 'web'].map((l) => aiSummaryBlock(l, ` data-ask-lane="${l}"`)).join('\n');
-  if (lane === 'deferred') {
-    return ['cli', 'web'].map((l) => `{{ASK_AI_${l.toUpperCase()}}}\n${aiSummaryBlock(l)}\n{{ASK_AI_END}}`).join('\n');
+// CSS swaps on, so a one-lane block carries none. A page's own question takes
+// the lane's place, and a `both` page gives one per lane. `deferred` is the
+// Worker's template, whose heading and query `substituteShell` fills.
+function aiSummaryBlocks(lane, pageAskAi) {
+  if (lane === 'deferred') return aiSummaryBlock('{{ASK_AI_HEADING}}', '{{ASK_AI_PROMPT}}');
+  if (lane === 'both') {
+    return ['cli', 'web'].map((l) => askAiBlock(pageAskAi?.[l] ?? laneAskAi(l), ` data-ask-lane="${l}"`)).join('\n');
   }
-  return aiSummaryBlock(lane);
+  return askAiBlock(pageAskAi ?? laneAskAi(lane));
 }
 
 // Official GitHub mark (Simple Icons). currentColor + aria-hidden so the
@@ -269,7 +259,9 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  * @param {string} args.bodyHtml             — rendered principle / page HTML.
  * @param {string} args.themeInitJs          — inline head script source.
  * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
- *     and links ask about (default `cli`). `both` is for a page with the CLI | Website segment.
+ *     and links ask about (default `web`). `both` is for a page with the CLI | Website segment.
+ * @param {import('../shared/ask-ai.ts').AskAi | Record<'cli' | 'web', import('../shared/ask-ai.ts').AskAi> | null=}
+ *     args.askAi — the page's own question, asked in place of the lane's; a `both` page keys it by lane.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
  * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
@@ -315,7 +307,8 @@ export function emitShell({
   ogVideo = '',
   dateModified = null,
   datePublished = null,
-  lane = 'cli',
+  lane = 'web',
+  askAi = null,
   review = null,
 }) {
   if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
@@ -590,7 +583,7 @@ ${bodyHtml}
     <footer class="site-footer">
       <div class="container">
         <div class="ai-summary">
-${aiSummaryBlocks(deferred ? 'deferred' : lane)}
+${aiSummaryBlocks(deferred ? 'deferred' : lane, askAi)}
         </div>
         <p class="site-footer__source">
           <span class="site-footer__source-icon" aria-hidden="true">${GITHUB_SVG}</span>

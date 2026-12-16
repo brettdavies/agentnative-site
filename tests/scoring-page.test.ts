@@ -333,13 +333,13 @@ describe('GET /scoring states a title that names the brand', () => {
   });
 });
 
-describe('GET /scoring takes its ask-an-AI heading and prompt from the target lane', () => {
-  test.each<[string, string, 'cli' | 'web']>([
-    ['a website target', '/scoring?target=example.com', 'web'],
-    ['a CLI target', '/scoring?target=ripgrep', 'cli'],
-    ['no target, so no lane', '/scoring', 'cli'],
-  ])('%s', async (_label, path, lane) => {
+describe('GET /scoring asks an assistant about the website audit for every target', () => {
+  test.each([
+    ['a website target', '/scoring?target=example.com'],
+    ['a CLI target', '/scoring?target=ripgrep'],
+    ['no target', '/scoring'],
+  ])('%s', async (_label, path) => {
     const { html } = await page(path, env(SITEKEY, emitShellTemplate()));
-    expect(await askAiFooter(html)).toEqual(laneFooter(lane));
+    expect(await askAiFooter(html)).toEqual(laneFooter('web'));
   });
 });

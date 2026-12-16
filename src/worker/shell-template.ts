@@ -9,10 +9,10 @@
 // JSON-LD and the `article:modified_time` tag, and its Review node, removed
 // with its comma on a page that carries none. A page that names no twin
 // gets `<canonical>.md`; a result page passes its `/md` and `/json`
-// representations. The footer's ask-an-AI heading and links come as one block per lane,
-// each between `{{ASK_AI_CLI}}` or `{{ASK_AI_WEB}}` and `{{ASK_AI_END}}`.
+// representations. The footer's ask-an-AI block takes its heading from
+// {{ASK_AI_HEADING}} and each link's query from {{ASK_AI_PROMPT}}.
 
-import type { Lane } from '../shared/audit-routes';
+import { AI_SUMMARY_HEADINGS, AI_SUMMARY_PROMPTS, type AskAi, scorecardAskAi } from '../shared/ask-ai';
 import { BREADCRUMB_JSONLD_TOKEN, breadcrumbJsonLd, breadcrumbTrail, renderBreadcrumbNav } from '../shared/breadcrumb';
 import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
@@ -25,7 +25,7 @@ import { CANONICAL_SITE_URL } from '../shared/site-url';
 const BREADCRUMB_JSONLD_SLOT = `,"${BREADCRUMB_JSONLD_TOKEN}"`;
 const REVIEW_JSONLD_SLOT = `,"${REVIEW_JSONLD_TOKEN}"`;
 const DATE_MODIFIED_JSONLD_SLOT = `,"dateModified":"${DATE_MODIFIED_TOKEN}"`;
-const ASK_AI_BLOCK = /\{\{ASK_AI_(CLI|WEB)\}\}([\s\S]*?)\{\{ASK_AI_END\}\}/g;
+const WEB_AUDIT_ASK_AI: AskAi = { heading: AI_SUMMARY_HEADINGS.web, prompt: AI_SUMMARY_PROMPTS.web };
 const SHELL_TOKEN = new RegExp(
   `${[BREADCRUMB_JSONLD_SLOT, REVIEW_JSONLD_SLOT, DATE_MODIFIED_JSONLD_SLOT].map((slot) => slot.replace(/[{}]/g, '\\$&')).join('|')}|\\{\\{[A-Z_]+\\}\\}`,
   'g',
@@ -84,8 +84,11 @@ export type ShellFields = {
   ogVideoHtml?: string;
   /** The page's `YYYY-MM-DD` content date; a page without one states none. */
   dateModified?: string | null;
-  /** The lane the footer's ask-an-AI heading and links ask about; a page that knows none asks about the CLI standard. */
-  lane?: Lane | null;
+  /**
+   * The target of the stored scorecard this page renders, which the footer's
+   * ask-an-AI links ask about. A page without one asks about the website audit.
+   */
+  scorecardTarget?: string;
   /** The page's Review node (`scorecardReviewJsonLd`); a page without one states none. */
   review?: ReviewNode | null;
 };
@@ -99,6 +102,7 @@ export function substituteShell(template: string, fields: ShellFields): string {
   const trail = breadcrumbTrail(fields.canonicalPath, fields.breadcrumb);
   const crumbNode = breadcrumbJsonLd(trail, CANONICAL_SITE_URL);
   const day = isDay(fields.dateModified) ? fields.dateModified : null;
+  const askAi = fields.scorecardTarget ? scorecardAskAi(fields.scorecardTarget) : WEB_AUDIT_ASK_AI;
   const values: Readonly<Record<string, string>> = {
     '{{BREADCRUMB_NAV}}': renderBreadcrumbNav(trail),
     // Removing the quoted token and its comma together leaves the graph
@@ -117,12 +121,12 @@ export function substituteShell(template: string, fields: ShellFields): string {
     '{{OG_IMAGE_ALT}}': escHtml(fields.ogImageAlt ?? SITE_OG_IMAGE_ALT),
     '{{OG_VIDEO}}': fields.ogVideoHtml ?? '',
     '{{BODY}}': fields.body,
+    '{{ASK_AI_HEADING}}': escHtml(askAi.heading),
+    // The query of an `href`, carrying the target: percent-encoded, then escaped.
+    '{{ASK_AI_PROMPT}}': escHtml(encodeURIComponent(askAi.prompt)),
   };
-  // Cut from the bare template, so no request text is ever read as a block token.
-  const blockLane = (fields.lane ?? 'cli').toUpperCase();
-  const oneLane = template.replace(ASK_AI_BLOCK, (_, name: string, block: string) => (name === blockLane ? block : ''));
   // One pass with a function replacement, because these values carry request
   // text: a string replacement expands `$&` and its siblings, and a later pass
   // would fill any token a value spells out.
-  return oneLane.replace(SHELL_TOKEN, (token) => values[token] ?? token);
+  return template.replace(SHELL_TOKEN, (token) => values[token] ?? token);
 }
