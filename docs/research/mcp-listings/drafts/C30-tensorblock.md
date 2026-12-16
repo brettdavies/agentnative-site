@@ -71,7 +71,7 @@ Issue form answers, field by field:
 - What can an agent do with this server?
 
   ```text
-  Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+  Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
   ```
 
 - Install or connection instructions:
@@ -113,7 +113,7 @@ Issue form answers, field by field:
 PR alternative, if the prime prefers it: one bullet appended to `docs/developer-productivity--utilities.md` in the README's format, plus no sidecar (the README says the category page "is enough for the PR"):
 
 ```markdown
-- [Agent Native (anc.dev)](https://anc.dev/mcp-skill): Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. Install: `claude mcp add --transport http anc https://anc.dev/mcp`.
+- [Agent Native (anc.dev)](https://anc.dev/mcp-skill): Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. Install: `claude mcp add --transport http anc https://anc.dev/mcp`.
 ```
 
 ## PR or issue title

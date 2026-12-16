@@ -58,15 +58,15 @@ Observed review window: 16 days from open to the listed close on all three.
 **Terms:** https://anc.dev/terms
 **Support:** support@anc.dev
 **Category:** Developer Tools
-**Tags:** agent-native, cli, website-audit, scorecards, developer-tools
+**Tags:** agent-native, website-audit, cli, scorecards, developer-tools
 
 **Description:**
-Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 **Tools:**
-- CLI registry: `list_tools`, `get_tool`, `search_tools`
-- CLI scorecards: `get_scorecard`, `score_cli`
 - Websites: `get_website_audit`, `audit_website`, `list_website_audits`, `get_web_remediation`
+- CLI scorecards: `get_scorecard`, `score_cli`
+- CLI registry: `list_tools`, `get_tool`, `search_tools`
 - Principles: `list_principles`, `get_principle`
 - Spec: `list_spec_sections`, `get_spec_section`
 
@@ -84,7 +84,7 @@ Scores CLI tools and websites against the agent-native standard and serves its p
 - VS Code: run `Chat: Open Customizations`, select MCP Servers, then Add Server. Choose HTTP, enter `https://anc.dev/mcp`, and give it the ID `anc`.
 
 **Example prompt:**
-- what is ripgrep's agent-native score?
+- how agent-ready is anc.dev?
 
 **Logo:** https://anc.dev/logo-512.png
 ````
@@ -106,7 +106,7 @@ None defined. The issue route runs no repo script.
 ## Strings from PR #699
 
 - The four Install lines (Claude Code, Codex, Cursor, VS Code), copied from the "Connect a client" section of `content/mcp-skill.md`: from PR #699 at 4b37886; re-check at landing.
-- The example prompt "what is ripgrep's agent-native score?" (`content/mcp-skill.md` line 29): from PR #699 at 4b37886; re-check at landing.
+- The example prompt "how agent-ready is anc.dev?": copy.md's "Example prompts", which re-runs it against production at U9.
 - The thirteen tool names in Tools: they match copy.md's d2000 text and the served surface at PR #699 at 4b37886 (no `set_website_public_listing`); re-check at landing.
 
 ## Blocks
@@ -115,6 +115,6 @@ None defined. The issue route runs no repo script.
 - U10: the title and the body name `dev.anc/anc`, so the registry entry must read active and latest first.
 - U5: the Logo line links `https://anc.dev/logo-512.png`, which answers only after release 1.
 - U6: the Terms line links `https://anc.dev/terms`, which answers only after release 1.
-- PR #699 (U2, U3) merged and released: the Install lines, the example prompt and the thirteen-tool list come from it.
+- PR #699 (U2, U3) merged and released: the Install lines and the thirteen-tool list come from it.
 - Decision 5: `repo_url_keyed` is false for C27; the Repository line names the repo as it is on the day of submission (KTD13), and a rename edit goes through a reply on the issue or mcp.so's own edit route (U19).
 - Paid option (not used): $69 one-time listing, already in A.3; needs the operator's approval of that one item.

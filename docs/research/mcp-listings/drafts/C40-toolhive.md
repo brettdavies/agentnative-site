@@ -78,7 +78,7 @@ Issue body (the template, filled from copy.md):
 
 **Server Name:** Agent Native (anc.dev)
 **Repository URL:** https://github.com/brettdavies/agentnative-site
-**Brief Description:** Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. Remote streamable HTTP endpoint: https://anc.dev/mcp. MCP Registry name: dev.anc/anc. Server code: `src/worker/mcp` in the repository. Documentation: https://anc.dev/mcp-skill.
+**Brief Description:** Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. Remote streamable HTTP endpoint: https://anc.dev/mcp. MCP Registry name: dev.anc/anc. Server code: `src/worker/mcp` in the repository. Documentation: https://anc.dev/mcp-skill.
 
 ## Basic Requirements
 
@@ -143,7 +143,7 @@ Nothing to run for the issue itself.
 
 ## Strings from PR #699
 
-- Tool names for the second-step `_meta.tools` list: `list_tools`, `get_tool`, `search_tools`, `list_principles`, `get_principle`, `list_spec_sections`, `get_spec_section`, `get_scorecard`, `score_cli`, `get_website_audit`, `audit_website`, `list_website_audits`, `get_web_remediation` (from PR #699 at 4b37886; re-check at landing).
+- Tool names for the second-step `_meta.tools` list: `get_website_audit`, `audit_website`, `list_website_audits`, `get_web_remediation`, `get_scorecard`, `score_cli`, `list_tools`, `get_tool`, `search_tools`, `list_principles`, `get_principle`, `list_spec_sections`, `get_spec_section` (from PR #699 at 4b37886; re-check at landing).
 - The served title `Agent Native (anc.dev)` reaches `serverInfo.title` only after U4; at 4b37886 `MCP_SERVER_TITLE` is still `anc.dev agent-native standard` (from PR #699 at 4b37886; re-check at landing).
 
 ## Blocks

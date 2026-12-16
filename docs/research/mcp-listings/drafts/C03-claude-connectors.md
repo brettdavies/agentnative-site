@@ -75,8 +75,8 @@ The public page names the seven topics, not their wording. agentnative-site-prim
 Answers for the gaps, each a fact about the server rather than copy. Brett chose the slug and confirmed the rest as proposed (Brett, 2026-12-16):
 
 - Slug: `agentnative`, "for discoverability" (Brett, 2026-12-16). It is permanent once published.
-- Primary use cases: read a CLI tool's stored agent-native scorecard; run a fresh CLI audit when none is stored; read or run a website audit; read the eight principles and the spec text; browse the CLI registry and the website leaderboard. These restate copy.md `d2000`'s five surfaces.
-- Reads, writes or both: both. `score_cli` and `audit_website` store a public scorecard (their `readOnlyHint` is false); every other tool reads.
+- Primary use cases: read or run a website audit and get the fix for a failing check; read a CLI tool's stored agent-native scorecard, or run a fresh CLI audit when none is stored; read the eight principles and the spec text; browse the website leaderboard and the CLI registry. These restate copy.md `d2000`'s five surfaces.
+- Reads, writes or both: both. `audit_website` and `score_cli` store a public scorecard (their `readOnlyHint` is false); every other tool reads.
 - Data handling: the API is anc.dev's own; no personal health data; no sponsored content.
 
 ## Contradictions with the plan's A.1 row and the catalog

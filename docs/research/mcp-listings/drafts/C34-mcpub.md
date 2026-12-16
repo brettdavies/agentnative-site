@@ -44,7 +44,7 @@ Stop if it returns a record.
     "name": "submit",
     "arguments": {
       "url": "https://anc.dev/mcp",
-      "description": "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key."
+      "description": "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key."
     }
   }
 }

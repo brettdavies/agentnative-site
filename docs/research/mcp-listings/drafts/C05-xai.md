@@ -28,10 +28,10 @@ URL: `https://grok.com/marketplace/submit-a-plugin` (server-rendered; read with 
 | | I've tested it locally and in the app, and it works as expected. | checkbox | | not marked | ticked only after the test below has been run |
 | | By submitting, you agree to the Publisher Terms. | link | | | read back to Brett |
 
-How to test it (443 characters):
+How to test it (417 characters):
 
 ```text
-Add https://anc.dev/mcp to any MCP client over streamable HTTP; auth: none, no account or API key. Claude Code: claude mcp add --transport http anc https://anc.dev/mcp. Then ask "what is ripgrep's agent-native score?", which calls get_scorecard and spends no audit quota. Only score_cli and audit_website start fresh audits; every other tool reads stored data. Inputs that spend nothing, per tool: https://anc.dev/mcp-skill
+Add https://anc.dev/mcp to any MCP client over streamable HTTP; auth: none, no account or API key. Claude Code: claude mcp add --transport http anc https://anc.dev/mcp. Then ask "how agent-ready is anc.dev?", which calls get_website_audit and spends no audit quota. Only audit_website and score_cli start fresh audits; every other tool reads stored data. Inputs that spend nothing, per tool: https://anc.dev/mcp-skill
 ```
 
 ## Attestations to read back to Brett
@@ -63,7 +63,8 @@ Source: `https://grok.com/marketplace/submit-a-plugin`, read 2026-12-15. No succ
 
 ## Strings from PR #699
 
-- The Claude Code line, the prompt "what is ripgrep's agent-native score?" and "Only score_cli and audit_website start fresh audits": from `content/mcp-skill.md` "Connect a client" and "Calling every tool without spending a metered unit" (from PR #699 at 4b37886; re-check at landing).
+- The Claude Code line and "Only audit_website and score_cli start fresh audits": from `content/mcp-skill.md` "Connect a client" and "Calling every tool without spending a metered unit" (from PR #699 at 4b37886; re-check at landing).
+- The prompt "how agent-ready is anc.dev?": copy.md's "Example prompts", which re-runs it against production at U9.
 
 ## Blocks
 

@@ -69,7 +69,7 @@ Recent entries matched:
   "type": "mcp-server",
   "name": "Agent Native (anc.dev)",
   "packageName": "@toolsdk-remote/anc-dev",
-  "description": "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
+  "description": "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
   "url": "https://github.com/brettdavies/agentnative-site",
   "readme": "https://anc.dev/mcp-skill",
   "runtime": "node",

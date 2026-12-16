@@ -30,7 +30,7 @@ Stop if `already_listed` is true or `pending_submission` is not null.
 ```json
 {
   "server_name": "Agent Native (anc.dev)",
-  "description": "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
+  "description": "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
   "endpoint_url": "https://anc.dev/mcp",
   "homepage_url": "https://anc.dev/mcp-skill",
   "github_url": "https://github.com/brettdavies/agentnative-site",

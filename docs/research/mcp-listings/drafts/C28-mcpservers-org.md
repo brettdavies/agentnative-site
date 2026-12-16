@@ -16,7 +16,7 @@ URL: `https://mcpservers.org/submit` (server-rendered; read with a plain GET, 20
 | --- | --- | --- | --- | --- |
 | Server Name | text (`name`) | none shown | yes | `Agent Native (anc.dev)` |
 | Category | select (`category`): Development, Productivity, Database, Search, Web Scraping, File System, Version Control, Communication, Cloud Service, Cloud Storage, Marketing, Finance, Design, Memory, Other | one | yes | `Development` (copy.md) |
-| Short Description | text (`description`) | 200 (`maxLength="200"` in the markup) | yes | copy.md `d200`: `Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.` |
+| Short Description | text (`description`) | 200 (`maxLength="200"` in the markup) | yes | copy.md `d200`: `Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.` |
 | Repository, Website or Documentation | url (`url`) | 512 | yes | `https://anc.dev/mcp-skill` |
 | Official MCP Registry Name (optional) | text (`registryName`) | 200 | no | `dev.anc/anc` (after U10) |
 | This server supports remote connections | checkbox | | no | checked |

@@ -64,7 +64,7 @@ Diff hunk against `README.md` (context lines abbreviated; the hunk is placed aft
  
 +#### [Agent Native (anc.dev)](https://anc.dev/mcp-skill)
 +
-+- **Offers:** Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
++- **Offers:** Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 +- **Access:** Connect to `https://anc.dev/mcp` (streamable HTTP); auth: none. The server needs no account or API key. Docs: https://anc.dev/mcp-skill
 +
  ### Knowledge & Memory
@@ -83,7 +83,7 @@ Add Agent Native (anc.dev) to Developer Tools
 ## PR body
 
 ```markdown
-Adds Agent Native (anc.dev), a hosted MCP server at `https://anc.dev/mcp` (streamable HTTP). It scores CLI tools and websites against the agent-native standard and serves the standard's principles, spec text and leaderboards.
+Adds Agent Native (anc.dev), a hosted MCP server at `https://anc.dev/mcp` (streamable HTTP). It scores websites and CLI tools against the agent-native standard and serves the standard's principles, spec text and leaderboards.
 
 Why it fits the list:
 

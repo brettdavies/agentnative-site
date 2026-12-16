@@ -56,7 +56,7 @@ Diff hunk for `extensions/model-context-protocol-registry/src/registries/builtin
 +    name: "anc",
 +    title: "Agent Native (anc.dev)",
 +    description:
-+      "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
++      "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
 +    icon: "https://anc.dev/logo-512.png",
 +    homepage: "https://anc.dev/mcp-skill",
 +    configuration: {
@@ -71,7 +71,7 @@ Diff hunk for `extensions/model-context-protocol-registry/src/registries/builtin
 Diff hunk for `extensions/model-context-protocol-registry/README.md` (first row under the "Official MCP Servers" table's separator line):
 
 ```diff
-+| [Agent Native (anc.dev)](https://anc.dev/mcp-skill) | Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. |
++| [Agent Native (anc.dev)](https://anc.dev/mcp-skill) | Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key. |
 ```
 
 Diff hunk for `extensions/model-context-protocol-registry/CHANGELOG.md` (directly under `# Model Context Protocol Registry Changelog` and its blank line):
@@ -81,7 +81,7 @@ Diff hunk for `extensions/model-context-protocol-registry/CHANGELOG.md` (directl
  
 +## [Add Agent Native (anc.dev) MCP Server] - {PR_MERGE_DATE}
 +
-+- Add Agent Native (anc.dev) to the official registry. Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
++- Add Agent Native (anc.dev) to the official registry. Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 +
 ```
 
@@ -100,7 +100,7 @@ Description class: d200 (copy.md does not map C07; no field limit is stated, so 
 
 Adds Agent Native (anc.dev) to `OFFICIAL_ENTRIES` of the Model Context Protocol Registry extension, submitted by the server's maintainer. Data only: one entry in `entries.ts` (at the top of `OFFICIAL_ENTRIES`), its row in the README official table, and a CHANGELOG section with the `{PR_MERGE_DATE}` placeholder. No extension code or assets changed.
 
-Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 - Endpoint: `https://anc.dev/mcp` (streamable HTTP), set as `remoteUrl`, with the `mcp-remote` fallback in `configuration` like the other hosted entries.
 - Auth: none. The server needs no account or API key.

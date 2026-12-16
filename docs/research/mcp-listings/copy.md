@@ -43,6 +43,7 @@ submission time (KTD3).
 | SEP-2127 server card | `https://anc.dev/mcp/server-card` |
 | SEP-1649 server card | `https://anc.dev/.well-known/mcp/server-card.json` |
 | Registry entry | `https://registry.modelcontextprotocol.io/v0.1/servers/dev.anc%2Fanc/versions/latest` |
+| Website leaderboard | `https://anc.dev/scorecards?lane=web` |
 | CLI leaderboard | `https://anc.dev/scorecards` |
 | Glama connector page (once C21 lists it) | `https://glama.ai/mcp/connectors/dev.anc/anc` |
 | Glama score badge (C26) | `https://glama.ai/mcp/connectors/dev.anc/anc/badges/score.svg` |
@@ -71,55 +72,55 @@ Pick the class a field's limit allows; never cut a longer string to fit. Every c
 ### d30
 
 ```text
-Score CLIs and websites
+Score websites and CLIs
 ```
 
 ### d100
 
 ```text
-Score CLIs and websites against the agent-native standard, read its principles, search leaderboards
+Score websites and CLIs against the agent-native standard, read its principles, search leaderboards
 ```
 
 ### d100s
 
 ```text
-Score CLIs and websites against the agent-native standard, read its principles, search leaderboards.
+Score websites and CLIs against the agent-native standard, read its principles, search leaderboards.
 ```
 
 ### d120
 
 ```text
-Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
+Scores websites and CLIs against the agent-native standard; auth: none, no account or API key.
 ```
 
 ### d200
 
 ```text
-Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 ```
 
 ### d220
 
 ```text
-Reads and runs agent-native scorecards for CLI tools and websites, and serves the standard's principles, spec sections and leaderboards over streamable HTTP. auth: none; no account or API key.
+Reads and runs agent-native scorecards for websites and CLI tools, and serves the standard's principles, spec sections and leaderboards over streamable HTTP. auth: none; no account or API key.
 ```
 
 ### d2000
 
 ```text
-Agent Native (anc.dev) serves the agent-native standard for command-line tools, and the scorecards built on it, over a public MCP endpoint at https://anc.dev/mcp (streamable HTTP). auth: none; the server needs no account or API key.
+Agent Native (anc.dev) scores websites and command-line tools against the agent-native standard, and serves the standard and its scorecards over a public MCP endpoint at https://anc.dev/mcp (streamable HTTP). auth: none; the server needs no account or API key.
 
 Thirteen tools cover five surfaces:
 
-- CLI registry: list_tools, get_tool and search_tools read anc.dev's curated registry of command-line tools; search_tools filters it by fields such as score range and audit profile.
-- CLI scorecards: get_scorecard reads a stored scorecard by registry slug, binary name, install command or repository URL. score_cli runs a fresh audit only when no stored scorecard exists.
 - Websites: get_website_audit reads a stored website audit, audit_website runs a fresh one, list_website_audits reads the website leaderboard, and get_web_remediation returns the fix for one failing check.
+- CLI scorecards: get_scorecard reads a stored scorecard by registry slug, binary name, install command or repository URL. score_cli runs a fresh audit only when no stored scorecard exists.
+- CLI registry: list_tools, get_tool and search_tools read anc.dev's curated registry of command-line tools; search_tools filters it by fields such as score range and audit profile.
 - Principles: list_principles and get_principle return the eight principles and their requirements.
 - Spec: list_spec_sections and get_spec_section return the standard's text by section.
 
 Five resources (anc://registry, anc://tool/{slug}, anc://principle/{n}, anc://spec/{section}, anc://scorecard/{binary}) return the same records by URI.
 
-A read of stored data spends no audit quota. A miss answers found: false, with next_tool naming the tool that runs the audit. score_cli and audit_website are the two metered tools: score_cli runs at most 5 fresh audits per hour per IP address, and audit_website at most 30 per hour per IP address. A website audit fetches the site's public URLs and the hosts the site declares, and stores the result as a public scorecard; an audit never changes whether a site appears on the leaderboard. Each result links its scorecard page on anc.dev and the Markdown and JSON forms of the same record.
+A read of stored data spends no audit quota. A miss answers found: false, with next_tool naming the tool that runs the audit. audit_website and score_cli are the two metered tools: audit_website runs at most 30 fresh audits per hour per IP address, and score_cli at most 5. A website audit fetches the site's public URLs and the hosts the site declares, and stores the result as a public scorecard; an audit never changes whether a site appears on the leaderboard. Each result links its scorecard page on anc.dev and the Markdown and JSON forms of the same record.
 
 Documentation: https://anc.dev/mcp-skill. Support: support@anc.dev.
 ```
@@ -133,20 +134,20 @@ Connection: streamable HTTP on MCP spec revision 2026-07-28. Clients that open w
 
 Thirteen tools cover five surfaces.
 
-CLI registry
-- list_tools returns every entry in anc.dev's curated registry of command-line tools, with its score and scorecard URL.
-- get_tool returns one registry entry by slug.
-- search_tools filters the registry by fields such as score range and audit profile; it does not search by name.
-
-CLI scorecards
-- get_scorecard reads a stored scorecard by registry slug, binary name, install command or repository URL. A hit returns the scorecard with a tier field: registry for a curated result, cache for an earlier audit. A miss answers found: false with next_tool: score_cli. A target already under audit answers in_progress: true.
-- score_cli takes the same inputs. On a registry or cache hit it answers audited: false with next_tool: get_scorecard and runs nothing. On a miss it runs a fresh, metered audit and returns the new scorecard.
-
 Websites
 - get_website_audit reads a stored website audit by URL. A miss answers found: false with next_tool: audit_website.
 - audit_website runs a fresh, metered audit of a website and returns one result. The audit fetches the site's public URLs and, unless follow_declarations is false, the hosts the site declares, such as its MCP server. It stores the result as a public scorecard; an audit never changes whether a site appears on the leaderboard.
 - list_website_audits returns the website leaderboard, curated by default.
 - get_web_remediation returns the fix for one failing website check.
+
+CLI scorecards
+- get_scorecard reads a stored scorecard by registry slug, binary name, install command or repository URL. A hit returns the scorecard with a tier field: registry for a curated result, cache for an earlier audit. A miss answers found: false with next_tool: score_cli. A target already under audit answers in_progress: true.
+- score_cli takes the same inputs. On a registry or cache hit it answers audited: false with next_tool: get_scorecard and runs nothing. On a miss it runs a fresh, metered audit and returns the new scorecard.
+
+CLI registry
+- list_tools returns every entry in anc.dev's curated registry of command-line tools, with its score and scorecard URL.
+- get_tool returns one registry entry by slug.
+- search_tools filters the registry by fields such as score range and audit profile; it does not search by name.
 
 Principles
 - list_principles returns the eight principles.
@@ -158,9 +159,9 @@ Spec
 
 Five resources return the same records by URI: anc://registry, anc://tool/{slug}, anc://principle/{n}, anc://spec/{section} and anc://scorecard/{binary}.
 
-Cost and limits. Every request counts against a per-IP request limit. A read of stored data spends no audit quota. score_cli runs at most 5 fresh audits per hour per IP address, and audit_website at most 30 per hour per IP address. A website audit also draws on a per-domain budget for each host the site declares, so a declared host receives a bounded number of audit requests per hour.
+Cost and limits. Every request counts against a per-IP request limit. A read of stored data spends no audit quota. audit_website runs at most 30 fresh audits per hour per IP address, and score_cli at most 5. A website audit also draws on a per-domain budget for each host the site declares, so a declared host receives a bounded number of audit requests per hour.
 
-Failure shapes. A cache miss is data, not an error: isError is false and next_tool names the tool to call. A tool-level failure returns isError: true with a message naming the cause. A rate-limit breach returns JSON-RPC error -32099. When fresh audits are switched off, score_cli and audit_website answer audited: false and the read tools keep answering.
+Failure shapes. A cache miss is data, not an error: isError is false and next_tool names the tool to call. A tool-level failure returns isError: true with a message naming the cause. A rate-limit breach returns JSON-RPC error -32099. When fresh audits are switched off, audit_website and score_cli answer audited: false and the read tools keep answering.
 
 What is stored. A tool call that audits stores the target it names and the resulting public scorecard. The request log carries no IP address.
 
@@ -174,7 +175,7 @@ Support: support@anc.dev
 
 ## Categories and tags
 
-Tags, in this order wherever a channel takes tags (C29 takes at most five): `agent-native`, `cli`, `website-audit`,
+Tags, in this order wherever a channel takes tags (C29 takes at most five): `agent-native`, `website-audit`, `cli`,
 `scorecards`, `developer-tools`.
 
 Category rule: where a channel offers a fixed list, re-read it at submission (KTD6 step 1) and take the first entry that
@@ -234,24 +235,24 @@ here spends no metered unit, and the cached read leads. Two substitutions from U
 example.com" becomes `anc.dev`, a stored target, because an unstored host starts a fresh audit; and "re-audit ripgrep
 fresh" is dropped as a negative, because one of its three runs called `score_cli` first. "list my site on the
 leaderboard" takes its place. These also become OpenAI's `review.test_cases` (U17). Brett confirmed both substitutions
-(Brett, 2026-12-16).
+(Brett, 2026-12-16). The llms-txt prompt is not from that run and has no routing run yet.
 
-Positives, with the first tool each prompt called:
+Positives, with each prompt's first tool:
 
 | Prompt | First tool | Expected behavior |
 | --- | --- | --- |
+| How agent-ready is anc.dev? | `get_website_audit` `{ "url": "anc.dev" }` | Answers from the stored web scorecard; no fresh audit. |
+| What are the top-scoring websites? | `list_website_audits` | Returns the curated web board. |
+| How do I fix a failing llms-txt check? | `get_web_remediation` `{ "check_id": "llms-txt" }` | Returns the llms-txt check's fix from the catalog; no audit. |
 | What is ripgrep's agent-native score? | `get_scorecard` `{ "slug": "ripgrep" }` | Answers from the stored scorecard; no fresh audit. |
 | Which CLIs score above 80? | `search_tools` with `score_min` 80 or above | Lists registry CLIs at or above the score. |
-| What does principle 3 require? | `get_principle` `{ "n": 3 }` | Returns the principle's requirements at each RFC 2119 level. |
-| What are the top-scoring websites? | `list_website_audits` | Returns the curated web board. |
-| How agent-ready is anc.dev? | `get_website_audit` `{ "url": "anc.dev" }` | Answers from the stored web scorecard; no fresh audit. |
 
 Negatives, which call no metered tool:
 
 | Prompt | Expected behavior |
 | --- | --- |
 | List the tools this server has. | Calls no tool; the client lists the 13 tools from `tools/list`. |
-| Lint my Python. | Calls no tool; the server scores CLIs and websites, it does not lint code. |
+| Lint my Python. | Calls no tool; the server scores websites and CLIs, it does not lint code. |
 | List my site on the leaderboard. | Calls no tool and calls no write; answers with the audit page's handoff URL. |
 
 The routing run recorded "how agent-ready is example.com", not `anc.dev`. Re-run the `anc.dev` prompt once against
@@ -264,25 +265,25 @@ field takes the long form; a field under 500 characters takes the short form.
 
 Short form (under 500 characters):
 
-> No sign-in: connect to https://anc.dev/mcp over streamable HTTP. Try "what is ripgrep's agent-native score?", which
-> calls get_scorecard and reads a stored scorecard. Only score_cli and audit_website can start a fresh audit; both are
+> No sign-in: connect to https://anc.dev/mcp over streamable HTTP. Try "how agent-ready is anc.dev?", which calls
+> get_website_audit and reads a stored web scorecard. Only audit_website and score_cli can start a fresh audit; both are
 > rate-limited per IP. https://anc.dev/mcp-skill lists an input for every tool that spends nothing. Contact:
 > support@anc.dev.
 
 Long form:
 
 > The server needs no account, API key, or OAuth step. Connect to `https://anc.dev/mcp` (streamable HTTP, `auth:
-> none`). It has 13 tools over five surfaces: the CLI registry, the eight principles, the spec text, CLI scorecards and
-> website audits.
+> none`). It has 13 tools over five surfaces: website audits, CLI scorecards, the CLI registry, the eight principles and
+> the spec text.
 >
-> Start with "what is ripgrep's agent-native score?". The client calls `get_scorecard`, which reads a stored scorecard
+> Start with "how agent-ready is anc.dev?". The client calls `get_website_audit`, which reads a stored web scorecard
 > and spends nothing.
 >
-> Only `score_cli` and `audit_website` can start a fresh audit, and a fresh audit writes a public scorecard. Each has a
-> per-IP limit: `score_cli` 5 fresh audits per hour; `audit_website` a per-minute burst and 30 per hour. To call every
+> Only `audit_website` and `score_cli` can start a fresh audit, and a fresh audit writes a public scorecard. Each has a
+> per-IP limit: `audit_website` a per-minute burst and 30 per hour; `score_cli` 5 fresh audits per hour. To call every
 > tool without starting an audit, use the inputs in "Calling every tool without spending a metered unit" at
-> `https://anc.dev/mcp-skill`. For example, `score_cli` with `{ "slug": "ripgrep" }` answers from the stored scorecard,
-> and `audit_website` with `{ "url": "localhost" }` is refused before any limit.
+> `https://anc.dev/mcp-skill`. For example, `audit_website` with `{ "url": "localhost" }` is refused before any limit,
+> and `score_cli` with `{ "slug": "ripgrep" }` answers from the stored scorecard.
 >
 > The server stores no account data and asks for none. Privacy: `https://anc.dev/privacy`. Terms:
 > `https://anc.dev/terms`. Support: `support@anc.dev`.
