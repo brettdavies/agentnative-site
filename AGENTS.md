@@ -413,7 +413,7 @@ exercising `score_cli`.
 
 **`CLIENT_IP_HMAC_SECRET` is a secret too, and rate-limited requests refuse without it.** `bun run dev` binds the rate
 limiters, so `POST /mcp` answers `500` and each fresh audit answers `service_misconfigured` until `.dev.vars.staging`
-holds `CLIENT_IP_HMAC_SECRET="<any string>"`.
+holds `CLIENT_IP_HMAC_SECRET="<any string>"`. Restart `bun run dev` after adding it.
 
 **Local CLI audits need `CAP_SYS_ADMIN`.** `anc --version` and the audit run under `unshare --net`, which Docker's
 default capabilities refuse, so an audit through `bun run dev` fails closed with `anc_version_unreadable` naming the

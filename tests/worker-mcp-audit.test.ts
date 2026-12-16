@@ -19,6 +19,7 @@ import type { McpEnv } from '../src/worker/mcp/server';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { _resetHintsIndexCache } from '../src/worker/score/orchestrate';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
+import { CTA } from '../src/worker/score/response-shape';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { fakeJobNamespace } from './helpers/audit-job-state';
 import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
@@ -689,7 +690,7 @@ describe('score_cli: CLIENT_IP_HMAC_SECRET unset', () => {
     );
     expect(result.result?.isError).toBe(true);
     const text = result.result?.content?.[0]?.text ?? '';
-    expect(JSON.parse(text).error.code).toBe('service_misconfigured');
+    expect(JSON.parse(text).error).toMatchObject({ code: 'service_misconfigured', cta: CTA.installAnc });
     expect(text).not.toContain('CLIENT_IP_HMAC_SECRET');
     expect({ burst: audit.calls, kvPuts: kv.putCalls, runs: doSpy.calls.length }).toEqual({
       burst: 0,

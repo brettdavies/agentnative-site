@@ -348,7 +348,7 @@ bun x wrangler secret list --env staging
 # Re-set whichever is missing. The handler fails closed without all three.
 bun x wrangler secret put TURNSTILE_SECRET --env staging
 bun x wrangler secret put SESSION_HMAC_SECRET --env staging
-bun x wrangler secret put CLIENT_IP_HMAC_SECRET --env staging
+openssl rand -hex 32 | bun x wrangler secret put CLIENT_IP_HMAC_SECRET --env staging
 ```
 
 All three secrets are required for `/api/score` to verify tokens, mint sessions, and key its limits. Rotating

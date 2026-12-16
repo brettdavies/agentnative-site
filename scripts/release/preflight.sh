@@ -1036,18 +1036,19 @@ check_client_ip_secret() {
   local whoami_out
   if ! whoami_out=$(cd "$REPO_ROOT" && wrangler whoami 2>/dev/null) \
     || ! grep -q 'You are logged in' <<<"$whoami_out"; then
-    gate_skip "$gate" "wrangler is not logged in"
+    gate_skip "$gate" "wrangler is not logged in; run bunx wrangler login or set CLOUDFLARE_API_TOKEN"
     return
   fi
   local worker secrets
   for worker in agentnative-site agentnative-site-staging; do
     if ! secrets=$(cd "$REPO_ROOT" && wrangler secret list --name "$worker" --format json 2>/dev/null); then
-      gate_fail "$gate" "wrangler could not list the secrets of $worker" "bunx wrangler whoami"
+      gate_fail "$gate" "wrangler could not list the secrets of $worker" \
+        "bunx wrangler secret list --name $worker --env="
     elif jq -e 'any(.[]; .name == "CLIENT_IP_HMAC_SECRET")' <<<"$secrets" >/dev/null; then
       gate_pass "$worker holds CLIENT_IP_HMAC_SECRET"
     else
       gate_fail "$worker lacks CLIENT_IP_HMAC_SECRET" "it refuses /mcp and every fresh audit until the secret is set" \
-        "bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name $worker --env="
+        "openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name $worker --env="
     fi
   done
 }
