@@ -1196,7 +1196,7 @@ The card design landed on 2026-04-30 via a `/design-shotgun` â†’ `/impeccable` â
 - URL: every page's `og:image` and `twitter:image` name `/og-image-<hash>.png`, where the hash comes from the card's
   bytes. `src/build/00b-og-image-gen.mjs` records that name in `src/shared/og-image.gen.ts`; after a redraw, the first
   `bun run build` rewrites the module and stops, so run it again and commit both. `/og-image.png` serves the current
-  card on the short cache. A retired hash is a 404.
+  card on the short cache. A hash the deployed build does not carry is a 404.
 - `og:image:alt` + `twitter:image:alt` for the site-wide card are `SITE_OG_IMAGE_ALT` in `src/shared/og-card.ts`.
   Scorecard pages override both with a sentence that names the brand and the same rounded percent the page shows.
 

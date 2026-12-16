@@ -8,6 +8,7 @@ import { emitShell, emitShellTemplate } from '../src/build/shell.mjs';
 import { applyHeaders } from '../src/worker/headers';
 import worker from '../src/worker/index';
 import { substituteShell } from '../src/worker/shell-template';
+import { requireDistBuild } from './helpers/dist';
 
 const ROOT = join(import.meta.dir, '..');
 const CARD = await readFile(join(ROOT, 'public', 'og-image.png'));
@@ -74,8 +75,8 @@ describe('the site-wide social card', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
-  // Reads dist/, so `bun run build` comes first.
   test('the build ships the card under both names', async () => {
+    requireDistBuild(join(ROOT, 'dist'));
     for (const name of ['/og-image.png', VERSIONED]) {
       expect((await readFile(join(ROOT, 'dist', name))).equals(CARD)).toBe(true);
     }

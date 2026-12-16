@@ -39,7 +39,7 @@ export async function generateOgImageModule({ cardPath = CARD_PATH, genPath = GE
   if (onDisk !== content) {
     throw new Error(
       `og-image-gen: ${relative(REPO_ROOT, genPath)} was out of date and has been rewritten from public/og-image.png; ` +
-        'run the build again and commit the file',
+        'run `bun run build` again and commit the file',
     );
   }
   return { content, path: genPath };
