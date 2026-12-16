@@ -12,11 +12,11 @@
 //   - [Audit your CLI](/audit.md)
 //   - [About this standard](/about.md)
 //
-//   ## Scorecards
-//   - [Leaderboard](/scorecards.md)
-//
 //   ## Website scorecards
 //   - [example.com](/score/example.com/md)
+//
+//   ## CLI scorecards
+//   - [CLI leaderboard](/scorecards.md)
 //
 // llms-full.txt layout (A5 format): each section is
 //   # <Title>
