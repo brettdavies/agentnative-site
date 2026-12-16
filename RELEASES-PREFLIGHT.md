@@ -668,11 +668,12 @@ guarded planning paths as leaked.
 
 - [ ] **Both site Workers hold `CLIENT_IP_HMAC_SECRET`.** A deploy onto a Worker without it fails closed: `POST /mcp`
   answers 500 and every fresh audit is refused. The gate lists each Worker's secret names, fails a Worker that lacks it,
-  and skips when wrangler is not logged in. Set a missing one:
+  and skips when wrangler is not logged in. Set a missing one with a generated value, a different one on each Worker.
+  `--env=` selects the top-level config, so `--name` is taken as written:
 
   ```bash
-  bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=
-  bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site-staging --env=
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site-staging --env=
   ```
 
 - [ ] **og:video production setup is in place.** Run `scripts/og/setup.sh production --check`; it reads `ok` once

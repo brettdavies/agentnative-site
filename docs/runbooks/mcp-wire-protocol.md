@@ -172,7 +172,7 @@ table.
 
 ## Responses with no JSON-RPC envelope
 
-Three shell rejections happen before or outside JSON-RPC, so they carry a plain-text body and no envelope. Treating
+Four shell rejections happen before or outside JSON-RPC, so they carry a plain-text body and no envelope. Treating
 these as JSON-RPC errors is a common client bug.
 
 | Condition                             | Response                                                        | Verified at                                                                                                                                                                    |
@@ -180,6 +180,7 @@ these as JSON-RPC errors is a common client bug.
 | `MCP_ENABLED` is not `'true'`         | **503**, `Retry-After: 3600`, `text/plain`                      | `tests/worker-mcp-dispatch.test.ts#returns 503 with Retry-After when disabled`; body shape `tests/worker-mcp-dispatch.test.ts#503 body is plain text, NOT a JSON-RPC envelope` |
 | Method is not `POST` (`GET` included) | **405**, `Allow: POST`, `text/plain`, `Cache-Control: no-store` | `tests/worker-mcp-dispatch.test.ts#POST /mcp — method gate`; `tests/worker-mcp-dispatch.test.ts#GET /mcp — protocol only`                                                      |
 | `Accept` allows neither JSON nor SSE  | **406**, `text/plain`                                           | `tests/worker-mcp-dispatch.test.ts#text/csv returns 406 text/plain with no JSON-RPC envelope`                                                                                  |
+| `CLIENT_IP_HMAC_SECRET` is unset      | **500**, `text/plain`, `Cache-Control: no-store`                | `tests/worker-mcp-dispatch.test.ts#POST /mcp — MCP_LIMITER gate`                                                                                                               |
 
 The 406 is pre-JSON-RPC by design (`src/worker/index.ts#status: 406`): there is no negotiated type in which to serialize
 an envelope, so sending one would answer in a type the caller just refused.

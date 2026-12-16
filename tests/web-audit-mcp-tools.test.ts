@@ -30,6 +30,7 @@ import { resetCatalogCacheForTests } from '../src/worker/mcp/catalog';
 import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { resetWebRemediationCacheForTests } from '../src/worker/mcp/tools/web-remediation';
+import { CTA } from '../src/worker/score/response-shape';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { webRegistryJson } from './helpers/audit-api-env';
 import { countClaims, fakeJobNamespace } from './helpers/audit-job-state';
@@ -750,7 +751,7 @@ describe('audit_website gates', () => {
       '203.0.113.4',
     );
     expect(res.result?.isError).toBe(true);
-    expect((jsonContent(res) as { error?: { code: string } }).error?.code).toBe('service_misconfigured');
+    expect(jsonContent(res)).toMatchObject({ error: { code: 'service_misconfigured', cta: CTA.installAnc } });
     expect({ burst, kvPuts }).toEqual({ burst: 0, kvPuts: [] });
   });
 

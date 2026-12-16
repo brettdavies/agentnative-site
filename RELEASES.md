@@ -1075,7 +1075,7 @@ The kill-switch secrets are in § Bindings added by the MCP endpoint.
 
 | Worker secret           | Purpose                                                                                                                                                                                                                               | Rotation                                                |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `CLIENT_IP_HMAC_SECRET` | HMAC key for the client address in every rate-limit key and hourly window. Both Workers MUST hold it before a deploy, production before a release: without it `POST /mcp` answers 500 and every fresh audit on that Worker is refused. | Any time; rotating starts every bucket and window over. |
+| `CLIENT_IP_HMAC_SECRET` | HMAC key for the client address in every rate-limit key and hourly window. Generate it (`openssl rand -hex 32`), a different value on each Worker. Both Workers MUST hold it before a deploy, production before a release: without it `POST /mcp` answers 500 and every fresh audit on that Worker is refused. | Any time; rotating starts every bucket and window over. |
 
 Secrets are also mirrored in 1Password for disaster recovery and cross-device use.
 
