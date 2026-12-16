@@ -341,7 +341,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
           audited: false,
           message: browser
             ? browserAuditRefusal(requestHeader(extra, 'origin'))
-            : 'the website audit is currently disabled by the operator; cached scorecards remain available via get_website_audit.',
+            : 'no stored scorecard exists for this site, and the website audit is currently disabled by the operator, ' +
+              'so no audit can run now.',
         });
       }
 
