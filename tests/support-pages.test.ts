@@ -40,6 +40,12 @@ describe('terms and support pages (built dist/)', () => {
     expect(pages).toContain(`](https://anc.dev/${name}.md)`);
   });
 
+  test.each([...NEW_PAGES])('/%s names who operates the site, in its HTML and its twin', async (name) => {
+    for (const file of [`${name}.html`, `${name}.md`]) {
+      expect((await dist(file)).replace(/\s+/g, ' ')).toContain('The operator of anc.dev is Brett Davies.');
+    }
+  });
+
   test('every page footer links both pages', async () => {
     const html = await dist('index.html');
     expect(html).toContain('<a href="/terms">Terms</a>');

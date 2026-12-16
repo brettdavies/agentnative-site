@@ -4,7 +4,8 @@ Where to write, where each kind of issue is filed, and where the MCP server's co
 
 ## Contact
 
-Write to support@anc.dev about the service, a stored result, the terms or the privacy page.
+Write to support@anc.dev about the service, a stored result, the terms or the privacy page. The operator of anc.dev is
+Brett Davies.
 
 ## File an issue
 
