@@ -32,6 +32,7 @@ import {
   mcpServerMetadata,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
+import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_RE } from '../shared/og-card';
 import type { OgRenderedMessage } from '../shared/og-render';
 import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
@@ -1036,7 +1037,8 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     !pathIsJson &&
     !pathname.endsWith('.svg') &&
     !pathname.startsWith('/fonts/') &&
-    pathname !== '/og-image.png'
+    pathname !== SITE_OG_IMAGE_PATH &&
+    !SITE_OG_IMAGE_VERSIONED_RE.test(pathname)
   ) {
     const origin = url.origin;
     const body = servedMarkdown ? notFoundMarkdown(origin) : notFoundHtml(origin);

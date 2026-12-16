@@ -209,8 +209,9 @@ What the build step does, in order: read `content/*.md`, parse with `unified` (`
 headings for anchor generation (`rehype-slug`), syntax-highlight with `shiki` at build (emits dual-theme inline styles),
 convert to HTML with `remark-rehype` + `rehype-stringify`, template into a single shared HTML shell, write
 `dist/*.html`, copy source `.md` files to `dist/*.md`, generate `dist/llms.txt` and `dist/llms-full.txt` from the
-content index, emit `dist/sitemap.xml` and `dist/og-image.png` (copied from `public/og-image.png`; see §3.4.1 and
-`scripts/og/generate.ts`). Dependencies are all build-time and pinned.
+content index, emit `dist/sitemap.xml`, `dist/og-image.png`, and its content-hashed copy `dist/og-image-<hash>.png`
+(both copied from `public/og-image.png`; see §3.4.1, §4.13, and `scripts/og/generate.ts`). Dependencies are all
+build-time and pinned.
 
 The Worker serves static assets from `env.ASSETS` with a markdown-twin content-negotiation branch. A request receives
 the `.md` twin when the path ends in `.md`, when `Accepts(req).type(['text/html', 'text/markdown', 'text/plain'])`
@@ -284,8 +285,8 @@ shape); a 4xx/5xx or an always-MISS path is MISS regardless.
   entrypoint), `/api/score`, a `/score/<target>?v=` fetch, the 202 in-progress `/json`, and every Worker 4xx/5xx
   (including a never-audited `/score/<target>`). A stored 5xx would otherwise become a skip-Worker HIT.
 
-Hashed immutable assets (fonts at `/fonts/*`, the content-hashed `/og-image.png`) carry
-`Cache-Control: public, max-age=31536000, immutable`.
+Hashed immutable assets (fonts at `/fonts/*`, the social card at its content-hashed `/og-image-<hash>.png`) carry
+`Cache-Control: public, max-age=31536000, immutable`. `/og-image.png` serves the current card on the short cache.
 
 **404 handling (A10).** Uses the Workers Static Assets default 404 body; no custom 404 page in v0.
 
@@ -1169,9 +1170,10 @@ Accessibility: the toggle is a `<button>` group with `aria-pressed`, keyboard-na
 ### 4.13 OG image direction (1200×630 brief)
 
 Specification, not a rendered image. Produced out-of-band via `bun run og` (TypeScript Playwright generator at
-`scripts/og/generate.ts`), committed as `public/og-image.png`, and copied byte-for-byte into `dist/og-image.png` at
-build time. Not regenerated on every build. The generator is deterministic: same inputs (`scripts/og/og.html`,
-`scripts/og/og.css`, `src/styles/foundation.css`, the woff2 fonts on disk) produce byte-identical output.
+`scripts/og/generate.ts`), committed as `public/og-image.png`, and copied byte-for-byte into `dist/og-image.png` and
+`dist/og-image-<hash>.png` at build time. Not regenerated on every build. The generator is deterministic: same inputs
+(`scripts/og/og.html`, `scripts/og/og.css`, `src/styles/foundation.css`, the woff2 fonts on disk) produce byte-identical
+output.
 
 The card design landed on 2026-04-30 via a `/design-shotgun` → `/impeccable` → `/typeset` chain (see
 `docs/research/design/og-concepts/README.md` (dev branch only) for the round-by-round selection rationale). Final form:
@@ -1191,12 +1193,17 @@ The card design landed on 2026-04-30 via a `/design-shotgun` → `/impeccable` �
   `bun run og` reads from `content/principles/VERSION`, the value the site footer shows.
 - No logo, no illustration, no gradient, no photography. No side-stripe borders.
 - File: `public/og-image.png`, 1200×630, under 150 KB.
+- URL: every page's `og:image` and `twitter:image` name `/og-image-<hash>.png`, where the hash comes from the card's
+  bytes. `src/build/00b-og-image-gen.mjs` records that name in `src/shared/og-image.gen.ts`; after a redraw, the first
+  `bun run build` rewrites the module and stops, so run it again and commit both. `/og-image.png` serves the current
+  card on the short cache. A retired hash is a 404.
 - `og:image:alt` + `twitter:image:alt` for the site-wide card are `SITE_OG_IMAGE_ALT` in `src/shared/og-card.ts`.
   Scorecard pages override both with a sentence that names the brand and the same rounded percent the page shows.
 
 **Per-scorecard cards.** `/score/<target>` (curated CLI, live CLI, branch, and website) points `og:image` and
-`twitter:image` at `/og/score/<target>/<key>.png`, 1200×630. The site-wide `/og-image.png` stays the default for every
-other page. The key names everything the card shows: `s<pct>-v<spec>-<edition>-r<template>` (`s80-v0.6.0-d20261026-r1`),
+`twitter:image` at `/og/score/<target>/<key>.png`, 1200×630. The site-wide card (`/og-image-<hash>.png`) stays the
+default for every other page. The key names everything the card shows: `s<pct>-v<spec>-<edition>-r<template>`
+(`s80-v0.6.0-d20261026-r1`),
 or `pending` / `unscored` for a card with no number. The edition is a website's UTC audit date (`d<YYYYMMDD>`), the
 version number in a CLI tool's `--version` line (`t<version>`, hashed to `h<8 hex>` when it does not fit the key
 alphabet, and absent when the line holds no version number), or a branch build's short commit (`g<sha7>`). `r<template>`
