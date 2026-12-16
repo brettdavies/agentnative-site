@@ -37,6 +37,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { principleAskAi } from '../shared/ask-ai.ts';
 import { API_SCORE_PATH, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
 import { principleTier } from '../shared/scorecard-format.mjs';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
@@ -266,6 +267,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
       description,
       canonicalPath: `/p${n}`,
       breadcrumb: `Principle ${n}`,
+      askAi: principleAskAi(n),
       bodyHtml: `<article class="container doc">${head}${body}${pager}</article>`,
       themeInitJs: themeInit,
       extraScripts: [WEBMCP_SCRIPT],

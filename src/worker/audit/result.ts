@@ -694,7 +694,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
     ogImageAlt: scoreOgAlt({ name: identity.name, lane, scorePct, specVersion: rendered.envelope.spec_version }),
     ogVideoHtml: clip.metaHtml,
     dateModified,
-    lane,
+    scorecardTarget: target,
     review,
   });
   return finish(
@@ -867,7 +867,6 @@ async function notFound(request: Request, env: ResultEnv, deps: ResultDeps, inpu
     breadcrumb: input.target,
     markdownTwinPath: input.legacy ? undefined : `${pathname}/md`,
     body,
-    lane: input.lane,
     status: 404,
   });
 }
