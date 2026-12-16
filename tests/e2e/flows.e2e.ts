@@ -4,7 +4,7 @@
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { CLI_ASK_AI_HEADING, WEB_ASK_AI_HEADING } from '../helpers/ask-ai';
+import { CLI_ASK_AI_HEADING, PAGE_ASK_AI_HEADING, WEB_ASK_AI_HEADING } from '../helpers/ask-ai';
 import { AI_PROVIDER_COUNT, NAV_ENTRY_COUNT, PRINCIPLE_COUNT, WEB_CHECK_COUNT } from '../helpers/site-facts';
 
 // A bare overflow delta names no culprit, and these assertions have failed on
@@ -686,15 +686,19 @@ test.describe('footer AI-provider icons', () => {
 });
 
 test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
-  const HEADING = { cli: CLI_ASK_AI_HEADING, web: WEB_ASK_AI_HEADING };
+  // The leaderboard's CLI block asks about the board's own twin.
+  const heading = (path: string, lane: 'cli' | 'web') => {
+    if (lane === 'web') return WEB_ASK_AI_HEADING;
+    return path === '/scorecards' ? PAGE_ASK_AI_HEADING : CLI_ASK_AI_HEADING;
+  };
   const block = (page: Page, lane: 'cli' | 'web') => page.locator(`[data-ask-lane="${lane}"]`);
 
   // The heading and the links are one block, so one lane's pair is visible and
   // the other's is not.
-  async function expectShows(page: Page, lane: 'cli' | 'web') {
+  async function expectShows(page: Page, path: string, lane: 'cli' | 'web') {
     await expect(block(page, lane)).toBeVisible();
     await expect(block(page, lane === 'cli' ? 'web' : 'cli')).toBeHidden();
-    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(HEADING[lane]);
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(heading(path, lane));
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   }
 
@@ -703,24 +707,24 @@ test.describe('footer ask-an-AI block follows the CLI | Website segment', () => 
   for (const path of ['/', '/scorecards', '/audit']) {
     test(`${path} swaps the block when the segment changes`, async ({ page }) => {
       await page.goto(path);
-      await expectShows(page, 'cli');
+      await expectShows(page, path, 'cli');
       await page.locator('label[for="s-web"]').click();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
       await page.locator('label[for="s-cli"]').click();
-      await expectShows(page, 'cli');
+      await expectShows(page, path, 'cli');
     });
 
     test(`${path} shows the web block to a returning Website visitor`, async ({ page }) => {
       await storeWebsiteLane(page);
       await page.goto(path);
       await expect(page.locator('#s-web')).toBeChecked();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
     });
 
     test(`${path}?lane=web shows the web block`, async ({ page }) => {
       await page.goto(`${path}?lane=web`);
       await expect(page.locator('#s-web')).toBeChecked();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
     });
   }
 
@@ -729,11 +733,11 @@ test.describe('footer ask-an-AI block follows the CLI | Website segment', () => 
   test('/p1 keeps its one block for a Website visitor', async ({ page }) => {
     await storeWebsiteLane(page);
     await page.goto('/p1');
-    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(CLI_ASK_AI_HEADING);
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(PAGE_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
 
-  test('a web-only page shows the web block to a CLI visitor', async ({ page }) => {
+  test('a page with no segment and no question of its own shows the web block to a CLI visitor', async ({ page }) => {
     await page.goto('/fix/llms-txt');
     await expect(page.locator('.ai-summary__heading:visible')).toHaveText(WEB_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
