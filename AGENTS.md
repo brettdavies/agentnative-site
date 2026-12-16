@@ -6,7 +6,8 @@ The agentnative spec site. This file is for any agent (Claude Code or otherwise)
 
 A site that publishes the agent-native CLI standard (the 8 principles for CLI tools operated by AI agents). The site is
 the primary launch surface for agentnative. The standard is what launches; the tool (`brettdavies/agentnative-cli`) is
-how you use it.
+how you use it. Wherever a surface names both websites and CLIs, websites come first; page copy and markdown twins follow
+the content-overhaul plan.
 
 ## Authoritative scope
 
