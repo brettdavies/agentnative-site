@@ -18,11 +18,10 @@ because the site is the public surface. Most improvements are concrete code or c
 | **3. Code**     | Site copy or design polish, scorecard renderer improvements, Worker route or header work, build-pipeline work, accessibility fixes, OG image work | PR against `dev`; `release/v<version>` cut from `main` for deploys                             | Variable |
 
 **Scorecard submissions** (adding a tool to the leaderboard at [`/scorecards`](https://anc.dev/scorecards)) go through
-the cli repo's
-[`add-tool-to-registry`](https://github.com/brettdavies/agentnative-cli/issues/new?template=add-tool-to-registry.yml)
-template, not a PR here. The site renders what the registry contains; the registry lives in the cli repo. The spec
-repo's `grading-finding` template is a separate path for spec-feedback derived from scoring, not for registry
-submissions.
+this repo's [`add-tool-to-registry`](https://github.com/brettdavies/agentnative-site/issues/new?template=add-tool-to-registry.yml)
+template, not a PR. The registry is [`registry.yaml`](./registry.yaml) in this repo, and the build renders the
+leaderboard and the scorecard pages from it. A check that graded a tool wrong goes to the cli repo's
+[`scoring-bug`](https://github.com/brettdavies/agentnative-cli/issues/new?template=scoring-bug.yml) template.
 
 **Response expectations:** Tier 1 and Tier 2 are welcome and get a substantive reply when time allows. Tier 3 PRs are
 reviewed when scope and time permit. A solo maintainer cannot promise merge windows; real PRs land.
@@ -120,8 +119,17 @@ minutes; the tag, the GitHub Release, and the backport to `dev` follow the merge
 
 ## AI disclosure
 
-Inherits from the spec's AI disclosure policy, which `CONTRIBUTING.md` § AI disclosure policy in
-`brettdavies/agentnative-spec-archive` holds.
+Every contribution carries a one-sentence AI disclosure stating what was AI-written and what was human-written:
+
+- Issues: the AI disclosure field, required in every issue template.
+- Pull requests: one sentence in the PR body.
+- Follow-up comments on issues and PRs: when the comment was AI-assisted, a disclosure at its end.
+
+Examples:
+
+- "Entirely human-written."
+- "Evidence gathered by hand; proposed wording drafted with Claude and edited."
+- "Bug reproduction is human-observed; analysis section was AI-assisted."
 
 ## Security
 
@@ -137,7 +145,8 @@ See [`LICENSE`](./LICENSE).
 
 The full visitor-facing menu lives at [`anc.dev/contribute`](https://anc.dev/contribute). Per-repo intakes:
 
-- [Spec](./src/data/spec): principle text, frozen at 0.8.0; it takes no changes
-- [Linter](https://github.com/brettdavies/agentnative-cli): `anc`, the scoring engine, the registry
-- This repo: the site, the leaderboard renderer, the live-scoring loop, and the skill bundle
+- [Spec](./src/data/spec): principle text, frozen at 0.8.0; its text takes no changes, and questions about it are
+  filed in this repo
+- [Linter](https://github.com/brettdavies/agentnative-cli): `anc` and the scoring engine
+- This repo: the site, the leaderboard and its tool registry, the live-scoring loop, and the skill bundle
   ([`skill/agent-native-cli/`](./skill/agent-native-cli): agent-facing bundle, install paths)

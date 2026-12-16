@@ -1,5 +1,5 @@
-name: "Site bug"
-description: "Report a bug in anc.dev itself: rendering, layout, build, performance, or deployment. Audit results have their own templates."
+name: "Site, skill, or spec issue"
+description: "Report a problem with anc.dev itself (rendering, layout, build, performance, deployment), the agent-native-cli skill package, or the spec text. Website audit results and tool proposals have their own templates."
 labels: ["bug"]
 body:
   - type: dropdown
@@ -12,6 +12,8 @@ body:
         - "Performance"
         - "Deployment / Cloudflare"
         - "Accessibility"
+        - "Skill package (content, install paths, host runtimes)"
+        - "Spec text (frozen at 0.8.0)"
         - "Other"
     validations:
       required: true
@@ -19,7 +21,7 @@ body:
     id: description
     attributes:
       label: What happened?
-      description: "Describe the bug. Include the URL, browser, and what you expected."
+      description: "Describe the bug, or ask your question. For a bug, include the URL, browser, and what you expected. For the spec or the skill package, name the file and section."
       placeholder: |
         URL: https://anc.dev/p3
         Browser: Firefox 130
@@ -46,7 +48,7 @@ body:
 
         1. **Search first.** Run `gh search issues --repo brettdavies/agentnative-site "<keywords>"` to check for duplicates.
         2. **AI disclosure is required.** Fill the field above honestly.
-        3. **Site bugs only.** A wrong website audit result goes in the Web audit bug template. For `anc` CLI bugs, a CLI scorecard dispute, or a grading finding, file on [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). The standard is frozen at 0.8.0 and takes no spec questions or principle edits.
+        3. **Right template?** A wrong website audit result goes in the Web audit bug template, and a tool for the leaderboard in the Add a tool to the registry template. `anc` CLI bugs, a check that graded a CLI tool wrong, and CLI feature requests go to [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). The spec is frozen at 0.8.0: file questions and error reports about it here; its text takes no edits.
         4. See [CONTRIBUTING.md](https://github.com/brettdavies/agentnative-site/blob/main/CONTRIBUTING.md) for full guidelines.
         </details>
     validations:
