@@ -37,12 +37,13 @@ export function registerWebRemediationTool(server: McpServer, env: WebRemediatio
     {
       title: 'Get web-audit remediation guidance',
       description:
-        'Return the canonical remediation for a web-audit check by id (e.g. "llms-txt", "mcp-initialize"). Returns ' +
-        'isError:false for both outcomes: found returns { found:true, remediation: { check_id, title, goal, fix, ' +
-        'skill_url, resources, host, evidence, prompt } }, not-found returns { found:false, message }. Pass the ' +
-        "failing row's evidence and its remediation.host (omit host when that is null) to append them to the " +
-        'prompt as a delimited, length-bounded data block, the same prompt the row carries inline; omit both for ' +
-        'the catalog text alone.',
+        'Return the canonical fix for one web-audit check, by check_id (e.g. "llms-txt", "mcp-initialize"). Each ' +
+        'failing row of a scorecard from get_website_audit or audit_website already carries the same remediation ' +
+        'inline; this tool returns it for any check id. Returns isError:false for both outcomes: found returns ' +
+        '{ found:true, remediation: { check_id, title, goal, fix, skill_url, resources, host, evidence, prompt } }, ' +
+        "not-found returns { found:false, message }. Pass the failing row's evidence and its remediation.host (omit " +
+        'host when that is null) to append them to the prompt as a delimited, length-bounded data block; omit both ' +
+        'for the catalog text alone.',
       inputSchema: z.strictObject({
         check_id: z.string().describe('The check id from the web scorecard results, e.g. "llms-txt".'),
         evidence: z

@@ -21,6 +21,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import {
+  AUDIT_LIMIT_REQUESTS,
+  READ_LIMIT_REQUESTS,
+  READ_LIMIT_WINDOW_SECONDS,
+  WEB_AUDIT_HOURLY_REQUESTS,
+} from '../src/worker/mcp/instructions';
 import { OG_RENDERED_MAX_ATTEMPTS, OG_RENDERED_PURGE_TAG_LIMIT } from '../src/worker/og/rendered-consumer';
 
 const WRANGLER_PATH = join(import.meta.dir, '..', 'wrangler.jsonc');
@@ -181,6 +187,25 @@ describe('wrangler.jsonc — env.staging mirrors required non-inheritable bindin
       expect(names).toContain('WEB_AUDIT_LIMITER_IP');
       expect(shapeOf(list, 'WEB_AUDIT_LIMITER')).toEqual({ limit: 10, period: 60 });
       expect(shapeOf(list, 'WEB_AUDIT_LIMITER_IP')).toEqual({ limit: 30, period: 60 });
+    }
+  });
+
+  // The guide and the handshake instructions state these figures, and each audit tool's burst equals its hourly ceiling.
+  test('the burst limits the MCP guide quotes are the ones both environments bind', () => {
+    const shapeOf = (list: unknown, name: string) =>
+      (list as Array<Record<string, unknown>>).find((r) => r.name === name)?.simple as
+        | { limit: number; period: number }
+        | undefined;
+    for (const list of [config.ratelimits, staging.ratelimits]) {
+      expect(shapeOf(list, 'MCP_LIMITER')).toEqual({ limit: READ_LIMIT_REQUESTS, period: READ_LIMIT_WINDOW_SECONDS });
+      expect(shapeOf(list, 'MCP_AUDIT_LIMITER')).toEqual({
+        limit: AUDIT_LIMIT_REQUESTS,
+        period: READ_LIMIT_WINDOW_SECONDS,
+      });
+      expect(shapeOf(list, 'WEB_AUDIT_LIMITER_IP')).toEqual({
+        limit: WEB_AUDIT_HOURLY_REQUESTS,
+        period: READ_LIMIT_WINDOW_SECONDS,
+      });
     }
   });
 

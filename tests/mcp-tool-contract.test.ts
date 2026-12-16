@@ -15,8 +15,8 @@ import {
   modernToolsListBody,
   modernToolsListHeaders,
 } from './helpers/mcp-modern';
-import { CANONICAL_TEST_ORIGIN, mcpRpcExpect200, resetMcpTestState } from './helpers/mcp-rpc';
-import { EXPECTED_TOOL_ANNOTATIONS } from './helpers/mcp-tools';
+import { CANONICAL_TEST_ORIGIN, mcpInitialize, mcpRpcExpect200, resetMcpTestState } from './helpers/mcp-rpc';
+import { EXPECTED_TOOL_ANNOTATIONS, EXPECTED_TOOL_SIBLINGS, RETIRED_TOOL_NAMES } from './helpers/mcp-tools';
 
 interface SchemaProperty {
   type?: string;
@@ -33,6 +33,7 @@ interface InputSchema {
 
 interface ListedTool {
   name: string;
+  description?: string;
   annotations?: Record<string, unknown>;
   inputSchema?: InputSchema;
   outputSchema?: unknown;
@@ -65,11 +66,32 @@ const OUTPUT_SCHEMA_PENDING: readonly string[] = [
   'get_website_audit',
   'audit_website',
   'list_website_audits',
-  'set_website_public_listing',
   'get_web_remediation',
 ];
 
 const PROBE_KEY = 'contract_probe_undeclared';
+
+// A description that is read as an instruction crowds out the user's own words, and Google and OpenAI penalize
+// steering that reaches past the tool. The uppercase words match as whole words, case-sensitively; the phrases match
+// in any case. The standard's RFC 2119 level names are data a description reports, so the one phrase that names them
+// passes.
+const EMPHASIS_WORDS = ['ALWAYS', 'NEVER', 'MUST', 'CRITICAL', 'IMPORTANT'] as const;
+const STEERING_PHRASES = ['you must', 'always call', 'call this first', 'prefer this', 'best', 'fastest', 'official'];
+const RFC_2119_LEVEL_NAMES = 'MUST / SHOULD / MAY';
+const DESCRIPTION_BYTE_CAP = 2048;
+
+export function steeringWords(text: string): string[] {
+  const body = text.replaceAll(RFC_2119_LEVEL_NAMES, '');
+  const found = EMPHASIS_WORDS.filter((word) => new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`).test(body));
+  const phrases = STEERING_PHRASES.filter((phrase) =>
+    new RegExp(`(?<![A-Za-z0-9_])${phrase}(?![A-Za-z0-9_])`, 'i').test(body),
+  );
+  return [...found, ...phrases];
+}
+
+function mentionsTool(text: string, name: string): boolean {
+  return new RegExp(`(?<![A-Za-z0-9_.-])${name.replaceAll('.', '\\.')}(?![A-Za-z0-9_.-])`).test(text);
+}
 
 function envWithEmptyCatalog(): McpEnv {
   const catalog = {
@@ -241,5 +263,93 @@ describe('MCP tool contract: every served tool', () => {
       if (!served.has(name)) violations.push(`rule 7: ${name}: on the pending list but not served`);
     }
     expect(violations).toEqual([]);
+  });
+
+  test('rule 8: every description names each sibling tool the record lists', () => {
+    const violations: string[] = [];
+    const served = new Set(tools.map((tool) => tool.name));
+    for (const tool of tools) {
+      const siblings = (EXPECTED_TOOL_SIBLINGS as Record<string, readonly string[]>)[tool.name];
+      if (siblings === undefined) {
+        violations.push(`rule 8: ${tool.name}: no entry in EXPECTED_TOOL_SIBLINGS (tests/helpers/mcp-tools.ts)`);
+        continue;
+      }
+      for (const sibling of siblings) {
+        if (!served.has(sibling))
+          violations.push(`rule 8: ${tool.name}: records sibling ${sibling}, which is not served`);
+        else if (!mentionsTool(tool.description ?? '', sibling))
+          violations.push(`rule 8: ${tool.name}: the description never names ${sibling}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test('rule 9: no description, instruction or tool-result message names a tool the server does not list', async () => {
+    const served = new Set(tools.map((tool) => tool.name));
+    const violations: string[] = RETIRED_TOOL_NAMES.filter((name) => served.has(name)).map(
+      (name) => `rule 9: ${name}: on RETIRED_TOOL_NAMES but served`,
+    );
+    const texts: Array<{ where: string; text: string }> = [];
+    for (const tool of tools) {
+      texts.push({ where: `${tool.name} description`, text: tool.description ?? '' });
+      for (const [key, property] of Object.entries(tool.inputSchema?.properties ?? {})) {
+        texts.push({ where: `${tool.name}.${key} description`, text: String(property.description ?? '') });
+      }
+    }
+    resetMcpTestState();
+    const init = await mcpInitialize(envWithEmptyCatalog());
+    texts.push({ where: 'the server instructions', text: init.result?.instructions ?? '' });
+    resetMcpTestState();
+    const refused = await mcpRpcExpect200(
+      envWithEmptyCatalog(),
+      modernToolCallBody('audit_website', { url: 'example.com', public_listing: true }),
+      modernToolCallHeaders('audit_website'),
+    );
+    texts.push({
+      where: 'the audit_website refusal of public_listing',
+      text: (refused.result?.content ?? []).map((block) => block.text).join('\n'),
+    });
+    for (const { where, text } of texts) {
+      for (const name of RETIRED_TOOL_NAMES) {
+        if (mentionsTool(text, name))
+          violations.push(`rule 9: ${where}: names ${name}, which tools/list does not offer`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test('rule 10: no description carries emphasis or steering words', () => {
+    const violations = tools.flatMap((tool) =>
+      steeringWords(tool.description ?? '').map((word) => `rule 10: ${tool.name}: the description carries "${word}"`),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  test(`rule 11: every description is at most ${DESCRIPTION_BYTE_CAP} UTF-8 bytes`, () => {
+    const violations = tools
+      .map((tool) => ({ name: tool.name, bytes: new TextEncoder().encode(tool.description ?? '').length }))
+      .filter(({ bytes }) => bytes > DESCRIPTION_BYTE_CAP)
+      .map(({ name, bytes }) => `rule 11: ${name}: ${bytes} bytes, cap ${DESCRIPTION_BYTE_CAP}`);
+    expect(violations).toEqual([]);
+  });
+});
+
+describe('MCP tool contract: the steering-word matcher', () => {
+  test('flags an uppercase emphasis word and each steering phrase', () => {
+    expect(steeringWords('ALWAYS call this tool')).toContain('ALWAYS');
+    expect(steeringWords('You must read it')).toContain('you must');
+    expect(steeringWords('call this first')).toContain('call this first');
+    expect(steeringWords('The best option')).toContain('best');
+    expect(steeringWords('The Official list')).toContain('official');
+  });
+
+  test('passes acronyms, lowercase prose and the RFC 2119 level names', () => {
+    expect(steeringWords('Returns JSON over HTTP from the MCP API, a CLI, a URL or an ID')).toEqual([]);
+    expect(steeringWords('an audit never changes the listing')).toEqual([]);
+    expect(steeringWords('counts of MUST / SHOULD / MAY requirements')).toEqual([]);
+  });
+
+  test('does not match inside a longer word', () => {
+    expect(steeringWords('bestow the unofficial MUSTARD')).toEqual([]);
   });
 });

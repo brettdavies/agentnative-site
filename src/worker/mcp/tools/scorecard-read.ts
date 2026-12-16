@@ -73,16 +73,16 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
     {
       title: 'Get a cached CLI scorecard',
       description:
-        'Cheap read-only lookup over the agent-native CLI scorecard surface. Composes the shared CLI read tier, so a ' +
-        'hit returns the same result envelope the scorecard page serves at its json_url. Provide ONE of: slug ' +
-        '(registry slug), binary (CLI binary name), install (full install command, e.g. "brew install ripgrep"), or ' +
-        'github_url (https://github.com/owner/repo, branch URLs accepted). Returns isError: false for all cache-state ' +
-        'outcomes: a hit returns { found: true, kind, tier, target, scorecard_url, markdown_url, json_url, freshness, ' +
-        'spec_version, scorecard }; a target already being audited returns { found: false, in_progress: true, ' +
-        'started_at }; a miss returns { found: false, next_tool: "score_cli" }. isError: true is reserved for ' +
-        'validator rejection, an infrastructure error, or cache_unavailable when a stored scorecard cannot be read ' +
-        'right now; it has not been removed, so retry in 30 seconds. The companion tool score_cli runs a fresh ' +
-        'container audit on a miss.',
+        'Read the stored agent-native scorecard of a CLI, from the curated registry or the cache of earlier live ' +
+        'audits. It runs no audit and spends no audit quota. score_cli runs a fresh audit when none is stored; ' +
+        'get_tool reads the registry record alone; get_website_audit reads a website instead. Provide exactly one of: slug, ' +
+        'binary, install, or github_url, each described on its input. Returns isError: false for every ' +
+        'cache-state outcome: a hit returns { found: true, kind, tier, target, scorecard_url, markdown_url, json_url, ' +
+        'freshness, spec_version, scorecard }, the envelope the scorecard page serves at its json_url; a target ' +
+        'already being audited returns { found: false, in_progress: true, started_at }; a miss returns ' +
+        '{ found: false, next_tool: "score_cli" }. isError: true means a rejected input, an infrastructure error, or ' +
+        'cache_unavailable, when a stored scorecard cannot be read right now; it has not been removed, so retry in ' +
+        '30 seconds.',
       inputSchema: z.strictObject({
         slug: z.string().optional().describe('Registry slug, e.g. "ripgrep".'),
         binary: z.string().optional().describe('CLI binary name. Treated as a slug for the registry lookup.'),
