@@ -324,6 +324,18 @@ describe.each(LANES)('POST /mcp on the %s lane', (lane) => {
     expect(outboundFetches).toEqual([]);
   });
 
+  test('score_cli with live scoring off tells a listed origin that no audit can run anywhere', async () => {
+    const h = harness();
+    const res = await post(
+      { ...h.env, MCP_LIVE_SCORING_ENABLED: 'false' },
+      toolCall(lane, 'score_cli', { install: 'npm install -g newcli' }),
+      { origin: LISTED, ip: CLIENT_IP },
+    );
+    const answer = toolText(await readJson(res));
+    expect(String(answer.message)).toContain('no audit can run now');
+    expect(String(answer.message)).not.toContain('outside a browser');
+  });
+
   test('score_cli on a registered binary answers from the registry, as it does with no Origin, and draws no audit unit', async () => {
     const h = harness();
     const call = toolCall(lane, 'score_cli', { binary: 'curl' });

@@ -358,9 +358,10 @@ rather than a CORS error the Inspector shows.
 The browser handler changes one thing about the tools. `score_cli` and `audit_website`, the two whose `readOnlyHint` is
 false, answer `audited: false` with a message naming the browser origin, and draw nothing from `MCP_AUDIT_LIMITER`,
 `WEB_AUDIT_LIMITER_IP`, the hourly KV windows or the per-domain follow budget. A cached scorecard is still answered as
-data, as with the kill switches. The request still passes `MCP_LIMITER` on the visitor's IP key. A budget keyed on the
-origin was rejected, because every visitor to a listed site would share it and a page could spend it for all of them.
-The `mcp.request` line carries `browser_origin: true` for a listed origin and omits the field otherwise.
+data, as with the kill switches, and with live scoring off `score_cli` gives its live-off message. The request still
+passes `MCP_LIMITER` on the visitor's IP key. A budget keyed on the origin was rejected, because every visitor to a
+listed site would share it and a page could spend it for all of them. The `mcp.request` line carries
+`browser_origin: true` for a listed origin and omits the field otherwise.
 
 Pinned at `tests/worker-mcp-browser-origin.test.ts`, on both lanes.
 

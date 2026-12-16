@@ -695,25 +695,27 @@ describe('MCP spec tools', () => {
 });
 
 describe('MCP score_cli kill switch (real implementation lands in U5a)', () => {
-  test('with MCP_LIVE_SCORING_ENABLED not set, returns isError: false + audited: false + disabled message', async () => {
-    // makeEnv() does NOT set MCP_LIVE_SCORING_ENABLED, so the kill
-    // switch fires first and short-circuits before validateInput, the
-    // limiters, or runFreshOnly run. This is the production-default
-    // posture (production env vars block defaults MCP_LIVE_SCORING_ENABLED
-    // to "false"); the test confirms the kill switch is wired before
-    // the cost-bearing path.
-    const env = makeEnv();
+  test('with MCP_LIVE_SCORING_ENABLED not set, an unscored input is answered as disabled, naming no tool', async () => {
+    // makeEnv() sets no MCP_LIVE_SCORING_ENABLED, and an unset secret reads as
+    // off, so this is the fail-closed posture of a Worker that was never given it.
+    const emptyCache = {
+      async get() {
+        return null;
+      },
+    } as unknown as R2Bucket;
+    const env: McpEnv = { ...makeEnv(), SCORE_CACHE: emptyCache };
     await initialize(env);
     const result = await rpc(env, {
       jsonrpc: '2.0',
       id: 30,
       method: 'tools/call',
-      params: { name: 'score_cli', arguments: { slug: 'ripgrep' } },
+      params: { name: 'score_cli', arguments: { install: 'npm install -g newcli' } },
     });
     expect(result.result?.isError).toBeFalsy();
-    const body = getJsonContent(result) as { audited: boolean; message: string };
+    const body = getJsonContent(result) as { audited: boolean; message: string; next_tool?: string };
     expect(body.audited).toBe(false);
     expect(body.message.toLowerCase()).toContain('disabled');
+    expect(body.next_tool).toBeUndefined();
   });
 });
 
