@@ -60,7 +60,7 @@ for (const entry of ENTRY_PAGES) {
 
       await expect(page.locator(`#${entry.inputId}`)).toBeVisible();
       await expect(page.locator('[data-audit-submit]')).toBeVisible();
-      await expect(page.locator('#s-cli')).toBeChecked();
+      await expect(page.locator('#s-web')).toBeChecked();
       // Scrolling past the form is not a gesture; only focus, a chip, or the
       // submit may spend a script load.
       await page.evaluate(() => window.scrollBy(0, 1000));
@@ -71,6 +71,7 @@ for (const entry of ENTRY_PAGES) {
     test('a CLI chip fills the target and lazy-loads Turnstile', async ({ page }) => {
       const turnstile = await mockTurnstile(page);
       await page.goto(entry.path);
+      await page.locator('label[for="s-cli"]').click();
 
       await page.locator('[data-audit-example="cargo binstall ouch"]').click();
       await expect(page.locator(`#${entry.inputId}`)).toHaveValue('cargo binstall ouch');
@@ -81,6 +82,8 @@ for (const entry of ENTRY_PAGES) {
     test('the Website lane swaps the placeholder and its own examples', async ({ page }) => {
       await mockTurnstile(page);
       await page.goto(entry.path);
+      await page.locator('label[for="s-cli"]').click();
+      await expect(page.locator(`#${entry.inputId}`)).toHaveAttribute('placeholder', 'ripgrep');
 
       await page.locator('label[for="s-web"]').click();
       await expect(page.locator('#s-web')).toBeChecked();

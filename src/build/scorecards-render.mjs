@@ -73,7 +73,7 @@ export function buildLeaderboardBody(leaderboard, methodology) {
     radioName: 'board-surface',
     cliId: 's-cli',
     webId: 's-web',
-    checked: 'cli',
+    checked: 'web',
     ariaLabel: 'Leaderboard surface',
   });
 
