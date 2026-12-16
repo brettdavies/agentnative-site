@@ -1177,15 +1177,18 @@ The card design landed on 2026-04-30 via a `/design-shotgun` → `/impeccable` �
 `docs/research/design/og-concepts/README.md` (dev branch only) for the round-by-round selection rationale). Final form:
 
 - Dark-mode background (`--bg`).
-- Brand row at top, 28pt: `anc.dev` (mono Monaspace Xenon, `--accent`) + 32×1px rule + "the agent-native CLI standard"
-  (sans Uncut Sans, `--fg-muted`).
-- Manifesto block, 60pt (display Uncut Sans), `align-self: end`, sits in the lower half with breathing room above. Three
-  lines, each governed by a color-coded RFC 2119 keyword (700-weight) followed by a 500-weight verb-phrase:
-- **MUST** run without prompting. *(P1's foundational rule, `--must`)*
-- **SHOULD** speak machine-first. *(P2's worldview, `--should`)*
-- **MAY** decorate when a TTY is open. *(P1's safety valve, `--may`)*
-- Foot row, 18pt mono with tabular figures: cite "seven principles for CLIs that agents can operate" + version stamp
-  (sourced verbatim from `src/build/shell.mjs`'s footer literal so the OG and the rendered footer never drift).
+- Brand row at top, 28px: `anc.dev` (mono Monaspace Xenon, `--accent`) + 32×1px rule + "the agent-native standard" (sans
+  Uncut Sans, `--fg-muted`), with a full score meter and its `100` (mono, `--band-high`) at the right edge. Under the
+  meter, 18px mono `--fg-secondary`: "anc.dev website audit, checks that apply". The `100` is anc.dev's website audit
+  score, the share of applicable checks it passes.
+- Manifesto block, 54px (display Uncut Sans), `align-self: end`, sits in the lower half with breathing room above. Three
+  lines, one row each, each governed by a color-coded RFC 2119 keyword (700-weight) followed by a 500-weight
+  verb-phrase:
+- **MUST** publish a machine-readable surface. *(`--must`)*
+- **SHOULD** declare how agents connect. *(`--should`)*
+- **MAY** decorate for a human reader. *(`--may`)*
+- Foot row, 18px mono with tabular figures: cite "one bar for agent-readiness, on two surfaces" + version stamp, which
+  `bun run og` reads from `content/principles/VERSION`, the value the site footer shows.
 - No logo, no illustration, no gradient, no photography. No side-stripe borders.
 - File: `public/og-image.png`, 1200×630, under 150 KB.
 - `og:image:alt` + `twitter:image:alt` for the site-wide card are `SITE_OG_IMAGE_ALT` in `src/shared/og-card.ts`.

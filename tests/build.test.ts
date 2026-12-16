@@ -491,7 +491,7 @@ describe('emitShell — OG image alt text', () => {
     const html = shell();
     expect(html).toContain('property="og:image:alt"');
     expect(html).toContain(
-      'content="anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces."',
+      'content="anc.dev, the agent-native standard: MUST publish a machine-readable surface, SHOULD declare how agents connect, MAY decorate for a human reader. One bar for agent-readiness, on two surfaces."',
     );
   });
 

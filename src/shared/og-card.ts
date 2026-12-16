@@ -5,4 +5,4 @@
 export const SITE_OG_IMAGE_PATH = '/og-image.png';
 
 export const SITE_OG_IMAGE_ALT =
-  'anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces.';
+  'anc.dev, the agent-native standard: MUST publish a machine-readable surface, SHOULD declare how agents connect, MAY decorate for a human reader. One bar for agent-readiness, on two surfaces.';

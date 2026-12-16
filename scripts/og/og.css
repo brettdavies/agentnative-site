@@ -90,9 +90,11 @@ body {
 .brand__tag { color: var(--fg-muted); font-weight: 400; }
 
 /* Score meter — the instrument's signature, top-right. Fill and numeral
- * read anc's own audit (anc scores 100 on the ANC 100); re-check the
- * board before bumping the number. Band tokens come from foundation.css. */
+ * read anc.dev's website audit score, the share of applicable checks it
+ * passes; re-check /score/anc.dev before changing the number. Band tokens
+ * come from foundation.css. */
 .brand__meter {
+  position: relative;
   margin-left: auto;
   display: inline-grid;
   grid-template-columns: 220px auto;
@@ -119,6 +121,18 @@ body {
   font-weight: 600;
   color: var(--band-high);
 }
+/* Out of flow, so the caption's width never stretches the meter's columns. */
+.brand__meter-label {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-feature-settings: var(--ff-mono);
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--fg-secondary);
+}
 
 /* Manifesto. Three telegraphic statements, each governed by a color-coded
  * RFC 2119 keyword.
@@ -131,7 +145,7 @@ body {
  * + manifesto-near-bottom rhythm reads more confident than centered. */
 .manifesto {
   align-self: end;
-  font-size: 60px;
+  font-size: 54px;
   line-height: 1.18;
   font-weight: 500;
   letter-spacing: -0.018em;
