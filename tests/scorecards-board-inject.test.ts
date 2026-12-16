@@ -17,8 +17,8 @@ const SCORECARDS_SHELL = `<!doctype html>
 <body>
   <div class="scope">
     <div class="seg" role="radiogroup" aria-label="Leaderboard surface" data-surface-board-seg>
-      <input type="radio" name="board-surface" id="s-cli"><label for="s-cli">CLI</label>
       <input type="radio" name="board-surface" id="s-web" checked="checked"><label for="s-web">Website</label>
+      <input type="radio" name="board-surface" id="s-cli"><label for="s-cli">CLI</label>
     </div>
     <div class="board" data-s="cli" aria-label="CLI tool agent-readiness scores">
       <a class="lrow good" href="/score/ripgrep"><span class="rank">01</span>ripgrep</a>

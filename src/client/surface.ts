@@ -1,4 +1,4 @@
-// Visitor surface preference (CLI | Website) — drives header Leaderboards/Audit
+// Visitor surface preference (Website | CLI) — drives header Leaderboards/Audit
 // and homepage segment restore. Mirrors theme.ts storage guards.
 
 import { dropScoreQuery } from './score-address';

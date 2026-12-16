@@ -694,7 +694,7 @@ test.describe('footer AI-provider icons', () => {
   });
 });
 
-test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
+test.describe('footer ask-an-AI block follows the Website | CLI segment', () => {
   // Both of the leaderboard's blocks ask about the board's own twin.
   const heading = (path: string, lane: 'cli' | 'web') => {
     if (path === '/scorecards') return LEADERBOARD_ASK_AI_HEADING;

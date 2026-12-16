@@ -411,6 +411,15 @@ describe('regression #4 — scorecard pages', () => {
     expect(html).toContain('<a class="next" href="/scorecards?lane=cli">');
   });
 
+  test.each(['index', 'audit', 'scorecards'])(
+    'dist/%s.html lists Website before CLI in its lane toggle',
+    async (page) => {
+      const html = await readFile(join(DIST, `${page}.html`), 'utf8');
+      expect(html.indexOf('id="s-web"')).toBeGreaterThan(-1);
+      expect(html.indexOf('id="s-web"')).toBeLessThan(html.indexOf('id="s-cli"'));
+    },
+  );
+
   test('dist/scorecards.html renders both boards as compact rows behind one segment', async () => {
     const html = await readFile(join(DIST, 'scorecards.html'), 'utf8');
     expect(html).toContain('data-surface-board-seg');
