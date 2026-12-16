@@ -302,12 +302,13 @@ only.
 ### Public listing
 
 A per-domain, submitter-set boolean stored on a web-audit envelope and mirrored into the R2 board metadata, recording
-whether the submitter consents to that domain appearing on public board-listing surfaces. Curated (seeded) domains are
-exempt and always exposed regardless of the flag. Explicit values always take effect; an omitted value never erases a
-previously stored choice, and only a domain's first-ever audit defaults it to unlisted. Because the flag is out-of-band
-state relative to an audit's own inputs, every write path capable of rewriting a domain's stored audit, a fresh
-submission, a flag-only patch, a scheduled rescore, or a registry-fingerprint reflow, must explicitly resolve and carry
-it forward, or it silently reverts to the default.
+whether the submitter consents to that domain appearing on public board-listing surfaces. A curated (seeded) domain is
+always listed: a request to leave it unlisted stores it listed, and every result reports it listed. For any other domain
+an explicit value takes effect, an omitted value never erases a previously stored choice, and only the domain's
+first-ever audit defaults it to unlisted. The entry form sends a value only when the visitor's box says one, so an
+untouched box omits it. Because the flag is out-of-band state relative to an audit's own inputs, every write path capable
+of rewriting a domain's stored audit, a fresh submission, a flag-only patch, a scheduled rescore, or a
+registry-fingerprint reflow, must explicitly resolve and carry it forward, or it silently reverts to the default.
 
 ### Staleness window
 
