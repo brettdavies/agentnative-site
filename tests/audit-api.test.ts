@@ -88,6 +88,11 @@ describe('POST /api/score: request contract', () => {
     const viaInput = await call(post({ input: 'ripgrep', turnstile_token: 'x' }), makeEnv());
     expect(viaInput.res.status).toBe(400);
     expect((await errorOf(viaInput.res)).code).toBe('target_empty');
+    const blank = await call(post({ target: ' ', turnstile_token: 'x' }), makeEnv());
+    expect(await errorOf(blank.res)).toMatchObject({
+      message: 'Enter a website or a CLI tool.',
+      cta: 'Enter a website, a CLI tool, or a GitHub repository.',
+    });
   });
 });
 
@@ -237,7 +242,7 @@ describe('POST /api/score: unmetered tiers', () => {
       const body = (await res.json()) as { error: Record<string, unknown> };
       expect(res.status).toBe(400);
       expect(body.error.code).toBe('invalid_target');
-      expect(body.error.message).toBe('That does not look like a CLI tool, a GitHub repository, or a website.');
+      expect(body.error.message).toBe('That does not look like a website, a CLI tool, or a GitHub repository.');
       expect(body.error).not.toHaveProperty('next_step');
       expect(body.error).not.toHaveProperty('reason');
     }
@@ -256,7 +261,7 @@ describe('POST /api/score: unmetered tiers', () => {
       expect({ target, status: res.status }).toEqual({ target, status: 400 });
       expect({ target, message: body.error.message }).toEqual({
         target,
-        message: 'That does not look like a CLI tool, a GitHub repository, or a website.',
+        message: 'That does not look like a website, a CLI tool, or a GitHub repository.',
       });
       expect(body.error).not.toHaveProperty('next_step');
     }

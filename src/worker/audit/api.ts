@@ -147,7 +147,7 @@ export function isAuditApiPath(pathname: string): boolean {
 // can tell it from any other rejection.
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
-const CTA_INPUT = 'Enter a CLI tool, a GitHub repository, or a website.';
+const CTA_INPUT = 'Enter a website, a CLI tool, or a GitHub repository.';
 // Kept equal by hand to the result route's Retry-After and the MCP tools'
 // "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
 const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
