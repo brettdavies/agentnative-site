@@ -614,6 +614,10 @@ describe('audit_website gates', () => {
     const body = jsonContent(await callTool(env, 'audit_website', { url: 'example.com' }, '203.0.113.4'));
     expect(body.audited).toBe(false);
     expect(String(body.message).toLowerCase()).toContain('disabled');
+    // A true miss: get_website_audit would miss too and point back here.
+    expect(String(body.message)).not.toContain('get_website_audit');
+    expect(String(body.message)).toContain('no stored scorecard exists');
+    expect(body.next_tool).toBeUndefined();
   });
 
   test('cache hit short-circuits without running a fresh audit', async () => {
@@ -1960,6 +1964,9 @@ describe('audit_website with follow_declarations false', () => {
       );
       expect(disabled.body).toMatchObject({ audited: false });
       expect(String(disabled.body?.message)).toContain('disabled');
+      // A stored scorecard exists, so the message points at it rather than denying it.
+      expect(String(disabled.body?.message)).toContain('get_website_audit');
+      expect(String(disabled.body?.message)).not.toContain('no stored scorecard exists');
       expect(disabled.body).not.toHaveProperty('scorecard');
     }
   });
