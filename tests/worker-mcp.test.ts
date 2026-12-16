@@ -761,6 +761,31 @@ describe('MCP get_scorecard on a curated slug', () => {
   });
 });
 
+describe('MCP get_website_audit on a curated website', () => {
+  test('a stored record that says unlisted reads as listed', async () => {
+    const env = makeEnv();
+    const assets = env.ASSETS;
+    const record = { spec_version: SPEC_VERSION, target_url: 'https://anc.dev/', scorecard: { public_listing: false } };
+    env.ASSETS = {
+      fetch: (req: Request) =>
+        new URL(req.url).pathname === '/_internal/web-seed.json'
+          ? Promise.resolve(Response.json([{ domain: 'anc.dev', url: 'https://anc.dev/', name: 'anc.dev' }]))
+          : assets.fetch(req),
+    } as unknown as Fetcher;
+    env.SCORE_CACHE = { get: async () => ({ json: async () => record }) } as unknown as R2Bucket;
+    await initialize(env);
+    const result = await rpc(env, {
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: { name: 'get_website_audit', arguments: { url: 'anc.dev' } },
+    });
+    const body = getJsonContent(result) as { found: boolean; scorecard: { public_listing?: boolean } };
+    expect(body.found).toBe(true);
+    expect(body.scorecard.public_listing).toBe(true);
+  });
+});
+
 describe("MCP lookups by key read only the table's own keys", () => {
   test('get_scorecard with a slug that names an inherited object property is refused as unrecognized input', async () => {
     const env = makeEnv();

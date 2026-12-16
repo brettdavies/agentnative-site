@@ -31,7 +31,8 @@ auto-detect.
 `follow_declarations` defaults to `true`. `false` audits only the site itself and is transient: it skips the cache tier
 and the in-flight flags, claims no audit job, writes nothing to R2, rebuilds no board, and its `complete` event carries
 null result URLs with `summary_html` in their place. A `public_listing` that differs from the stored choice answers
-`400 listing_requires_follow`; a non-boolean value answers `400 invalid_follow_declarations`.
+`400 listing_requires_follow`, except on a curated site, which is always listed; a non-boolean value answers
+`400 invalid_follow_declarations`.
 
 A cache hit answers with a single `application/json` body instead of a stream: the same envelope with no `type`.
 Content-type is the discriminator: `application/json` means served from cache, NDJSON means the engine ran. Both shapes

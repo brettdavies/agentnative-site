@@ -85,6 +85,8 @@ export type Overrides = Partial<{
   jobs: DurableObjectNamespace<AuditJob>;
   /** The WEB_AUDIT_FOLLOW_ENABLED value; absent leaves the binding unset. */
   followSwitch: string;
+  /** Domains the web seed names; the seed is empty by default. */
+  curated: string[];
 }>;
 
 export function makeKv(seed: Record<string, string>, tracker?: Tracker): KVNamespace {
@@ -156,7 +158,10 @@ export function makeEnv(overrides: Overrides = {}): AuditApiEnv & { _kv: Map<str
         if (path === '/discovery-hints-index.json') return new Response(JSON.stringify(HINTS_INDEX), { status: 200 });
         if (path === '/_internal/web-audit-registry.json')
           return new Response(await webRegistryJson(), { status: 200 });
-        if (path === '/_internal/web-seed.json') return new Response('[]', { status: 200 });
+        if (path === '/_internal/web-seed.json')
+          return Response.json(
+            (overrides.curated ?? []).map((domain) => ({ domain, url: `https://${domain}/`, name: domain })),
+          );
         return new Response('not found', { status: 404 });
       },
     } as Fetcher,

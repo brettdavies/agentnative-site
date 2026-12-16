@@ -65,6 +65,17 @@ export function followChoice(entered: Lane, resolved: Lane, checked: boolean | n
 }
 
 /**
+ * What the listing box says at submit. A box the visitor never touched says
+ * nothing, which leaves the saved listing as it stands. A ticked box says
+ * listed even without a change event, because form restoration can bring a
+ * tick back without one.
+ */
+export function boxChoice(checked: boolean, touched: boolean): boolean | null {
+  if (checked) return true;
+  return touched ? false : null;
+}
+
+/**
  * The listing decision a submit carries, or null when the visitor never saw
  * the box: it lives in the website pane, so a target's shape flipping the lane
  * leaves its unchecked state meaning nothing. A run that does not follow
@@ -111,6 +122,10 @@ function bind(el: EntryElements): void {
   };
 
   for (const radio of el.radios) radio.addEventListener('change', placeholder);
+  let listingTouched = false;
+  el.listing?.addEventListener('change', () => {
+    listingTouched = true;
+  });
   el.follow?.addEventListener('change', syncListing);
   syncListing();
 
@@ -159,7 +174,8 @@ function bind(el: EntryElements): void {
     }
     if (classified.lane !== entered) setLane(classified.lane);
     const follow = followChoice(entered, classified.lane, el.follow ? el.follow.checked : null);
-    const listing = listingChoice(entered, classified.lane, el.listing ? el.listing.checked : null, follow);
+    const box = el.listing ? boxChoice(el.listing.checked, listingTouched) : null;
+    const listing = listingChoice(entered, classified.lane, box, follow);
     el.submit.setAttribute('aria-disabled', 'true');
     say('Verifying…');
     void startAudit({ target: el.input.value, lane: entered, listing, follow }).then((result) => {

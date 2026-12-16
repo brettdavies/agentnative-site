@@ -54,7 +54,8 @@ async function setup(onPut?: (key: string) => void | Promise<void>, stored = rec
   const bucket = webRecordBucket();
   await bucket.set(TARGET, stored);
   const gate = hookedKv(onPut);
-  const env = { SCORE_CACHE: bucket.bucket, SCORE_KV: gate.kv } as unknown as WebCoreEnv;
+  const seed = { fetch: async () => Response.json([]) };
+  const env = { ASSETS: seed, SCORE_CACHE: bucket.bucket, SCORE_KV: gate.kv } as unknown as WebCoreEnv;
   return { env, bucket, gate, stored };
 }
 
@@ -194,5 +195,18 @@ describe('patchWebListing: a write that does not land', () => {
     expect(outcome).toEqual({ ok: false, reason: 'flip_rate_limited' });
     expect(f.bucket.puts).toHaveLength(writes);
     expect(purged).toEqual([]);
+  });
+});
+
+describe('patchWebListing on a curated site', () => {
+  test('a request to unlist it stores it listed and spends no flip budget', async () => {
+    const { env, bucket, gate } = await setup();
+    env.ASSETS = {
+      fetch: async () => Response.json([{ domain: 'example.com', url: TARGET, name: 'Example' }]),
+    } as unknown as Fetcher;
+    const { outcome } = await patch(env, false);
+    expect(outcome).toMatchObject({ ok: true, cached: { scorecard: { public_listing: true } } });
+    expect((await bucket.recordOf(TARGET))?.scorecard.public_listing).toBe(true);
+    expect(gate.flipsSpent()).toBe(0);
   });
 });
