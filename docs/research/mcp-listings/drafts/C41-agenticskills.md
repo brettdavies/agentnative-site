@@ -18,7 +18,7 @@ URL: `https://agenticskills.io/submit?type=mcp` (server-rendered; read with a pl
 | Repository or MCP URL | url (`githubUrl`) | none shown | yes | `https://anc.dev/mcp` |
 | Category | select: productivity, developer-tools, cloud-infrastructure, databases, communication, web-search, file-storage, ai-ml, finance, crm-sales, design, analytics, content-cms, security, maps-location, utilities, knowledge-memory, code-execution, home-iot, healthcare, aggregators | one | yes | `developer-tools` |
 | Short Description | textarea | 200 ("200 characters max", `maxlength="200"`) | yes | copy.md `d200` |
-| Tags | text, comma-separated | none shown | no | `agent-native, cli, website-audit, scorecards, developer-tools` |
+| Tags | text, comma-separated | none shown | no | `agent-native, website-audit, cli, scorecards, developer-tools` |
 | Client Compatibility | checkboxes: Claude, ChatGPT, Cursor, VS Code, Windsurf, Any MCP Client, Other | many | yes | Claude, Cursor, VS Code, Any MCP Client |
 | Author Name | text (`authorName`) | none shown | yes | Brett's verified name, typed at submission |
 | Email | email | none shown | yes | `support@anc.dev` |

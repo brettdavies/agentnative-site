@@ -60,7 +60,7 @@ Appended after the last record of `projects:` in `projects.yaml` (two-space list
 ```yaml
   - github_id: brettdavies/agentnative-site
     description: >-
-      Scores CLI tools and websites against the agent-native standard and serves
+      Scores websites and CLI tools against the agent-native standard and serves
       its principles, spec text and leaderboards over MCP. auth: none; no
       account or API key.
     category: developer-tools
@@ -89,7 +89,7 @@ Add project: agentnative-site
 
 **Description:**
 
-Agent Native (anc.dev): scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Agent Native (anc.dev): scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 Public repository: https://github.com/brettdavies/agentnative-site
 Documentation: https://anc.dev/mcp-skill

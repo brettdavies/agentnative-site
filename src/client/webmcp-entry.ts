@@ -86,7 +86,7 @@ export function entryTools(opts: ToolsForOpts): WebMcpTool[] {
     },
     {
       name: 'fill_target',
-      description: `Fill the entry form's one target field with a CLI tool, install command, GitHub URL, or website, and select the lane it belongs to. Does not submit. ${CLICK_AUDIT}`,
+      description: `Fill the entry form's one target field with a website, CLI tool, install command, or GitHub URL, and select the lane it belongs to. Does not submit. ${CLICK_AUDIT}`,
       inputSchema: {
         type: 'object',
         properties: {

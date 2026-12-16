@@ -12,11 +12,11 @@
 //   - [Audit your CLI](/audit.md)
 //   - [About this standard](/about.md)
 //
-//   ## Scorecards
-//   - [Leaderboard](/scorecards.md)
-//
 //   ## Website scorecards
 //   - [example.com](/score/example.com/md)
+//
+//   ## CLI scorecards
+//   - [CLI leaderboard](/scorecards.md)
 //
 // llms-full.txt layout (A5 format): each section is
 //   # <Title>
@@ -106,19 +106,19 @@ export function buildLlmsIndex({
       lines.push(`- [${s.name}](${base}${s.path})${s.note ? `: ${s.note}` : ''}`);
     }
   }
-  if (scorecardLinks.length > 0) {
-    lines.push('');
-    lines.push('## Scorecards');
-    lines.push('');
-    for (const s of scorecardLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
-    }
-  }
   if (websiteScorecardLinks.length > 0) {
     lines.push('');
     lines.push('## Website scorecards');
     lines.push('');
     for (const s of websiteScorecardLinks) {
+      lines.push(`- [${s.name}](${base}${s.path})`);
+    }
+  }
+  if (scorecardLinks.length > 0) {
+    lines.push('');
+    lines.push('## CLI scorecards');
+    lines.push('');
+    for (const s of scorecardLinks) {
       lines.push(`- [${s.name}](${base}${s.path})`);
     }
   }

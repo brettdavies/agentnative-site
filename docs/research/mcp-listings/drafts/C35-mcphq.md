@@ -66,14 +66,14 @@ Insert this object between two existing entries at a random position in the midd
   {
     "name": "Agent Native (anc.dev)",
     "url": "https://anc.dev/mcp-skill",
-    "description": "Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.",
+    "description": "Scores websites and CLIs against the agent-native standard; auth: none, no account or API key.",
     "category": "developer-tools-and-code-intelligence",
     "language": "TypeScript",
     "provider": "anc.dev",
     "tags": [
       "agent-native",
-      "cli",
       "website-audit",
+      "cli",
       "scorecards",
       "developer-tools"
     ],
@@ -105,7 +105,7 @@ Add Agent Native (anc.dev) (remote, hosted MCP server)
 ```markdown
 ## Summary
 
-Adds Agent Native (anc.dev), a hosted remote MCP server, to Developer Tools and Code Intelligence. Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Adds Agent Native (anc.dev), a hosted remote MCP server, to Developer Tools and Code Intelligence. Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 - Docs: https://anc.dev/mcp-skill
 - Endpoint: https://anc.dev/mcp (streamable HTTP, auth: none)

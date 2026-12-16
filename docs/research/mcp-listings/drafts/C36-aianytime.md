@@ -71,7 +71,7 @@ Recent entries matched:
   "url": "https://github.com/brettdavies/agentnative-site",
   "category": "developer-tools",
   "transport": "http",
-  "description": "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
+  "description": "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
   "endpoint": "https://anc.dev/mcp",
   "registry": "dev.anc/anc"
 }
@@ -114,7 +114,7 @@ Add Agent Native (anc.dev) to developer-tools
 
 ## Anything else?
 
-Submitted by the server's operator. Hosted endpoint `https://anc.dev/mcp`, streamable HTTP, `auth: none`: the server needs no account or API key, so the nightly `initialize` and `tools/list` both answer. Two tools, `score_cli` and `audit_website`, run metered audits; every other tool reads stored data. Official MCP Registry name: `dev.anc/anc`. Documentation: https://anc.dev/mcp-skill. The server's code is in the repository's `src/worker/mcp` folder.
+Submitted by the server's operator. Hosted endpoint `https://anc.dev/mcp`, streamable HTTP, `auth: none`: the server needs no account or API key, so the nightly `initialize` and `tools/list` both answer. Two tools, `audit_website` and `score_cli`, run metered audits; every other tool reads stored data. Official MCP Registry name: `dev.anc/anc`. Documentation: https://anc.dev/mcp-skill. The server's code is in the repository's `src/worker/mcp` folder.
 ```
 
 ## Validate or test command
@@ -137,7 +137,7 @@ Pin the image by digest at run time (`python:3.12-slim@sha256:<digest>`). The li
 
 ## Strings from PR #699
 
-- "Two tools, `score_cli` and `audit_website`, run metered audits; every other tool reads stored data." in the PR body: the tool names and the metered pair, from PR #699 at 4b37886 (`content/mcp-skill.md`, "Calling every tool without spending a metered unit"); re-check at landing.
+- "Two tools, `audit_website` and `score_cli`, run metered audits; every other tool reads stored data." in the PR body: the tool names and the metered pair, from PR #699 at 4b37886 (`content/mcp-skill.md`, "Calling every tool without spending a metered unit"); re-check at landing.
 
 ## Blocks
 

@@ -81,14 +81,14 @@ meta:
   category: developer-tools
   tags:
     - agent-native
-    - cli
     - website-audit
+    - cli
     - scorecards
     - developer-tools
     - remote
 about:
   title: Agent Native (anc.dev)
-  description: "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key."
+  description: "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key."
   icon: https://anc.dev/logo-512.png
 remote:
   transport_type: streamable-http
@@ -122,7 +122,7 @@ Add Agent Native (anc.dev) remote MCP server
 
 **Server Name:** Agent Native (anc.dev) (anc)
 **Repository URL:** https://github.com/brettdavies/agentnative-site (subfolder `src/worker/mcp`)
-**Brief Description:** Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+**Brief Description:** Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 ## Basic Requirements
 

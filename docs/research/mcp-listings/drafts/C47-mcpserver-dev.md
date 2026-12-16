@@ -20,7 +20,7 @@ URL: `https://mcpserver.dev/mcp-hub`, "Submit server" dialog (read with a plain 
 | Description | textarea | none shown | yes | copy.md `d200` |
 | Logo | file, PNG, JPEG or WebP | none shown | no ("Optional") | `https://anc.dev/logo-512.png`, downloaded and uploaded |
 | Category | select: Choose automatically, Browser & Web, Databases & Storage, Search & Knowledge, Developer Tools, Files & Documents, Communication, Productivity, Cloud & DevOps, Data & Analytics, Commerce & Finance, Media Generation, Game Development, Security & Identity, Other | one | no ("We will classify it automatically if omitted.") | `Developer Tools` |
-| Keywords | textarea | none shown | no | `agent-native, cli, website-audit, scorecards, developer-tools` |
+| Keywords | textarea | none shown | no | `agent-native, website-audit, cli, scorecards, developer-tools` |
 
 ## Confirmation the form promises
 

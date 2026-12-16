@@ -54,7 +54,7 @@ Recent entries matched:
 One bullet, appended as the last line of the `Developer Tools` section:
 
 ```markdown
--   **[brettdavies/agentnative-site](https://github.com/brettdavies/agentnative-site)** [![GitHub stars](https://img.shields.io/github/stars/brettdavies/agentnative-site?style=social)](https://github.com/brettdavies/agentnative-site): Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
+-   **[brettdavies/agentnative-site](https://github.com/brettdavies/agentnative-site)** [![GitHub stars](https://img.shields.io/github/stars/brettdavies/agentnative-site?style=social)](https://github.com/brettdavies/agentnative-site): Scores websites and CLIs against the agent-native standard; auth: none, no account or API key.
 ```
 
 - `owner/repo`: the copy.md repository URL as named on the day of submission (KTD13).
@@ -72,7 +72,7 @@ Add brettdavies/agentnative-site to Developer Tools
 ````markdown
 ## What does this MCP server do?
 
-Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. It is hosted at `https://anc.dev/mcp` (streamable HTTP, `auth: none`), and its code is public in the repository below, under `src/worker/mcp`.
+Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. It is hosted at `https://anc.dev/mcp` (streamable HTTP, `auth: none`), and its code is public in the repository below, under `src/worker/mcp`.
 
 -   **Repo URL:** https://github.com/brettdavies/agentnative-site
 -   **Category:** Developer Tools
@@ -80,7 +80,7 @@ Scores CLI tools and websites against the agent-native standard and serves its p
 ## Entry
 
 ```markdown
--   **[brettdavies/agentnative-site](https://github.com/brettdavies/agentnative-site)** [![GitHub stars](https://img.shields.io/github/stars/brettdavies/agentnative-site?style=social)](https://github.com/brettdavies/agentnative-site): Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
+-   **[brettdavies/agentnative-site](https://github.com/brettdavies/agentnative-site)** [![GitHub stars](https://img.shields.io/github/stars/brettdavies/agentnative-site?style=social)](https://github.com/brettdavies/agentnative-site): Scores websites and CLIs against the agent-native standard; auth: none, no account or API key.
 ```
 
 ## Checklist

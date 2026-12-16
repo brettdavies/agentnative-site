@@ -69,7 +69,7 @@ Insert in the "Developer Tools" section after the `Aeon` entry and before `Agent
 ```markdown
 - [Agent Native (anc.dev)](https://anc.dev) `https://anc.dev/mcp`
   [![Agent Native (anc.dev) MCP connector](https://glama.ai/mcp/connectors/dev.anc/anc/badges/score.svg)](https://glama.ai/mcp/connectors/dev.anc/anc)
-  <open-lock marker U+1F513> - Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
+  <open-lock marker U+1F513> - Scores websites and CLIs against the agent-native standard; auth: none, no account or API key.
 ```
 
 Description is copy.md class `d120` (94 characters, one sentence, ends in a period). Name, homepage, endpoint, connector page and badge URLs are copy.md values. Re-check at submission that the connector URL Glama shows is `dev.anc/anc`; if Glama assigns another slug, both badge URLs change to it and copy.md is corrected first.
@@ -92,7 +92,7 @@ Add Agent Native (anc.dev) remote MCP server
 - [x] Entry has its Glama connector badge on the second line
 - [x] Auth marker matches what the endpoint actually does
 
-Adds Agent Native (anc.dev) under Developer Tools. Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
+Adds Agent Native (anc.dev) under Developer Tools. Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.
 
 - Glama connector: https://glama.ai/mcp/connectors/dev.anc/anc
 - Page on anc.dev that links to it: https://anc.dev/support

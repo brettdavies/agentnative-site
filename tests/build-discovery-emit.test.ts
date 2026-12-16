@@ -32,6 +32,7 @@ import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
 import { SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
+import { MCP_BROWSER_ORIGINS } from '../src/worker/mcp/browser-origins';
 import {
   AUDIT_LIMIT_REQUESTS,
   AUDIT_LIMIT_WINDOW_MINUTES,
@@ -356,9 +357,11 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
     const start = llms.indexOf('\n## Website scorecards\n');
-    expect(start).toBeGreaterThan(llms.indexOf('\n## Scorecards\n'));
+    const cliStart = llms.indexOf('\n## CLI scorecards\n');
+    expect(start).toBeGreaterThan(-1);
+    expect(start).toBeLessThan(cliStart);
     const links = llms
-      .slice(start)
+      .slice(start, cliStart)
       .split('\n')
       .filter((line) => line.startsWith('- ['));
     expect(links).toEqual(seed.entries.map((e) => `- [${e.domain}](https://anc.dev/score/${e.domain}/md)`));
@@ -366,7 +369,7 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
 
   test('no two scorecard links share their text across the CLI and website sections', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
-    const section = llms.slice(llms.indexOf('\n## Scorecards\n'));
+    const section = llms.slice(llms.indexOf('\n## Website scorecards\n'));
     const texts = [...section.matchAll(/^- \[([^\]]+)\]\(/gm)].map((match) => match[1]);
     expect(texts.length).toBeGreaterThan(1);
     expect(texts.filter((text, i) => texts.indexOf(text) !== i)).toEqual([]);
@@ -375,7 +378,7 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
   test('keeps the CLI list free of website hosts', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
-    const cli = llms.slice(llms.indexOf('\n## Scorecards\n'), llms.indexOf('\n## Website scorecards\n'));
+    const cli = llms.slice(llms.indexOf('\n## CLI scorecards\n'));
     expect(cli).toContain('https://anc.dev/score/ripgrep/md');
     for (const entry of seed.entries) expect(cli).not.toContain(`/score/${entry.domain}/`);
   });
@@ -576,6 +579,13 @@ describe('auth.md (built dist/)', () => {
     expect(raw).toContain('https://anc.dev/mcp/server-card');
     expect(raw).toContain('https://anc.dev/.well-known/ard.json');
     expect(raw).not.toContain('ai-catalog');
+  });
+
+  test('the CORS section names every listed browser origin and both metered tools', async () => {
+    const raw = await readFile(join(DIST_DIR, 'auth.md'), 'utf8');
+    const section = raw.slice(raw.indexOf('## CORS posture'), raw.indexOf('## Credential use'));
+    for (const { origin } of MCP_BROWSER_ORIGINS) expect(section).toContain(`\`${origin}\``);
+    expect(section).toContain('`audit_website` and `score_cli`');
   });
 
   test('the rate-limit section names the counters the server enforces', async () => {

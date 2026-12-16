@@ -201,7 +201,7 @@ function expectedServerInfo(origin: string) {
     name: 'anc',
     version: '0.2.0',
     title: 'Agent Native (anc.dev)',
-    description: 'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards',
+    description: 'Score websites and CLIs against the agent-native standard, read its principles, search leaderboards',
     websiteUrl: `${origin}/mcp-skill`,
     icons: [
       { src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
@@ -323,12 +323,11 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     );
   });
 
-  test('instructions say which tools browse the CLI registry and which lists the web leaderboard', async () => {
+  test('instructions say which tool lists the web leaderboard, then which tools browse the CLI registry', async () => {
     const result = await initialize(makeEnv());
     const instructions = result.result?.instructions ?? '';
-    expect(instructions).toContain(
-      'Browse the CLI registry with list_tools, search_tools, and get_tool, and the web leaderboard with list_website_audits',
-    );
+    expect(instructions).toContain('Browse the web leaderboard with list_website_audits');
+    expect(instructions).toContain('browse the CLI registry with list_tools, search_tools, and get_tool.');
   });
 
   test('instructions disclose third-party probing in the short form, and only the parameter carries the full one', async () => {

@@ -94,7 +94,7 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "anc",
   "version": "<MCP_SERVER_VERSION at build time>",
-  "description": "Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
+  "description": "Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP. auth: none; no account or API key.",
   "author": {
     "name": "anc.dev",
     "email": "support@anc.dev",
@@ -103,12 +103,12 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
   "homepage": "https://anc.dev",
   "repository": "https://github.com/brettdavies/agentnative-site",
   "license": "MIT",
-  "keywords": ["agent-native", "cli", "website-audit", "scorecards", "developer-tools"],
+  "keywords": ["agent-native", "website-audit", "cli", "scorecards", "developer-tools"],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Agent Native (anc.dev)",
-        "shortDescription": "Score CLIs and websites",
+        "shortDescription": "Score websites and CLIs",
         "longDescription": "<copy.md d4000, pasted verbatim>",
         "developerName": "<Brett's verified name, typed at submission; the directory sets it from the verified identity>",
         "category": "Developer Tools",
@@ -117,9 +117,9 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
         "privacyPolicyURL": "https://anc.dev/privacy",
         "termsOfServiceURL": "https://anc.dev/terms",
         "defaultPrompt": [
-          "What is ripgrep's agent-native score?",
-          "Which CLIs score above 80?",
-          "What does principle 3 require?"
+          "How agent-ready is anc.dev?",
+          "What are the top-scoring websites?",
+          "How do I fix a failing llms-txt check?"
         ],
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/logo.png"
@@ -127,6 +127,24 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
       "review": {
         "test_cases": {
           "positive": [
+            {
+              "description": "Read a stored website audit without starting an audit",
+              "prompt": "How agent-ready is anc.dev?",
+              "tools_triggered": "get_website_audit",
+              "expected_behavior": "Calls get_website_audit with url anc.dev and answers from the stored web scorecard; no fresh audit."
+            },
+            {
+              "description": "Read the website leaderboard",
+              "prompt": "What are the top-scoring websites?",
+              "tools_triggered": "list_website_audits",
+              "expected_behavior": "Calls list_website_audits and returns the curated web board."
+            },
+            {
+              "description": "Read the fix for one failing website check",
+              "prompt": "How do I fix a failing llms-txt check?",
+              "tools_triggered": "get_web_remediation",
+              "expected_behavior": "Calls get_web_remediation with check_id llms-txt and returns the check's fix; no audit."
+            },
             {
               "description": "Read a stored CLI scorecard without starting an audit",
               "prompt": "What is ripgrep's agent-native score?",
@@ -138,24 +156,6 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
               "prompt": "Which CLIs score above 80?",
               "tools_triggered": "search_tools",
               "expected_behavior": "Calls search_tools with score_min 80 or above and lists registry CLIs at or above the score."
-            },
-            {
-              "description": "Read one principle of the standard",
-              "prompt": "What does principle 3 require?",
-              "tools_triggered": "get_principle",
-              "expected_behavior": "Calls get_principle with n 3 and returns the principle's requirements at each RFC 2119 level."
-            },
-            {
-              "description": "Read the website leaderboard",
-              "prompt": "What are the top-scoring websites?",
-              "tools_triggered": "list_website_audits",
-              "expected_behavior": "Calls list_website_audits and returns the curated web board."
-            },
-            {
-              "description": "Read a stored website audit without starting an audit",
-              "prompt": "How agent-ready is anc.dev?",
-              "tools_triggered": "get_website_audit",
-              "expected_behavior": "Calls get_website_audit with url anc.dev and answers from the stored web scorecard; no fresh audit."
             }
           ],
           "negative": [
@@ -207,8 +207,7 @@ Field notes:
 
 ## Strings from PR #699
 
-- The prompts, `tools_triggered` and `expected_behavior` text: from copy.md's "Example prompts", which come from U3's routing run in PR #699's description (from PR #699 at 4b37886; re-check at landing).
-- The `get_principle` behavior ("requirements at each RFC 2119 level"): `content/mcp-skill.md` at 4b37886 (from PR #699 at 4b37886; re-check at landing).
+- The prompts, `tools_triggered` and `expected_behavior` text: from copy.md's "Example prompts", which come from U3's routing run in PR #699's description (from PR #699 at 4b37886; re-check at landing), except the llms-txt prompt, which has no routing run yet.
 
 ## Blocks
 

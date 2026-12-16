@@ -21,7 +21,7 @@ URL: `https://mcp.pub/submit/` (WPForms form 56; read with a plain GET, 2026-12-
 Notes, from copy.md facts:
 
 ```text
-Agent Native (anc.dev): remote MCP server at https://anc.dev/mcp, streamable HTTP, auth: none; the server needs no account or API key. MCP Registry name: dev.anc/anc. Server code: src/worker/mcp in the repository. Documentation: https://anc.dev/mcp-skill. Scores CLI tools and websites against the agent-native standard and serves its principles, spec text and leaderboards over MCP.
+Agent Native (anc.dev): remote MCP server at https://anc.dev/mcp, streamable HTTP, auth: none; the server needs no account or API key. MCP Registry name: dev.anc/anc. Server code: src/worker/mcp in the repository. Documentation: https://anc.dev/mcp-skill. Scores websites and CLI tools against the agent-native standard and serves its principles, spec text and leaderboards over MCP.
 ```
 
 Drop the registry sentence if U10 has not run.

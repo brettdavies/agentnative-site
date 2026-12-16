@@ -19,7 +19,7 @@ URL: `https://mcpatlas.dev/submit` (static HTML; read with a plain GET, 2026-12-
 | Package Name (optional) | text | none shown | no | blank (no package) |
 | Category | select: Databases & Data, API Integrations, Code & Development, DevOps & Infrastructure, Files & Storage, Knowledge & Search, Communication, AI & Machine Learning, Monitoring & Observability, Security, Content & Media, Productivity | one | yes | `Code & Development` |
 | Description | textarea | none shown | yes | copy.md `d200` |
-| Capabilities (tools, resources, prompts) | text | none shown | no | `list_tools, get_tool, search_tools, get_scorecard, score_cli, get_website_audit, audit_website, list_website_audits, get_web_remediation, list_principles, get_principle, list_spec_sections, get_spec_section` |
+| Capabilities (tools, resources, prompts) | text | none shown | no | `get_website_audit, audit_website, list_website_audits, get_web_remediation, get_scorecard, score_cli, list_tools, get_tool, search_tools, list_principles, get_principle, list_spec_sections, get_spec_section` |
 | Contact Email | email | none shown | yes | `support@anc.dev` |
 
 Category note: the list has no "Developer Tools"; "Code & Development" is the entry that carries the rule's second term, "Development".

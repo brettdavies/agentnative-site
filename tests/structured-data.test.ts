@@ -207,6 +207,14 @@ describe('JSON-LD graph', () => {
     expect(graphOf(shell()).filter((n) => n['@type'] === 'Review')).toEqual([]);
   });
 
+  test('the MCP server node comes before the CLI node', () => {
+    const ids = graphOf(shell()).map((n) => n['@id']);
+    expect(ids.indexOf(`${CANONICAL_SITE_URL}/#mcp-server`)).toBeGreaterThan(-1);
+    expect(ids.indexOf(`${CANONICAL_SITE_URL}/#mcp-server`)).toBeLessThan(
+      ids.indexOf(`${CANONICAL_SITE_URL}/#anc-cli`),
+    );
+  });
+
   test('both applications state the version a reader would install', () => {
     const graph = graphOf(shell());
     const cli = graph.find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#anc-cli`);

@@ -22,7 +22,7 @@ export const MCP_SERVER_CAPABILITIES = {
 export const MCP_SERVER_TITLE = 'Agent Native (anc.dev)';
 /** The SEP-2127 card schema caps a description at 100 characters. */
 export const MCP_SERVER_DESCRIPTION =
-  'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards';
+  'Score websites and CLIs against the agent-native standard, read its principles, search leaderboards';
 export const MCP_SERVER_WEBSITE_PATH = '/mcp-skill';
 /**
  * The ARD entry's `representativeQueries`: requests a user might make that
@@ -30,11 +30,11 @@ export const MCP_SERVER_WEBSITE_PATH = '/mcp-skill';
  * two to five.
  */
 export const MCP_SERVER_REPRESENTATIVE_QUERIES: readonly string[] = [
-  'score this CLI tool against the agent-native standard',
   'audit my website for AI agent readiness',
-  'what does the agent-native standard require of a CLI for machine-readable output',
-  'which command-line tools rank highest on the agent-native leaderboard',
   'how do I fix a failing website agent-readiness check',
+  'which websites rank highest for AI agent readiness',
+  'score this CLI tool against the agent-native standard',
+  'what does the agent-native standard require of a CLI for machine-readable output',
 ];
 
 /**

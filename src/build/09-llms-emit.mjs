@@ -91,7 +91,7 @@ export async function emitLlmsSurface({
       { label: 'MCP client skill', path: '/mcp-skill.md' },
     ],
     scorecardLinks: [
-      { name: 'Leaderboard', path: `${SCORECARDS_PATH}.md` },
+      { name: 'CLI leaderboard', path: `${SCORECARDS_PATH}.md` },
       { name: 'Coverage Matrix', path: '/coverage.md' },
       ...scorecardTwinLinks(leaderboard),
     ],

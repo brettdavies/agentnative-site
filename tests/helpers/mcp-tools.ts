@@ -10,6 +10,12 @@
 // Names in registration order — tools/list order is the registration
 // order in src/worker/mcp/tools/index.ts.
 export const EXPECTED_TOOL_NAMES = [
+  'get_website_audit',
+  'audit_website',
+  'list_website_audits',
+  'get_web_remediation',
+  'get_scorecard',
+  'score_cli',
   'list_tools',
   'get_tool',
   'search_tools',
@@ -17,12 +23,6 @@ export const EXPECTED_TOOL_NAMES = [
   'get_principle',
   'list_spec_sections',
   'get_spec_section',
-  'get_scorecard',
-  'score_cli',
-  'get_website_audit',
-  'audit_website',
-  'list_website_audits',
-  'get_web_remediation',
 ] as const;
 
 export const EXPECTED_TOOL_COUNT = EXPECTED_TOOL_NAMES.length;

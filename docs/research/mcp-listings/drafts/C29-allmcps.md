@@ -32,10 +32,10 @@ Stop if the search returns an entry whose `url` is on `anc.dev`. From the catego
 {
   "name": "Agent Native (anc.dev)",
   "url": "https://anc.dev/mcp",
-  "description": "Reads and runs agent-native scorecards for CLI tools and websites, and serves the standard's principles, spec sections and leaderboards over streamable HTTP. auth: none; no account or API key.",
+  "description": "Reads and runs agent-native scorecards for websites and CLI tools, and serves the standard's principles, spec sections and leaderboards over streamable HTTP. auth: none; no account or API key.",
   "category": "Developer Tools",
   "email": "support@anc.dev",
-  "tags": ["agent-native", "cli", "website-audit", "scorecards", "developer-tools"],
+  "tags": ["agent-native", "website-audit", "cli", "scorecards", "developer-tools"],
   "license": "MIT",
   "authType": "none",
   "pricingModel": "free",
