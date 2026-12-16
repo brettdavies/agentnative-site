@@ -268,20 +268,22 @@ esac
     const stub = wrangler('wrangler-lacking', { 'agentnative-site': [], 'agentnative-site-staging': HELD });
     const output = mechanics('secret-lacking', stub);
     expect(output).toContain('✗ agentnative-site lacks CLIENT_IP_HMAC_SECRET');
-    expect(output).toContain('fix: bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=');
+    expect(output).toContain(
+      'fix: openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=',
+    );
     expect(output).toContain('✓ agentnative-site-staging holds CLIENT_IP_HMAC_SECRET');
   });
 
   test('fails when a Worker cannot be listed', () => {
     const stub = wrangler('wrangler-unlisted', { 'agentnative-site': HELD });
-    expect(mechanics('secret-unlisted', stub)).toContain(
-      'wrangler could not list the secrets of agentnative-site-staging',
-    );
+    const output = mechanics('secret-unlisted', stub);
+    expect(output).toContain('wrangler could not list the secrets of agentnative-site-staging');
+    expect(output).toContain('fix: bunx wrangler secret list --name agentnative-site-staging --env=');
   });
 
   test('skips when wrangler is not logged in', () => {
     expect(mechanics('secret-logged-out')).toContain(
-      '⊝ CLIENT_IP_HMAC_SECRET on both site Workers: wrangler is not logged in',
+      '⊝ CLIENT_IP_HMAC_SECRET on both site Workers: wrangler is not logged in; run bunx wrangler login or set CLOUDFLARE_API_TOKEN',
     );
   });
 });

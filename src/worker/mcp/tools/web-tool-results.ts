@@ -1,12 +1,13 @@
 // What the website MCP tools answer with, and the refusals their source gates
 // share.
 
-import { auditErrorFor, CTA_RETRY } from '../../../shared/audit-events';
+import { auditErrorFor } from '../../../shared/audit-events';
 import { sitePairOf } from '../../../shared/audit-routes';
 import { coerceUrl } from '../../audit-web/cache';
 import { prepareWebTarget, type WebTarget, type WebTargetRefusal } from '../../audit-web/core';
 import { HOURLY_AUDIT_CEILING } from '../../audit-web/limiter';
 import { ClientKeyConfigError, type ClientKeyEnv, hmacClientIp } from '../../client-key';
+import { CTA } from '../../score/response-shape';
 
 export const SOURCE_IP_REQUIRED =
   'fresh audits require a source IP; missing cf-connecting-ip is not rate-limit-keyable.';
@@ -36,7 +37,9 @@ export async function sourceKey(env: ClientKeyEnv, address: string) {
     return { key: await hmacClientIp(env, address) };
   } catch (err) {
     if (!(err instanceof ClientKeyConfigError)) throw err;
-    return { refusal: isError(JSON.stringify(auditErrorFor('service_misconfigured', { cta: CTA_RETRY }), null, 2)) };
+    return {
+      refusal: isError(JSON.stringify(auditErrorFor('service_misconfigured', { cta: CTA.installAnc }), null, 2)),
+    };
   }
 }
 
