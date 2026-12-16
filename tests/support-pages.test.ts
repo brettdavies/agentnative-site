@@ -72,6 +72,7 @@ describe('the support address (built dist/)', () => {
     const text = privacy.replace(/\s+/g, ' ');
     expect(text).toContain('one unit in the daily count of MCP calls');
     expect(text).toContain('counted in the view tally and sent to the operator as an audit email');
+    expect(text).toContain('whether the request came from a listed browser origin');
     expect(text).toContain('The line carries no IP address and no tool result.');
     expect(text).toContain("A tool call's line names no target.");
   });

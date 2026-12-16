@@ -109,21 +109,25 @@ Restore by deploying without the override, which reloads the committed literal:
 bun x wrangler deploy --env staging   # or `bun x wrangler deploy` for production
 ```
 
-## Origin posture: server-to-agent, no CORS
+## Origin posture: server-to-agent, one listed browser origin
 
-`POST /mcp` returns no `Access-Control-Allow-Origin` header. This is deliberate, not an oversight.
-
-The endpoint is server-to-agent JSON-RPC, not browser-to-server. MCP clients are agent runtimes (Claude Code, Codex,
-Cursor, custom CLIs) that do not issue CORS preflights and send no `Origin` header. A POST carrying any non-localhost
-`Origin`, the site's own included, is rejected server-side with HTTP 403 and a JSON-RPC `-32000` envelope on every
-deployment. That refusal also covers a CORS-simple cross-site POST, which a browser sends without a preflight.
+An MCP client is an agent runtime (Claude Code, Codex, Cursor, custom CLIs) that issues no CORS preflight and sends no
+`Origin`, so `POST /mcp` returns it no `Access-Control-Allow-Origin` header. A POST carrying a non-localhost `Origin`, the
+site's own included, is rejected server-side with HTTP 403 and a JSON-RPC `-32000` envelope on every deployment. That
+refusal also covers a CORS-simple cross-site POST, which a browser sends without a preflight.
 
 The threat that drives this posture: a browser-reachable `/mcp` would let any malicious web page trigger `score_cli`
 runs charged against the visitor's `cf-connecting-ip` rather than the attacker's. The visitor would burn their own audit
 quota, then face rate-limited cache misses on their legitimate calls.
 
-If a future use case needs browser access, it gets its own KTD revision, an explicit allow-list, and a rate-limit policy
-designed for browser traffic. Do not add a wildcard CORS header to this endpoint without that review.
+One case is revised. `MCP_BROWSER_ORIGINS` in `src/worker/mcp/browser-origins.ts` lists `https://glama.ai`, whose
+Inspector at `https://glama.ai/mcp/inspector` calls the server from the visitor's browser. A request from a listed origin
+reaches the read tools only: `score_cli` and `audit_website` answer `audited: false` and draw nothing from the audit
+limiters, the hourly windows or the per-domain budget, so a page on that origin cannot spend a visitor's audit quota.
+The request still counts against `MCP_LIMITER`. The wire detail is in the
+[wire-protocol reference](mcp-wire-protocol.md#cors-for-a-listed-browser-origin). Filter the traffic in `mcp.request` on
+`browser_origin: true`. To list another origin, add an entry with its evidence and revise this section and the
+`AGENTS.md` paragraph; do not add a wildcard CORS header to this endpoint.
 
 ### Host validation
 
@@ -149,10 +153,11 @@ bun x wrangler tail --env staging --format json | rg 'error_code.:-32000'
 **`-32000` is shared, so a line carrying it is not proof of a Host rejection.** `allowedOriginHostnames` is set to the
 SDK's `localhostAllowedOrigins()`, and the SDK answers an Origin rejection with the same 403 and the same `-32000`. The
 list is passed explicitly because the wrapper's default adds the request's own hostname on `*.workers.dev` only, which
-would let staging admit a same-origin POST that production rejects. A browser POST carrying any non-localhost `Origin`
-lands on a log line the Host rejection cannot be told apart from, because `mcp.request` records the request `host` from
-the URL and never the header or the Origin. To separate them, reproduce the call and read `error.message`: the Host path
-reports `Invalid Host: <hostname>` or `Missing Host header`, the Origin path reports `Invalid Origin: <hostname>`.
+would let staging admit a same-origin POST that production rejects. A browser POST carrying an `Origin` that is neither
+localhost nor listed lands on a log line the Host rejection cannot be told apart from, because `mcp.request` records the
+request `host` from the URL and never the header or the Origin. To separate them, reproduce the call and read
+`error.message`: the Host path reports `Invalid Host: <hostname>` or `Missing Host header`, the Origin path reports
+`Invalid Origin: <hostname>`.
 
 ## Structured logging (`mcp.request`)
 
@@ -170,6 +175,7 @@ Every `POST /mcp` attempt emits **exactly one** PII-free JSON log line with `"ev
 | `response_format`  | `sse` when the served `content-type` is `text/event-stream`, else `json`           |
 | `outcome`          | `ok`, `error`, `legacy_rejected`, `rate_limited`, `disabled`, `accept_rejected`, … |
 | `error_code`       | Numeric JSON-RPC transport code only (nullable); no tool payloads                  |
+| `browser_origin`   | `true` for a request from a listed browser origin; absent for every other request  |
 | `ms_bucket`        | `<50`, `50-200`, `200-1000`, `>1000`                                               |
 
 No IP, slug, query text, or tool results appear in the log line. Use Cloudflare rate-limit analytics for IP triage.

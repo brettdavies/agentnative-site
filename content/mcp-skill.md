@@ -478,7 +478,7 @@ Two error layers. The discriminator is whether the JSON-RPC envelope itself succ
 | JSON-RPC envelope with `error.code: -32099`            | Transport    | Rate limit. Back off per the policy below; either limiter can trip this.                                                                                                                                                                                                 |
 | `error.code: -32022` at HTTP 200, no `data.requested`  | Transport    | The legacy lane is disabled. `error.data.supported` lists the served revision (`2026-07-28`); resend as a modern request.                                                                                                                                                |
 | `error.code: -32022` at HTTP 400 with `data.requested` | Transport    | Your claimed protocol version is unsupported. Resend claiming a version from `error.data.supported`.                                                                                                                                                                     |
-| `error.code: -32000` at HTTP 403                       | Transport    | A non-localhost `Origin` header (a browser context) or a `Host` the server does not serve. Resend with no `Origin`.                                                                                                                                                      |
+| `error.code: -32000` at HTTP 403                       | Transport    | An `Origin` header that is neither localhost nor `https://glama.ai` (a browser context), or a `Host` the server does not serve. Resend with no `Origin`.                                                                                                                 |
 | JSON-RPC envelope with `error.code: -32020`            | Transport    | Header mismatch. `Mcp-Method` and `Mcp-Name` must mirror the JSON-RPC body (`Mcp-Name` mirrors the tool name or resource URI).                                                                                                                                           |
 | JSON-RPC envelope with `error.code: -32600`            | Transport    | Invalid request at HTTP 400: an empty batch, a non-JSON-RPC object, or a batch mixing modern-envelope elements.                                                                                                                                                          |
 | JSON-RPC envelope with `error.code: -32601`            | Transport    | Unknown method. Check the method name against the wire reference below.                                                                                                                                                                                                  |
@@ -562,6 +562,17 @@ limit is drawn on, so it spends no audit unit:
 | `get_web_remediation`                                                        | `{ "check_id": "llms-txt" }`                                                                                                                                  |
 | `score_cli`                                                                  | `{ "slug": "ripgrep" }`, a registry CLI, answers `audited: false` from the stored scorecard; a CLI with no stored scorecard starts one of the 5 hourly audits |
 | `audit_website`                                                              | `{ "url": "localhost" }`, a refused target, answers `isError: true` before any gate                                                                           |
+
+### Browser origins
+
+A page on `https://glama.ai` may call the endpoint from a visitor's browser: its Inspector at
+`https://glama.ai/mcp/inspector` does. A request whose `Origin` header is exactly `https://glama.ai` gets
+`Access-Control-Allow-Origin: https://glama.ai` and `Vary: Origin` on every answer, and `OPTIONS /mcp` from that origin
+answers the preflight for `POST` and `GET`. It reaches every tool, but `score_cli` and `audit_website` start no audit
+for it: each answers `isError: false` with `audited: false`, a message naming the origin, and the stored scorecard where
+one exists, and draws on none of the audit counters. The request still counts against `MCP_LIMITER` on the visitor's IP.
+Every other `Origin` header, a localhost one aside, is refused with HTTP 403 and `-32000`: `http://glama.ai`, a port, a
+subdomain, a suffix host and `null` are among them.
 
 ### Operator switches that change an answer
 

@@ -15,12 +15,22 @@ import { registerWebRemediationTool, type WebRemediationEnv } from './web-remedi
 
 export interface RegisterToolsEnv extends ScorecardReadEnv, ScorecardAuditEnv, WebAuditToolsEnv, WebRemediationEnv {}
 
-export function registerTools(server: McpServer, catalog: Catalog, env: RegisterToolsEnv): void {
+export interface RegisterToolsOptions {
+  /** The request comes from a listed browser origin, so the tools that start a fresh audit start none. */
+  browser?: boolean;
+}
+
+export function registerTools(
+  server: McpServer,
+  catalog: Catalog,
+  env: RegisterToolsEnv,
+  { browser = false }: RegisterToolsOptions = {},
+): void {
   registerRegistryTools(server, catalog);
   registerPrincipleTools(server, catalog);
   registerSpecTools(server, catalog);
   registerScorecardReadTool(server, catalog, env);
-  registerScorecardAuditTool(server, catalog, env);
-  registerWebAuditTools(server, env);
+  registerScorecardAuditTool(server, catalog, env, browser);
+  registerWebAuditTools(server, env, browser);
   registerWebRemediationTool(server, env);
 }

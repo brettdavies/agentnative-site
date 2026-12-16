@@ -57,6 +57,7 @@ import { resolveWebTarget, type WebResolution } from '../../audit-web/web-target
 import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer, type TallyEnv } from '../../telemetry/view-tally';
+import { browserAuditRefusal } from '../browser-origins';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
@@ -171,7 +172,7 @@ function refuseListingArgument(issue: { code: string; keys?: readonly string[]; 
   );
 }
 
-export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv): void {
+export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, browser = false): void {
   server.registerTool(
     'get_website_audit',
     {
@@ -322,9 +323,9 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         });
       }
 
-      // Kill switches: a stale hit is still data when fresh audits are
-      // off, so only a true miss surfaces the disabled message.
-      if (env.MCP_ENABLED !== 'true' || env.WEB_AUDIT_ENABLED !== 'true') {
+      // Kill switches, and a request from a listed browser origin, which starts no
+      // audit: a stale hit is still data, so only a true miss surfaces the message.
+      if (browser || env.MCP_ENABLED !== 'true' || env.WEB_AUDIT_ENABLED !== 'true') {
         if (cached && !optedOut) {
           countAnswer();
           return textContent({
@@ -335,8 +336,9 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv):
         }
         return textContent({
           audited: false,
-          message:
-            'the website audit is currently disabled by the operator; cached scorecards remain available via get_website_audit.',
+          message: browser
+            ? browserAuditRefusal(requestHeader(extra, 'origin'))
+            : 'the website audit is currently disabled by the operator; cached scorecards remain available via get_website_audit.',
         });
       }
 
