@@ -541,6 +541,11 @@ grade_score_cli() {
     gate_fail "$label" "error: $SCORE_CLI_ERR"
     return
   fi
+  if [[ "$SCORE_CLI_AUDITED" == "false" && -z "$SCORE_CLI_SOURCE" && -z "$SCORE_CLI_NEXT" ]]; then
+    gate_fail "$label" \
+      "score_cli started no audit: MCP_LIVE_SCORING_ENABLED is off or SCORE_KV scoring_disabled is set"
+    return
+  fi
   case "$required" in
     fresh-audit)
       if [[ "$SCORE_CLI_SOURCE" == "fresh-audit" && "$SCORE_CLI_AUDITED" == "true" && "$SCORE_CLI_HAS_SC" == "true" && -n "$SCORE_CLI_ANC" ]]; then

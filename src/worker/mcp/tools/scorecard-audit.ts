@@ -182,9 +182,9 @@ export function registerScorecardAuditTool(
         'JSON-RPC -32099 error in the text. A stored scorecard that cannot be read right now returns isError: true ' +
         'with cache_unavailable and runs no audit; retry in 30 seconds. While live scoring is off, a stored ' +
         'scorecard is answered as above and any other input gets isError: false with audited: false, a message ' +
-        'and no next_tool. A fresh audit whose scorecard reports ' +
-        'summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after are null, and the ' +
-        'next call runs a fresh audit.',
+        'and no next_tool; calling again returns the same answer while scoring stays off. A fresh audit whose ' +
+        'scorecard reports summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after ' +
+        'are null, and the next call runs a fresh audit.',
       inputSchema: z.strictObject({
         slug: z.string().optional().describe('Registry slug, e.g. "ripgrep".'),
         binary: z.string().optional().describe('CLI binary name.'),
