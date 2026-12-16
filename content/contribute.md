@@ -9,9 +9,9 @@ Three tiers, all welcome, none required. The shape of the contribution determine
 
 | Tier            | What                                                                                                                                             | Where                                                              | Time     |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | -------- |
-| **1. Signal**   | A false positive or a scoring bug in `anc`, a broken link or wrong copy on the site, a bundle content issue                                      | A repo-specific issue template (see "Per-repo intake" below)       | ~5 min   |
+| **1. Signal**   | A false positive or a scoring bug in `anc`, a broken link or wrong copy on the site, a bundle content issue, a tool proposal for the leaderboard | A repo-specific issue template (see "Per-repo intake" below)       | ~5 min   |
 | **2. Proposal** | A new language auditor design, a new host runtime for the skill bundle                                                                           | An issue with the full case in the body, against the relevant repo | ~1-2 hrs |
-| **3. Code**     | A new language auditor for `anc`, a tool scoring submission for the leaderboard, a site or skill-bundle improvement, a governance or workflow PR | A pull request against the relevant repo's `dev` branch            | Variable |
+| **3. Code**     | A new language auditor for `anc`, a site or skill-bundle improvement, a governance or workflow PR                                                | A pull request against the relevant repo's `dev` branch            | Variable |
 
 ## Per-repo intake
 
@@ -19,33 +19,35 @@ Each repo handles a different layer of the project. File against the one that ma
 
 ### Spec: [`src/data/spec/`](https://github.com/brettdavies/agentnative-site/tree/main/src/data/spec)
 
-The principle text, the requirement IDs and the scoring rules, frozen at 0.8.0. The spec takes no changes, so it has
-no issue intake. A grading finding on a scorecard goes to the CLI repo's scoring-bug template below.
+The principle text, the requirement IDs and the scoring rules, frozen at 0.8.0. Its text takes no changes; questions
+and error reports about it are filed on the site repo. A grading finding on a scorecard goes to the CLI repo's
+scoring-bug template below.
 
+- [Ask about the spec or report an error in it](https://github.com/brettdavies/agentnative-site/issues/new?template=site-bug.yml) (Tier 1)
 - [`src/data/spec/CHANGELOG.md`](https://github.com/brettdavies/agentnative-site/blob/main/src/data/spec/CHANGELOG.md):
   what changed in each version through 0.8.0
 - [`BRAND.md`](https://github.com/brettdavies/agentnative-site/blob/main/BRAND.md): voice and identity
 
 ### Linter: [agentnative-cli](https://github.com/brettdavies/agentnative-cli)
 
-`anc`, the Rust linter that scores any repo against the spec. The scoring engine, the registry, the language auditors.
+`anc`, the Rust linter that scores any repo against the spec. The scoring engine and the language auditors.
 
 - [Report a false positive](https://github.com/brettdavies/agentnative-cli/issues/new?template=false-positive.yml) (Tier
   1)
 - [Request a feature](https://github.com/brettdavies/agentnative-cli/issues/new?template=feature-request.yml) (Tier 1 or
   2)
 - [Report a scoring bug](https://github.com/brettdavies/agentnative-cli/issues/new?template=scoring-bug.yml) (Tier 1)
-- [Add a tool to the registry][add-tool] (Tier 3): propose a CLI for the anc.dev/scorecards leaderboard
 - [Source repo](https://github.com/brettdavies/agentnative-cli)
-
-[add-tool]: https://github.com/brettdavies/agentnative-cli/issues/new?template=add-tool-to-registry.yml
 
 ### Site: [agentnative-site](https://github.com/brettdavies/agentnative-site)
 
-This site. The leaderboard renderer, the live-scoring loop, the per-tool scorecard pages, the Worker.
+This site. The leaderboard and its tool registry, the live-scoring loop, the per-tool scorecard pages, the Worker.
 
 - [File a site bug](https://github.com/brettdavies/agentnative-site/issues/new?template=site-bug.yml) (Tier 1)
+- [Add a tool to the registry][add-tool] (Tier 1): propose a CLI for the anc.dev/scorecards leaderboard
 - [Source repo](https://github.com/brettdavies/agentnative-site)
+
+[add-tool]: https://github.com/brettdavies/agentnative-site/issues/new?template=add-tool-to-registry.yml
 
 ### Skill bundle: [skill/agent-native-cli](https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli)
 
@@ -53,7 +55,7 @@ The `agent-native-cli` bundle that agents discover via filesystem convention. Th
 detection, the SKILL.md prose.
 
 - [Source](https://github.com/brettdavies/agentnative-site/tree/main/skill/agent-native-cli)
-- [File an issue](https://github.com/brettdavies/agentnative-site/issues/new/choose)
+- [File an issue](https://github.com/brettdavies/agentnative-site/issues/new?template=site-bug.yml)
 
 ## Response expectations (the honest part)
 
