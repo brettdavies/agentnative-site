@@ -6,6 +6,7 @@ export const CLI_HOURLY_AUDIT_CEILING = 5;
 
 export function buildMcpRateLimitKey(opts: {
   era: 'legacy' | 'modern';
+  /** The caller's client key (client-key.ts), or `anon` without an address. */
   ip: string;
   mcpName: string | null;
   catalog: Catalog;

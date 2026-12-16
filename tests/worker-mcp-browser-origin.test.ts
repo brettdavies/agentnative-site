@@ -8,6 +8,7 @@ import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { _resetHintsIndexCache } from '../src/worker/score/orchestrate';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
+import { TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { withLogCapture } from './helpers/log-capture';
 import {
   modernToolCallBody,
@@ -116,6 +117,7 @@ function harness(
     MCP_LIVE_SCORING_ENABLED: 'true',
     WEB_AUDIT_ENABLED: 'true',
     WEB_AUDIT_FOLLOW_ENABLED: 'true',
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     MCP_LIMITER: binding(mcp),
     MCP_AUDIT_LIMITER: binding(audit),
     WEB_AUDIT_LIMITER_IP: binding(webIp),

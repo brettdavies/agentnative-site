@@ -22,7 +22,8 @@
 //   4. cf-connecting-ip presence check. Missing IP returns isError: true
 //      with the -32099 envelope. No anon fallback at the audit tier:
 //      container-run cost is non-trivial and a shared anon bucket would
-//      be a DoS vector.
+//      be a DoS vector. The gates below count the address under its client
+//      key; a Worker that cannot derive one answers service_misconfigured.
 //   5. MCP_AUDIT_LIMITER burst gate. The CF binding enforces 5 per
 //      60-second window (the longest period CF supports). Breach
 //      returns isError: true with the -32099 envelope.
@@ -30,8 +31,8 @@
 //      audits per 60 minutes per IP" but the CF binding's max period is
 //      60 seconds, so this layer enforces the hourly ceiling explicitly,
 //      on the shared counter in audit-web/limiter.ts. Key shape:
-//      `mcp_audit:<ip>:<hour_bucket>` where hour_bucket =
-//      floor(now / 3,600,000). TTL 7200 seconds so the bucket survives
+//      `mcp_audit:<hmac>:<hour_bucket>` where `<hmac>` is the caller's client
+//      key (client-key.ts) and hour_bucket = floor(now / 3,600,000). TTL 7200 seconds so the bucket survives
 //      the window plus a one-hour grace. There's a small TOCTOU window
 //      between read and write but it's bounded by the burst gate above;
 //      worst-case overshoot is a handful of audits per hour, not orders
@@ -61,6 +62,7 @@ import {
 } from '../../audit/inflight';
 import { type AuditNoticeEnv, queueAuditNotice } from '../../audit/notice';
 import { consumeHourlyBucketBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
+import type { ClientKeyEnv } from '../../client-key';
 import { CliCacheUnavailableError } from '../../score/cache';
 import {
   branchResultTarget,
@@ -88,9 +90,9 @@ import { CLI_HOURLY_AUDIT_CEILING } from '../rate-limit';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
-import { unreadableRecord } from './web-tool-results';
+import { sourceKey, unreadableRecord } from './web-tool-results';
 
-export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv {
+export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv, ClientKeyEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
   MCP_AUDIT_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   SCORE_KV?: KVNamespace;
@@ -309,10 +311,12 @@ export function registerScorecardAuditTool(
           'fresh audits require a source IP; missing cf-connecting-ip is not rate-limit-keyable on the audit tier.',
         );
       }
+      const source = await sourceKey(env, ipString);
+      if (source.refusal) return source.refusal;
 
       // Step 5: MCP_AUDIT_LIMITER burst gate.
       if (env.MCP_AUDIT_LIMITER) {
-        const { success } = await env.MCP_AUDIT_LIMITER.limit({ key: ipString });
+        const { success } = await env.MCP_AUDIT_LIMITER.limit({ key: source.key });
         if (!success) {
           return jsonRpcError32099('audit rate limit exceeded — burst window (5 per 60 seconds per source).');
         }
@@ -338,7 +342,7 @@ export function registerScorecardAuditTool(
       // is 60 seconds; this layer enforces the plan's "5 per 60 minutes"
       // ceiling.
       if (env.SCORE_KV) {
-        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', ipString, CLI_HOURLY_AUDIT_CEILING);
+        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', source.key, CLI_HOURLY_AUDIT_CEILING);
         if (hourly === 'full') {
           return jsonRpcError32099(
             `audit rate limit exceeded — fresh audits limited to ${CLI_HOURLY_AUDIT_CEILING} per hour per source.`,

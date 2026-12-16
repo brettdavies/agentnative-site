@@ -525,12 +525,12 @@ redirect carrying a `next_tool` pointer; treating it as an error and giving up i
 Four counters, three cost profiles. A read costs one request on the first counter. A fresh audit also draws on the
 counter for its lane, and an audit that follows a site's declared hosts draws on the last one.
 
-| Counter                    | Scope                                      | Ceiling                                                  | Keyed on            | No `cf-connecting-ip` |
-| -------------------------- | ------------------------------------------ | -------------------------------------------------------- | ------------------- | --------------------- |
-| `MCP_LIMITER`              | every `POST /mcp` request                  | 60 per 60 seconds per IP                                 | `cf-connecting-ip`  | shared bucket         |
-| `MCP_AUDIT_LIMITER`        | `score_cli` cache-miss audits              | 5 per 60 seconds, and 5 per 60 minutes, per IP           | `cf-connecting-ip`  | **refused**           |
-| `WEB_AUDIT_LIMITER_IP`     | `audit_website` fresh audits               | 30 per 60 seconds, and 30 per 60 minutes, per IP         | `cf-connecting-ip`  | **refused**           |
-| `WEB_AUDIT_DOMAIN_LIMITER` | audits that follow a site's declared hosts | about 30 audits per hour per declared registrable domain | the declared domain | not keyed on an IP    |
+| Counter                    | Scope                                      | Ceiling                                                  | Keyed on                   | No `cf-connecting-ip` |
+| -------------------------- | ------------------------------------------ | -------------------------------------------------------- | -------------------------- | --------------------- |
+| `MCP_LIMITER`              | every `POST /mcp` request                  | 60 per 60 seconds per IP                                 | HMAC of `cf-connecting-ip` | shared bucket         |
+| `MCP_AUDIT_LIMITER`        | `score_cli` cache-miss audits              | 5 per 60 seconds, and 5 per 60 minutes, per IP           | HMAC of `cf-connecting-ip` | **refused**           |
+| `WEB_AUDIT_LIMITER_IP`     | `audit_website` fresh audits               | 30 per 60 seconds, and 30 per 60 minutes, per IP         | HMAC of `cf-connecting-ip` | **refused**           |
+| `WEB_AUDIT_DOMAIN_LIMITER` | audits that follow a site's declared hosts | about 30 audits per hour per declared registrable domain | the declared domain        | not keyed on an IP    |
 
 `MCP_LIMITER` keys on the IP alone on the legacy lane and on the tool name and the IP on the modern lane, so a modern
 client's calls to one tool do not use up another tool's requests. The audit counters reject a request with no

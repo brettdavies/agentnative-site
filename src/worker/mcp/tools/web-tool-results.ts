@@ -1,10 +1,12 @@
 // What the website MCP tools answer with, and the refusals their source gates
 // share.
 
+import { auditErrorFor, CTA_RETRY } from '../../../shared/audit-events';
 import { sitePairOf } from '../../../shared/audit-routes';
 import { coerceUrl } from '../../audit-web/cache';
 import { prepareWebTarget, type WebTarget, type WebTargetRefusal } from '../../audit-web/core';
 import { HOURLY_AUDIT_CEILING } from '../../audit-web/limiter';
+import { ClientKeyConfigError, type ClientKeyEnv, hmacClientIp } from '../../client-key';
 
 export const SOURCE_IP_REQUIRED =
   'fresh audits require a source IP; missing cf-connecting-ip is not rate-limit-keyable.';
@@ -26,6 +28,16 @@ export function jsonRpcError32099(message: string) {
 
 export function isError(message: string) {
   return { content: [{ type: 'text' as const, text: message }], isError: true };
+}
+
+/** The key the source gates count `address` under, or the refusal when the Worker cannot derive one. */
+export async function sourceKey(env: ClientKeyEnv, address: string) {
+  try {
+    return { key: await hmacClientIp(env, address) };
+  } catch (err) {
+    if (!(err instanceof ClientKeyConfigError)) throw err;
+    return { refusal: isError(JSON.stringify(auditErrorFor('service_misconfigured', { cta: CTA_RETRY }), null, 2)) };
+  }
 }
 
 /**

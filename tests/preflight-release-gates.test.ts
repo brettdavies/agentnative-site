@@ -97,10 +97,11 @@ function cutRelease(repo: string, dev: string, heading?: string): string {
   return version;
 }
 
+/** The preflight gate's output; `path` comes ahead of a `wrangler` that is logged out. */
 function preflight(repo: string, gate: string, path?: string): string {
   const cmd = ['bash', 'scripts/release/preflight.sh', gate];
-  if (!path) return run(repo, cmd).output;
-  const proc = Bun.spawnSync(cmd, { cwd: repo, env: { ...cleanEnv(), PATH: `${path}:${process.env.PATH}` } });
+  const stubs = [path, join(root, 'logged-out')].filter(Boolean).join(':');
+  const proc = Bun.spawnSync(cmd, { cwd: repo, env: { ...cleanEnv(), PATH: `${stubs}:${process.env.PATH}` } });
   return proc.stdout.toString() + proc.stderr.toString();
 }
 
@@ -113,6 +114,7 @@ function script(dir: string, path: string, body: string): void {
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'preflight-release-gates-'));
+  script(join(root, 'logged-out'), 'wrangler', "echo 'You are not authenticated.'\n");
 });
 
 afterAll(() => {
@@ -225,6 +227,62 @@ describe('preflight mechanics: CHANGELOG.md top section', () => {
     const output = preflight(repo, 'mechanics');
     expect(output).toContain(`diff-B: no missed picks vs ${dev.slice(0, 12)}, the commit the stamp names`);
     expect(output).not.toContain('c.txt');
+  });
+});
+
+describe('preflight mechanics: CLIENT_IP_HMAC_SECRET on both site Workers', () => {
+  const HELD = [{ name: 'CLIENT_IP_HMAC_SECRET', type: 'secret_text' }];
+
+  /** A logged-in `wrangler` whose `secret list` prints each Worker's file, and fails for a Worker with none. */
+  function wrangler(name: string, workers: Record<string, unknown[]>): string {
+    const dir = join(root, name);
+    script(
+      dir,
+      'wrangler',
+      `case "$1 $2" in
+  "whoami ") echo 'You are logged in with an OAuth Token.' ;;
+  "secret list") cat "$(dirname "$0")/$4.json" ;;
+  *) exit 1 ;;
+esac
+`,
+    );
+    for (const [worker, secrets] of Object.entries(workers)) {
+      writeFileSync(join(dir, `${worker}.json`), JSON.stringify(secrets));
+    }
+    return dir;
+  }
+
+  function mechanics(name: string, path?: string): string {
+    const { repo } = fixture(name);
+    return preflight(repo, 'mechanics', path);
+  }
+
+  test('passes when both Workers hold the secret', () => {
+    const stub = wrangler('wrangler-held', { 'agentnative-site': HELD, 'agentnative-site-staging': HELD });
+    const output = mechanics('secret-held', stub);
+    expect(output).toContain('✓ agentnative-site holds CLIENT_IP_HMAC_SECRET');
+    expect(output).toContain('✓ agentnative-site-staging holds CLIENT_IP_HMAC_SECRET');
+  });
+
+  test('fails the Worker that lacks it, with the command that sets it', () => {
+    const stub = wrangler('wrangler-lacking', { 'agentnative-site': [], 'agentnative-site-staging': HELD });
+    const output = mechanics('secret-lacking', stub);
+    expect(output).toContain('✗ agentnative-site lacks CLIENT_IP_HMAC_SECRET');
+    expect(output).toContain('fix: bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=');
+    expect(output).toContain('✓ agentnative-site-staging holds CLIENT_IP_HMAC_SECRET');
+  });
+
+  test('fails when a Worker cannot be listed', () => {
+    const stub = wrangler('wrangler-unlisted', { 'agentnative-site': HELD });
+    expect(mechanics('secret-unlisted', stub)).toContain(
+      'wrangler could not list the secrets of agentnative-site-staging',
+    );
+  });
+
+  test('skips when wrangler is not logged in', () => {
+    expect(mechanics('secret-logged-out')).toContain(
+      '⊝ CLIENT_IP_HMAC_SECRET on both site Workers: wrangler is not logged in',
+    );
   });
 });
 

@@ -18,6 +18,7 @@ import { detectMcpFormat } from '../src/worker/accept';
 import worker, { type Env } from '../src/worker/index';
 import { extractTransportErrorCode } from '../src/worker/mcp/telemetry';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
+import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { withLogCapture } from './helpers/log-capture';
 import {
   legacyToolsListBatchBody,
@@ -160,6 +161,7 @@ function makeEnv(opts: { enabled?: boolean; limiter?: RateStub; legacyEnabled?: 
     } as unknown as Fetcher,
     MCP_ENABLED: enabled ? 'true' : 'false',
     MCP_LIVE_SCORING_ENABLED: enabled ? 'true' : 'false',
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     MCP_LIMITER: opts.limiter
       ? {
           async limit({ key }) {
@@ -541,7 +543,7 @@ describe('POST /mcp — MCP_LIMITER gate', () => {
       env,
       {} as ExecutionContext,
     );
-    expect(limiter.lastKey).toBe('legacy:198.51.100.42');
+    expect(limiter.lastKey).toBe(`legacy:${clientIpHmac('198.51.100.42')}`);
   });
 
   test('falls back to shared anon bucket when cf-connecting-ip is absent', async () => {
@@ -550,6 +552,26 @@ describe('POST /mcp — MCP_LIMITER gate', () => {
     await postMcp(env, 'application/json', initBody());
     expect(limiter.lastKey).toBe('legacy:anon');
   });
+
+  test.each([['198.51.100.42'], [null]])(
+    'with CLIENT_IP_HMAC_SECRET unset a bound limiter answers 500, keys nothing and logs the cause (address %s)',
+    async (address) => {
+      const limiter: RateStub = { calls: 0, shouldSucceed: true };
+      const env = { ...makeEnv({ limiter }), CLIENT_IP_HMAC_SECRET: undefined };
+      const { result: res, records } = await withLogCapture(() =>
+        postMcpHeaders(env, initBody(), address ? { 'cf-connecting-ip': address } : {}),
+      );
+      expect(res.status).toBe(500);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(await res.text()).not.toContain('CLIENT_IP_HMAC_SECRET');
+      expect(limiter.calls).toBe(0);
+      const lines = records.map((r) => r.record);
+      expect(lines).toContainEqual(
+        expect.objectContaining({ scope: 'client-key', error: 'CLIENT_IP_HMAC_SECRET missing' }),
+      );
+      expect(lines.filter((r) => r.event === 'mcp.request').map((r) => r.outcome)).toEqual(['error']);
+    },
+  );
 
   test('absent MCP_LIMITER binding passes through to the handler', async () => {
     const env = makeEnv();
@@ -1038,7 +1060,7 @@ describe('POST /mcp — era-aware rate keys, sunset switch, and telemetry PII po
       ...modernToolCallHeaders('get_scorecard'),
       'cf-connecting-ip': '198.51.100.42',
     });
-    expect(limiter.lastKey).toBe('modern:get_scorecard:198.51.100.42');
+    expect(limiter.lastKey).toBe(`modern:get_scorecard:${clientIpHmac('198.51.100.42')}`);
   });
 
   test('a spoofed Mcp-Name outside the registered names falls back to modern:{ip}', async () => {

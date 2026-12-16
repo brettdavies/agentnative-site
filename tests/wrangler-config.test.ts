@@ -643,7 +643,7 @@ describe('wrangler.jsonc — operator alert email binding', () => {
   });
 });
 
-const SECRET_BOUND_MCP_FLAGS = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED'] as const;
+const SECRET_BOUND_NAMES = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED', 'CLIENT_IP_HMAC_SECRET'] as const;
 
 describe('wrangler.jsonc — MCP kill-switch binding shapes (plan U6)', () => {
   const config = loadWranglerConfig();
@@ -661,14 +661,14 @@ describe('wrangler.jsonc — MCP kill-switch binding shapes (plan U6)', () => {
     expect(vars?.MCP_LEGACY_ENABLED).toBe('true');
   });
 
-  test('the secret-bound MCP flags are declared in no vars block (CF 10053 guard)', () => {
+  test('the secret-bound names are declared in no vars block (CF 10053 guard)', () => {
     const blocks: Array<[string, Record<string, unknown>]> = [
       ['top-level', config],
       ['env.staging', staging],
     ];
     for (const [label, block] of blocks) {
       const vars = (block.vars ?? {}) as Record<string, unknown>;
-      for (const name of SECRET_BOUND_MCP_FLAGS) {
+      for (const name of SECRET_BOUND_NAMES) {
         expect(Object.hasOwn(vars, name), `${label} vars must not declare ${name}`).toBe(false);
       }
     }

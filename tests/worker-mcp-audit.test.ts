@@ -21,6 +21,7 @@ import { _resetHintsIndexCache } from '../src/worker/score/orchestrate';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { fakeJobNamespace } from './helpers/audit-job-state';
+import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { memoryKv } from './helpers/domain-budget-fakes';
 import { getJsonToolContent, mcpInitialize, mcpRpc, resetMcpTestState } from './helpers/mcp-rpc';
 import type { SentMessage } from './helpers/notify-fakes';
@@ -227,6 +228,7 @@ function makeEnv(opts: MakeEnvOpts = {}): {
     } as unknown as KVNamespace,
     MCP_LIVE_SCORING_ENABLED: liveScoringEnabled ? 'true' : 'false',
     MCP_CACHE_BYPASS_ALLOWED: opts.cacheBypassAllowed,
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     MCP_AUDIT_LIMITER: opts.auditLimiter
       ? {
           async limit({ key }) {
@@ -629,7 +631,7 @@ describe('score_cli: KV-backed per-hour window', () => {
     const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
     const ip = '198.51.100.7';
     const bucket = Math.floor(Date.now() / 3_600_000);
-    kv.store.set(`mcp_audit:${ip}:${bucket}`, '5');
+    kv.store.set(`mcp_audit:${clientIpHmac(ip)}:${bucket}`, '5');
     const { env, doSpy } = makeEnv({ auditLimiter: audit, kv });
     const result = await callScoreCli(env, { install: 'npm install -g newlib' }, ip);
     expect(result.result?.isError).toBe(true);
@@ -648,10 +650,33 @@ describe('score_cli: KV-backed per-hour window', () => {
     const result = await callScoreCli(env, { install: 'npm install -g newlib2' }, ip);
     expect(result.result?.isError).toBeFalsy();
     const bucket = Math.floor(Date.now() / 3_600_000);
-    expect([...kv.store.keys()]).toEqual([`mcp_audit:${ip}:${bucket}`]);
-    const stored = kv.store.get(`mcp_audit:${ip}:${bucket}`);
+    expect([...kv.store.keys()]).toEqual([`mcp_audit:${clientIpHmac(ip)}:${bucket}`]);
+    expect(audit.lastKey).toBe(clientIpHmac(ip));
+    const stored = kv.store.get(`mcp_audit:${clientIpHmac(ip)}:${bucket}`);
     expect(stored).toBe('1');
     expect(doSpy.calls.length).toBe(1);
+  });
+});
+
+describe('score_cli: CLIENT_IP_HMAC_SECRET unset', () => {
+  test('a cache miss answers service_misconfigured and draws no unit', async () => {
+    const audit: RateStub = { calls: 0, shouldSucceed: true };
+    const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
+    const { env, doSpy } = makeEnv({ auditLimiter: audit, kv });
+    const result = await callScoreCli(
+      { ...env, CLIENT_IP_HMAC_SECRET: undefined },
+      { install: 'npm install -g newlib3' },
+      '198.51.100.9',
+    );
+    expect(result.result?.isError).toBe(true);
+    const text = result.result?.content?.[0]?.text ?? '';
+    expect(JSON.parse(text).error.code).toBe('service_misconfigured');
+    expect(text).not.toContain('CLIENT_IP_HMAC_SECRET');
+    expect({ burst: audit.calls, kvPuts: kv.putCalls, runs: doSpy.calls.length }).toEqual({
+      burst: 0,
+      kvPuts: 0,
+      runs: 0,
+    });
   });
 });
 

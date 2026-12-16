@@ -232,9 +232,12 @@ refactor doesn't drop the security argument.
 
 ### Read tier (`MCP_LIMITER`): 60 req / 60s per IP, anon fallback allowed
 
-Read tier keys are **era-aware**: `legacy:{ip}` for legacy requests; `modern:{mcp-name}:{ip}` when `Mcp-Name` names a
-registered tool or resource template (from `registered_tool_names` / `registered_resource_templates` in the catalog
-emit); otherwise `modern:{ip}`. Spoofed `Mcp-Name` values fall back to `modern:{ip}`.
+Read tier keys are **era-aware**: `legacy:{hmac}` for legacy requests; `modern:{mcp-name}:{hmac}` when `Mcp-Name`
+names a registered tool or resource template (from `registered_tool_names` / `registered_resource_templates` in the
+catalog emit); otherwise `modern:{hmac}`. Spoofed `Mcp-Name` values fall back to `modern:{hmac}`. `{hmac}` is the
+HMAC-SHA-256 of `cf-connecting-ip` under the `CLIENT_IP_HMAC_SECRET` Worker secret, and `anon` stands in when the header
+is missing. With the secret unset the Worker keys nothing: `POST /mcp` answers `500` and logs a `client-key` record that
+names the secret.
 
 ### Audit tier (`MCP_AUDIT_LIMITER`): 5 audits / 60min per IP, NO anon fallback
 
@@ -249,7 +252,7 @@ The hourly ceiling is enforced in two layers because the CF Rate Limiting bindin
 - **CF binding** enforces 5-per-60-seconds burst floor.
 - **KV-backed per-hour window** in `SCORE_KV` enforces the hourly ceiling.
 
-Key shape: `mcp_audit:<ip>:<hour_bucket>` with a 7200-second TTL (window plus one-hour grace). There's a small TOCTOU
+Key shape: `mcp_audit:<hmac>:<hour_bucket>` with a 7200-second TTL (window plus one-hour grace). There's a small TOCTOU
 window between read and write but it's bounded by the burst gate; worst-case overshoot is a handful of audits per hour,
 not orders of magnitude.
 

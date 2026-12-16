@@ -1,10 +1,11 @@
 // Shared KV-backed hourly windows, one per lane, keyed
-// `audit:<lane>:<ip>:<hour>`.
+// `audit:<lane>:<hmac>:<hour>`, where `<hmac>` is the caller's client key
+// (client-key.ts).
 //
 // The transact endpoint, the /api/audit-web streaming route, and the
 // audit_website MCP tool all consume the web lane's budget, so a caller
 // can't get one ceiling via one surface and another via the next. The
-// score_cli tool's own window (`mcp_audit:<ip>:<hour>`) runs on the same
+// score_cli tool's own window (`mcp_audit:<hmac>:<hour>`) runs on the same
 // counter. The CF rate-limit binding enforces the per-60s burst floor;
 // this layer enforces the hourly ceiling the binding can't express (its
 // max period is 60 seconds).
@@ -110,14 +111,14 @@ async function takeHourlyUnit(kv: KVNamespace, prefix: string, id: string, ceili
   }
 }
 
-/** Consume one unit of `lane`'s hourly budget for `ip`. */
-export async function consumeLaneHourlyBudget(kv: KVNamespace, lane: Lane, ip: string): Promise<HourlyTake> {
-  return consumeHourlyBucketBudget(kv, `audit:${lane}`, ip, HOURLY_AUDIT_CEILING);
+/** Consume one unit of `lane`'s hourly budget for the client key `ipKey`. */
+export async function consumeLaneHourlyBudget(kv: KVNamespace, lane: Lane, ipKey: string): Promise<HourlyTake> {
+  return consumeHourlyBucketBudget(kv, `audit:${lane}`, ipKey, HOURLY_AUDIT_CEILING);
 }
 
-/** The web lane's hourly budget for `ip`. */
-export async function consumeWebAuditHourlyBudget(kv: KVNamespace, ip: string): Promise<HourlyTake> {
-  return consumeLaneHourlyBudget(kv, 'web', ip);
+/** The web lane's hourly budget for the client key `ipKey`. */
+export async function consumeWebAuditHourlyBudget(kv: KVNamespace, ipKey: string): Promise<HourlyTake> {
+  return consumeLaneHourlyBudget(kv, 'web', ipKey);
 }
 
 /**

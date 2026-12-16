@@ -165,12 +165,15 @@ gated on a session rather than an IP: a Turnstile solve mints a `__Host-anc-sess
 audits per session per 60 seconds keyed `<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP
 fallback. The hourly window is enforced in two layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so
 the binding holds the per-60-seconds burst floor and an application-side KV-backed per-hour window in `SCORE_KV`
-(`mcp_audit:<ip>:<hour_bucket>` / `web_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling.
-`WEB_AUDIT_DOMAIN_LIMITER` protects third parties rather than anc's own capacity: every audit that follows a site's
-declarations, on any surface, draws one unit per declared registrable domain before its first request there, keyed on
-`sha256(registrable domain)`. The binding is the burst floor at 10 audits per 60 seconds, applied per Cloudflare
-location, and a KV-backed window in `SCORE_KV` (`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the
-hourly ceiling at 30 audits. Both layers are approximate, and a refused domain's hosts receive nothing for that audit.
+(`mcp_audit:<hmac>:<hour_bucket>` / `audit:web:<hmac>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling.
+`<hmac>` is the HMAC-SHA-256 of the client address under the `CLIENT_IP_HMAC_SECRET` Worker secret
+(`src/worker/client-key.ts`): every key built from an address holds that, never the address, and with the secret unset
+`POST /mcp` answers 500 and each fresh-audit path refuses with `service_misconfigured`. `WEB_AUDIT_DOMAIN_LIMITER`
+protects third parties rather than anc's own capacity: every audit that follows a site's declarations, on any surface,
+draws one unit per declared registrable domain before its first request there, keyed on `sha256(registrable domain)`.
+The binding is the burst floor at 10 audits per 60 seconds, applied per Cloudflare location, and a KV-backed window in
+`SCORE_KV` (`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the hourly ceiling at 30 audits. Both
+layers are approximate, and a refused domain's hosts receive nothing for that audit.
 
 **Cost gate: `score_cli` never bypasses the cache.** No `force_refresh` flag and no path through the surface that forces
 a fresh audit on an already-cached binary. `get_scorecard` is the cheap signal; `score_cli` is the metered one. The two
@@ -406,6 +409,10 @@ staging Worker and bypass the local build.
 `.dev.vars.staging`, the per-environment local-secret file `wrangler dev --env staging` reads. `.dev.vars*` is
 gitignored, so the file is yours alone and never reaches a deploy. Same shape for `MCP_LIVE_SCORING_ENABLED` when
 exercising `score_cli`.
+
+**`CLIENT_IP_HMAC_SECRET` is a secret too, and rate-limited requests refuse without it.** `bun run dev` binds the rate
+limiters, so `POST /mcp` answers `500` and each fresh audit answers `service_misconfigured` until `.dev.vars.staging`
+holds `CLIENT_IP_HMAC_SECRET="<any string>"`.
 
 **Local CLI audits need `CAP_SYS_ADMIN`.** `anc --version` and the audit run under `unshare --net`, which Docker's
 default capabilities refuse, so an audit through `bun run dev` fails closed with `anc_version_unreadable` naming the
