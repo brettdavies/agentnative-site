@@ -1110,23 +1110,24 @@ async function injectLeaderboardBoard(
       : buildFrontpageBoardEmptyState();
   // The view switch is HTML-only: the twin's own view line belongs to the
   // document that hosts it, and a second one here would contradict it.
-  // It carries the lane because it renders inside the website pane: dropped,
-  // the switch serves the CLI pane back and hides the list it just filtered.
+  // It carries the lane because it renders inside the website pane: dropped, a
+  // visitor whose stored preference is the CLI lane gets that pane back and
+  // loses the list it just filtered.
   const viewNav = opts.markdown
     ? ''
     : buildBoardViewNav({ view, curatedCount: resolved.curatedCount, userCount: resolved.userCount }, SCORECARDS_PATH, [
         'lane=web',
       ]);
-  // `?lane=web` opens on the website pane. A website result page links back
-  // here that way, so without this every visitor arriving from one lands on
-  // the CLI board and has to switch by hand.
+  // `?lane=cli` opens on the CLI pane. The page ships with the website radio
+  // checked and the CLI board links here that way, so without this a visitor
+  // following one lands on the website board and has to switch by hand.
   // The minifier writes the boolean out as `checked="checked"`, so the match
   // has to take the value with it: dropping only the bare word leaves an
   // orphaned `="checked"` behind and the tag stops parsing as intended.
   const dated = datedBoardPage(body, opts.markdown, resolved.entries);
   const withLane =
-    !opts.markdown && opts.url.searchParams.get('lane') === 'web'
-      ? dated.replace(/id="s-cli"\s+checked(?:="checked")?/, 'id="s-cli"').replace('id="s-web"', 'id="s-web" checked')
+    !opts.markdown && opts.url.searchParams.get('lane') === 'cli'
+      ? dated.replace(/id="s-web"\s+checked(?:="checked")?/, 'id="s-web"').replace('id="s-cli"', 'id="s-cli" checked')
       : dated;
   const headers = new Headers(upstream.headers);
   headers.delete('etag');

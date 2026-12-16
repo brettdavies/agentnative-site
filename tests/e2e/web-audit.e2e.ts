@@ -38,12 +38,11 @@ function isAuditPost(r: import('@playwright/test').Request): boolean {
 }
 
 /**
- * Selects the Website lane. The listing checkbox lives in the website pane
- * (`data-s="web"`) and the form opens on the CLI lane, so a test that touches
- * the box has to make the visitor's own lane gesture first: the submit-time
- * flip happens too late to expose it, and `listingChoice` deliberately reports
- * no choice when the box was never on screen. The radio is visually hidden
- * behind its label, so this clicks the label the way a visitor does.
+ * Selects the Website lane and waits for the listing checkbox, which lives in
+ * the website pane (`data-s="web"`). The form opens there unless a stored
+ * preference names the CLI lane, where the box is off screen and
+ * `listingChoice` reports no choice. The radio is visually hidden behind its
+ * label, so this clicks the label the way a visitor does.
  */
 async function selectWebsiteLane(page: import('@playwright/test').Page): Promise<void> {
   await page.click('label[for="s-web"]');

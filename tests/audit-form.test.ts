@@ -21,10 +21,14 @@ describe('the audit entry form', () => {
     expect(html).not.toContain('/api/score');
   });
 
-  test('the segment radios carry the page-scope ids that swap every [data-s] pane, CLI checked by default', () => {
+  test('the segment radios carry the page-scope ids that swap every [data-s] pane, Website checked by default', () => {
     const html = renderAuditForm({ idPrefix: 'p' });
-    expect(html).toContain('id="s-cli" checked');
-    expect(html).toContain('id="s-web"');
+    expect(html).toContain('id="s-web" checked');
+    expect(html).toContain('id="s-cli"');
+    expect(html).not.toContain('id="s-cli" checked');
+    // The script sets the CLI placeholder itself; the markup carries the
+    // default lane's for a reader without JavaScript.
+    expect(html).toContain('placeholder="anc.dev"');
   });
 
   test('the listing checkbox and the website examples sit in the website pane only', () => {
