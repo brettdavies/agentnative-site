@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U17 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate), U8, U5 (logo URL), O6 (a Turnstile challenge on the send button), Brett's verified name typed at submission, and a decision on the Publisher Terms (see Contradictions).
+- Verdict: blocked-by: R14 (release 1 and U9's gate), U8, U5 (logo URL), O6 (a Turnstile challenge on the send button), and Brett's verified name typed at submission.
 - Existing listing: not checked.
 - Sign-in: none on the page. OAuth: none. CAPTCHA: Turnstile (`data-testid="turnstile-mount"` beside "Submit plugin").
 
@@ -52,7 +52,7 @@ Source: `https://grok.com/marketplace/submit-a-plugin`, read 2026-12-15. No succ
 ## Contradictions with the plan's A.1 row and the catalog
 
 - The catalog records `sign_in: "Brett"` and `captcha: "unknown"`. The served form has no sign-in and carries a Turnstile challenge, so the send goes to `$B handoff` (O6) rather than O5.
-- The form's Publisher Terms are Cursor's marketplace publisher terms, whose review verifies "business legitimacy". Appendix A.2 defers C11 (Cursor Marketplace, direct publish) for that same "business legitimacy" rule and names C05 as the route to Cursor. Submitting C05 accepts those terms. agentnative-site-prime takes this to Brett before sending (R5: business-only channels are skipped).
+- The form's Publisher Terms are Cursor's marketplace publisher terms, whose review verifies "business legitimacy". That term is no reason to defer C05 or C11 (Brett, 2026-12-16: "defer neither for this reason"). Submitting C05 accepts those terms, which agentnative-site-prime reads back to Brett before sending (see Attestations).
 - The form asks for a first and last name, which the catalog does not record; copy.md covers it ("C05" in its person's-name row).
 
 ## Fields copy.md does not supply
@@ -69,7 +69,6 @@ Source: `https://grok.com/marketplace/submit-a-plugin`, read 2026-12-15. No succ
 
 - R14: release 1 live and U9's gate passed; U5 logo.
 - U8: review mail goes to `support@anc.dev`.
-- Brett's decision on the Publisher Terms' business-legitimacy review.
 - O6: the Turnstile challenge.
 - Brett's verified name, typed at submission.
 - Decision 5: `repo_url_keyed: false`.

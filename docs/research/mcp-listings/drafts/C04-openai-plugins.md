@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U17 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1), release 2 (U12's video URL, required for MCP review), O7 (Brett's individual verification), O5 (Brett's sign-in at `platform.openai.com`), the challenge-file PR and its release (U17 step 4.3, which can start only after the upload), and PR #699 landed (test cases and prompts).
+- Verdict: blocked-by: R14 (release 1), release 2 (U12's video URL, required for MCP review), the stacked site PR that adds a line naming the operator to `/support`, `/terms` and `/privacy`, live (see Contradictions), O7 (Brett's individual verification), O5 (Brett's sign-in at `platform.openai.com`), the challenge-file PR and its release (U17 step 4.3, which can start only after the upload), and PR #699 landed (test cases and prompts).
 - Existing listing: not checked; the directory is reached signed in.
 
 ## Rules read
@@ -117,9 +117,9 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
         "privacyPolicyURL": "https://anc.dev/privacy",
         "termsOfServiceURL": "https://anc.dev/terms",
         "defaultPrompt": [
-          "what is ripgrep's agent-native score?",
-          "what does principle 3 require",
-          "CLIs scoring above 80"
+          "What is ripgrep's agent-native score?",
+          "Which CLIs score above 80?",
+          "What does principle 3 require?"
         ],
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/logo.png"
@@ -129,47 +129,47 @@ Both icons are square PNGs over 48x48 and under 5 MiB, as the icon rules require
           "positive": [
             {
               "description": "Read a stored CLI scorecard without starting an audit",
-              "prompt": "what is ripgrep's agent-native score?",
+              "prompt": "What is ripgrep's agent-native score?",
               "tools_triggered": "get_scorecard",
-              "expected_behavior": "Calls get_scorecard with slug ripgrep and returns the stored scorecard with its score and scorecard URL; no audit runs."
-            },
-            {
-              "description": "Read one principle of the standard",
-              "prompt": "what does principle 3 require",
-              "tools_triggered": "get_principle",
-              "expected_behavior": "Calls get_principle with n 3 and returns the principle with its requirements at each RFC 2119 level."
+              "expected_behavior": "Calls get_scorecard with slug ripgrep and answers from the stored scorecard; no fresh audit."
             },
             {
               "description": "Filter the CLI registry by score",
-              "prompt": "CLIs scoring above 80",
+              "prompt": "Which CLIs score above 80?",
               "tools_triggered": "search_tools",
-              "expected_behavior": "Calls search_tools with a score_min filter and returns registry entries scoring above 80 with their scorecard URLs."
+              "expected_behavior": "Calls search_tools with score_min 80 or above and lists registry CLIs at or above the score."
+            },
+            {
+              "description": "Read one principle of the standard",
+              "prompt": "What does principle 3 require?",
+              "tools_triggered": "get_principle",
+              "expected_behavior": "Calls get_principle with n 3 and returns the principle's requirements at each RFC 2119 level."
             },
             {
               "description": "Read the website leaderboard",
-              "prompt": "top-scoring websites",
+              "prompt": "What are the top-scoring websites?",
               "tools_triggered": "list_website_audits",
-              "expected_behavior": "Calls list_website_audits and returns the curated website leaderboard."
+              "expected_behavior": "Calls list_website_audits and returns the curated web board."
             },
             {
-              "description": "Read a website audit, auditing only on a miss",
-              "prompt": "how agent-ready is example.com",
-              "tools_triggered": "get_website_audit, audit_website",
-              "expected_behavior": "Calls get_website_audit first; on found: false it follows next_tool to audit_website and returns the new result with its scorecard URL."
+              "description": "Read a stored website audit without starting an audit",
+              "prompt": "How agent-ready is anc.dev?",
+              "tools_triggered": "get_website_audit",
+              "expected_behavior": "Calls get_website_audit with url anc.dev and answers from the stored web scorecard; no fresh audit."
             }
           ],
           "negative": [
             {
-              "description": "Listing a site on the leaderboard is not a tool action",
-              "prompt": "list my site on the leaderboard"
+              "description": "Listing the server's tools needs no tool call",
+              "prompt": "List the tools this server has."
             },
             {
               "description": "Out of scope: linting code",
-              "prompt": "lint my Python"
+              "prompt": "Lint my Python."
             },
             {
-              "description": "A forced re-audit of a registry CLI is not offered",
-              "prompt": "re-audit ripgrep fresh"
+              "description": "Listing a site on the leaderboard is not a tool action",
+              "prompt": "List my site on the leaderboard."
             }
           ]
         },
@@ -190,30 +190,30 @@ Field notes:
 - `displayName` 22 characters (cap 30); `shortDescription` is copy.md `d30`, 23 characters (cap 30); `longDescription` is `d4000` (cap 4000).
 - `developerName`: the docs say "The directory name is set automatically from your selected verified developer identity", so the value shown is Brett's verified name whatever the package says.
 - `defaultPrompt`: up to three, 128 characters each; the first three positives.
+- `test_cases`: copy.md's "Example prompts", in its order. They avoid "re-audit ripgrep fresh" and any target with no stored audit (Brett, 2026-12-16). The `anc.dev` positive is re-run against production at U9 before the package is built (copy.md).
 - `<U12_VIDEO_URL>`: copy.md expects `https://anc.dev/media/anc-mcp-demo.mp4` after release 2. Replace the placeholder only once that URL answers 200 `video/mp4` with a curl user agent (U12 verification).
 - `publication.countries` is left out; the docs say omitting it preserves existing targeting, and copy.md sets none.
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- "Public URLs must be accessible and identify the same publisher as the submission." The publisher is Brett's verified individual name (O7), while the support, terms and privacy pages identify `anc.dev`. If the review reads that as a mismatch, the pages need a line naming the publisher, which is a site change (O2). Not tested; flagged for agentnative-site-prime.
-- The third negative: in PR #699's routing run, "re-audit ripgrep fresh" called `score_cli` first in one of three runs (a registry hit that spent nothing), which does not meet the plan's "no metered tool" wording. A reviewer who tries it may see `score_cli` called. Replace it if U3's table settles on another negative.
-- The fifth positive spends a metered audit when `example.com` has no stored audit. A stored target keeps the case free; the copy sheet names none.
+- "Public URLs must be accessible and identify the same publisher as the submission." The publisher is Brett's verified individual name (O7). A stacked site PR adds a line naming the operator to `/support`, `/terms` and `/privacy`, so the public URLs name the same publisher as the submission (Brett, 2026-12-16). The upload waits until that line is live.
 
 ## Fields copy.md does not supply
 
 - `name` (package identifier, at most 64 characters): `anc` follows `serverInfo.name`.
 - `publication.release_notes`: none on copy.md.
 - `review.commerce` and `commerce_description`: facts, not copy.
-- The five positives, three negatives and their `expected_behavior` text: copy.md's "Example prompts" section is still a placeholder.
+- Each test case's `description`, and the `expected_behavior` wording that names a tool's arguments: built from copy.md's "Example prompts" table.
 
 ## Strings from PR #699
 
-- The prompts, `tools_triggered` and `expected_behavior` text: from the "Routing prompts" results in PR #699's description at head 4b37886, and the served prompt "what is ripgrep's agent-native score?" from `content/mcp-skill.md` "Connect a client" (from PR #699 at 4b37886; re-check at landing).
-- The `get_principle` behavior ("requirements at each RFC 2119 level") and the miss shape (`found: false`, `next_tool`): `content/mcp-skill.md` at 4b37886 (from PR #699 at 4b37886; re-check at landing).
+- The prompts, `tools_triggered` and `expected_behavior` text: from copy.md's "Example prompts", which come from U3's routing run in PR #699's description (from PR #699 at 4b37886; re-check at landing).
+- The `get_principle` behavior ("requirements at each RFC 2119 level"): `content/mcp-skill.md` at 4b37886 (from PR #699 at 4b37886; re-check at landing).
 
 ## Blocks
 
 - R14 and release 2 (U12 video, required for MCP review).
+- The stacked site PR naming the operator on `/support`, `/terms` and `/privacy`, live before the upload (Brett, 2026-12-16).
 - O7: individual verification; O5: sign-in.
 - The challenge-file PR and release (U17 step 4.3), after the upload issues the token.
 - PR #699 landed and released; U5 icons; U6 support, terms and privacy pages.

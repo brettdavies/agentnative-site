@@ -50,7 +50,7 @@ Recent entries matched:
 ## Contradictions with the plan's A.1 row and the catalog
 
 - None with A.1 (STAR, APPR) or the catalog summary (`github_id`, `description`, `category`; title `Add project: <name>`; agents star first).
-- Not in the plan, and it bears on R4 (one name everywhere): `github_id` "is also used as the display name", so the list shows `agentnative-site` (after the rename, `agentnative`), not `Agent Native (anc.dev)`. The format has no name field.
+- Not in the plan, and it bears on R4 (one name everywhere): `github_id` "is also used as the display name", so the list shows `agentnative-site` (after the rename, `agentnative`), not `Agent Native (anc.dev)`. The format has no name field, and the listing shows the repository name (Brett, 2026-12-16).
 - Not in the plan: the weekly cleanup removes a hidden entry. By best-of-generator's `calc_projectrank` (read 2026-12-15 at https://github.com/best-of-lists/best-of-generator/blob/main/src/best_of/projects_collection.py) and the repository's public counters on 2026-12-15 (1 star, 0 forks, 1 contributor, frequent releases and commits, created 2026-04-13, MIT detected), this draft estimates a rank of about 10 to 12, so the entry is likely shown; a rank under 10 would hide it and the next Friday cleanup would delete it. KTD7's day-3 and day-7 rechecks read the generated README for the entry.
 
 ## Entry

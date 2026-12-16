@@ -45,7 +45,7 @@ Recent entries matched:
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- copy.md maps C35 to C40 to `d200`, which is two sentences. The PR template requires "one concise sentence, ending with a period", so the entry takes `d120`, the one-sentence class that fits; no string is cut.
+- The PR template requires "one concise sentence, ending with a period", and `d200` is two sentences, so the entry takes `d120`, the one-sentence class of at most 120 characters, which copy.md maps to C38 (Brett, 2026-12-16); no string is cut.
 - The entry format names the server only as `owner/repo`; the display name `Agent Native (anc.dev)` has no place in it. The repository is the listing's key, as the catalog's `repo_url_keyed: true` records.
 - None other found. The catalog's rule quote ("website-only or hosted endpoints without a public repo are closed") matches the source.
 

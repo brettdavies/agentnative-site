@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U17 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate), U8, O5 (Brett's sign-in on a paid plan at `claude.ai/directory/manage`), U17 step 1 (the custom-connector test of every tool), PR #699 landed, and answers copy.md does not hold (slug, use cases, data handling).
+- Verdict: blocked-by: R14 (release 1 and U9's gate), U8, O5 (Brett's sign-in on a paid plan at `claude.ai/directory/manage`), U17 step 1 (the custom-connector test of every tool), and PR #699 landed. The slug, use cases and data-handling answers are settled (Brett, 2026-12-16).
 - Existing listing: not checked; the directory is reached signed in.
 - CAPTCHA: not visible; the portal is behind sign-in.
 
@@ -58,7 +58,7 @@ The public page names the seven topics, not their wording. agentnative-site-prim
 | 3. Listing | privacy policy URL | `https://anc.dev/privacy` |
 | 3. Listing | support contact | `support@anc.dev` |
 | 3. Listing | icon | `https://anc.dev/logo-512.png` (U5) |
-| 3. Listing | URL slug (permanent once published) | not on copy.md; Brett's choice (see below) |
+| 3. Listing | URL slug (permanent once published) | `agentnative` (copy.md; Brett, 2026-12-16) |
 | 4. Use cases | primary use cases | not on copy.md (see below) |
 | 4. Use cases | what users need first | "The server needs no account or API key." (copy.md no-account fact) |
 | 4. Use cases | reads, writes, or both | not on copy.md (see below) |
@@ -72,9 +72,9 @@ The public page names the seven topics, not their wording. agentnative-site-prim
 | 9. Compliance | seven acknowledgments | read back to Brett |
 | 10. Review and submit | final check | read every value back (KTD6 step 4) |
 
-Proposed answers for the gaps, each a fact about the server rather than copy, for Brett to confirm:
+Answers for the gaps, each a fact about the server rather than copy. Brett chose the slug and confirmed the rest as proposed (Brett, 2026-12-16):
 
-- Slug: `anc`, matching `serverInfo.name`. It is permanent, so Brett decides.
+- Slug: `agentnative`, "for discoverability" (Brett, 2026-12-16). It is permanent once published.
 - Primary use cases: read a CLI tool's stored agent-native scorecard; run a fresh CLI audit when none is stored; read or run a website audit; read the eight principles and the spec text; browse the CLI registry and the website leaderboard. These restate copy.md `d2000`'s five surfaces.
 - Reads, writes or both: both. `score_cli` and `audit_website` store a public scorecard (their `readOnlyHint` is false); every other tool reads.
 - Data handling: the API is anc.dev's own; no personal health data; no sponsored content.
@@ -87,7 +87,7 @@ Proposed answers for the gaps, each a fact about the server rather than copy, fo
 
 ## Fields copy.md does not supply
 
-- URL slug; primary use cases; reads/writes; the data-handling answers. Proposed answers above, for Brett's confirmation.
+- Primary use cases; reads/writes; the data-handling answers. Answers above, confirmed by Brett (Brett, 2026-12-16). The slug is on copy.md.
 
 ## Strings from PR #699
 
@@ -100,5 +100,4 @@ Proposed answers for the gaps, each a fact about the server rather than copy, fo
 - U8: review mail goes to `support@anc.dev`.
 - O5: Brett's sign-in on his paid plan.
 - U17 step 1: every tool called once as a custom connector.
-- Brett's answers for the slug, use cases and data handling.
 - Decision 5: `repo_url_keyed: false`.

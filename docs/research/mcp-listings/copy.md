@@ -16,11 +16,14 @@ submission time (KTD3).
 | Auth | `auth: none` |
 | No-account fact | The server needs no account or API key. |
 | Transport | streamable HTTP |
-| Contact | `support@anc.dev` |
+| Contact | `support@anc.dev`, for every contact field except a security contact |
+| Security contact | `security@anc.dev`, for any field that asks for a security contact (Brett, 2026-12-16) |
 | Publisher or provider field | `anc.dev` |
 | Organization handle (C05) | `brettdavies`, as an individual |
+| Claude directory URL slug (C03, permanent once published) | `agentnative` (Brett, 2026-12-16) |
 | A person's name field (C03 Company step, C04 developer name, C05, C41 author) | Brett's verified individual name, entered in the signed-in form; not stored here |
 | License | MIT (code); the spec text is CC BY 4.0 |
+| Implementation language (C35) | `TypeScript` (Brett, 2026-12-16) |
 
 ## URLs
 
@@ -59,8 +62,8 @@ Pick the class a field's limit allows; never cut a longer string to fit. Every c
 | `d30` | 30 | C04 OpenAI `shortDescription` |
 | `d100` | 100 | C01 registry `description` (the served string itself); any field capped at 100 |
 | `d100s` | 100, one sentence | C24 mcp.directory short description |
-| `d120` | one sentence, at most 120, ending in a period | C26 punkpeye remote entry |
-| `d200` | 200 | C41 AgenticSkills, C03 Claude one-liner, C32 Launch MCP (20 or more), C05 xAI, C06 Docker, C27 mcp.so, C28 mcpservers.org, C30 TensorBlock, C35 to C40 and every form with no stated limit |
+| `d120` | one sentence, at most 120, ending in a period | C26 punkpeye remote entry; C35 mcpHQ and C38 MobinX, whose formats take one sentence (Brett, 2026-12-16) |
+| `d200` | 200 | C41 AgenticSkills, C03 Claude one-liner, C32 Launch MCP (20 or more), C05 xAI, C06 Docker, C27 mcp.so, C28 mcpservers.org, C30 TensorBlock, C36, C37, C39, C40 and every form with no stated limit |
 | `d220` | 40 to 220 | C29 AllMCPs |
 | `d2000` | 2,000 | C03 Claude description |
 | `d4000` | 4,000 | C04 OpenAI long description |
@@ -187,7 +190,7 @@ matches, in this order: Developer Tools, Development, Testing, Other.
 | C27 mcp.so | Category, Tags | category rule; tags above |
 | C28 mcpservers.org | Category (15 options, such as Development, Search, Cloud Service, Other) | Development |
 | C29 AllMCPs | category from `GET /api/v1/categories`; up to 5 tags | category rule; tags above |
-| C30 TensorBlock | Best category (13 options) | category rule |
+| C30 TensorBlock | Best category (13 options) | Developer Productivity & Utilities (Brett, 2026-12-16) |
 | C31 toolsdk | `packages/<category>/` directory | category rule against the directory names |
 | C32 Launch MCP | optional category | category rule |
 | C35 mcpHQ | `category` | category rule |
@@ -230,7 +233,8 @@ From U3's routing run in PR #699's description (Claude Code on Opus against the 
 here spends no metered unit, and the cached read leads. Two substitutions from U3's table: "how agent-ready is
 example.com" becomes `anc.dev`, a stored target, because an unstored host starts a fresh audit; and "re-audit ripgrep
 fresh" is dropped as a negative, because one of its three runs called `score_cli` first. "list my site on the
-leaderboard" takes its place. These also become OpenAI's `review.test_cases` (U17).
+leaderboard" takes its place. These also become OpenAI's `review.test_cases` (U17). Brett confirmed both substitutions
+(Brett, 2026-12-16).
 
 Positives, with the first tool each prompt called:
 

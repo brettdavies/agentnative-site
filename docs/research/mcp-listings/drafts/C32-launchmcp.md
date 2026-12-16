@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U14 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate) and one answer from Brett through agentnative-site-prime (O1): the newsletter field. The docs tell agents to ask the person and never invent it; the plan says omit it (see Contradictions).
+- Verdict: blocked-by: R14 (release 1 and U9's gate). The newsletter answer is `false` (Brett, 2026-12-16).
 - Existing anc.dev or dev.anc entry: none. `GET https://launchmcp.co/api/v1/check?endpoint_url=https://anc.dev/mcp` and `?github_url=https://github.com/brettdavies/agentnative-site` each answered `{"already_listed": false, "listings": [], "pending_submission": null}`; `GET /api/v1/servers?q=anc.dev` answered no results. Read 2026-12-15.
 
 ## Endpoint and request shape
@@ -36,7 +36,8 @@ Stop if `already_listed` is true or `pending_submission` is not null.
   "github_url": "https://github.com/brettdavies/agentnative-site",
   "transport": "remote",
   "category": "Developer Tools",
-  "contact_email": "support@anc.dev"
+  "contact_email": "support@anc.dev",
+  "newsletter": false
 }
 ```
 
@@ -46,7 +47,7 @@ Field notes:
 - `category`: "Developer Tools" is the first entry of the published list (llms-developers.txt, "Submission categories").
 - `transport`: the schema types it as a free string, and the only example is `"local"`. `"remote"` is a guess at the opposite value; drop the field if `tools/list` on `https://launchmcp.co/mcp` shows an enum without it.
 - `github_url` is optional. It is included because the launch rules require "a public, unarchived source repository" (below); the repository is public and not archived (`gh repo view`, 2026-12-15).
-- `newsletter`: left out pending Brett's answer. If he answers no, add `"newsletter": false`.
+- `newsletter`: `false`, Brett's answer (Brett, 2026-12-16), sent explicitly as the docs ask.
 
 ```sh
 curl -sS -X POST https://launchmcp.co/api/v1/submissions \
@@ -82,14 +83,14 @@ Source: `https://launchmcp.co/launch-rules`, read 2026-12-15 (page `dateModified
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- U14 step 2 says `newsletter` omitted. The docs say to ask the person and "never invent" the answer, and the OpenAPI field note says "In the EU, UK and some US states they are only subscribed with true", which leaves the default elsewhere unstated. An explicit answer from Brett settles it.
+- The docs say to ask the person and "never invent" the newsletter answer, and the OpenAPI field note says "In the EU, UK and some US states they are only subscribed with true", which leaves the default elsewhere unstated. The body sends Brett's explicit `false` (Brett, 2026-12-16), as U14 step 2 does.
 - The launch rules add a readiness check the catalog does not record: a public source repository, a README of 400 characters or more, and at least one listed tool. The repository qualifies; whether its README reads as the server's README is the reviewer's call.
 - The catalog's `review_window` (about 48 hours) covers review only; a free launch then takes "the next day with a free slot" (5 launches a day) and still needs 3 upvotes from other accounts. KTD7's 90-day end applies.
 
 ## Fields copy.md does not supply
 
 - `transport`: no copy-sheet value; see the field note.
-- `newsletter`: Brett's answer, not copy.
+- `newsletter`: `false`, Brett's answer (Brett, 2026-12-16), not copy.
 
 ## Strings from PR #699
 
@@ -98,7 +99,6 @@ None. The body carries no connect line, example prompt or tool name.
 ## Blocks
 
 - R14: release 1 live and U9's gate passed.
-- O1: Brett's newsletter answer.
 - O8: the account Launch MCP creates for `support@anc.dev` sends its mail through the forward; any sign-in link it sends is Brett's to click.
 - 3 upvotes from accounts other than the maker's, which no agent can supply.
 - Paid option (not used): Instant Launch $39 (A.3) and Newsletter Blast $150 (not in A.3; listed here for the record).

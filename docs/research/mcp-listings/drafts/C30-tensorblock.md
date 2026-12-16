@@ -49,7 +49,7 @@ Recent entries matched:
 ## Contradictions with the plan's A.1 row and the catalog
 
 - None that blocks. The README and the form both call a PR "the fastest path"; A.1 lists "issue form or PR" and U15 step 4 picks the form, which matches the observed same-day automation (issue to merged PR within hours).
-- Category: copy.md's rule takes the first match of Developer Tools, Development, Testing, Other. No option is literally "Developer Tools"; the nearest is "Developer Productivity & Utilities", and a literal reading gives "Other / not sure". The entry takes "Developer Productivity & Utilities"; the prime confirms the reading at submission.
+- Category: copy.md's rule takes the first match of Developer Tools, Development, Testing, Other. No option is literally "Developer Tools"; the nearest is "Developer Productivity & Utilities", and a literal reading gives "Other / not sure". The entry takes "Developer Productivity & Utilities" (copy.md; Brett, 2026-12-16).
 
 ## Entry
 

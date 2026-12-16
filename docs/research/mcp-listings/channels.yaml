@@ -618,19 +618,19 @@ channels:
     name: "awesome-mcp.com"
     url: "https://awesome-mcp.com"
     tier: "2-tail"
-    mechanism: form
-    sign_in: "Brett, GitHub OAuth (refused if it asks repo write)"
-    captcha: "unknown"
-    needs: ["U9 gate", "repo"]
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR", "repo"]
     cost: "free"
     paid_options: null
-    unit: U16
+    unit: U15
     review_window: "not stated"
     disposition: submit
-    reason: null
+    reason: "a PR to Xwordsman/awesome-mcp, C48's approved item under Decision 3; the form is not used (Brett, 2026-12-16)"
     source_url: "https://awesome-mcp.com/submit"
-    verified_on: "2026-12-12"
-    rule_quote: "Sign in with GitHub to submit"
+    verified_on: "2026-12-15"
+    rule_quote: "Prefer a public proposal? Open a Pull Request on the companion catalog. Review is required for either submission method."
     repo_url_keyed: true
   - id: C49
     name: "MCP Server Space"
@@ -672,10 +672,10 @@ channels:
     name: "Prowl"
     url: "https://prowlrank.com"
     tier: "2-tail"
-    mechanism: form
-    sign_in: "Brett"
-    captcha: "proof of work"
-    needs: ["U9 gate", "vendor account, then domain claim through POST /claim and /claim/verify"]
+    mechanism: api
+    sign_in: "none to register; Brett's vendor account for the claim, created once in his own browser"
+    captcha: "proof of work at vendor sign-up, solved in Brett's browser"
+    needs: ["U9 gate", "after the listing: Brett's vendor account, then the _prowl-verify TXT on anc.dev and POST /claim and /claim/verify (Brett, 2026-12-16)"]
     cost: "free listing"
     paid_options: "paid benchmarks; price not recorded"
     unit: U16
@@ -754,10 +754,10 @@ channels:
     unit: null
     review_window: null
     disposition: deferred
-    reason: "plugin package and business legitimacy; Cursor is reached through C05"
+    reason: "plugin package; Cursor is reached through C05"
     source_url: "https://cursor.com/marketplace-publisher-terms"
     verified_on: "2026-12-12"
-    rule_quote: "verify Publisher's identity and business legitimacy"
+    rule_quote: "summary: deferred with the plugin-package channels (plan Scope Boundaries); the publisher terms' business-legitimacy review is no reason to defer (Brett, 2026-12-16)"
     repo_url_keyed: true
   - id: C12
     name: "Claude plugin directory"
@@ -1355,19 +1355,19 @@ channels:
     repo_url_keyed: false
   - id: C76
     name: "Kilo, Kimi, Langdock, HubSpot, Canva, Figma, Vercel Connect marketplaces"
-    url: null
+    url: "https://github.com/Kilo-Org/kilo-marketplace"
     tier: null
-    mechanism: none
-    sign_in: null
-    captcha: null
-    needs: []
-    cost: null
+    mechanism: pr
+    sign_in: "GitHub"
+    captcha: "none"
+    needs: ["U9 gate", "APPR"]
+    cost: "free"
     paid_options: null
-    unit: U16
+    unit: U15
     review_window: null
-    disposition: deferred
-    reason: "not yet read: named in roundups as client marketplaces with no submission path found; U16 reads each once"
-    source_url: "roundups (S)"
-    verified_on: "2026-12-12"
-    rule_quote: "summary (S): vendor or client marketplaces named in roundups; no submission path found"
+    disposition: submit
+    reason: "Kilo takes a PR to Kilo-Org/kilo-marketplace, approved as a free PR channel outside Appendix A.1 (Brett, 2026-12-16); C76's ledger rows track that PR. Kimi, Langdock, HubSpot, Canva and Vercel Connect show no submission path for an outside MCP server, and Figma's page refused the read with a 403 (drafts/C76-client-marketplaces.md, read 2026-12-15)"
+    source_url: "https://github.com/Kilo-Org/kilo-marketplace"
+    verified_on: "2026-12-15"
+    rule_quote: "A curated collection of Skills, MCP Servers, and Modes for enhancing AI agent capabilities across the Kilo ecosystem"
     repo_url_keyed: false

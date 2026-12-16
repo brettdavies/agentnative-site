@@ -1,10 +1,10 @@
-# C51 Prowl: draft API registration (no account needed)
+# C51 Prowl: draft API registration and domain claim
 
 Prepared 2026-12-15 for agentnative-site-prime under U16 of `docs/plans/2026-12-12-1205-feat-mcp-directory-listings-plan.md`. Not submitted. KTD6 step 1 re-reads every source below before sending.
 
 ## Status
 
-- Verdict: ready-after-release: R14 (release 1 and U9's gate). Prowl takes an unauthenticated `POST /v1/register` that queues the service as `pending_review`, so the listing needs no vendor account. The vendor claim, which needs an account and a proof of work, is optional and stays out of scope.
+- Verdict: ready-after-release: R14 (release 1 and U9's gate). Prowl takes an unauthenticated `POST /v1/register` that queues the service as `pending_review`, so the listing needs no vendor account. The domain claim follows the listing (Brett, 2026-12-16): Brett creates the vendor account once in his own browser, which solves the proof of work at sign-up, since agents solve no challenge (R9). agentnative-site-prime then adds the `_prowl-verify` TXT record on anc.dev and completes the claim through `POST /claim` and `/claim/verify`. The claim lifts the 75 score cap and enables benchmarks.
 - Existing anc.dev entry: none. `GET https://prowlrank.com/v1/services/by-domain/anc.dev` answered 404 "No service indexed for domain 'anc.dev'." on 2026-12-15.
 
 ## Endpoint and request shape
@@ -56,7 +56,7 @@ Source: `https://prowlrank.com/llms.txt`, read 2026-12-15. No terms page restric
 ## Contradictions with the plan's A.1 row and the catalog
 
 - A.1 and the catalog record "vendor account, then domain claim" with a proof-of-work challenge and `sign_in: Brett`. The docs offer `POST /v1/register` with no account; an unauthenticated registration goes to `pending_review`. R8 puts this API path first, which makes C51 a U14-style API channel, not a U16 form.
-- The claim (account, proof of work, a `_prowl-verify` TXT or well-known file) only uncaps the score from 75 and enables benchmarks; it is not needed to be listed. A proof of work is a challenge, which R9 keeps from agents; leave the claim out unless Brett asks for it.
+- The claim (account, proof of work, a `_prowl-verify` TXT or well-known file) is not needed to be listed; it lifts the 75 score cap and enables benchmarks. A proof of work is a challenge, which R9 keeps from agents, so Brett solves it at sign-up in his own browser and agentnative-site-prime does the rest (Brett, 2026-12-16).
 
 ## Fields copy.md does not supply
 
@@ -69,5 +69,6 @@ None.
 ## Blocks
 
 - R14: release 1 live and U9's gate passed.
+- The claim, after the listing: Brett's vendor account, created once in his own browser (plan O10); then the `_prowl-verify` TXT record on anc.dev and the claim calls, by agentnative-site-prime (Brett, 2026-12-16).
 - Paid option (not used): benchmarks and AI analysis per call.
 - Decision 5: `repo_url_keyed: false`.

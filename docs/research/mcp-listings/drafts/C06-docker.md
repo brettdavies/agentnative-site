@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U15 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate), U5 (logo URL), U4 in release 1 (served title), U10 (the PR body names `dev.anc/anc`), and a prime decision on the import test (see Contradictions). The entry itself is ready; the repo takes a no-auth remote streamable-HTTP server.
+- Verdict: blocked-by: R14 (release 1 and U9's gate), U5 (logo URL), U4 in release 1 (served title), and U10 (the PR body names `dev.anc/anc`). The entry itself is ready; the repo takes a no-auth remote streamable-HTTP server.
 - Existing anc.dev or dev.anc entry: none found, searches run: issue/PR search and code search in `docker/mcp-registry` for `anc.dev`, `dev.anc`, `agentnative` (0 hits each), `agent-native` (45 issue/PR hits, all other servers using the words "agent native"; 0 code hits); `servers/anc` does not exist (404).
 - Star required: no; CONTRIBUTING.md and the PR template name no star. Decision 3 approves a star: no.
 
@@ -63,7 +63,7 @@ Recent entries matched:
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- U15 step 4 says the PR follows "a local import test". The import test is `docker mcp catalog import $PWD/catalogs/anc/catalog.yaml`, which needs Docker Desktop's MCP Toolkit (`docker mcp` plugin). U15 step 1 requires every repo-defined step to run in a throwaway `docker run --rm` container with no host home and no inherited environment; the `docker mcp` plugin does not run there. `task validate` and `task build` run in a container; the import test needs a decision from agentnative-site-prime (skip it and say so in the PR body, or run it on a host with Docker Desktop outside the U15 step 1 isolation).
+- The import test is `docker mcp catalog import $PWD/catalogs/anc/catalog.yaml`, which needs Docker Desktop's MCP Toolkit (`docker mcp` plugin). U15 step 1 requires every repo-defined step to run in a throwaway `docker run --rm` container with no host home and no inherited environment; the `docker mcp` plugin does not run there. Docker's validate and build run in the container, the import test is skipped, and the PR body says so (Brett, 2026-12-16).
 - copy.md's category table says "category rule from the wizard's list"; the wizard has no list, only free text with examples. The draft applies the category rule's first entry, Developer Tools, as `developer-tools`, a value already in the catalog.
 - The plan's review-window note ("merge latency unknown") understates it: 4,739 PRs are open, and the last merged new-server PR from outside Docker is #6557 on 2026-11-03. Expect a long review; KTD7's 90-day end may apply.
 - None found in the A.1 row itself (PR to `docker/mcp-registry`, GitHub, no CAPTCHA, APPR, docs URL).
@@ -131,7 +131,7 @@ Add Agent Native (anc.dev) remote MCP server
 - [x] **Active Development**: Recent commits and maintained
 - [x] **Docker Artifact**: Remote streamable-http MCP server at https://anc.dev/mcp, no Dockerfile
 - [x] **Documentation**: https://anc.dev/mcp-skill
-- [x] **Security Contact**: support@anc.dev
+- [x] **Security Contact**: security@anc.dev
 
 ## Submitter Checklist
 
@@ -140,6 +140,8 @@ Add Agent Native (anc.dev) remote MCP server
 - [x] I have tested the MCP Server using `task validate -- --name anc`
 - [x] I have built the MCP Server using `task build -- --tools anc`
 - [ ] If the server requires credentials to test it, I have shared test credentials using this form (not needed: auth: none)
+
+Not run: the local import test (`docker mcp catalog import`), which needs Docker Desktop's MCP Toolkit. The validate and build steps ran in a clean container.
 ```
 
 Tick the two `task` boxes only after both commands pass in the container below; otherwise leave them unticked and say what ran.
@@ -158,7 +160,7 @@ docker run --rm --network bridge \
   sh -c 'go run ./cmd/validate --name anc && go run ./cmd/build --tools anc && go run ./cmd/catalog anc'
 ```
 
-The `docker mcp catalog import` step is not runnable in that container (see Contradictions).
+The `docker mcp catalog import` step does not run in that container, so it is skipped and the PR body says so (Brett, 2026-12-16).
 
 ## Strings from PR #699
 

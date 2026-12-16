@@ -4,7 +4,7 @@ Prepared 2026-12-15 for agentnative-site-prime under U15 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate), U10 (the PR body names `dev.anc/anc`), and two copy.md gaps the prime settles before sending: `language` (required, not in copy.md) and `pricing` (optional, not in copy.md).
+- Verdict: blocked-by: R14 (release 1 and U9's gate), and U10 (the PR body names `dev.anc/anc`). `language` is `TypeScript` (copy.md; Brett, 2026-12-16); `pricing`, optional, stays out until copy.md carries one.
 - Existing anc.dev or dev.anc entry: none found. Searches run on 2026-12-15: grep of the full `data/servers.json` (1,488 entries) for `anc.dev`, `agentnative`, `"agent native` and the repository owner handle (0); issue and PR search on `mcpHQ/awesome-mcp-servers` for `anc.dev` (0), `dev.anc` (0), `agentnative` (0), `"agent-native"` (5 hits, all other products).
 - Star required: no; CONTRIBUTING and the PR template ask for none. Decision 3 approves a star: no.
 
@@ -53,9 +53,9 @@ Recent entries matched:
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- Description class: copy.md maps C35 to `d200`, but CONTRIBUTING requires "One sentence" and `d200` is two sentences. The entry uses `d120`, the copy sheet's one-sentence class (94 characters, inside the schema's 10 to 240).
+- Description class: CONTRIBUTING requires "One sentence" and `d200` is two sentences, so the entry uses `d120`, the copy sheet's one-sentence class of at most 120 characters (94 characters, inside the schema's 10 to 240), which copy.md maps to C35 (Brett, 2026-12-16).
 - The catalog's `rule_quote` lists `pricing` among the fields; CONTRIBUTING makes it optional and says "Do not guess ... a price", and copy.md holds no pricing value. The entry omits it until copy.md carries one.
-- `language` is required and copy.md has no language field. The entry uses `TypeScript`, the language of `src/worker/mcp/`; the prime confirms it at submission or adds it to copy.md.
+- `language` is required. The entry uses `TypeScript`, the language of `src/worker/mcp/`, which copy.md carries (Brett, 2026-12-16).
 - None found for the remote-server fit: PR #1498 shows a hosted remote server with an endpoint is accepted, as the catalog says.
 
 ## Entry
@@ -158,5 +158,4 @@ None.
 
 - R14: release 1 live and U9's gate passed (the `url` link check needs `/mcp-skill` served).
 - U10: the PR body names `dev.anc/anc`.
-- copy.md gaps: `language` (required) and `pricing` (optional), settled by the prime before sending.
 - Decision 5: `repo_url_keyed` is true for C35. The entry can be edited after merge with a one-line PR, so it goes now under the current name (KTD13) and U19 edits `repository` after the rename.

@@ -64,12 +64,12 @@ Recent entries matched:
 
 ## Entry
 
-Insert in the "Developer Tools" section after the `Aeon` entry and before `Agent Stack Directory` (case-insensitive order: "aeon" < "agent native" < "agent stack directory"). The marker on line 3 is U+1F513 (open lock), which the format and CI require.
+Insert in the "Developer Tools" section after the `Aeon` entry and before `Agent Stack Directory` (case-insensitive order: "aeon" < "agent native" < "agent stack directory"). Line 3 starts with the open-lock marker (U+1F513), which the format and CI require. Brett allows that one character inside this one entry (Brett, 2026-12-16); this sheet and the rest of our text stay emoji-free, so the block below writes the marker's name, `<open-lock marker U+1F513>`, and the README line in the PR carries the character in its place.
 
 ```markdown
 - [Agent Native (anc.dev)](https://anc.dev) `https://anc.dev/mcp`
   [![Agent Native (anc.dev) MCP connector](https://glama.ai/mcp/connectors/dev.anc/anc/badges/score.svg)](https://glama.ai/mcp/connectors/dev.anc/anc)
-  🔓 - Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
+  <open-lock marker U+1F513> - Scores CLIs and websites against the agent-native standard; auth: none, no account or API key.
 ```
 
 Description is copy.md class `d120` (94 characters, one sentence, ends in a period). Name, homepage, endpoint, connector page and badge URLs are copy.md values. Re-check at submission that the connector URL Glama shows is `dev.anc/anc`; if Glama assigns another slug, both badge URLs change to it and copy.md is corrected first.

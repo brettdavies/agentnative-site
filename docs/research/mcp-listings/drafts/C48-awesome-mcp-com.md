@@ -1,16 +1,16 @@
-# C48 awesome-mcp.com: form behind GitHub sign-in
+# C48 awesome-mcp.com: PR to the companion catalog
 
 Prepared 2026-12-15 for agentnative-site-prime under U16 of `docs/plans/2026-12-12-1205-feat-mcp-directory-listings-plan.md`. Not submitted.
 
 ## Status
 
-- Verdict: needs-sign-in: the page reads "Sign in with GitHub to submit" (read 2026-12-15). This pass stops before the sign-in. The OAuth scopes the GitHub screen asks for were not seen; R9 refuses the grant if it asks for repository write.
+- Verdict: blocked-by: R14 (release 1 and U9's gate) and U15 step 1's read of `Xwordsman/awesome-mcp`'s CONTRIBUTING file, templates and recent merged PRs, which this pass did not make, so the entry is not drafted. C48 goes by PR to `Xwordsman/awesome-mcp`, and that PR counts as C48's approved item under Decision 3; the form is not used (Brett, 2026-12-16).
 - Existing anc.dev entry: not checked.
 - CAPTCHA: none in the served markup.
 
 ## Form
 
-URL: `https://awesome-mcp.com/submit`. The fields render in the served page, so they are recorded with values; they were not filled.
+URL: `https://awesome-mcp.com/submit`. The fields render in the served page, so they are recorded with values; they were not filled. C48 does not use the form (Brett, 2026-12-16); the table stays as the record of the page read.
 
 | Label | Type | Limit | Required | Value |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Source: `https://awesome-mcp.com/submit`, read 2026-12-15; the companion catalog
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- A.1 and the catalog record only a form behind GitHub sign-in. The page also offers a PR to `Xwordsman/awesome-mcp`. R8 puts a PR path before a web form, and that PR needs no OAuth grant. Decision 3 approves A.1's items, and C48 is on A.1, but its approval names the channel's mechanism as a form; agentnative-site-prime decides whether the PR counts as C48's approved item. Its CONTRIBUTING file was not read in this pass.
+- The page offers a PR to `Xwordsman/awesome-mcp` beside the form. R8 puts a PR path before a web form, and that PR needs no OAuth grant. The PR counts as C48's approved item under Decision 3 (Brett, 2026-12-16), as the plan's A.1 row and the catalog record. Its CONTRIBUTING file was not read in this pass.
 
 ## Fields copy.md does not supply
 
@@ -48,7 +48,6 @@ None.
 
 ## Blocks
 
-- O5: Brett's GitHub sign-in, with the scopes read before he approves (R9).
-- Or, instead: a decision that the companion-catalog PR is C48's approved item, then U15's procedure.
+- U15's procedure for the PR to `Xwordsman/awesome-mcp`, starting with its CONTRIBUTING file (Decision 3; Brett, 2026-12-16).
 - R14: release 1 live and U9's gate passed.
-- Decision 5: `repo_url_keyed: true`; no edit route was read, so the form path waits for the rename (`held-for-rename`). A PR entry could be edited by a later PR (U19).
+- Decision 5: `repo_url_keyed: true`. A PR entry can be edited by a later PR, so it goes now under the current name (KTD13) and U19 edits it after the rename.

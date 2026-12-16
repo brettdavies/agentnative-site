@@ -4,8 +4,8 @@ Prepared 2026-12-15 for agentnative-site-prime under U15 of `docs/plans/2026-12-
 
 ## Status
 
-- Verdict: blocked-by: R14 (release 1 and U9's gate), U10 (the issue names `dev.anc/anc`), a decision from agentnative-site-prime on fit. The catalog takes remote servers and the issue body is ready, but three read rules make a decline likely and one makes the second step a stop condition:
-  1. Entries need "an approved issue before we review a PR", and the PR's commits need a DCO `Signed-off-by` trailer. A sign-off is a stop condition in the plan's Goal Capsule (`needs-operator`).
+- Verdict: blocked-by: R14 (release 1 and U9's gate) and U10 (the issue names `dev.anc/anc`). The issue is filed at release 1 (Brett, 2026-12-16). The catalog takes remote servers and the issue body is ready; three read rules bear on the outcome:
+  1. Entries need "an approved issue before we review a PR", and the PR's commits need a DCO `Signed-off-by` trailer. If the maintainers approve the issue, each commit of the PR carries `Signed-off-by: <Brett's name> <his GitHub noreply address>`, with no other email (Brett, 2026-12-16), the plan's one exception to its sign-off stop.
   2. Maintainers decline on adoption: #1506 was closed citing "0 stars, 0 forks, 0 watchers, 1 contributor and 0 releases" and "We declined #1499 and #1502 on this same criterion recently". The repository has 1 star, 0 forks and one maintainer on a personal account.
   3. The criteria weigh "an automated "get listed everywhere" campaign" and "bulk registry submissions" against inclusion; this plan submits to about forty directories.
 - Existing anc.dev or dev.anc entry: none found, searches run: issue/PR search and code search in `stacklok/toolhive-catalog` for `anc.dev`, `dev.anc`, `agentnative` (0 hits each) and `agent-native` (16 issue/PR hits, all other servers; 0 code hits).
@@ -64,10 +64,10 @@ Recent entries matched:
 
 ## Contradictions with the plan's A.1 row and the catalog
 
-- A.1 and the catalog record the mechanism as `issue`. The repo's flow is an issue, then (only after the `approved-for-pr` label) a PR with DCO-signed commits. The PR is a second third-party write, and the sign-off is a Goal Capsule stop condition, so that step goes to agentnative-site-prime as `needs-operator`.
+- A.1 and the catalog record the mechanism as `issue`. The repo's flow is an issue, then (only after the `approved-for-pr` label) a PR with DCO-signed commits. The PR falls under Decision 3's approval (see Blocks), and its commits carry the DCO sign-off above (Brett, 2026-12-16).
 - The catalog's quote "repo and permissive license required" is incomplete: the criteria also weigh adoption, single-maintainer status and listing campaigns, and recent remote requests from small personal-account repos were declined on those grounds. A.1's "fit for a remote server read at submission" holds (remote servers are accepted); the fit for this repository is doubtful.
 - The tool-stability rule asks for `vX.Y.Z` semver tags; this repo tags releases `v0.0.<epoch>-g<sha7>`.
-- The repository has no `SECURITY.md` (Recommended); anc.dev serves `/.well-known/security.txt`, which is not a copy-sheet URL, so the draft gives copy.md's contact instead.
+- The repository has no `SECURITY.md` (Recommended). The Security Contact field takes copy.md's security contact, `security@anc.dev` (Brett, 2026-12-16).
 
 ## Entry
 
@@ -86,7 +86,7 @@ Issue body (the template, filled from copy.md):
 - [x] **MCP Compliant**: Implements MCP API specification: streamable HTTP
 - [x] **Active Development**: Recent commits and maintained
 - [x] **Documentation**: Basic README and setup instructions: https://anc.dev/mcp-skill
-- [x] **Security Contact**: Method for reporting security issues: support@anc.dev
+- [x] **Security Contact**: Method for reporting security issues: security@anc.dev
 
 ## Submitter Checklist
 
@@ -115,7 +115,7 @@ Evaluate the request following the [MCP Server Registry Inclusion Heuristics](ht
 
 The maintainers-only block is left as the template renders it. The first checklist box asserts a reading of the heuristics document; the submitting agent reads https://github.com/stacklok/toolhive/blob/main/docs/registry/heuristics.md before ticking it.
 
-Second step, only after `approved-for-pr` and a decision on the DCO sign-off: `registries/toolhive/servers/anc/server.json` on the README's remote shape (`$schema` 2025-12-11, `name`, `description` d200, `title` `Agent Native (anc.dev)`, `repository` with copy.md's URL and `source: github`, `version` `<MCP_SERVER_VERSION at submission>`, one `remotes` entry `{ "type": "streamable-http", "url": "https://anc.dev/mcp" }`, `_meta` keyed on `https://anc.dev/mcp` with `tier: Community`, `status: Active`, copy.md's tags plus the catalog's `remote` tag, and the thirteen tool names below), an `icons` block, and an `icon.svg` beside it from `https://anc.dev/logo.svg`. Not drafted in full: the issue's outcome decides whether it is needed.
+Second step, only after `approved-for-pr`, with every commit signed off as above: `registries/toolhive/servers/anc/server.json` on the README's remote shape (`$schema` 2025-12-11, `name`, `description` d200, `title` `Agent Native (anc.dev)`, `repository` with copy.md's URL and `source: github`, `version` `<MCP_SERVER_VERSION at submission>`, one `remotes` entry `{ "type": "streamable-http", "url": "https://anc.dev/mcp" }`, `_meta` keyed on `https://anc.dev/mcp` with `tier: Community`, `status: Active`, copy.md's tags plus the catalog's `remote` tag, and the thirteen tool names below), an `icons` block, and an `icon.svg` beside it from `https://anc.dev/logo.svg`. Not drafted in full: the issue's outcome decides whether it is needed.
 
 ## PR or issue title
 
@@ -151,7 +151,7 @@ Nothing to run for the issue itself.
 - R14: release 1 live and U9's gate passed.
 - U10: the issue names `dev.anc/anc`, so send after the registry entry is active.
 - U4 in release 1: the served title should equal the listing title.
-- Fit: agentnative-site-prime decides whether to file at all given the adoption and listing-campaign criteria above; a decline ends the channel `refused` under KTD7.
-- Second step: DCO `Signed-off-by` on the PR's commits is a stop condition (`needs-operator`); U5 for `logo.svg` as the `icon.svg` source.
+- Fit: the issue is filed at release 1 (Brett, 2026-12-16), with the adoption and listing-campaign criteria above as known risks; a decline ends the channel `refused` under KTD7.
+- Second step: each commit carries `Signed-off-by: <Brett's name> <his GitHub noreply address>` (Brett, 2026-12-16); U5 for `logo.svg` as the `icon.svg` source.
 - Decision 5: `repo_url_keyed: true`. The issue can be edited after filing and the catalog entry after merge, so it goes now and U19 revisits it after the rename.
 - Decision 3 approves the issue (APPR) and, under "each PR, issue ... on it", the follow-up PR; no star.
