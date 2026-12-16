@@ -26,11 +26,11 @@ export function registerTools(
   env: RegisterToolsEnv,
   { browser = false }: RegisterToolsOptions = {},
 ): void {
+  registerWebAuditTools(server, env, browser);
+  registerWebRemediationTool(server, env);
+  registerScorecardReadTool(server, catalog, env);
+  registerScorecardAuditTool(server, catalog, env, browser);
   registerRegistryTools(server, catalog);
   registerPrincipleTools(server, catalog);
   registerSpecTools(server, catalog);
-  registerScorecardReadTool(server, catalog, env);
-  registerScorecardAuditTool(server, catalog, env, browser);
-  registerWebAuditTools(server, env, browser);
-  registerWebRemediationTool(server, env);
 }

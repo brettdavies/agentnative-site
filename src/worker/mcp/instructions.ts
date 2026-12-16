@@ -38,22 +38,22 @@ export interface InstructionsEnv {
 
 function buildInstructionsText(siteUrl: string): string {
   return [
-    'anc.dev scores CLI tools, websites, and the MCP servers websites declare against the agent-native standard: ' +
-      'eight principles for software that AI agents operate. Use these tools when asked how well a CLI or a ' +
-      'website works for agents, its agent-readiness score or fixes, or what the principles and spec require. ' +
+    'anc.dev scores websites, the MCP servers websites declare, and CLI tools against the agent-native standard: ' +
+      'eight principles for software that AI agents operate. Use these tools when asked how well a website or a ' +
+      'CLI works for agents, its agent-readiness score or fixes, or what the principles and spec require. ' +
       `Full guide: ${siteUrl}/mcp-skill.md.`,
-    'Read the cache first; it costs no audit: get_scorecard (a CLI) or get_website_audit (a website). A miss is ' +
+    'Read the cache first; it costs no audit: get_website_audit (a website) or get_scorecard (a CLI). A miss is ' +
       'not an error, and its next_tool names the metered audit. Only then run one: ' +
-      `score_cli (${AUDIT_LIMIT_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP) or ` +
-      `audit_website (${WEB_AUDIT_HOURLY_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP). ` +
+      `audit_website (${WEB_AUDIT_HOURLY_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP) or ` +
+      `score_cli (${AUDIT_LIMIT_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP). ` +
       `Every call shares ${READ_LIMIT_REQUESTS} requests per ${READ_LIMIT_WINDOW_SECONDS} seconds per IP on the ` +
       'legacy lane, and per tool and IP on the modern lane; a breach returns JSON-RPC -32099.',
     FOLLOW_DISCLOSURE_SHORT,
-    'Browse the CLI registry with list_tools, search_tools, and get_tool, and the web leaderboard with ' +
-      "list_website_audits; the audit page sets a site's leaderboard listing, so give the person " +
+    'Browse the web leaderboard with list_website_audits, and get_web_remediation returns the fix for a failed ' +
+      "check; the audit page sets a site's leaderboard listing, so give the person " +
       `${siteUrl}${auditPath({ lane: 'web' })}&target=<domain> to list one; read the standard with ` +
-      'list_principles, get_principle, list_spec_sections, and get_spec_section; get_web_remediation returns the ' +
-      'fix for a failed check.',
+      'list_principles, get_principle, list_spec_sections, and get_spec_section; browse the CLI registry with ' +
+      'list_tools, search_tools, and get_tool.',
     `${TOOL_COUNT} tools and ${RESOURCE_TOTAL} resources; full schemas are on tools/list and ` +
       `resources/templates/list. Spec revision ${SPEC_REVISION}. No authentication. Connect now at ${siteUrl}/mcp.`,
   ].join(' ');
