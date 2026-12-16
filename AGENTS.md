@@ -98,6 +98,9 @@ This section is the agent-onboarding summary: enough to know what the surface is
 [`docs/runbooks/mcp-wire-protocol.md`](docs/runbooks/mcp-wire-protocol.md) is the wire-level reference behind it: the
 per-lane error-code table with the producing layer and delivery for each code, the SEP-2243 header mirror, the `_meta`
 envelope, cache-hint scope, and the GET posture. Read it before changing anything on the wire or bumping the revision.
+[`docs/runbooks/mcp-listings.md`](docs/runbooks/mcp-listings.md) covers listing the server in the official registry and
+the directories that copy it: `server.json`, the registry's apex TXT, the support address's mail forward, and the
+submission ledger.
 
 **Discovery siblings.** `/mcp/server-card` (SEP-2127 server card, the card of record, served as
 `application/mcp-server-card+json`), `/.well-known/ard.json` (ARD v0.91 manifest, served as
