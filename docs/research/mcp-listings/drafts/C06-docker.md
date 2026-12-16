@@ -81,8 +81,8 @@ meta:
   category: developer-tools
   tags:
     - agent-native
-    - cli
     - website-audit
+    - cli
     - scorecards
     - developer-tools
     - remote
