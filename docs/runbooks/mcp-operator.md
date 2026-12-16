@@ -378,9 +378,9 @@ Discovery surfaces advertise the MCP endpoint. Operators are responsible for kee
   `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/.well-known/jwks.json`, and
   `POST /oauth2/token` answer as unknown paths. A client that finds protected-resource metadata concludes it must sign
   in.
-- `/.well-known/ai.txt`: `Programmatic-API: https://anc.dev/mcp` plus the canonical contact
-  (`97-boss-beetle@icloud.com`).
-- `/.well-known/security.txt`: RFC 9116 contact; `Expires` must stay at least 300 days in the future (tests assert).
+- `/.well-known/ai.txt`: `Programmatic-API: https://anc.dev/mcp` plus the support contact (`support@anc.dev`).
+- `/.well-known/security.txt`: RFC 9116 contact (`security@anc.dev`); `Expires` must stay at least 300 days in the
+  future (tests assert).
 - `/llms.txt`: Programmatic access section listing `/mcp`, `/.well-known/mcp/server-card.json`, and the client-skill
   URL.
 - `InitializeResult.instructions`: session-time summary plus a pointer back to the client-skill URL.

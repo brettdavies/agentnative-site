@@ -161,25 +161,29 @@ curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc'
 | `mcp-publisher validate` names a field   | The generator produced a value the schema bars  | Fix `scripts/mcp-registry/server-json.ts` and rebuild; never edit the generated file by hand |
 | Login fails on the domain proof          | The apex TXT is absent, stale, or not yet seen  | Read the record over DNS-over-HTTPS; republish it with `publish.sh`; wait for the resolver   |
 
-## Email Routing for the support address (operator)
+## Email Routing for the support and security addresses (operator)
 
-Mail to the support address forwards to the operator contact, which `src/shared/operator-contact.ts` holds as
-`OPERATOR_CONTACT_EMAIL`. Read that constant at run time and print only the verdict of each comparison; no command line
-or log line carries the literal. Steps 4 and 5 write to Cloudflare, so they are the operator's; the others read.
+`support@anc.dev` and `security@anc.dev` (`SUPPORT_CONTACT_EMAIL` and `SECURITY_CONTACT_EMAIL` in
+`src/shared/operator-contact.ts`) forward to the operator's inbox, a verified Email Routing destination address that
+only Cloudflare holds. No file in this repository names it. A run reads it from the operator's own environment, compares
+SHA-256 digests, and prints only verdicts; no command line or log line carries it. Steps 4 to 6 write to Cloudflare, so
+they are the operator's; the others read.
 
 1. Check `wrangler --version` reads 4.173 or later. The repository's lockfile pins an older Wrangler that predates the
    `email routing` commands, so run the machine's global `wrangler`, never `bunx wrangler` or `bun run`.
-2. List the account's Email Routing destination addresses and confirm the operator contact is present and verified. A
+2. List the account's Email Routing destination addresses and confirm the operator's inbox is present and verified. A
    missing or unverified entry stops the run: Cloudflare sends the operator a verification link to click.
 3. Snapshot the zone's DNS records and preview the records routing adds, before changing anything.
-4. Enable routing for `anc.dev`.
-5. Create one rule: a literal match on the support address, action forward to the verified destination, passed by the
-   same run-time read as step 2. Leave the catch-all off.
+4. Enable routing for `anc.dev`. The API call is `POST /zones/<zone>/email/routing/enable` with an empty body;
+   `POST .../email/routing/dns` with a `name` accepts only a subdomain.
+5. Create one rule per address: a literal `to` match on it, action forward to the verified destination, picked by the
+   digest from step 2. Leave the catch-all off.
 6. Diff the zone against the snapshot. A change outside the apex MX records, the apex SPF TXT and the
    `cf2024-1._domainkey` record is a stop.
 7. Read MX, TXT and DKIM over DNS-over-HTTPS and confirm the `AD` flag.
-8. The operator sends one test message to the support address from a mailbox outside `anc.dev` that is not the
-   destination, and confirms it arrived.
+8. The operator sends one test message to each address from a mailbox outside `anc.dev` that is not the destination,
+   and confirms each arrived. Cloudflare's `emailRoutingAdaptive` GraphQL dataset records each forward's status a few
+   minutes after delivery.
 
 `_dmarc` keeps reading `v=DMARC1; p=reject;`, and the apex keeps its site-verification TXT.
 

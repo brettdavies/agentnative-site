@@ -30,7 +30,7 @@ import {
 import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
-import { OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
 import {
   AUDIT_LIMIT_REQUESTS,
@@ -265,7 +265,7 @@ describe('.well-known/security.txt (built dist/)', () => {
   test('file exists and has the RFC 9116 fields in order', async () => {
     const raw = await readFile(join(DIST_DIR, '.well-known', 'security.txt'), 'utf8');
     const lines = raw.trim().split('\n');
-    expect(lines[0]).toBe(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
+    expect(lines[0]).toBe(`Contact: mailto:${SECURITY_CONTACT_EMAIL}`);
     expect(lines[1]).toMatch(/^Expires:\s+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(lines[2]).toBe('Preferred-Languages: en');
     expect(lines[3]).toBe('Canonical: https://anc.dev/.well-known/security.txt');
@@ -289,7 +289,7 @@ describe('.well-known/ai.txt (built dist/)', () => {
     expect(raw).toContain('Allow-AI-Training: yes');
     expect(raw).toContain('Allow-Inference: yes');
     expect(raw).toContain('Programmatic-API: https://anc.dev/mcp');
-    expect(raw).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
+    expect(raw).toContain(`Contact: mailto:${SUPPORT_CONTACT_EMAIL}`);
   });
 });
 

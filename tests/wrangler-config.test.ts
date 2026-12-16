@@ -20,7 +20,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import {
   AUDIT_LIMIT_REQUESTS,
   READ_LIMIT_REQUESTS,
@@ -627,17 +627,17 @@ describe('wrangler.jsonc — operator alert email binding', () => {
   }
 
   // Every other test compares against these constants, so this is the one
-  // place a changed address fails: the contact is published in security.txt
-  // and ai.txt, and the recipient must stay a verified destination address.
-  test('the shared module holds the published contact and the onboarded sender', () => {
-    expect(OPERATOR_CONTACT_EMAIL).toBe('97-boss-beetle@icloud.com');
+  // place a changed address fails: security.txt, ai.txt and the support
+  // pages publish them, and each needs a matching Email Routing rule.
+  test('the shared module holds the published contacts and the onboarded sender', () => {
+    expect(SECURITY_CONTACT_EMAIL).toBe('security@anc.dev');
     expect(ALERT_SENDER_EMAIL).toBe('alerts@anc.dev');
     expect(SUPPORT_CONTACT_EMAIL).toBe('support@anc.dev');
   });
 
   test('names none of the addresses the shared module holds', () => {
     const raw = readFileSync(WRANGLER_PATH, 'utf8');
-    expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
+    expect(raw.includes(SECURITY_CONTACT_EMAIL), 'wrangler.jsonc names the security address').toBe(false);
     expect(raw.includes(ALERT_SENDER_EMAIL), 'wrangler.jsonc names the alert sender').toBe(false);
     expect(raw.includes(SUPPORT_CONTACT_EMAIL), 'wrangler.jsonc names the support address').toBe(false);
   });
