@@ -66,7 +66,8 @@ export function orientationTools(origin: string): WebMcpTool[] {
     },
     {
       name: 'get_llms_index',
-      description: 'Return the llms.txt summary index URL for the agent-native CLI standard.',
+      description:
+        'Return the llms.txt summary index URL for anc.dev: website and CLI scorecards and the agent-native standard.',
       inputSchema: emptyObjectSchema(),
       annotations: { readOnlyHint: true },
       execute() {

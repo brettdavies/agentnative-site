@@ -20,7 +20,7 @@ entries:
   - domain: anc.dev
     url: https://anc.dev/
     name: anc
-    description: The agent-native CLI standard and the agent-readiness auditor itself.
+    description: The agent-readiness auditor for websites and CLIs, and the agent-native standard it scores against.
   - domain: developers.cloudflare.com
     url: https://developers.cloudflare.com/
     name: Cloudflare Developers

@@ -157,8 +157,9 @@ test.describe('llms.txt + llms-full.txt — live', () => {
     expect(body).toMatch(/\[Skill \(HTML\)\]\([^)]*\/skill\.md\)/);
     expect(body).toMatch(/\[Skill \(canonical JSON\)\]\([^)]*\/skill\.json\)/);
 
-    expect(body).toContain('## Scorecards');
-    expect(body).toMatch(/\[Leaderboard\]\([^)]*\/scorecards\.md\)/);
+    expect(body.indexOf('## Website scorecards')).toBeGreaterThan(-1);
+    expect(body.indexOf('## Website scorecards')).toBeLessThan(body.indexOf('## CLI scorecards'));
+    expect(body).toMatch(/\[CLI leaderboard\]\([^)]*\/scorecards\.md\)/);
     expect(body).toMatch(/\[Coverage Matrix\]\([^)]*\/coverage\.md\)/);
   });
 

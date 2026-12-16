@@ -3453,7 +3453,7 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
         '',
         '- [Audit your CLI](https://anc.dev/audit.md)',
         '',
-        '## Scorecards',
+        '## CLI scorecards',
         '',
         '- [Leaderboard](https://anc.dev/scorecards.md)',
         '',
@@ -3517,7 +3517,7 @@ describe('llms.txt scorecard links', () => {
     ]);
   });
 
-  test('the website section follows the CLI Scorecards section and is absent without links', () => {
+  test('the website section precedes the CLI scorecards section and is absent without links', () => {
     const base = {
       introTitle: 'The agent-native standard',
       summary: 'One bar for agent-readiness.',
@@ -3529,13 +3529,13 @@ describe('llms.txt scorecard links', () => {
     expect(
       out.endsWith(
         [
-          '## Scorecards',
-          '',
-          '- [Leaderboard](https://anc.dev/scorecards.md)',
-          '',
           '## Website scorecards',
           '',
           '- [Zeta](https://anc.dev/score/zeta.dev/md)',
+          '',
+          '## CLI scorecards',
+          '',
+          '- [Leaderboard](https://anc.dev/scorecards.md)',
           '',
         ].join('\n'),
       ),

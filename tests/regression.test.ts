@@ -92,7 +92,7 @@ describe('regression #1 — anchor slug snapshot (docs/DESIGN.md §3.5 locked li
 });
 
 describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
-  test('has H1, blockquote summary, ## Principles with 8 .md bullets, ## Pages, and ## Scorecards', async () => {
+  test('has H1, blockquote summary, ## Principles with 8 .md bullets, ## Pages, and both scorecard sections', async () => {
     const llms = await readFile(join(DIST, 'llms.txt'), 'utf8');
     const lines = llms.split('\n');
 
@@ -120,8 +120,11 @@ describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/install\.md\)$/m);
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/about\.md\)$/m);
 
-    // Contains ## Scorecards with at least the leaderboard link.
-    expect(llms).toContain('## Scorecards');
+    // Website scorecards come first, then CLI scorecards with at least the leaderboard link.
+    expect(llms).toContain('## CLI scorecards');
+    expect(llms.indexOf('## Website scorecards')).toBeGreaterThan(-1);
+    expect(llms.indexOf('## Website scorecards')).toBeLessThan(llms.indexOf('## CLI scorecards'));
+    expect(llms).toMatch(/^- \[CLI leaderboard\]\([^)]*\/scorecards\.md\)$/m);
     const scorecardLinks = llms.match(/^- \[[^\]]+\]\([^)]*\/scorecards\.md\)$/gm) ?? [];
     expect(scorecardLinks.length).toBeGreaterThanOrEqual(1);
   });

@@ -106,19 +106,19 @@ export function buildLlmsIndex({
       lines.push(`- [${s.name}](${base}${s.path})${s.note ? `: ${s.note}` : ''}`);
     }
   }
-  if (scorecardLinks.length > 0) {
-    lines.push('');
-    lines.push('## Scorecards');
-    lines.push('');
-    for (const s of scorecardLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
-    }
-  }
   if (websiteScorecardLinks.length > 0) {
     lines.push('');
     lines.push('## Website scorecards');
     lines.push('');
     for (const s of websiteScorecardLinks) {
+      lines.push(`- [${s.name}](${base}${s.path})`);
+    }
+  }
+  if (scorecardLinks.length > 0) {
+    lines.push('');
+    lines.push('## CLI scorecards');
+    lines.push('');
+    for (const s of scorecardLinks) {
       lines.push(`- [${s.name}](${base}${s.path})`);
     }
   }
