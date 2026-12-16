@@ -18,13 +18,6 @@
 // The SEP-1649 card, security.txt, and ai.txt lift from streamsgrp's
 // 07-well-known.mjs (anc and streamsgrp converged on the same wire shape
 // during the cross-repo MCP work).
-//
-// The canonical contact for anc.dev is the operator's iCloud address;
-// both security.txt and ai.txt point at the same inbox. Apex-domain
-// aliases like security@anc.dev are not provisioned, and pinning the
-// real address in the file is how the discoverability surfaces stay
-// reachable today. If a routed alias lands in the future the constant
-// flips here in one place.
 
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -48,7 +41,7 @@ import {
   SEP_1649_CARD_PATH,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
-import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
 import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
 
 const MCP_SPEC_VERSION = '2026-07-28';
@@ -145,7 +138,7 @@ function buildMcpDescriptor(baseUrl) {
 function buildSecurityTxt(baseUrl) {
   const expires = expiresInOneYearIso();
   return [
-    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `Contact: mailto:${SECURITY_CONTACT_EMAIL}`,
     `Expires: ${expires}`,
     'Preferred-Languages: en',
     `Canonical: ${baseUrl}/.well-known/security.txt`,
@@ -164,7 +157,7 @@ function buildAiTxt(baseUrl) {
     'Allow-AI-Training: yes',
     'Allow-Inference: yes',
     `Programmatic-API: ${baseUrl}/mcp`,
-    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `Contact: mailto:${SUPPORT_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }
@@ -389,7 +382,7 @@ function buildAuthMd(baseUrl) {
     '',
     '## Contact',
     '',
-    `mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `mailto:${SUPPORT_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }

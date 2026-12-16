@@ -8,7 +8,7 @@
 // per key per hour) so a hot failure loop cannot flood the inbox or burn
 // through the Email Sending quota.
 
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
 import { emitLog } from './telemetry/log';
 
 // Structural type for the one Email Sending call made here, narrower than the
@@ -36,7 +36,7 @@ export async function sendOperatorEmail(
   try {
     await env.EMAIL.send({
       from: ALERT_SENDER_EMAIL,
-      to: OPERATOR_CONTACT_EMAIL,
+      to: SUPPORT_CONTACT_EMAIL,
       subject: email.subject,
       text: email.text,
     });

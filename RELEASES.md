@@ -961,7 +961,7 @@ other: `wrangler secret put` against a declared var name is rejected with Cloudf
    `transport.type: "streamable-http"`. Legacy alias `curl -s https://anc.dev/.well-known/mcp | jq` returns the same
    body. `curl -s https://anc.dev/mcp-skill.md | head -1` returns the markdown twin's first heading.
    `/.well-known/ai.txt` carries `Programmatic-API: https://anc.dev/mcp` and
-   `Contact: mailto:97-boss-beetle@icloud.com`.
+   `Contact: mailto:support@anc.dev`.
 4. **Smoke the handshake.** `tests/e2e/mcp.e2e.ts` and `tests/e2e/discoverability.e2e.ts` ship as the staging-mcp
    Playwright project, which `scripts/release/preflight.sh e2e` runs against the deployed release build alongside the
    other three live projects. Run the gate rather than the project directly; it stages CF Access and fails on a project

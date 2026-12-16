@@ -4,7 +4,7 @@
 // provisioned, deduplicated once it is.
 
 import { describe, expect, test } from 'bun:test';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { instrumentAuditEvents } from '../src/worker/audit-web/audit-log';
 import { sha256Hex } from '../src/worker/audit-web/cache';
 import { runWebAuditStream } from '../src/worker/audit-web/core';
@@ -307,7 +307,7 @@ describe('notifyFailure', () => {
     expect(await notifyFailure(env, alert)).toBe('deduped');
     expect(sent.length).toBe(1);
     expect(sent[0].from).toBe(ALERT_SENDER_EMAIL);
-    expect(sent[0].to).toBe(OPERATOR_CONTACT_EMAIL);
+    expect(sent[0].to).toBe(SUPPORT_CONTACT_EMAIL);
   });
 
   test('a failed send is reported, never thrown', async () => {

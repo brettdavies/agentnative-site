@@ -2,7 +2,7 @@
 // which environment sends it, and what happens when a count cannot be read.
 
 import { describe, expect, spyOn, test } from 'bun:test';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { runViewsDigest, type ViewsDigestEnv } from '../src/worker/telemetry/views-digest';
@@ -90,7 +90,7 @@ describe('views digest: what the email says', () => {
     const records = await digest(env);
 
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ from: ALERT_SENDER_EMAIL, to: OPERATOR_CONTACT_EMAIL });
+    expect(sent[0]).toMatchObject({ from: ALERT_SENDER_EMAIL, to: SUPPORT_CONTACT_EMAIL });
     expect(sent[0]?.subject).toBe('anc.dev daily 2026-12-09: 5 audits, 4 answers, 5 views, 4 agent requests');
     expect(sent[0]?.text).toBe(
       [

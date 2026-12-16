@@ -335,17 +335,21 @@ cannot honestly reach.
 `src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
 production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
 same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
-Alerts go from `ALERT_SENDER_EMAIL` to `OPERATOR_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, the contact
-`/.well-known/security.txt` publishes. An environment without the binding gets `unprovisioned` from `notifyFailure`, and
-its failures show only in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake
-check.
+Alerts go from `ALERT_SENDER_EMAIL` to `SUPPORT_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, which Email Routing
+forwards to the operator's inbox ([listings
+runbook](./mcp-listings.md#email-routing-for-the-support-and-security-addresses-operator)). An environment without the
+binding gets `unprovisioned` from `notifyFailure`, and its failures show only in Workers Logs: `web-audit.error` for the
+audit engine, `telemetry.lake-freshness` for the lake check.
 
 Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
-2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
-   destination addresses is free on all plans.
+2. Keep the Email Routing rule for the recipient in place. The recipient is an `anc.dev` address, not a verified
+   destination address, so every operator email counts toward the 3,000 emails a month the Workers Paid plan includes
+   for the account, then $0.35 per 1,000: failure alerts (one per key per hour), production audit notices (at most
+   `DAILY_CAP`, 100 a day, plus one cap notice) and the daily views digest. At the cap that is about 3,160 a month,
+   cents past the included count.
 3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
    `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
    the staging block; the top-level block reaches production with the next release.

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TerminalEvent } from '../src/shared/audit-events';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
 import { type AuditNotice, type AuditNoticeEnv, SMOKE_CLIENT_NAME, sendAuditNotice } from '../src/worker/audit/notice';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
@@ -108,7 +108,7 @@ describe('audit notice: what one email says', () => {
     expect(sent).toEqual([
       {
         from: ALERT_SENDER_EMAIL,
-        to: OPERATOR_CONTACT_EMAIL,
+        to: SUPPORT_CONTACT_EMAIL,
         subject: 'anc.dev audit: example.com 72% (website, webapp, fresh)',
         text: [
           'target: example.com (website)',
