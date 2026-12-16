@@ -346,8 +346,10 @@ Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
 2. Keep the Email Routing rule for the recipient in place. The recipient is an `anc.dev` address, not a verified
-   destination address, so each alert counts toward the 3,000 emails a month the Workers Paid plan includes; one
-   alert per key per hour stays far below it.
+   destination address, so every operator email counts toward the 3,000 emails a month the Workers Paid plan includes
+   for the account, then $0.35 per 1,000: failure alerts (one per key per hour), production audit notices (at most
+   `DAILY_CAP`, 100 a day, plus one cap notice) and the daily views digest. At the cap that is about 3,160 a month,
+   cents past the included count.
 3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
    `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
    the staging block; the top-level block reaches production with the next release.

@@ -18,13 +18,6 @@
 // The SEP-1649 card, security.txt, and ai.txt lift from streamsgrp's
 // 07-well-known.mjs (anc and streamsgrp converged on the same wire shape
 // during the cross-repo MCP work).
-//
-// The canonical contact for anc.dev is the operator's iCloud address;
-// both security.txt and ai.txt point at the same inbox. Apex-domain
-// aliases like security@anc.dev are not provisioned, and pinning the
-// real address in the file is how the discoverability surfaces stay
-// reachable today. If a routed alias lands in the future the constant
-// flips here in one place.
 
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';

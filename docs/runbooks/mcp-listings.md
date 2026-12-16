@@ -184,6 +184,10 @@ they are the operator's; the others read.
 8. The operator sends one test message to each address from a mailbox outside `anc.dev` that is not the destination,
    and confirms each arrived. Cloudflare's `emailRoutingAdaptive` GraphQL dataset records each forward's status a few
    minutes after delivery.
+9. Send one operator email from `ALERT_SENDER_EMAIL` to `SUPPORT_CONTACT_EMAIL` through the Email Sending REST API (the
+   test send in [web-audit-operations.md § Failure notifications](./web-audit-operations.md#failure-notifications),
+   step 4) and confirm it reaches the inbox. Alerts, audit notices and the views digest take that path, from Email
+   Sending into Email Routing under DMARC `p=reject`, which step 8's outside sender does not exercise.
 
 `_dmarc` keeps reading `v=DMARC1; p=reject;`, and the apex keeps its site-verification TXT.
 

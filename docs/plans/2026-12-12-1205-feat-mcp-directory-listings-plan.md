@@ -679,9 +679,10 @@ Waits on: nothing to start building; Brett approves the merge (O2).
   6. Diff the zone against the snapshot. Any change outside the apex MX, SPF and `cf2024-1._domainkey` is a stop.
   7. Read MX, TXT and DKIM over DoH and confirm the `AD` flag.
   8. Run the `harden-email-domain` audit and record its new expectations; act on none here.
-  9. Brett sends one test message to `support@anc.dev` from a mailbox outside anc.dev that is not the forward's destination, and confirms it arrived (O3).
+  9. Brett sends one test message to each of `support@anc.dev` and `security@anc.dev` from a mailbox outside anc.dev that is not the forward's destination, and confirms each arrived (O3).
+  10. Send one operator email from `alerts@anc.dev` to `support@anc.dev` through the Email Sending REST API and confirm it arrived, since alerts, audit notices and the views digest reach the inbox through Email Sending into Email Routing.
 - **Test expectation:** none, because this is zone configuration; step 9 is the proof.
-- **Verification:** the test message arrived; `_dmarc` still reads `v=DMARC1; p=reject;`; the apex keeps its site-verification TXT.
+- **Verification:** each test message and the operator email arrived; `_dmarc` still reads `v=DMARC1; p=reject;`; the apex keeps its site-verification TXT.
 
 ### U9. Release 1 and the served-state gate
 

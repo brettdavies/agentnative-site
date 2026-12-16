@@ -235,7 +235,7 @@ U2 also raises the tier count in the sentence U1 rewrote to five, and adds:
 
 - U1 builds on #630 as it is on `dev`: `notify.ts` reads the addresses from `src/shared/operator-contact.ts`, `NotifyEnv` is `{ EMAIL, SCORE_KV }`, and audit-engine alerts send from both environments with the environment in the subject.
 - Form audits are a handful a day (4 `POST /api/score` in the sampled day). MCP audits were not measured: the day's 424 `POST /mcp` include every method, and the count of `audit_website` and `score_cli` calls comes from that day's `mcp.request` records with method `tools/call` and one of those two names, an upper bound on fresh runs because cache answers are counted too. Brett set the cap at 100 (OQ1), about twenty-five times the sampled form volume.
-- Cloudflare Email Sending delivers to the verified destination without a per-message charge, as `docs/runbooks/web-audit-operations.md` records.
+- Each operator email counts toward the account's 3,000 included Email Sending messages a month on Workers Paid, since the recipient is an anc.dev address rather than a verified destination, as `docs/runbooks/web-audit-operations.md` records.
 
 ### Risks
 
