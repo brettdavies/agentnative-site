@@ -277,6 +277,13 @@ The per-check remediation page for a web-audit check, served at a content URL wi
 pointer entry in the agent-skills discovery index. Scorecard remediation prompts point agents at it as the durable
 how-to-fix reference.
 
+### Guide
+
+A topic page that groups web-audit checks under the one question a site owner asks, such as how to allow or block AI
+crawlers, and links the **Fix skill** page of each check it holds. Every live check belongs to exactly one guide, so the
+guides together cover the whole audit and no check is explained twice; a check listed in no guide or in two fails the
+build. A separate guide for the CLI standard walks its principles in the order a tool is built.
+
 ### Assemble prompt
 
 The `/web/<domain>` HTML widget that concatenates those per-check prompts for failed rows. Default selection is MUST
