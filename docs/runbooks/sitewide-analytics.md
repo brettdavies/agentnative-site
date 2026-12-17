@@ -153,6 +153,11 @@ and a product/version token such as `name/1.2`. It groups by day and flag set, s
 The `control` column marks the lines that carry the positive control (below); every flagged group without `control` is a
 finding. Run the same statement over `Exceptions` with the column name swapped and the `control` column dropped.
 
+The index list holds the first `LIMIT` row numbers, so the scan reads at most that many elements of a row's `Logs`.
+Before reading a result, run `SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events` and
+raise the bound above that value; the statement uses 1000 because staging's longest array is 973 and production's is
+6. The table also needs at least `longest_logs` rows to supply that many row numbers.
+
 ```sql
 SELECT
   CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
@@ -166,7 +171,7 @@ FROM telemetry.trace_events t
 CROSS JOIN (
   SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
   FROM telemetry.trace_events
-  LIMIT 50
+  LIMIT 1000
 ) idx
 WHERE idx.i <= array_length(t."Logs")
 GROUP BY 1, 2, 3, 4, 5, 6
@@ -180,7 +185,9 @@ scratch branch on 2026-12-15 from 14:32 to 14:46 UTC, then staging went back to 
 the lake and appear in `Logs` with no change to the pipeline or the Logpush job, so a field added to an emitted
 record passes the allowlist unfiltered. The scan flags exactly those fifteen (IPv4, browser text, and product token)
 and none of the other lines in the table. The control build never ships, and the control lines stay in the table, so a
-flagged group without `control` is a finding and a run with no `control` group means the scan is broken.
+flagged group without `control` is a finding and a staging run with no `control` group means the scan is broken.
+Production holds no control lines, so its result counts only when a staging run of the same statement, in the same
+sitting, flags the control group.
 
 `Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
 positive control: the control field is a log line, and an exception cannot be forced without a code change.
@@ -188,14 +195,14 @@ positive control: the control field is a log line, and an exception cannot be fo
 On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
 objects, then disable the job and delete its pipeline and sink.
 
-Staging result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 2026-12-15 through 2026-12-17: the only
-flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 1,114 lines of that day, the 610 lines of
-2026-12-16, and the 626 lines of 2026-12-17 carry no IPv4, IPv6, browser-text, or product-token match. `Exceptions`
-holds no element.
+Staging result, scanned on 2026-12-17 at about 07:37 UTC with the bound at 1000 over the rows from 2026-12-15
+through 2026-12-17: the only flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 2,231 lines of
+that day, the 2,496 lines of 2026-12-16, and the 1,659 lines of 2026-12-17 carry no IPv4, IPv6, browser-text, or
+product-token match. `Exceptions` holds no element.
 
 Production result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 06:13 UTC, when the job was enabled:
-1,144 `Logs` lines and no flagged group. `Exceptions` holds no element. Production's first-full-day result: not yet
-recorded.
+1,144 `Logs` lines (longest array 6) and no flagged group. `Exceptions` holds no element. Production's first-full-day
+result: not yet recorded.
 
 ## Sink layout
 
