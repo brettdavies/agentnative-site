@@ -895,3 +895,10 @@ served responses and Worker-path reads — built output and CLI object reads are
   UTC. PR B's three reviews had not run, so they run now against the lake files as they sit on `dev`, one round each.
 - 2026-12-17: `/compound-engineering:ce-code-review`, `/devex-review`, and a plain-text security audit started on
   `dfcc2ad` (headless `claude -p`, Opus, throwaway clones); each verdict posts as a comment on #690.
+- 2026-12-17: the three reviews ended on `dfcc2ad`. `/compound-engineering:ce-code-review`: 0 P0, 3 P1, 6 P2, 2 P3,
+  not ready. `/devex-review`: 6/10, 12 findings. Security audit: 0 P0, 1 P1, 3 P2, 7 P3, not clean. The verdicts are
+  comments on #690. Applied in the record PR: the export audit's index bound and longest-array check, the rule that
+  a production scan is witnessed by a staging run of the same statement, and the staging audit record. Held: the P1
+  that text a visitor types as an audit target reaches the lake (the production job stays enabled, the existing lines
+  stay, and the fix waits for the operator's choice), the purge-path and token-scope findings, and the findings
+  queued for a stacked fix PR.
