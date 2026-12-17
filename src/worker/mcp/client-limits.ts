@@ -253,15 +253,20 @@ export const RESULT_SIZE_META_KEY = 'anthropic/maxResultSizeChars';
  * `summary_html` carried, which only a call that asks for it returns, times
  * about 1.8, and under the 500,000 of `claude-code-tool-result-declared-500000`:
  *
- * - website: 131,435, an unsaved run of a site that serves one page and fails
- *   most checks, 31 percent. anc.dev's own is 102,369.
+ * - website: 196,973, an unsaved run of a stub site that serves a page, a
+ *   robots.txt, an llms.txt, an openapi.json and a server card whose /mcp answers
+ *   every request with an empty object, which fails the most rows of any site the
+ *   test builds. The stub of one bare page gives 131,435, and anc.dev is 102,369.
  * - cli: 55,960, `cf-v1.1.0`, the largest of the 96 committed scorecards, as a
  *   result with no page of its own.
  *
- * An answer without `summary_html` is under 50,000 on both lanes: the largest is
- * 43,140. `tests/mcp-result-size.test.ts` measures both and holds each to its record.
+ * Without `summary_html` the largest CLI answer is 43,140 and the largest anc.dev
+ * answer is 27,651, but a website scorecard with that many failing rows is 78,289
+ * on its own, so a client that ignores the declaration saves it to a file.
+ * `tests/mcp-result-size.test.ts` measures each of these and holds it to the
+ * declared value, and the bare page and the committed CLI scorecards to 50,000.
  */
-export const DECLARED_RESULT_CHARS = { website: 250_000, cli: 100_000 } as const;
+export const DECLARED_RESULT_CHARS = { website: 350_000, cli: 100_000 } as const;
 
 /** The `_meta` a scorecard tool declares in `tools/list`. */
 export function resultSizeMeta(lane: keyof typeof DECLARED_RESULT_CHARS): Record<string, number> {

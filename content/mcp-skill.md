@@ -529,14 +529,17 @@ redirect carrying a `next_tool` pointer; treating it as an error and giving up i
 ### Result size
 
 `get_scorecard`, `score_cli`, `get_website_audit`, and `audit_website` serve their text as compact JSON, with no
-indentation, and declare `_meta["anthropic/maxResultSizeChars"]` in `tools/list`: 250,000 on the two website tools and
+indentation, and declare `_meta["anthropic/maxResultSizeChars"]` in `tools/list`: 350,000 on the two website tools and
 100,000 on the two CLI tools. A client that honors it, Claude Code 2.1.98 and later among them, shows an answer up to
 that size instead of saving it to a file. A client that ignores the declaration still gets an answer under 50,000
-characters for every committed CLI scorecard and for a site that fails most checks, because `summary_html`, the rendered
-result page of a result that has no page of its own and about twice the size of the scorecard it renders, is left out.
-Pass `include_summary_html: true` to `audit_website` or `score_cli` to get it back; the answer then runs past 50,000
-characters for a website and for many CLIs, and a website result that was not saved names its reason in `message` either
-way.
+characters for every committed CLI scorecard and for a site that serves one page, because `summary_html`, the rendered
+result page of a result that has no page of its own and about two to three times the size of the rest of the answer, is
+left out. A website scorecard with many failing rows is larger on its own: 78,289 characters for a site with an MCP
+server that answers nothing, so a client that ignores the declaration saves it to a file. Pass `include_summary_html:
+true` to `audit_website` or `score_cli` to get the page back; the answer then runs past 50,000 characters for a website
+and for many CLIs, and a website result that was not saved names its reason in `message` either way. `get_scorecard` has
+no such input and answers a stored result as stored: a stored CLI result whose name no page can carry keeps its
+`summary_html`, and that answer can run past 50,000 characters.
 
 ## Rate limits you'll actually hit
 

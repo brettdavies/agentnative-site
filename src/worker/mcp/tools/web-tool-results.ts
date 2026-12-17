@@ -31,8 +31,9 @@ export const includeSummaryHtmlInput = z
   .optional()
   .describe(
     'Include summary_html, the rendered result page, in a result that has no scorecard page of its own: a run that ' +
-      'was not saved, or a CLI whose name no page can carry. The page is about twice the size of the scorecard it ' +
-      'renders, so the default, false, leaves it out; a website result that was not saved says why in message either way.',
+      'was not saved, or a CLI whose name no page can carry. The page is about two to three times the size of the rest ' +
+      'of the answer, so the default, false, leaves it out; a website result that was not saved says why in message ' +
+      'either way.',
   );
 
 const NOT_SAVED_REASON = /<span data-web-audit-transient>(.*?)<\/span>/s;
@@ -76,8 +77,8 @@ export function cliResult<T extends { summary_html?: string }>(envelope: T, incl
 
 /**
  * A website result as a tool answers it. The envelope of a run that was not
- * saved carries `summary_html`, a rendered page about twice the size of the
- * scorecard it renders, and a refresh time for a run no stored record backs.
+ * saved carries `summary_html`, a rendered page about two to three times the
+ * size of the rest of the answer, and a refresh time for a run no stored record backs.
  * The answer drops the page unless the caller asked for it, and nulls the
  * refresh time. What the page said about why the run was not saved, and where
  * the saved scorecard is, stays in `message`, ahead of the scorecard so a read

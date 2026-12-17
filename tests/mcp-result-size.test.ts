@@ -1,8 +1,9 @@
 // A scorecard answer past its client's result limit goes to a file, which a
 // client with no file tool never reads. The audited sites are anc.dev, answered
-// in process by the Worker over dist/, and a site that serves one bare page, so
-// each result carries every row a real one does. Reads dist/ and scorecards/,
-// so `bun run build` runs first.
+// in process by the Worker over dist/, a site that serves one bare page, and a
+// site that also serves the agent-facing files it fails more rows on, so each
+// result carries every row a real one does. Reads dist/ and scorecards/, so
+// `bun run build` runs first.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -34,6 +35,9 @@ const DIST_DIR = join(new URL('..', import.meta.url).pathname, 'dist');
 const SITE = 'anc.dev';
 // Serves one page and nothing else, so it fails most checks and every failing row carries its remediation.
 const BARE_SITE = 'bare.test';
+// Serves the same page, the files an agent-facing site publishes, and a server card pointing at an /mcp that
+// answers every request with an empty object, so the checks of each of those fail with their remediations.
+const FILED_SITE = 'filed.test';
 const SCORECARDS_DIR = join(new URL('..', import.meta.url).pathname, 'scorecards');
 
 type Answer = { text: string; body: Record<string, unknown> };
@@ -134,18 +138,39 @@ afterEach(() => {
   resetCaches();
 });
 
+const page = () =>
+  new Response('<!doctype html><html><head><title>Bare</title></head><body><h1>Bare</h1></body></html>', {
+    headers: { 'content-type': 'text/html' },
+  });
+
+const FILED_SITE_FILES: Record<string, { body: string; type: string }> = {
+  '/robots.txt': { body: 'User-agent: *\nAllow: /\n', type: 'text/plain' },
+  '/llms.txt': { body: '# Filed\n\n> A site.\n\n- [Home](https://filed.test/)\n', type: 'text/plain' },
+  '/.well-known/mcp/server-card.json': {
+    body: JSON.stringify({ name: 'filed', protocolVersion: '2025-06-18', mcp_endpoint: 'https://filed.test/mcp' }),
+    type: 'application/json',
+  },
+  '/openapi.json': {
+    body: JSON.stringify({ openapi: '3.0.0', info: { title: 'Filed', version: '1' }, paths: {} }),
+    type: 'application/json',
+  },
+};
+
 /**
- * Answers the audit's requests to anc.dev from the Worker itself, to the bare
- * site with its one page, and every other host with a 404.
+ * Answers the audit's requests to anc.dev from the Worker itself, to the two
+ * stub sites, and every other host with a 404.
  */
 function serveSite(env: McpEnv): void {
   const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
   globalThis.fetch = stubFetch((url, init) => {
     const { host, pathname } = new URL(url);
-    if (host === BARE_SITE && pathname === '/') {
-      return new Response('<!doctype html><html><head><title>Bare</title></head><body><h1>Bare</h1></body></html>', {
-        headers: { 'content-type': 'text/html' },
-      });
+    if ((host === BARE_SITE || host === FILED_SITE) && pathname === '/') return page();
+    if (host === FILED_SITE && pathname in FILED_SITE_FILES) {
+      const { body, type } = FILED_SITE_FILES[pathname];
+      return new Response(body, { headers: { 'content-type': type } });
+    }
+    if (host === FILED_SITE && pathname === '/mcp') {
+      return Response.json({});
     }
     if (host !== SITE && host !== `www.${SITE}`) return new Response('not found', { status: 404 });
     const request = new Request(url, init);
@@ -169,6 +194,18 @@ describe('an audit_website answer on anc.dev fits its client', () => {
     expectCompact(stored);
     expectFitsItsClients(fresh.text);
     expectFitsItsClients(stored.text);
+  });
+
+  test('a second call inside the reuse window is answered from the cache, compact and under the client limit', async () => {
+    const env = siteEnv();
+    serveSite(env);
+    await call(env, 'audit_website', { url: SITE });
+    const again = await call(env, 'audit_website', { url: SITE });
+
+    expect(again.body).toMatchObject({ audited: false, source: 'cache' });
+    expectEveryRow(again.body);
+    expectCompact(again);
+    expectFitsItsClients(again.text);
   });
 
   test('a run that saves nothing, which carries no more than the stored read and says why', async () => {
@@ -284,25 +321,29 @@ describe('an audit_website answer on anc.dev fits its client', () => {
   });
 });
 
-describe('a site that fails most checks, whose scorecard rows each carry a remediation', () => {
-  test('every answer without the page fits the client limit, and with it fits the declared threshold', async () => {
+describe.each([
+  [BARE_SITE, true],
+  [FILED_SITE, false],
+])('%s, whose failing scorecard rows each carry a remediation', (site, fitsWithoutDeclaration) => {
+  test('every answer is compact, the one carrying the page fits the declared threshold, and a small scorecard fits a client that ignores it', async () => {
     const env = siteEnv();
     serveSite(env);
-    const saved = await call(env, 'audit_website', { url: BARE_SITE });
-    const stored = await call(env, 'get_website_audit', { url: BARE_SITE });
-    const unsaved = await call(env, 'audit_website', { url: BARE_SITE, follow_declarations: false });
+    const saved = await call(env, 'audit_website', { url: site });
+    const stored = await call(env, 'get_website_audit', { url: site });
+    const unsaved = await call(env, 'audit_website', { url: site, follow_declarations: false });
     const withPage = await call(env, 'audit_website', {
-      url: BARE_SITE,
+      url: site,
       follow_declarations: false,
       include_summary_html: true,
     });
+    const rows = (saved.body.scorecard as { results: Array<{ remediation?: unknown }> }).results;
 
-    expect((saved.body.scorecard as { summary: { score_pct?: number } }).summary.score_pct ?? 0).toBeLessThan(50);
-    for (const answer of [saved, stored, unsaved]) {
+    expect(rows.filter((row) => row.remediation !== undefined).length).toBeGreaterThan(5);
+    for (const answer of [saved, stored, unsaved, withPage]) {
       expectEveryRow(answer.body);
       expectCompact(answer);
-      expectFitsItsClients(answer.text);
     }
+    if (fitsWithoutDeclaration) for (const answer of [saved, stored, unsaved]) expectFitsItsClients(answer.text);
     expect(withPage.text.length).toBeGreaterThan(budgetLimits('tool-result')[0].value);
     expectFitsDeclared(withPage.text, 'website');
   });
