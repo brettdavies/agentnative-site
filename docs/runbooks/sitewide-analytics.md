@@ -106,17 +106,21 @@ in [Credentials](#credentials).
 
 ```bash
 RF=~/.claude/skills/1password/scripts/read_field.sh
+export CLOUDFLARE_ACCOUNT_ID=<account id>
 CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-telemetry-lake.sh <staging|production>
 CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-anc-dev-config.sh
 ```
 
-Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment; the dashboard's account overview shows it. The config
-export token refreshes every file and stays after the setup token is revoked. Each script exits 0 when the files are
-written, 3 for a usage or prerequisite error, and 4 when Cloudflare refuses a read, a response lacks a field the export
-names, or a resource is missing. An error prints `<script>: <reason>: <message>` and a `next:` line on stderr, and a
-refused read names its file and Cloudflare's code.
+Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment, which the example exports first; the dashboard's account
+overview shows it, and `bun x wrangler whoami` lists it. The config export token refreshes every file and stays after
+the setup token is revoked. Each script exits 0 when the files are written, 3 for a usage or prerequisite error, and 4
+when the export refuses to write or Cloudflare returns an error; the stderr reason names which. An error prints
+`<script>: <reason>: <message> (nothing was written)` and a `next:` line on stderr. A refused read names its file,
+Cloudflare's code, and the HTTP status; a response that is not JSON, such as a gateway page, names the status alone.
+A field the response lacks is written as `null`, so read the git diff of the export before committing it:
+`unexpected-shape` stops a run only when a projection cannot run at all.
 
 A `dns.json` record's `owner` names what manages it: `Cloudflare Email Sending (read-only)` and
 `Worker custom domain (read-only)` for records Cloudflare maintains, `scripts/dns-aid/publish-anc-dev.sh` for the
@@ -411,15 +415,23 @@ item name through the 1Password skill's scripts, never on a command line or in a
 | Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
 | Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
 | Config export | `CF Token - Cloudflare Config Export (agentnative-site)` | account: Pipelines Read, Workers Scripts Read, Workers R2 Data Catalog Read, Turnstile Sites Read, Logs Write; zone `anc.dev`: Zone Read, DNS Read, Zone Settings Read, Bot Management Read | account; zone `anc.dev` (zone permissions) | none | every config export refresh; it outlives the setup token |
+| Lake reader (pending) | `CF Token - Telemetry Lake Reader (agentnative-site)` | Workers R2 SQL Read, Workers R2 Data Catalog Read, Workers R2 Storage Bucket Item Read | both lake buckets | 2027-12-17 | the canonical queries and the export audit after the setup token lapses |
+
+The lake reader token is pending: the operator creates it in the dashboard, and its row keeps the pending mark until
+the item exists and has run one count query on each lake. Its permissions and scope are then recorded as created.
 
 The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
 (`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
 catalogs' maintenance credentials only; each sink runs on its own sink token. A Logpush job's destination carries the
 Send token of its own environment, so the setup token never reaches a job.
 
-The config export token is read-only apart from Logs Write, which it holds because Cloudflare has no Logpush read
-permission and the job list needs it. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`)
-although the OpenAPI spec names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
+The config export token is read-only apart from Logs Write. Cloudflare's API accepts only Logs Write to list or read a
+Logpush job (`GET /accounts/<account_id>/logpush/jobs` and `.../jobs/<job_id>`), and Logs Read cannot see the job, so
+dropping Logs Write would end the export of `logpush-job.json`. The same permission lets the token change a job. The
+[Logpush permissions page](https://developers.cloudflare.com/logs/logpush/permissions/) gives the reason: only roles
+with Log Share edit permissions can read and configure Logpush jobs, because job configurations may contain sensitive
+information. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`) although the OpenAPI spec
+names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
 
 ### Sink token scope
 

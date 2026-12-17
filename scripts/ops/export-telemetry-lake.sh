@@ -7,8 +7,9 @@
 #
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment. Neither reaches argv: curl reads its URL
 # and header from a config fed through a process substitution. The token is the config export token: Pipelines Read
-# with Workers Scripts Read (Pipelines lists answer code 100 without it), Logs Write (Cloudflare has no Logpush
-# read permission), and Workers R2 Data Catalog Read. A refused read stops the run and names its file and code.
+# with Workers Scripts Read (Pipelines lists answer code 100 without it), Logs Write (the only permission Cloudflare
+# accepts for reading a Logpush job), and Workers R2 Data Catalog Read. A refused read stops the run and names its
+# file and code.
 #
 # Every output is built from named fields, so a field the API adds later cannot reach the repo. Output carries no
 # identifier, timestamp, or credential; the script refuses to write if a 32-hex string appears anywhere in it.
