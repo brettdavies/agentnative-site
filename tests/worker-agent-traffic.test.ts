@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AGENT_TRAFFIC_PLACEHOLDER } from '../src/shared/agent-traffic';
+import { AGENT_TRAFFIC_PLACEHOLDER } from '../src/worker/agent-traffic-route';
 import worker, { type Env } from '../src/worker/index';
 import type { ResourceKind } from '../src/worker/telemetry/agent-resource';
 import type { AgentName, ClientClass } from '../src/worker/telemetry/client-class';

@@ -8,10 +8,10 @@
 // requests in the window than the floor publishes none, so a small total cannot
 // be read back into a count.
 
-import { AGENT_TRAFFIC_PLACEHOLDER } from '../shared/agent-traffic';
 import { escHtml } from '../shared/esc-html';
 import { raiseHtmlDate } from '../shared/page-date';
 import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
+import { AGENT_TRAFFIC_PLACEHOLDER } from './agent-traffic-route';
 import { agentTrafficTag } from './audit-web/hit-min-tags';
 import { applyHeaders } from './headers';
 import type { ResourceKind } from './telemetry/agent-resource';

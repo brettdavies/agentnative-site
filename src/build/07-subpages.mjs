@@ -22,8 +22,8 @@
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT_TRAFFIC_PLACEHOLDER } from '../shared/agent-traffic.ts';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
+import { AGENT_TRAFFIC_PLACEHOLDER } from '../worker/agent-traffic-route.ts';
 import { renderAuditForm } from './audit-form.mjs';
 import { extractDescription, extractTitle } from './content.mjs';
 import { renderMarkdown } from './render.mjs';

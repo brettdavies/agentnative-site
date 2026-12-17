@@ -13,7 +13,6 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { isLegacyRequest } from '@modelcontextprotocol/server';
-import { isAgentTrafficPath } from '../shared/agent-traffic';
 import {
   API_WEB_AUDIT_VERSION_PATH,
   isAuditPath,
@@ -40,6 +39,7 @@ import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
 import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
 import { classifyGatewayRequest, detectMcpFormat, detectPreference, isGetOrHead } from './accept';
 import { serveAgentTraffic } from './agent-traffic';
+import { isAgentTrafficPath } from './agent-traffic-route';
 import { type AuditApiEnv, handleAuditApi, isAuditApiPath } from './audit/api';
 import type { AuditJob } from './audit/job';
 import { badgeAliasRedirect, handleResultRoute, type ResultEnv } from './audit/result';
