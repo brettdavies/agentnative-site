@@ -122,17 +122,26 @@ lands on `dev` through its own PR before the cut:
 
 ```bash
 git checkout dev && git pull
-git checkout -b fix/pass-rates-<date>
+git checkout -b fix/pass-rates-$(date -u +%F)
 bun scripts/web-audit/pass-rates.ts
+git diff --stat src/data/web-audit/pass-rates.json
+bun run build && bun test
 git add src/data/web-audit/pass-rates.json
-# open the PR to dev, merge it, then run the preflight checklist
+git commit --file <message-file>
+git push origin HEAD
+gh pr create --base dev
+# merge the PR, then run the preflight checklist
 ```
 
 The script reads production's public scorecard of each domain in `src/data/web-audit/seed.yaml` with GET only and
-writes the file once every host has answered. A host that redirects, answers 5xx, returns a body the script cannot read,
-or still reports a running audit after 130 seconds stops it with the host named and the committed file unchanged; run it
-again when the cause clears, since a rescore in flight is the usual one. A host with no scorecard yet, and a scorecard
-scored under an older registry, are left out and listed under `skipped`.
+writes the file once every host has answered, so a stop leaves the committed file unchanged. Each stop prints
+`error: <reason>: <message>` with the host named, then a `next:` line for that reason. A rerun fits a host that answers
+5xx, that cannot be reached, or that still reports a running audit after 130 seconds; a redirect needs its seed row
+fixed first, and a scorecard the script cannot read is a web-audit bug to report, with the snapshot left as it is. A
+host with no scorecard yet, and a scorecard scored under an older registry, are left out and listed under `skipped`. A
+normal run lists no `registry-outdated` host: when it lists one, a rescore is in flight or has not run since the
+registry changed, so wait for it and run again before committing. A check added since the last refresh reads "not
+measured yet" on every page until the next one.
 
 **Step 0 — run the preflight checklist.** [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) gates the cut of every
 `release/*` branch. Every box must be checked, including the **mandatory live-scoring DO smoke** against a fresh

@@ -9,7 +9,7 @@
 // only, an R2 read that starts no audit. Nothing is written until every host
 // has answered, so a failed run leaves the previous snapshot in place.
 
-import { existsSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadWebSeed } from '../../src/build/14-web-scorecards-emit.mjs';
 import { scoreJsonPath } from '../../src/shared/audit-routes';
@@ -23,6 +23,7 @@ const SEED_PATH = join(REPO_ROOT, 'src/data/web-audit/seed.yaml');
 const SNAPSHOT_PATH = join(REPO_ROOT, 'src/data/web-audit/pass-rates.json');
 
 const POLL_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 30_000;
 // The in-flight flag expires after the relay deadline (120 s), so a host still
 // answering 202 past this is not running an audit any more.
 export const POLL_LIMIT_MS = 130_000;
@@ -31,10 +32,29 @@ export type FailureReason =
   | 'host-redirected'
   | 'host-still-running'
   | 'host-server-error'
+  | 'host-unreachable'
   | 'host-unexpected-status'
   | 'host-malformed'
   | 'no-scorecards'
-  | 'seed-unreadable';
+  | 'seed-unreadable'
+  | 'snapshot-unwritable'
+  | 'arguments-not-accepted';
+
+const COMMAND = 'bun scripts/web-audit/pass-rates.ts';
+
+/** What to do after each stop; a rerun fits only the stops a wait or a recovery clears. */
+export const NEXT_STEP: Record<FailureReason, string> = {
+  'host-redirected': `fix that domain's row in src/data/web-audit/seed.yaml, then run ${COMMAND}`,
+  'host-still-running': `wait two minutes for the audit to finish, then run ${COMMAND}`,
+  'host-server-error': `run ${COMMAND} once production recovers`,
+  'host-unreachable': `check the network and that ${ORIGIN} answers, then run ${COMMAND}`,
+  'host-unexpected-status': `read that host's scorecard with curl -sI ${ORIGIN}/score/<host>/json, then run ${COMMAND}`,
+  'host-malformed': 'report the scorecard as a web-audit bug on agentnative-site; leave the snapshot as it is',
+  'no-scorecards': `wait for the web rescore to score the seed (docs/runbooks/web-audit-operations.md), then run ${COMMAND}`,
+  'seed-unreadable': `restore src/data/web-audit/seed.yaml with git checkout, then run ${COMMAND}`,
+  'snapshot-unwritable': `make src/data/web-audit/ writable, then run ${COMMAND}`,
+  'arguments-not-accepted': `run ${COMMAND} with no arguments`,
+};
 
 export class PassRatesError extends Error {
   constructor(
@@ -49,6 +69,7 @@ export type Deps = {
   fetch: typeof fetch;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
+  notice?: (line: string) => void;
 };
 
 type Row = { id: string; status: string; unprobed: boolean };
@@ -84,17 +105,25 @@ function readCard(host: string, body: unknown): { card: ReadCard; outdated: bool
 async function fetchScorecard(host: string, deps: Deps): Promise<Response> {
   const url = `${ORIGIN}${scoreJsonPath(host)}`;
   for (let waited = 0; ; waited += POLL_MS) {
-    const response = await deps.fetch(url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      redirect: 'manual',
-    });
+    let response: Response;
+    try {
+      response = await deps.fetch(url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error);
+      throw new PassRatesError('host-unreachable', `${host} could not be read from ${url}: ${cause}`);
+    }
     if (response.status !== 202) return response;
     if (waited >= POLL_LIMIT_MS) {
       throw new PassRatesError(
         'host-still-running',
-        `${host} still answered 202 after ${POLL_LIMIT_MS / 1000} seconds; wait for the audit to finish and run again`,
+        `${host} still answered 202 after ${POLL_LIMIT_MS / 1000} seconds`,
       );
     }
+    if (waited === 0) deps.notice?.(`${host} is being audited; waiting up to ${POLL_LIMIT_MS / 1000} seconds for it`);
     await deps.sleep(POLL_MS);
   }
 }
@@ -113,7 +142,7 @@ async function readHost(host: string, deps: Deps): Promise<Outcome> {
   }
   if (status === 404) return { skipped: { host, reason: 'never-scored' } };
   if (status >= 500) {
-    throw new PassRatesError('host-server-error', `${host} answered ${status}; run again once it recovers`);
+    throw new PassRatesError('host-server-error', `${host} answered ${status}`);
   }
   if (status !== 200) {
     throw new PassRatesError('host-unexpected-status', `${host} answered ${status}, not 200`);
@@ -184,6 +213,23 @@ async function seedHosts(seedPath: string): Promise<string[]> {
   }
 }
 
+function writeSnapshot(path: string, snapshot: PassRateSnapshot): void {
+  const staged = `${path}.tmp`;
+  try {
+    writeFileSync(staged, `${JSON.stringify(snapshot, null, 2)}\n`);
+    renameSync(staged, path);
+  } catch (error) {
+    rmSync(staged, { force: true });
+    const cause = error instanceof Error ? error.message : String(error);
+    throw new PassRatesError('snapshot-unwritable', `${path} cannot be written: ${cause}`);
+  }
+}
+
+function report(error: PassRatesError, io: Io, kept = ''): void {
+  io.err(`error: ${error.reason}: ${error.message}${kept}`);
+  io.err(`next: ${NEXT_STEP[error.reason]}`);
+}
+
 /** The run behind the command: exit code 0 after a write, 1 after a stop, with nothing written. */
 export async function run(
   paths: RunPaths,
@@ -193,10 +239,8 @@ export async function run(
   try {
     const hosts = await seedHosts(paths.seedPath);
     io.out(`reading ${hosts.length} seed scorecards from ${ORIGIN}`);
-    const snapshot = await collectPassRates(hosts, deps);
-    const staged = `${paths.snapshotPath}.tmp`;
-    writeFileSync(staged, `${JSON.stringify(snapshot, null, 2)}\n`);
-    renameSync(staged, paths.snapshotPath);
+    const snapshot = await collectPassRates(hosts, { notice: io.out, ...deps });
+    writeSnapshot(paths.snapshotPath, snapshot);
     const used = hosts.length - snapshot.skipped.length;
     io.out(`wrote ${paths.snapshotPath}: ${Object.keys(snapshot.checks).length} checks from ${used} scorecards`);
     io.out(`audited ${snapshot.audited_from} to ${snapshot.audited_to}`);
@@ -205,17 +249,26 @@ export async function run(
   } catch (error) {
     if (!(error instanceof PassRatesError)) throw error;
     const kept = existsSync(paths.snapshotPath) ? `; ${paths.snapshotPath} is unchanged` : '';
-    io.err(`error: ${error.reason}: ${error.message}${kept}`);
-    io.err('next: bun scripts/web-audit/pass-rates.ts');
+    report(error, io, kept);
     return 1;
   }
 }
 
+/** The command takes no arguments: any one, `--help` included, stops it before a request is made. */
+export function refuseArguments(args: string[], io: Io = { out: console.log, err: console.error }): number {
+  const named = args.map((arg) => `"${arg}"`).join(', ');
+  report(
+    new PassRatesError(
+      'arguments-not-accepted',
+      `pass-rates.ts takes no arguments (got ${named}): it reads production's scorecards and rewrites the snapshot`,
+    ),
+    io,
+  );
+  return 2;
+}
+
 if (import.meta.main) {
-  if (process.argv.length > 2) {
-    console.error('pass-rates.ts takes no arguments: it reads production and writes the snapshot.');
-    process.exit(2);
-  }
+  if (process.argv.length > 2) process.exit(refuseArguments(process.argv.slice(2)));
   process.exit(
     await run(
       { seedPath: SEED_PATH, snapshotPath: SNAPSHOT_PATH },

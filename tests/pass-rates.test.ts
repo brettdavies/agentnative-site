@@ -4,15 +4,18 @@
 // nothing here reaches the network.
 
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   collectPassRates,
   type Deps,
   type FailureReason,
+  NEXT_STEP,
   PassRatesError,
   POLL_LIMIT_MS,
+  REQUEST_TIMEOUT_MS,
+  refuseArguments,
   run,
 } from '../scripts/web-audit/pass-rates';
 import {
@@ -232,6 +235,32 @@ describe('collecting the rates', () => {
     }
   });
 
+  test('each request carries a 30 second timeout signal', async () => {
+    expect(REQUEST_TIMEOUT_MS).toBe(30_000);
+    const { fetcher, requests } = site(twelve());
+    await collectPassRates(hosts, deps(fetcher));
+    for (const { init } of requests) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal?.aborted).toBe(false);
+    }
+  });
+
+  test('a request that throws stops the script as host-unreachable, naming the host and the cause', async () => {
+    const scripts = twelve();
+    scripts['down.example'] = [
+      () => {
+        throw new TypeError('fetch failed: connection refused');
+      },
+    ];
+    const error = await collectPassRates(['down.example', ...hosts], deps(site(scripts).fetcher)).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(PassRatesError);
+    expect((error as PassRatesError).reason).toBe('host-unreachable');
+    expect((error as PassRatesError).message).toContain('down.example');
+    expect((error as PassRatesError).message).toContain('connection refused');
+  });
+
   test('a 202 that clears is read again after a 10 second wait', async () => {
     const scripts = twelve();
     scripts['site0.example'] = [status(202), status(202), scorecard([{ id: 'lead', status: 'pass' }])];
@@ -344,7 +373,76 @@ describe('the run', () => {
     expect(lines.err.join('\n')).toContain('host-server-error');
     expect(lines.err.join('\n')).toContain('b.example');
     expect(lines.err.join('\n')).toContain('is unchanged');
-    expect(lines.err.at(-1)).toBe('next: bun scripts/web-audit/pass-rates.ts');
+    expect(lines.err.at(-1)).toBe(`next: ${NEXT_STEP['host-server-error']}`);
+    expect(lines.err.at(-1)).toContain('bun scripts/web-audit/pass-rates.ts');
+  });
+
+  test('a wait on a 202 prints one line naming the host, however long it lasts', async () => {
+    const paths = workspace();
+    const lines = io();
+    const scripts = {
+      'a.example': [status(202), status(202), status(202), scorecard([{ id: 'lead', status: 'pass' }])],
+      'b.example': [scorecard([{ id: 'lead', status: 'pass' }])],
+    };
+    const code = await run(paths, deps(site(scripts).fetcher), lines.io);
+    expect(code).toBe(0);
+    const waiting = lines.out.filter((line) => line.includes('is being audited'));
+    expect(waiting).toEqual(['a.example is being audited; waiting up to 130 seconds for it']);
+  });
+
+  test('a request that throws stops the run with the unreachable reason and a network next step', async () => {
+    const paths = workspace();
+    const lines = io();
+    const scripts = {
+      'a.example': [
+        () => {
+          throw new TypeError('fetch failed');
+        },
+      ],
+    };
+    const code = await run(paths, deps(site(scripts).fetcher), lines.io);
+    expect(code).toBe(1);
+    expect(lines.err[0]).toStartWith('error: host-unreachable: a.example could not be read');
+    expect(lines.err[1]).toBe(`next: ${NEXT_STEP['host-unreachable']}`);
+    expect(existsSync(paths.snapshotPath)).toBe(false);
+  });
+
+  test('a snapshot that cannot be written stops the run, names the path and leaves no staged file', async () => {
+    const paths = workspace();
+    mkdirSync(paths.snapshotPath);
+    const lines = io();
+    const scripts = {
+      'a.example': [scorecard([{ id: 'lead', status: 'pass' }])],
+      'b.example': [scorecard([{ id: 'lead', status: 'pass' }])],
+    };
+    const code = await run(paths, deps(site(scripts).fetcher), lines.io);
+    expect(code).toBe(1);
+    expect(lines.err[0]).toStartWith(`error: snapshot-unwritable: ${paths.snapshotPath} cannot be written`);
+    expect(lines.err[1]).toBe(`next: ${NEXT_STEP['snapshot-unwritable']}`);
+    expect(existsSync(`${paths.snapshotPath}.tmp`)).toBe(false);
+  });
+
+  test('a redirect points at the seed row, and a rerun waits on that fix', async () => {
+    const paths = workspace();
+    const lines = io();
+    const scripts = { 'a.example': [status(301, { location: 'https://anc.dev/score/b.example/json' })] };
+    await run(paths, deps(site(scripts).fetcher), lines.io);
+    expect(lines.err[1]).toStartWith("next: fix that domain's row in src/data/web-audit/seed.yaml, then run");
+  });
+
+  test('a stop a rerun cannot clear does not tell the maintainer to rerun', () => {
+    expect(NEXT_STEP['host-malformed']).not.toContain('bun scripts/web-audit/pass-rates.ts');
+    const nexts = Object.values(NEXT_STEP);
+    expect(new Set(nexts).size).toBe(nexts.length);
+  });
+
+  test('an argument, --help included, is refused in the error form before any request', () => {
+    const lines = io();
+    const code = refuseArguments(['--help'], lines.io);
+    expect(code).toBe(2);
+    expect(lines.err[0]).toStartWith('error: arguments-not-accepted: pass-rates.ts takes no arguments (got "--help")');
+    expect(lines.err[1]).toBe('next: run bun scripts/web-audit/pass-rates.ts with no arguments');
+    expect(lines.out).toEqual([]);
   });
 
   test('a seed that cannot be read stops the run with its own reason', async () => {
