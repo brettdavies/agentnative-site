@@ -90,7 +90,7 @@ guides:
   - slug: webmcp
     label: WebMCP
     lane: web
-    question: What is WebMCP, and how do I add it to a site?
+    question: What is WebMCP?
     checks:
       - webmcp
   - slug: agent-auth
@@ -107,7 +107,7 @@ guides:
   - slug: crawl-policy
     label: AI crawlers
     lane: web
-    question: How do I control which AI crawlers reach my site?
+    question: How do I allow or block AI crawlers on my site?
     checks:
       - agent-ua-reachable
       - robots-ai-rules
@@ -139,4 +139,4 @@ guides:
   - slug: cli
     label: CLI tools
     lane: cli
-    question: How do I build a CLI that AI agents can operate?
+    question: How do I build agent-friendly CLI tools?

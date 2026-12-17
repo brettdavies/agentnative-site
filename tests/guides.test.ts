@@ -35,7 +35,11 @@ const { guides: GUIDES, guideByCheck } = await loadGuides({
 });
 
 const dist = (path: string) => readFile(join(DIST, path), 'utf8');
-const description = (html: string) => html.match(/<meta name="description" content="([^"]*)"/)?.[1];
+const ENTITIES: Record<string, string> = { '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&' };
+const description = (html: string) =>
+  html
+    .match(/<meta name="description" content="([^"]*)"/)?.[1]
+    ?.replace(/&(quot|#39|lt|gt|amp);/g, (entity) => ENTITIES[entity] ?? entity);
 const jsonLdTypes = (html: string): string[] => {
   const raw = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)?.[1] ?? '{}';
   return (JSON.parse(raw)['@graph'] as Array<{ '@type': string }>).map((node) => node['@type']);
@@ -251,8 +255,7 @@ describe('the emitted guides', () => {
 
   test("a guide page's description is the answer its first paragraph gives", async () => {
     for (const guide of GUIDES) {
-      const answer = String(guide.description).replaceAll('"', '&quot;');
-      expect(description(await dist(`guides/${guide.slug}.html`))).toBe(answer);
+      expect(description(await dist(`guides/${guide.slug}.html`))).toBe(String(guide.description));
     }
   });
 });
