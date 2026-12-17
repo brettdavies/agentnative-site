@@ -904,3 +904,5 @@ served responses and Worker-path reads — built output and CLI object reads are
   queued for a stacked fix PR.
 - 2026-12-17: `/compound-engineering:ce-code-review` started on the fix PR (#728, stacked on #721) at `68c0e27`
   (headless `claude -p`, Opus, throwaway clone), one round; its verdict posts as a comment on #728.
+- 2026-12-17: the code review of #728 ended on `68c0e27`: 0 P0, 0 P1, 5 P2, 4 P3, ready with fixes. The verdict
+  is a comment on #728, and its findings are applied in that PR.
