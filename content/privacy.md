@@ -76,15 +76,17 @@ Cloudflare, where messages stay until the operator deletes them. An audit email 
 up to a daily limit. It names the audited site or tool, with links to its scorecard and to the site or the tool's source,
 its score, when the audit ran, whether the result was fresh or cached, whether it came from the site's audit page, its
 HTTP API, or the MCP server, the client class and tool name the site derives for every request, and the MCP client's
-self-reported tool name when the request carries one. The site also emails the operator when an audit fails or a
-monitoring check finds a problem; those messages name what failed and, for an audit, its target. A daily summary opens
-with the previous day's totals. It then lists each audit a visitor started, with the audited site or tool, its kind, the
-surface it came through, its result, and links to its scorecard and to the site or the tool's source; the audit requests
-answered from an existing scorecard without a new audit, which send no email, per kind of audit and surface; the
-scorecard page views per scorecard and client class, each with a link to the scorecard; the requests for the
-agent-facing resources per resource and client class; and the scorecard requests made by the site's own sitemap checks,
-which name themselves in their User-Agent and are counted apart from views. No email contains an IP address, a
-User-Agent string, or any identifier that links one visit to another.
+self-reported tool name when the request carries one. An audit that did not complete also carries the reason the site
+returned for it: an error message or, when an install failed, up to 200 characters of the installer's or package
+manager's output. The site also emails the operator when an audit fails or a monitoring check finds a problem; those
+messages name what failed and, for an audit, its target. A daily summary opens with the previous day's totals. It then
+lists each audit a visitor started, with the audited site or tool, its kind, the surface it came through, its result,
+and links to its scorecard and to the site or the tool's source; the audit requests answered from an existing scorecard
+without a new audit, which send no email, per kind of audit and surface; the scorecard page views per scorecard and
+client class, each with a link to the scorecard; the requests for the agent-facing resources per resource and client
+class; and the scorecard requests made by the site's own sitemap checks, which name themselves in their User-Agent and
+are counted apart from views. No email contains a visitor's IP address, a User-Agent string, or any identifier that
+links one visit to another.
 
 ## What an MCP tool call stores
 
