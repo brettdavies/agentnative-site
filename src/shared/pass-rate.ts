@@ -47,9 +47,6 @@ export function measuredLine(snapshot: PassRateSnapshot): string {
   return `Measured over the curated web leaderboard, audited ${audited}.`;
 }
 
-/** The day the pass-rate pages' figures were last measured. */
-export const snapshotDay = (snapshot: PassRateSnapshot): string => dayOf(snapshot.audited_to);
-
 const SNAPSHOT_KEYS = ['read_on', 'audited_from', 'audited_to', 'skipped', 'checks'];
 const SKIP_REASONS: ReadonlySet<string> = new Set<SkippedHost['reason']>(['never-scored', 'registry-outdated']);
 

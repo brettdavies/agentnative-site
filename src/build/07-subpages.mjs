@@ -96,8 +96,9 @@ export const SUB_PAGES = [
   { name: 'pass-rates', breadcrumb: 'Pass rates', widgetFromBuild: true },
 ];
 
-// The HTML page gets the widget markup; the twin (and llms-full.txt) get
-// the prose pointer, so no dead form controls reach the agent surface.
+// The HTML page gets the widget's HTML and the twin its markdown, so no dead
+// form controls reach the agent surface; llms-full.txt takes the widget's
+// `llms` pointer when it has one.
 async function renderPage(source, widget) {
   const htmlSource = widget ? source.replaceAll(widget.placeholder, widget.html) : source;
   const twinSource = widget ? source.replaceAll(widget.placeholder, widget.md) : source;
