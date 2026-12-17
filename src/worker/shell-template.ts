@@ -14,7 +14,7 @@
 
 import { AI_SUMMARY_HEADINGS, AI_SUMMARY_PROMPTS, type AskAi, scorecardAskAi } from '../shared/ask-ai';
 import { BREADCRUMB_JSONLD_TOKEN, breadcrumbJsonLd, breadcrumbTrail, renderBreadcrumbNav } from '../shared/breadcrumb';
-import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card';
+import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { escHtml } from '../shared/scorecard-format.mjs';
@@ -95,7 +95,7 @@ export type ShellFields = {
 
 export function substituteShell(template: string, fields: ShellFields): string {
   const twin = fields.markdownTwinPath ?? `${fields.canonicalPath}.md`;
-  const ogImage = fields.ogImage ?? `${CANONICAL_SITE_URL}${SITE_OG_IMAGE_PATH}`;
+  const ogImage = fields.ogImage ?? `${CANONICAL_SITE_URL}${SITE_OG_IMAGE_VERSIONED_PATH}`;
   // The template deferred its breadcrumb to request time, because a trail
   // cannot be split out of a path that does not exist at build time. Both
   // renderings come from one trail here, the same way a built page's do.

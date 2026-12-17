@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { RETIRED_REDIRECTS } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../src/shared/mcp-discovery';
+import { SITE_OG_IMAGE_VERSIONED_PATH } from '../src/shared/og-card';
 import { SKILL_VERSION_POINTER_PATH, skillArchivePath } from '../src/shared/skill-package-routes';
 import { classifyGatewayRequest, detectPreference } from '../src/worker/accept';
 import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass } from '../src/worker/headers';
@@ -900,11 +901,11 @@ describe('applyHeaders — hashed assets', () => {
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
   });
 
-  test('/og-image.png gets immutable cache', () => {
+  test('the content-hashed social card gets immutable cache', () => {
     const res = applyHeaders(new Response('png'), {
-      request: req('https://anc.dev/og-image.png'),
+      request: req(`https://anc.dev${SITE_OG_IMAGE_VERSIONED_PATH}`),
       servedMarkdown: false,
-      pathname: '/og-image.png',
+      pathname: SITE_OG_IMAGE_VERSIONED_PATH,
     });
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=31536000, immutable');
   });
@@ -1201,6 +1202,7 @@ describe('negotiation predicate — CN rewrite and applyHeaders agree', () => {
     '/robots.txt',
     '/sitemap.xml',
     '/og-image.png',
+    SITE_OG_IMAGE_VERSIONED_PATH,
     '/fonts/uncut-sans-variable.woff2',
   ];
 

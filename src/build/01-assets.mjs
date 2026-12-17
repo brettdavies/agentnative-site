@@ -5,6 +5,7 @@
 
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 
 async function copyBinary(src, dest) {
@@ -60,8 +61,10 @@ export async function copyAssets({ repoRoot, distDir }) {
     await copyBinary(join(repoRoot, 'public/fonts', name), join(distDir, 'fonts', name));
   }
 
-  // 4. og-image.png.
-  await copyBinary(join(repoRoot, 'public/og-image.png'), join(distDir, 'og-image.png'));
+  // 4. The social card, under its stable path and its content-hashed one.
+  for (const path of [SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH]) {
+    await copyBinary(join(repoRoot, 'public/og-image.png'), join(distDir, path));
+  }
 
   // 5. Favicon set. SVG is the primary surface (modern browsers); the
   // 32×32 PNG is a fallback for older Safari, apple-touch-icon-180 covers

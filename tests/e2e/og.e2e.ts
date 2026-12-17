@@ -1,6 +1,7 @@
 // Open Graph + Twitter card metadata — verified against a rendered page.
 
 import { expect, test } from '@playwright/test';
+import { SITE_OG_IMAGE_VERSIONED_PATH } from '../../src/shared/og-card';
 
 test('index has OG + Twitter card meta with 1200×630 image', async ({ page }) => {
   await page.goto('/');
@@ -18,14 +19,14 @@ test('index has OG + Twitter card meta with 1200×630 image', async ({ page }) =
   expect(await meta('og:title')).toBeTruthy();
   expect(await meta('og:description')).toBeTruthy();
   expect(await meta('og:url')).toContain('anc.dev');
-  expect(await meta('og:image')).toContain('/og-image.png');
+  expect(await meta('og:image')).toContain(SITE_OG_IMAGE_VERSIONED_PATH);
   expect(await meta('og:image:width')).toBe('1200');
   expect(await meta('og:image:height')).toBe('630');
   expect(await meta('og:site_name')).toBe('agentnative');
 
   expect(await meta('twitter:card')).toBe('summary_large_image');
   expect(await meta('twitter:title')).toBeTruthy();
-  expect(await meta('twitter:image')).toContain('/og-image.png');
+  expect(await meta('twitter:image')).toContain(SITE_OG_IMAGE_VERSIONED_PATH);
 });
 
 test('JSON-LD @graph carries Organization and TechArticle with author', async ({ page }) => {
@@ -54,7 +55,7 @@ test('JSON-LD @graph carries Organization and TechArticle with author', async ({
 test('principle pages inherit the same OG shape', async ({ page }) => {
   await page.goto('/p3');
   const ogImage = await page.locator('meta[property="og:image"]').first().getAttribute('content');
-  expect(ogImage).toContain('/og-image.png');
+  expect(ogImage).toContain(SITE_OG_IMAGE_VERSIONED_PATH);
   const width = await page.locator('meta[property="og:image:width"]').first().getAttribute('content');
   expect(width).toBe('1200');
 });
