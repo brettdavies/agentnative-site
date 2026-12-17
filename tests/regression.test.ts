@@ -326,7 +326,7 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
 
   test('llms-full.txt contains the skill section', async () => {
     const full = await readFile(join(DIST, 'llms-full.txt'), 'utf8');
-    expect(full).toContain('# Install agent-native-cli');
+    expect(full).toContain('# How do I install the agent-native-cli skill?');
     expect(full).toContain('Source: https://anc.dev/skill');
     expect(full).toContain('Canonical-Markdown: https://anc.dev/skill.md');
   });
@@ -338,7 +338,7 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
     const md = await readFile(join(DIST, 'install.md'), 'utf8');
     expect(html).toContain('<h1');
     // The twin opens with its YAML frontmatter block; the H1 follows it.
-    expect(md).toMatch(/^#\s+Install anc/m);
+    expect(md).toMatch(/^#\s+How do I install anc\?/m);
     await expect(readFile(join(DIST, 'install.json'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
@@ -366,13 +366,36 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
     }
   });
 
-  test('header ships install-cmd data attrs sourced from content/install.md', async () => {
+  test('every built header leads with Audit your site and keeps Install in the nav', async () => {
+    for (const page of ['index.html', 'p3.html', 'guides.html', 'guides/cli.html', 'install.html', 'scorecards.html']) {
+      const html = await readFile(join(DIST, page), 'utf8');
+      expect(html, page).toContain(
+        '<a class="btn btn--primary site-header__audit" href="/audit?lane=web">Audit your site&nbsp;▸</a>',
+      );
+      expect(html, page).not.toContain('data-install-cmd');
+    }
+  });
+
+  test('the homepage links the guides and the CLI guide outside the lane panes', async () => {
     const html = await readFile(join(DIST, 'index.html'), 'utf8');
-    expect(html).toContain('data-install-cmd');
-    expect(html).toContain('data-brew="brew install brettdavies/tap/agentnative"');
-    expect(html).toContain('data-cargo="cargo install agentnative"');
-    expect(html).toContain('data-binstall="cargo binstall agentnative"');
-    expect(html).toContain('data-install-fallback');
+    const section = html.slice(
+      html.indexOf('id="principles"'),
+      html.indexOf('</section>', html.indexOf('id="principles"')),
+    );
+    const more = section.match(/<p class="spec-section__more">[\s\S]*?<\/p>/)?.[0] ?? '';
+    expect(more).toContain('href="/guides"');
+    expect(more).toContain('href="/guides/cli"');
+    expect(html).toContain('<a class="btn btn--primary" href="/audit?lane=web">Audit your site&nbsp;▸</a>');
+  });
+
+  test('P1 and every principle page trail through the CLI guide', async () => {
+    const p1 = await readFile(join(DIST, 'p1.html'), 'utf8');
+    expect(p1).toContain('<a class="prev" href="/guides/cli">');
+    for (const n of [1, 4, 8]) {
+      const html = await readFile(join(DIST, `p${n}.html`), 'utf8');
+      const crumbs = html.match(/<nav class="crumb"[\s\S]*?<\/nav>/)?.[0] ?? '';
+      expect(crumbs, `p${n}`).toContain('<a href="/guides/cli">CLI tools</a>');
+    }
   });
 
   test('homepage bakes dual hero proof cards (CLI + web snapshot); no WEB_HERO placeholder', async () => {

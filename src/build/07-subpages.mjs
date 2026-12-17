@@ -36,7 +36,7 @@ const AUDIT_WIDGET = {
   placeholder: '{{AUDIT_FORM}}',
   html: `<section class="audit-hero" aria-labelledby="audit-hero-heading">
   <h2 id="audit-hero-heading" class="audit-hero__title">Audit it live.</h2>
-  <p class="audit-hero__lede">Pick CLI or Website and enter a target. A CLI tool installs in a sandbox and scores in under a minute; a website audit takes a few seconds. Either way you land on a shareable scorecard.</p>
+  <p class="audit-hero__lede">Pick Website or CLI and enter a target. A website audit takes a few seconds; a CLI tool installs in a sandbox and scores in under a minute. Either way you land on a shareable scorecard.</p>
   ${renderAuditForm({ idPrefix: 'audit' })}
 </section>`,
   md: 'The audit runs live from this page in a browser. From an agent, use the MCP tools named below.',
@@ -99,7 +99,7 @@ async function renderLanes(source, widget, contentDir) {
   const [lead, cli] = chunks;
   const web = await readFile(join(contentDir, widget.lanes.web), 'utf8');
   const html = `<div class="scope">${await renderMarkdown(lead)}${widget.html}<div data-s="cli">${await renderMarkdown(cli)}</div><div data-s="web">${await renderMarkdown(web)}</div></div>`;
-  return { html, twinSource: `${lead}${widget.md}${cli.trimEnd()}\n\n${web}` };
+  return { html, twinSource: `${lead}${widget.md}${web.trimEnd()}\n\n${cli}` };
 }
 
 /**

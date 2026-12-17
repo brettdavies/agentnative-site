@@ -1,10 +1,12 @@
-# Web scorecard schema
+# What fields does a web scorecard contain?
 
-A web scorecard is the structured output of the [website agent-readiness audit](/audit?lane=web). It scores a website and its
-MCP server across six visible categories with a fairness-driven two-score model: a check that does not apply to a site
-is excluded from its headline score rather than counted against it, a present-but-broken surface costs more than an
-absent one, and a surface that works while violating a spec detail earns partial credit rather than the full penalty.
-This page documents every field a web scorecard carries.
+A web scorecard is the JSON a [website audit](/audit?lane=web) produces. This reference documents every field it
+carries, for anyone who reads scorecards programmatically.
+
+The audit scores a website and its MCP server across six visible categories with a fairness-driven two-score model: a
+check that does not apply to a site is excluded from its headline score rather than counted against it, a
+present-but-broken surface costs more than an absent one, and a surface that works while violating a spec detail earns
+partial credit rather than the full penalty.
 
 The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of the CLI scorecard schema (currently
 0.10) and of the [agentnative spec](/) `spec_version`. The CLI scorecard schema is documented separately at

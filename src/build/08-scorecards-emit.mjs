@@ -31,7 +31,7 @@ import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script';
 import { renderBadgeSvg } from './badge.mjs';
 import { newestDate, scorecardDate } from './content-dates.mjs';
-import { buildCoverageBody, buildCoverageMarkdown, loadCoverageMatrix } from './coverage.mjs';
+import { buildCoverageBody, buildCoverageMarkdown, COVERAGE_TITLE, loadCoverageMatrix } from './coverage.mjs';
 import { emitBuildIndexes } from './registry-index.mjs';
 import {
   computeLeaderboard,
@@ -48,7 +48,7 @@ import {
 } from './scorecards-render.mjs';
 import { emitShell } from './shell.mjs';
 import { buildSkillRecord, emitSkillJson, loadSkillData } from './skill.mjs';
-import { emitSkillMarkdown, renderSkillPage } from './skill-page.mjs';
+import { emitSkillMarkdown, renderSkillPage, skillPageTitle } from './skill-page.mjs';
 import { absolutifyMarkdownLinks, composeTwin, resolveBaseUrl, twinMeta } from './util.mjs';
 
 // Build modules that author page copy, which dates those pages along with
@@ -358,7 +358,7 @@ export async function emitScorecardSurface({
   const coverageMarkdown = buildCoverageMarkdown(coverageMatrix);
   const coverageMeta = dated(
     {
-      title: 'Spec Coverage Matrix',
+      title: COVERAGE_TITLE,
       description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
       canonicalPath: '/coverage',
     },
@@ -383,7 +383,7 @@ export async function emitScorecardSurface({
   await emitSkillJson(skillRecord, distDir);
   const { markdown: skillMarkdown, html: skillBodyHtml } = await renderSkillPage(skillRecord);
   const skillMeta = dated(
-    { title: `Install ${skillRecord.name}`, description: skillRecord.description, canonicalPath: '/skill' },
+    { title: skillPageTitle(skillRecord), description: skillRecord.description, canonicalPath: '/skill' },
     fileDate(skillDataPath, skillVersionPath, moduleSource('./skill.mjs'), moduleSource('./skill-page.mjs')),
   );
   await writeFile(

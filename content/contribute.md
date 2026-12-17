@@ -1,7 +1,9 @@
-# Contribute
+# How do I contribute to anc.dev?
 
-The agent-native CLI standard is frozen at 0.8.0: no later version exists, and no change to spec text lands. This
-page is the navigation across the repos that take contributions, plus the honest expectations on response time.
+File an issue on the repository that matches your contribution. The site repository takes the website, the MCP server,
+and the web audit. The CLI repository takes `anc` and CLI scorecards. The agent-native CLI standard is frozen at 0.8.0:
+no later version exists, and no change to spec text lands. This page maps each kind of contribution to its repository
+and states the expected response time.
 
 ## What kinds of contribution are welcome
 

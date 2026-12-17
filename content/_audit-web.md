@@ -1,8 +1,9 @@
 ## Audit a website
 
-The website audit probes the agent-facing surface of any public site: its MCP server, its MCP and agent discovery
-surfaces, its machine-readable content (`llms.txt`, OpenAPI, JSON Schemas), its root-HTML affordances, and its crawl
-policy. The result is a web scorecard with per-check evidence and copy-paste fixes, at a shareable `/score/<host>` page.
+The website audit scores the agent-facing surface of any public site and gives the fix for each check that fails. It
+probes the site's MCP server, its MCP and agent discovery surfaces, its machine-readable content (`llms.txt`, OpenAPI,
+JSON Schemas), its root-HTML affordances, and its crawl policy. The result is a web scorecard with per-check evidence
+and copy-paste fixes, at a shareable `/score/<host>` page.
 
 ## What a website audit checks
 

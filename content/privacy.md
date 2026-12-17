@@ -1,7 +1,7 @@
-# Privacy
+# What does anc.dev collect from a visit?
 
-What this site derives from a visit, what it never stores, and how long each kind of record is kept. This page states
-the upper bound of what the site collects.
+This page states what the site derives from a visit, what it never stores, and how long it keeps each kind of record.
+It is the upper bound of what the site collects.
 
 ## What the site derives from a visit
 

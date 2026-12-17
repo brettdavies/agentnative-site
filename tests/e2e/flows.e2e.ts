@@ -94,7 +94,7 @@ test.describe('cold HN land → browse principles → theme dark → reload stil
 test.describe('privacy posture page', () => {
   test('/privacy renders the posture article', async ({ page }) => {
     await page.goto('/privacy');
-    await expect(page.locator('h1')).toContainText('Privacy');
+    await expect(page.locator('h1')).toContainText('What does anc.dev collect from a visit?');
     await expect(page.locator('article.doc')).toBeVisible();
   });
 
@@ -102,7 +102,7 @@ test.describe('privacy posture page', () => {
     const res = await request.get('/privacy.md');
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('text/markdown');
-    expect(await res.text()).toContain('# Privacy');
+    expect(await res.text()).toContain('# What does anc.dev collect from a visit?');
   });
 });
 
@@ -761,12 +761,14 @@ test.describe('GitHub mark and copy icons', () => {
     await expectPaintedBox(svg, 'footer GitHub mark');
   });
 
-  test('header install-pill copy icon has a non-zero rendered bounding box', async ({ page }) => {
-    const viewport = page.viewportSize();
-    test.skip(!viewport || viewport.width <= 640, 'the header install pill is hidden at 640px and below');
+  test('header "Audit your site" button has a non-zero rendered bounding box and opens the website lane', async ({
+    page,
+  }) => {
     await page.goto('/');
-    await expect(page.locator('.site-header__install-cmd:not([hidden])')).toBeVisible();
-    await expectPaintedBox(page.locator('.install-cmd__icon svg'), 'header copy icon');
+    const button = page.locator('.site-header__audit');
+    await expect(button).toBeVisible();
+    await expect(button).toHaveAttribute('href', '/audit?lane=web');
+    await expectPaintedBox(button, 'header audit button');
   });
 
   test('code-block copy icon has a non-zero rendered bounding box', async ({ page }) => {

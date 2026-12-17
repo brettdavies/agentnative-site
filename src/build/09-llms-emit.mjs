@@ -11,8 +11,10 @@ import { join } from 'node:path';
 import { SCORECARDS_PATH, scoreMarkdownPath } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
 import { skillArchivePath } from '../shared/skill-package-routes';
+import { COVERAGE_TITLE } from './coverage.mjs';
 import { buildLlmsFull, buildLlmsIndex } from './llms.mjs';
 import { buildLeaderboardMarkdown } from './scorecards-render.mjs';
+import { skillPageTitle } from './skill-page.mjs';
 import { absolutifyMarkdownLinks } from './util.mjs';
 
 /**
@@ -156,13 +158,13 @@ export async function emitLlmsSurface({
         mdPath: `${SCORECARDS_PATH}.md`,
       },
       {
-        title: 'Spec Coverage Matrix',
+        title: COVERAGE_TITLE,
         body: absolutifyMarkdownLinks(coverageMarkdown),
         htmlPath: '/coverage',
         mdPath: '/coverage.md',
       },
       {
-        title: `Install ${skillRecord.name}`,
+        title: skillPageTitle(skillRecord),
         body: absolutifyMarkdownLinks(skillMarkdown),
         htmlPath: '/skill',
         mdPath: '/skill.md',
