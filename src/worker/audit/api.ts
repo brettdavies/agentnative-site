@@ -1079,10 +1079,9 @@ function jsonEnvelope(envelope: AuditEnvelope, cookie: Record<string, string> = 
 }
 
 function validationError(code: string, raw: string): ScoreError {
-  const cta = CTA.installAnc;
   switch (code) {
     case 'invalid_url':
-      return { code: 'invalid_url', details: raw.slice(0, 200), cta_text: cta };
+      return { code: 'invalid_url', details: raw.slice(0, 200), cta_text: CTA_INPUT };
     case 'non_https_url':
       return { code: 'non_https_url', cta_text: 'Use https://; http:// is not allowed.' };
     case 'non_github_host':
@@ -1093,8 +1092,8 @@ function validationError(code: string, raw: string): ScoreError {
         cta_text: 'Paste the repo root URL (e.g. https://github.com/owner/repo), not a branch or release link.',
       };
     case 'unparseable_install_command':
-      return { code: 'unparseable_install_command', details: raw.slice(0, 200), cta_text: cta };
+      return { code: 'unparseable_install_command', details: raw.slice(0, 200), cta_text: CTA.installAnc };
     default:
-      return { code: 'unrecognized_input', cta_text: cta };
+      return { code: 'unrecognized_input', cta_text: CTA_INPUT };
   }
 }
