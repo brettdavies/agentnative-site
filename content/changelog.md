@@ -8,6 +8,51 @@ The standard's own version history lives in the
 moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
 touched. Each date is the UTC day the release shipped.
 
+## 2026-12-17
+
+### Added
+
+- [/terms](/terms) and [/support](/support), each with a markdown twin and a footer link. Both name the operator of
+  anc.dev, and /support gives `support@anc.dev`.
+- Square logo marks at `/logo-512.png`, `/logo-400.png` and `/logo.svg`, listed as the MCP server's icons.
+- glama.ai's in-browser Inspector can call the MCP server from a visitor's browser. Calls from that origin read stored
+  scorecards and start no audit, and [/auth.md](/auth.md) names the origin.
+- A "Connect a client" section on [/mcp-skill](/mcp-skill) with the Claude Code, Codex, Cursor and VS Code steps.
+
+### Changed
+
+- Websites come first. The homepage, [/scorecards](/scorecards) and [/audit](/audit) open on the Website tab, and the
+  lane toggle lists Website before CLI; a stored choice or `?lane=` still wins. The MCP server lists its website tools
+  first, and [/llms.txt](/llms.txt), [/auth.md](/auth.md), the agent-skills index and the structured data name
+  websites before CLIs.
+- [/scorecards](/scorecards) shows the heading and lede of the selected leaderboard, and its title and description name
+  both.
+- The site-wide social card carries three website-first lines, with its meter captioned as anc.dev's website audit
+  score on the checks that apply. Pages name the card at a content-hashed URL, so a redrawn card gets a new URL.
+- The MCP server is titled "Agent Native (anc.dev)", and every tool description opens with what the tool does and
+  names the tool to use instead. The rate-limit section of [/mcp-skill](/mcp-skill) lists the calls that spend no
+  metered unit.
+- The "Ask an AI" link in the footer asks about the page it sits on: a scorecard, a principle, or a leaderboard.
+- `/.well-known/security.txt` names `security@anc.dev`, and [/privacy](/privacy), `/.well-known/ai.txt`,
+  [/auth.md](/auth.md) and the structured data name `support@anc.dev`. [/contribute](/contribute) sends spec
+  questions, skill issues and leaderboard proposals to this site's repository.
+
+### Fixed
+
+- [/privacy](/privacy) describes the rate-limit counters as they are: each is keyed on an HMAC of the client address,
+  never the address, and expires within two hours. Its section on what an MCP tool call stores lists every count and
+  log field a call adds.
+- With live scoring or the website audit switched off, `score_cli` and `audit_website` no longer send a caller back
+  and forth with `get_scorecard` or `get_website_audit`. A tool with a stored scorecard still gets it.
+- The website audit form no longer asks to take a site off the leaderboard when nobody touched the listing box, and
+  curated websites always stay listed.
+- A browser without `:has()` shows one footer "Ask an AI" block, not both.
+
+### Removed
+
+- The `set_website_public_listing` MCP tool. A site's leaderboard listing is set on [/audit](/audit) with
+  `?lane=web&target=<domain>`, and `audit_website` returns that URL when a call passes `public_listing`.
+
 ## 2026-12-15
 
 ### Changed
