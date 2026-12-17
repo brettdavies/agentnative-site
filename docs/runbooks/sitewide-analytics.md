@@ -119,8 +119,10 @@ the setup token is revoked. Each script exits 0 when the files are written, 3 fo
 when the export refuses to write or Cloudflare returns an error; the stderr reason names which. An error prints
 `<script>: <reason>: <message> (nothing was written)` and a `next:` line on stderr. A refused read names its file,
 Cloudflare's code, and the HTTP status; a response that is not JSON, such as a gateway page, names the status alone.
-A field the response lacks is written as `null`, so read the git diff of the export before committing it:
-`unexpected-shape` stops a run only when a projection cannot run at all.
+A field the response lacks is written as `null`, so read the git diff of the export before committing it. Only a
+missing pipeline SQL, stream schema field list, Logpush job dataset, output options, or destination, Turnstile widget
+domains, or named zone setting stops the run, with `unexpected-shape`, `unexpected-dataset`, or
+`resource-not-found`.
 
 A `dns.json` record's `owner` names what manages it: `Cloudflare Email Sending (read-only)` and
 `Worker custom domain (read-only)` for records Cloudflare maintains, `scripts/dns-aid/publish-anc-dev.sh` for the
@@ -200,15 +202,20 @@ positive control: the control field is a log line, and an exception cannot be fo
 
 On a finding, in this order:
 
-1. Set the environment's job `enabled` to false and read it back disabled, so no further line lands.
-2. Delete the environment's pipeline and sink, so nothing writes the table while it is purged.
+1. Set the environment's job `enabled` to false and read it back disabled, so no further line lands. This needs Logs
+   Write, which the setup token and the config export token hold.
+2. Delete the environment's pipeline and sink, so nothing writes the table while it is purged. This needs Pipelines
+   Write, which only the setup token holds; once that token is revoked or lapses (2027-01-14), a purge starts with a
+   new token that holds it.
 3. Purge the affected rows through the catalog's Iceberg REST endpoint with that environment's writer
    ([Credentials](#credentials)), never by deleting objects and never with the other environment's writer.
 4. Record the purge and what remains in this section.
 
 Iceberg REST commits table metadata only, and no row-delete engine is recorded for these catalogs, so a purge removes
-whole data files from the table in a new snapshot, not single rows. Older snapshots keep the purged rows readable
-until snapshot expiration drops them, which takes at least the 7-day age and leaves the last 10 snapshots in place.
+whole data files from the table in a new snapshot, not single rows. Older snapshots keep the purged rows readable.
+Snapshot expiration keeps the last 10 snapshots and the deleted sink commits no more, so those snapshots stay until
+the catalog's retention is lowered with that environment's writer (the snapshot-expiration command in RELEASES.md);
+record the date they are expired.
 
 Staging result, scanned on 2026-12-17 at about 07:37 UTC with the bound at 1000 over the rows from 2026-12-15
 through 2026-12-17: the only flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 2,231 lines of
