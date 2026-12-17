@@ -151,7 +151,9 @@ is the one part of the dataset no scan covers.
 The scan reads every `Logs` element and flags four patterns: an IPv4 address, an IPv6 address, browser User-Agent text,
 and a product/version token such as `name/1.2`. It groups by day and flag set, so a flagged line shows with its count.
 The `control` column marks the lines that carry the positive control (below); every flagged group without `control` is a
-finding. Run the same statement over `Exceptions` with the column name swapped and the `control` column dropped.
+finding. To scan `Exceptions`, change each `"Logs"` in the statement to `"Exceptions"`, delete the `control` line,
+and change the `GROUP BY` and `ORDER BY` lists to `1, 2, 3, 4, 5`; the bound check reads
+`max(array_length("Exceptions"))`.
 
 The index list holds the first `LIMIT` row numbers, so the scan reads at most that many elements of a row's `Logs`.
 Before reading a result, run `SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events` and
@@ -192,8 +194,17 @@ sitting, flags the control group.
 `Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
 positive control: the control field is a log line, and an exception cannot be forced without a code change.
 
-On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
-objects, then disable the job and delete its pipeline and sink.
+On a finding, in this order:
+
+1. Set the environment's job `enabled` to false and read it back disabled, so no further line lands.
+2. Delete the environment's pipeline and sink, so nothing writes the table while it is purged.
+3. Purge the affected rows through the catalog's Iceberg REST endpoint with that environment's writer
+   ([Credentials](#credentials)), never by deleting objects and never with the other environment's writer.
+4. Record the purge and what remains in this section.
+
+Iceberg REST commits table metadata only, and no row-delete engine is recorded for these catalogs, so a purge removes
+whole data files from the table in a new snapshot, not single rows. Older snapshots keep the purged rows readable
+until snapshot expiration drops them, which takes at least the 7-day age and leaves the last 10 snapshots in place.
 
 Staging result, scanned on 2026-12-17 at about 07:37 UTC with the bound at 1000 over the rows from 2026-12-15
 through 2026-12-17: the only flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 2,231 lines of
