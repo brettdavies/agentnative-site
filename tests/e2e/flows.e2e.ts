@@ -711,7 +711,8 @@ test.describe('footer ask-an-AI block follows the Website | CLI segment', () => 
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   }
 
-  const storeWebsiteLane = (page: Page) => page.addInitScript(() => localStorage.setItem('anc-surface', 'web'));
+  const storeLane = (page: Page, lane: 'cli' | 'web') =>
+    page.addInitScript((value) => localStorage.setItem('anc-surface', value), lane);
 
   for (const path of ['/', '/scorecards', '/audit']) {
     test(`${path} swaps the block when the segment changes`, async ({ page }) => {
@@ -724,7 +725,7 @@ test.describe('footer ask-an-AI block follows the Website | CLI segment', () => 
     });
 
     test(`${path} shows the web block to a returning Website visitor`, async ({ page }) => {
-      await storeWebsiteLane(page);
+      await storeLane(page, 'web');
       await page.goto(path);
       await expect(page.locator('#s-web')).toBeChecked();
       await expectShows(page, path, 'web');
@@ -740,14 +741,17 @@ test.describe('footer ask-an-AI block follows the Website | CLI segment', () => 
   // `/p1` gets html[data-surface] from the stored lane and has no second block
   // to swap to, so a Website visitor still sees its one.
   test('/p1 keeps its one block for a Website visitor', async ({ page }) => {
-    await storeWebsiteLane(page);
+    await storeLane(page, 'web');
     await page.goto('/p1');
     await expect(page.locator('.ai-summary__heading:visible')).toHaveText(PRINCIPLE_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
 
   test('a page with no segment and no question of its own shows the web block to a CLI visitor', async ({ page }) => {
+    await storeLane(page, 'cli');
     await page.goto('/fix/llms-txt');
+    // The attribute arrives with the site script, so the block is read with the CLI hide rules live.
+    await expect(page.locator('html')).toHaveAttribute('data-surface', 'cli');
     await expect(page.locator('.ai-summary__heading:visible')).toHaveText(WEB_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
