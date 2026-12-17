@@ -66,7 +66,9 @@ environment; the token, its permissions, and the refresh steps are in
 | `4`  | the export refused to write, or Cloudflare returned an error; the stderr reason says which |
 
 An error prints `<script>: <reason>: <message> (nothing was written)` and a `next:` line on stderr, and no file is
-written or changed. `export-telemetry-lake.sh --help` prints the script's header, which ends with these exit codes.
+written or changed. If the disk fills or the directory is read-only partway through the files, the script prints no
+such line, so check `git status` after a failure with no stderr output. `export-telemetry-lake.sh --help` prints the
+script's header, which ends with these exit codes.
 
 ## Production safety
 

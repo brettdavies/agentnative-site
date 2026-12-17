@@ -2,7 +2,8 @@
 # Shared by the config export scripts under scripts/ops/; sourced, never run. A caller sets EXPORT_NAME before sourcing
 # and calls require_env. Provides ROOT (the repository root), JQ (jq or jaq), die, require_env, cf_get, shape, and
 # refuse_identifiers. Credentials reach curl only through a config fed on a process substitution, so neither the token
-# nor an identifier appears on argv. Every script writes its files last, so any error leaves nothing written.
+# nor an identifier appears on argv. Every script writes its files last, so an error in a read or a check leaves
+# nothing written.
 
 UA='Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
 # shellcheck disable=SC2034  # read by the sourcing script
