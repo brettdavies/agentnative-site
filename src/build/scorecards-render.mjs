@@ -79,8 +79,12 @@ export function buildLeaderboardBody(leaderboard, methodology) {
 
   return `<div class="scope">
 <section class="leaderboard-hero">
-  <h1>ANC 100 — Agent-Native CLI Leaderboard</h1>
-  <p class="leaderboard-hero__lede">Automated agent-readiness scores for real CLI tools, scored against the <a href="/">eight principles</a>. See the <a href="/methodology">methodology</a> for how scores, audience signals, and audit profiles work.</p>
+  <h1>
+    <span data-s="web">Website Agent-Readiness Leaderboard</span>
+    <span data-s="cli">ANC 100 — Agent-Native CLI Leaderboard</span>
+  </h1>
+  <p class="leaderboard-hero__lede" data-s="web">Automated agent-readiness scores for public websites, scored on the web audit checks that apply to each site. See the <a href="/methodology">methodology</a> for how scores work.</p>
+  <p class="leaderboard-hero__lede" data-s="cli">Automated agent-readiness scores for real CLI tools, scored against the <a href="/">eight principles</a>. See the <a href="/methodology">methodology</a> for how scores, audience signals, and audit profiles work.</p>
 </section>
 
 <div class="board-head">

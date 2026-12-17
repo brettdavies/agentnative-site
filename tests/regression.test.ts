@@ -430,6 +430,25 @@ describe('regression #4 — scorecard pages', () => {
     expect(html).not.toContain('class="leaderboard-table"');
   });
 
+  test('dist/scorecards.html heads each lane with its own heading and lede, under a title naming both', async () => {
+    const html = await readFile(join(DIST, 'scorecards.html'), 'utf8');
+    const headings = html.match(/<h1[\s\S]*?<\/h1>/g) ?? [];
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toMatch(
+      /<span data-s="web">Website Agent-Readiness Leaderboard<\/span>\s*<span data-s="cli">ANC 100 — Agent-Native CLI Leaderboard<\/span>/,
+    );
+    const ledes = [...html.matchAll(/<p class="leaderboard-hero__lede" data-s="(web|cli)">([\s\S]*?)<\/p>/g)];
+    expect(ledes.map(([, lane]) => lane)).toEqual(['web', 'cli']);
+    expect(ledes[0]?.[2]).toBe(
+      'Automated agent-readiness scores for public websites, scored on the web audit checks that apply to each site. See the <a href="/methodology">methodology</a> for how scores work.',
+    );
+    expect(ledes[1]?.[2]).toContain('real CLI tools');
+    expect(html).toContain('<title>Agent-Readiness Leaderboards: Websites and CLI Tools · agentnative</title>');
+    expect(html).toContain(
+      '<meta name="description" content="Automated agent-readiness scores for public websites and real CLI tools, scored against the agent-native standard.">',
+    );
+  });
+
   test('both boards name themselves and every built row carries an accessible name', async () => {
     // An aria-label on a bare div never reaches the accessibility tree, so the
     // container needs a role for its name to count at all. A row without a name
