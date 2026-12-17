@@ -21,7 +21,7 @@ import * as yaml from 'js-yaml';
 import { WEB_AUDIT_STALE_AFTER_MS } from '../shared/audit-envelope';
 import { AUDIT_PATH, fixPath, REDIRECTED_FIX_IDS } from '../shared/audit-routes';
 import { escHtml } from '../shared/scorecard-format.mjs';
-import { headTitle } from '../shared/search-head';
+import { endSentence, headTitle } from '../shared/search-head';
 import { ANC_WEB_RELEASED } from '../worker/audit-web/provenance-copy';
 import { normalizeWebAuditRegistry, normalizeWebFixPages } from './13-web-audit-registry.mjs';
 import { guidePath } from './16-guides.mjs';
@@ -30,6 +30,7 @@ import { emitShell } from './shell.mjs';
 import { composeTwin, resolveBaseUrl } from './util.mjs';
 
 const THIS_MODULE = fileURLToPath(import.meta.url);
+const moduleSource = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 const KEYWORD_LABELS = { must: 'MUST', should: 'SHOULD', may: 'MAY' };
 
@@ -100,7 +101,7 @@ function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide)
     '',
     '## The fix',
     '',
-    `${entry.goal}.`,
+    endSentence(entry.goal),
     '',
     entry.fix.trim(),
     '',
@@ -166,7 +167,7 @@ export function buildRetiredSkillMarkdown(
     '',
     '## Goal',
     '',
-    `${remediation.goal}.`,
+    endSentence(remediation.goal),
     '',
     '## Fix',
     '',
@@ -196,9 +197,9 @@ async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebRelea
 /**
  * Emit every fix-skill page (HTML + markdown twin) and return the entries
  * the agent-skills discovery index lists, plus the canonical path of every
- * page emitted, a retired check's included, and each page's content day. Every
- * live page renders from the registry, the remediation catalog and the guide
- * registry, so its inputs are those three files and this module.
+ * page emitted, a retired check's included, and each page's content day. A
+ * live page's inputs are the registry, the remediation catalog, the guide
+ * registry, this module, and the two modules its Verify text takes values from.
  *
  * @param {{ distDir: string, registryPath: string, remediationPath: string, guidesPath: string, guideByCheck: Map<string, { slug: string, question: string }>, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string, ancWebReleased?: boolean }} opts
  * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], pageDates: Map<string, string> }>}
@@ -224,7 +225,14 @@ export async function emitWebAuditSkillPages({
     Object.keys(retired),
   );
 
-  const inputDay = fileDate(registryPath, remediationPath, guidesPath, THIS_MODULE);
+  const inputDay = fileDate(
+    registryPath,
+    remediationPath,
+    guidesPath,
+    THIS_MODULE,
+    moduleSource('../shared/audit-envelope.ts'),
+    moduleSource('../worker/audit-web/provenance-copy.ts'),
+  );
   const pageDates = new Map();
   const skillDir = join(distDir, 'fix');
   // dist/ survives between builds, and the Worker no longer claims the retired

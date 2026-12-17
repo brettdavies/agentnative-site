@@ -167,12 +167,20 @@ bold '==> prose-check over the built fix and guide twins (Vale)'
 # The fix and guide pages take their text from YAML and generated lists that
 # Vale never reads as source, so their built markdown is linted instead. Stage 3
 # built it, and prose-check.sh leaves dist/ out by design.
+base="${PROSE_CHECK_BASE:-origin/dev}"
 if ! have_glob styles/site/*.yml || [ ! -f .vale.ini ]; then
   echo "    WARN: prose-check stack absent; skipping (dev-only tooling)."
-elif [ -z "$(git diff --name-only "${PROSE_CHECK_BASE:-origin/dev}"...HEAD -- \
+elif ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+  echo "pre-push: $base is not a commit here; run git fetch origin dev, or set PROSE_CHECK_BASE" >&2
+  exit 1
+elif [ -z "$(git diff --name-only "$base"...HEAD -- \
   src/data/web-audit/remediation.yaml src/data/guides.yaml content/guides)" ]; then
   echo "    no fix or guide source changed; skipping."
 else
+  command -v vale >/dev/null 2>&1 || {
+    echo "pre-push: vale not found on PATH (brew install vale)" >&2
+    exit 1
+  }
   shopt -s nullglob
   twins=(dist/fix/*.md dist/guides/*.md)
   shopt -u nullglob
@@ -180,8 +188,14 @@ else
     echo "pre-push: no built fix or guide twins under dist/; run bun run build" >&2
     exit 1
   fi
-  if ! vale --output=line --minAlertLevel=error "${twins[@]}" </dev/null; then
-    echo "A hit in dist/fix/<id>.md comes from remediation.yaml entry <id>; the section it falls in names the key." >&2
+  # Vale exits 1 for error-level hits and 2 when it cannot run at all.
+  vale_rc=0
+  vale --no-global --output=line --minAlertLevel=error "${twins[@]}" </dev/null || vale_rc=$?
+  if ((vale_rc > 1)); then
+    echo "pre-push: vale exited $vale_rc without checking any twin; run \`vale sync\`, then push again" >&2
+    exit 1
+  elif ((vale_rc == 1)); then
+    echo "A hit in dist/fix/<id>.md comes from remediation.yaml entry <id>: search that entry for the flagged words." >&2
     exit 1
   fi
 fi

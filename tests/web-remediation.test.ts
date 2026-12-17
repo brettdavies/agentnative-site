@@ -45,7 +45,7 @@ const LIVE = {
   why: 'y',
   goal: 'g',
   fix: 'f',
-  example: 'e',
+  example: '```sh\ncurl https://example.com/llms.txt\n```',
 };
 
 /** Normalizes a catalog holding one live entry for `llms-txt`. */
@@ -167,6 +167,22 @@ describe('the fix-page keys of a live check', () => {
     expect(() => normalizeLive({ ...LIVE, qestion: LIVE.question })).toThrow(
       'remediation.yaml: llms-txt.qestion is not a known key',
     );
+  });
+
+  test('a key that is not text is named as such, not as missing', () => {
+    expect(() => normalizeLive({ ...LIVE, question: 42 })).toThrow('llms-txt.question is 42, which is not a string');
+  });
+
+  test('a question or description written over lines names the line break', () => {
+    for (const key of ['question', 'description'] as const) {
+      expect(() => normalizeLive({ ...LIVE, [key]: `${LIVE[key]}\n` })).toThrow(`llms-txt.${key} holds a line break`);
+    }
+  });
+
+  test('an example with no fenced block aborts', () => {
+    for (const example of ['curl https://example.com/llms.txt', '```sh\ncurl https://example.com/llms.txt']) {
+      expect(() => normalizeLive({ ...LIVE, example })).toThrow('llms-txt.example holds no fenced code block');
+    }
   });
 
   test('a question too long to be a title with the brand aborts', () => {

@@ -571,7 +571,7 @@
   "security-txt": {
     "title": "/.well-known/security.txt present",
     "goal": "Publish security.txt with a Contact and Expires field",
-    "fix": "Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` field and an `Expires` date in\nthe future.\n",
+    "fix": "Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` field and an `Expires` date less\nthan a year ahead.\n",
     "resources": [
       {
         "label": "RFC 9116",
@@ -623,7 +623,7 @@
   "json-errors": {
     "title": "API client errors return JSON, not HTML",
     "goal": "Return a JSON error body on client-error API responses so agents can parse the failure",
-    "fix": "On a client-error API response (4xx), return `Content-Type: application/json` and a JSON object\n(for example `{ \"error\": { \"code\": \"not_found\", \"message\": \"...\" } }`), not an HTML error page.\nThe audit probes a documented OpenAPI 4xx GET when one exists, otherwise\n`GET /anc-web-audit-no-such-api`.\n",
+    "fix": "On a client-error API response (4xx), return `Content-Type: application/json` and a JSON object\n(for example `{ \"error\": { \"code\": \"not_found\", \"message\": \"...\" } }`), not an HTML error page,\nfor unknown paths too. Document a `4xx` response on a GET in your OpenAPI description, so the\naudit probes that path.\n",
     "resources": [
       {
         "label": "RFC 9457 (problem+json)",
@@ -634,7 +634,7 @@
   "rate-limit-headers": {
     "title": "API responses advertise rate-limit headers",
     "goal": "Advertise remaining quota on API responses so agents can back off instead of retrying blindly",
-    "fix": "Send IETF RateLimit headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) or\nthe common `X-RateLimit-*` aliases on API responses. A 429 should also carry `Retry-After`.\n",
+    "fix": "Send IETF RateLimit headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) or\nthe common `X-RateLimit-*` aliases on every API response, `4xx` answers and unknown paths\nincluded. A 429 should also carry `Retry-After`.\n",
     "resources": [
       {
         "label": "IETF RateLimit header draft",

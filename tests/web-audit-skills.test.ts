@@ -144,6 +144,11 @@ describe('buildSkillMarkdown', () => {
     expect(buildSkillMarkdown(check, ENTRY, { api: 'API' }, 'https://anc.dev', false)).not.toContain('anc web');
   });
 
+  test('a goal that ends its own sentence gets no second period', () => {
+    const ended = buildSkillMarkdown(check, { ...ENTRY, goal: 'Publish it.' }, { api: 'API' }, 'https://anc.dev', true);
+    expect(section(ended, 'The fix')).toStartWith('Publish it.\n\n');
+  });
+
   test('the prompt Fix line is the fix collapsed to one line', () => {
     expect(md).toContain('Fix: Publish an OpenAPI 3.1 description at /openapi.json.');
   });
