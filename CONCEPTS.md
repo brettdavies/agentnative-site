@@ -271,6 +271,14 @@ target on the public internet, from anc.dev or an `anc web` run) or local (an `a
 runner's own network), with an `anc web` request optionally carrying a credential to the audited MCP endpoint. A score
 covers what an agent at that vantage can verify, and the public board lists anc.dev's own audits only.
 
+### Guide
+
+A topic page that answers the one question a site owner or tool builder asks, such as how to allow or block AI crawlers,
+and links the pages that carry the answer. A web guide groups web-audit checks and links the **Fix skill** page of each;
+every live check belongs to exactly one web guide, so the guides together cover the whole audit and no check is
+explained twice, and a check listed in none or in two fails the build. The CLI guide holds no checks: it walks the CLI
+standard's principles in the order a tool is built.
+
 ### Fix skill
 
 The per-check remediation page for a web-audit check, served at a content URL with a markdown twin and listed as a
