@@ -149,6 +149,9 @@ export function isAuditApiPath(pathname: string): boolean {
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
 const CTA_INPUT = 'Enter a website, a CLI tool, or a GitHub repository.';
+// A real tool the registry does not list lands here too, so the way forward is
+// an install command or repository rather than its name again.
+const CTA_UNRECOGNIZED = "Enter a website, or paste a CLI tool's install command or GitHub repository.";
 // Kept equal by hand to the result route's Retry-After and the MCP tools'
 // "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
 const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
@@ -1081,7 +1084,7 @@ function jsonEnvelope(envelope: AuditEnvelope, cookie: Record<string, string> = 
 function validationError(code: string, raw: string): ScoreError {
   switch (code) {
     case 'invalid_url':
-      return { code: 'invalid_url', details: raw.slice(0, 200), cta_text: CTA_INPUT };
+      return { code: 'invalid_url', details: raw.slice(0, 200), cta_text: CTA_UNRECOGNIZED };
     case 'non_https_url':
       return { code: 'non_https_url', cta_text: 'Use https://; http:// is not allowed.' };
     case 'non_github_host':
@@ -1094,6 +1097,6 @@ function validationError(code: string, raw: string): ScoreError {
     case 'unparseable_install_command':
       return { code: 'unparseable_install_command', details: raw.slice(0, 200), cta_text: CTA.installAnc };
     default:
-      return { code: 'unrecognized_input', cta_text: CTA_INPUT };
+      return { code: 'unrecognized_input', cta_text: CTA_UNRECOGNIZED };
   }
 }

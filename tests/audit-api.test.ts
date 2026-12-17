@@ -88,14 +88,15 @@ describe('POST /api/score: request contract', () => {
     ['example .com', 'unrecognized_input'],
     ['exa mple.com', 'unrecognized_input'],
     ['flibbertigibbet', 'unrecognized_input'],
+    ['btop', 'unrecognized_input'],
     ['visit https://example.com', 'invalid_url'],
-  ])('the unclassifiable target %p answers %s naming a website and a tool', async (target, code) => {
+  ])('the unrecognized target %p answers %s naming a website and a tool', async (target, code) => {
     const { res } = await call(post({ target, turnstile_token: 'x' }), makeEnv());
     expect(res.status).toBe(400);
     expect(await errorOf(res)).toMatchObject({
       code,
-      message: 'That does not look like a website, a CLI tool, an install command, or a GitHub URL.',
-      cta: 'Enter a website, a CLI tool, or a GitHub repository.',
+      message: 'That input is not a recognized website, tool, install command, or GitHub URL.',
+      cta: "Enter a website, or paste a CLI tool's install command or GitHub repository.",
     });
   });
 
