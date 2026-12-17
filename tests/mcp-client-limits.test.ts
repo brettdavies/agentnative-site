@@ -110,6 +110,17 @@ describe('limit selectors', () => {
     expect(ids(budgetLimits('tool-description-tool-search'))).toEqual(['claude-code-tool-search-16384']);
   });
 
+  test('a tool result is budgeted by the one record that names it, and no session-start surface reads that record', () => {
+    expect(ids(budgetLimits('tool-result'))).toEqual(['claude-code-tool-result-50000']);
+    for (const surface of [
+      'server-instructions',
+      'tool-description-upfront',
+      'tool-description-tool-search',
+    ] as const) {
+      expect(ids(budgetLimits(surface))).not.toContain('claude-code-tool-result-50000');
+    }
+  });
+
   test('every surface has a budget and a critical window', () => {
     const surfaces: MetadataSurface[] = [
       'server-instructions',

@@ -18,6 +18,37 @@ export function textContent(value: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] };
 }
 
+const NOT_SAVED_REASON = /<span data-web-audit-transient>(.*?)<\/span>/s;
+const HTML_ENTITIES: Readonly<Record<string, string>> = {
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&amp;': '&',
+};
+
+/** The sentence an inline result page prints for why a run was not saved, as text; undefined when it prints none. */
+function notSavedMessage(html: string): string | undefined {
+  const inner = NOT_SAVED_REASON.exec(html)?.[1];
+  if (inner === undefined) return undefined;
+  return inner
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(?:lt|gt|quot|#39|amp);/g, (entity) => HTML_ENTITIES[entity])
+    .trim();
+}
+
+/**
+ * A website result as a tool answers it: the envelope without `summary_html`,
+ * the rendered page of a run that was not saved, which is several times the
+ * size of the scorecard it renders and holds nothing the scorecard does not.
+ * The reason the run was not saved is kept as `message`.
+ */
+export function websiteResult<T extends { summary_html?: string }>(envelope: T) {
+  const { summary_html, ...rest } = envelope;
+  const message = summary_html === undefined ? undefined : notSavedMessage(summary_html);
+  return message === undefined ? rest : { ...rest, message };
+}
+
 export function jsonRpcError32099(message: string) {
   return {
     content: [

@@ -1,14 +1,20 @@
 // Length limits that MCP clients and registry checks apply to the strings a
-// server sends at session start: its instructions and each tool description.
-// tests/mcp-client-limits.test.ts reads the served strings against these
-// records, so a limit is written down here once and enforced from here.
+// server sends: its instructions and each tool description at session start,
+// and the text of a tool's result. tests/mcp-client-limits.test.ts reads the
+// session-start strings against these records and tests/mcp-result-size.test.ts
+// reads a result, so a limit is written down here once and enforced from here.
 
-export type MetadataSurface = 'server-instructions' | 'tool-description-upfront' | 'tool-description-tool-search';
+export type MetadataSurface =
+  | 'server-instructions'
+  | 'tool-description-upfront'
+  | 'tool-description-tool-search'
+  | 'tool-result';
 
 export type LimitUnit = 'characters' | 'utf8-bytes';
 
 /**
- * - `cut`: the client drops text past the value.
+ * - `cut`: past the value the model is not shown the text: a session-start
+ *   string loses its tail, a tool result is replaced by a file reference.
  * - `warn`: a check reports text past the value and nothing is dropped.
  * - `lead`: the source asks for the most important details within the value.
  */
@@ -155,6 +161,32 @@ export const CLIENT_LIMITS: readonly ClientLimit[] = [
         quote:
           'Keep each tool description and the server instructions field at or below 2 KB, and put critical guidance first',
         readOn: READ_ON,
+      },
+    ],
+  },
+  // The same page caps a result at 25,000 tokens ("the default maximum is 25,000 tokens"), which no code here counts.
+  // A proxy tokenizer (cl100k_base, not Claude's) puts this server's JSON answers at about 3.7 characters a token, so
+  // 50,000 characters is about 13,500 tokens: the character limit binds first, and it is the one a test can measure.
+  {
+    id: 'claude-code-tool-result-50000',
+    client: 'Claude Code',
+    appliesTo: ['tool-result'],
+    value: 50000,
+    unit: 'characters',
+    effect: 'cut',
+    fromVersion: '2.1.51',
+    untilVersion: null,
+    sources: [
+      {
+        url: CLAUDE_CODE_CHANGELOG,
+        quote: 'Tool results larger than 50K characters are now persisted to disk (previously 100K).',
+        readOn: '2026-12-17',
+      },
+      {
+        url: CLAUDE_CODE_DOCS,
+        quote:
+          "for a tool that doesn't declare anthropic/maxResultSizeChars, Claude Code saves a successful result with no image content to a file once it's longer than 50,000 characters, whatever its token count.",
+        readOn: '2026-12-17',
       },
     ],
   },

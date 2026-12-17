@@ -1804,7 +1804,8 @@ describe('audit_website: the declared-domain budget', () => {
   test("a run a declared domain's spent hour limited returns in place and keeps the saved scorecard", async () => {
     const { body, saved, stored } = await spentRun({});
     expect(body).toMatchObject({ audited: true, scorecard_url: null, markdown_url: null, json_url: null });
-    expect(String(body.summary_html)).toContain("Not saved: example.net reached anc's hourly probe limit;");
+    expect(body).not.toHaveProperty('summary_html');
+    expect(String(body.message)).toContain("Not saved: example.net reached anc's hourly probe limit;");
     expect(stored).toEqual(saved);
   });
 
@@ -1937,7 +1938,8 @@ describe('audit_website with follow_declarations false', () => {
     const out = await run({ follow_declarations: false });
     expect(out.body).toMatchObject({ audited: true, scorecard_url: null, markdown_url: null, json_url: null });
     expect((out.body?.scorecard as { follow_declarations: boolean } | undefined)?.follow_declarations).toBe(false);
-    expect(String(out.body?.summary_html)).toContain(NOT_SAVED);
+    expect(out.body).not.toHaveProperty('summary_html');
+    expect(String(out.body?.message)).toContain(NOT_SAVED);
     expect(out.puts).toEqual([]);
     expect(out.purged).toEqual([]);
     expect(out.runRecord?.follow_declarations).toBe(false);

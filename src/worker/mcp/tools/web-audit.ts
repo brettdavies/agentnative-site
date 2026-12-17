@@ -73,6 +73,7 @@ import {
   siteTarget,
   sourceKey,
   textContent,
+  websiteResult,
 } from './web-tool-results';
 
 export interface WebAuditToolsEnv
@@ -109,7 +110,7 @@ const LOCAL_TARGET_DISCLOSURE = ANC_WEB_RELEASED
 function attachedResult(terminal: TerminalEvent | null, signal: AbortSignal | undefined) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', attached: true, ...envelope });
+    return textContent({ audited: true, source: 'fresh-audit', attached: true, ...websiteResult(envelope) });
   }
   if (terminal) {
     const reason = terminal.type === 'incomplete' ? 'incomplete' : terminal.error.code;
@@ -133,7 +134,7 @@ function asSentence(text: string): string {
 function freshResult(terminal: TerminalEvent | null) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', ...envelope });
+    return textContent({ audited: true, source: 'fresh-audit', ...websiteResult(envelope) });
   }
   if (terminal?.type === 'incomplete') {
     return isError('the audit did not finish within the deadline; nothing was cached. Retry.');

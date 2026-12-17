@@ -241,9 +241,10 @@ an `http://` URL is upgraded, so it names the same record as the bare host.
   without re-running. Gated by `WEB_AUDIT_ENABLED` + `WEB_AUDIT_LIMITER_IP` (30 per hour per IP, no anon fallback).
   `follow_declarations` (default `true`) follows the hosts the site declares; `false` audits only the site and returns
   a transient result that is never cached or listed and carries `null` for `scorecard_url`, `markdown_url`, and
-  `json_url`. An audit never changes a site's leaderboard listing: a first audit saves the site unlisted, and a later
-  one keeps the stored choice. The tool takes `url`, `site_type`, and `follow_declarations` only; any other argument,
-  `public_listing` included, is refused with `isError: true` before a limit is spent or an audit runs.
+  `json_url`, with a `message` that says why it was not saved. An audit never changes a site's leaderboard listing: a
+  first audit saves the site unlisted, and a later one keeps the stored choice. The tool takes `url`, `site_type`, and
+  `follow_declarations` only; any other argument, `public_listing` included, is refused with `isError: true` before a
+  limit is spent or an audit runs.
 - `list_website_audits`: the website half of the leaderboard, curated by default; `view: "all"` adds the user-submitted
   domains that opted in to public listing. Each entry carries `scorecard_url`, and `registry_outdated` when both its
   stored record and the current check registry can be read.
@@ -273,8 +274,9 @@ any redirect to http, is never requested. Each audit follows at most 4 off-origi
 document requests inside a 6-second follow window, so following lengthens an audit's wall time. Across all audits and
 sites, following is also capped at about 30 audits per hour per declared registrable domain; an audit past that cap does
 not probe that domain's hosts, and when the site has a saved scorecard from the last 24 hours that audit is returned
-without replacing it, with no `scorecard_url`, `markdown_url`, or `json_url`. The operator can switch following off for
-every audit (`WEB_AUDIT_FOLLOW_ENABLED`); the scorecard's `follow_declarations` records whether the audit followed.
+without replacing it, with no `scorecard_url`, `markdown_url`, or `json_url` and a `message` that says when to try
+again. The operator can switch following off for every audit (`WEB_AUDIT_FOLLOW_ENABLED`); the scorecard's
+`follow_declarations` records whether the audit followed.
 
 **Freshness.** Every result that carries a scorecard carries a `freshness` object beside it, outside the scorecard
 itself: `cached` is `true` for a served cache entry and `false` for a result the call produced; `scored_at` is when the audit ran (`null` on a legacy entry with no stamp); `refresh_after` is `scored_at`
