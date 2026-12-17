@@ -278,6 +278,29 @@ once. Production's first run on this code, on 2026-12-17 at 06:01 UTC, read an e
 received one `telemetry lake stale (production)` email. At 07:23 UTC the production lake held 12 sink data files, the
 first from 06:21 UTC.
 
+The status line carries `environment`, `newest_age_ms` (the newest data file's age in milliseconds, or null), `stale`
+(true, false, or null when no verdict was rendered), `notify`, and `error` when the run could not render a verdict.
+`notify` is `skipped` (no breach, or no verdict), `log-only` (a breach, or a failed listing, off production), `sent`,
+`deduped`, `unprovisioned` (no email binding), or `send_failed`. `error` is `lake_binding_missing`,
+`ingest_prefix_unrecorded`, or the listing's own error message. The line is in the site Worker's Workers Logs and, once
+the lake holds the day's rows, in the lake's own `Logs`, where the canonical queries' flattening finds it with
+`LIKE '%lake-freshness%'`.
+
+When the stale email arrives, check in this order:
+
+1. Read the day's status line. `newest_age_ms` null means the listing held no data file; a number past 86,400,000 is
+   the age of the newest one.
+2. Read the live job, `GET /accounts/<account_id>/logpush/jobs/<job_id>`, for `enabled`, `last_complete`, `last_error`,
+   and `error_message`. The [config export](#config-export) leaves those fields out, so only the live read shows them.
+3. Read `logpush` on the site Worker's script (`GET /accounts/<account_id>/workers/scripts`): with it off the job
+   exports nothing.
+4. Run `scripts/ops/export-telemetry-lake.sh <environment>` and read the `git diff` of `.cloudflare/telemetry-lake/`:
+   a difference from the committed stream, sink, pipeline SQL, or job is the change to undo.
+
+No route runs the check on demand. The next 06:00 UTC run reports, and a stall emails at every run until a sink data
+file is younger than 24 hours; the sink rolls a file every 300 s or 100 MiB, so a repaired chain delivers within
+minutes of the next request.
+
 ## Views digest
 
 `src/worker/telemetry/views-digest.ts`, run from the same daily `0 6 * * *` tick as the lake freshness check; a
@@ -491,6 +514,18 @@ Run in the dashboard's Basin SQL editor against the production catalog, or with
 `wrangler basin sql query <account_id>_<bucket> "<sql>"` and a token holding Workers R2 SQL Read in
 `WRANGLER_BASIN_SQL_AUTH_TOKEN`. Every column is double-quoted: Basin SQL folds an unquoted identifier to lower case,
 and the table's columns are mixed case.
+
+Each statement mixes single and double quotes, so save it to a file and pass its text:
+
+```bash
+RF=~/.claude/skills/1password/scripts/read_field.sh
+WRANGLER_BASIN_SQL_AUTH_TOKEN="$("$RF" '<token item>' credential)" \
+  wrangler basin sql query "${CLOUDFLARE_ACCOUNT_ID}_anc-telemetry-lake" "$(cat query.sql)"
+```
+
+`<token item>` is `CF Token - Telemetry Lake Setup (agentnative-site)` until the lake reader token exists, then
+`CF Token - Telemetry Lake Reader (agentnative-site)` ([Credentials](#credentials)). The staging lake's bucket is
+`anc-telemetry-lake-staging`.
 
 Each `Logs` element is a JSON string, `{"Level", "Message": [<record>], "TimestampMs"}`, and the emitter's record
 sits inside `Message` as a second JSON string, so a quote inside the record reads `\"` in the column. The queries
