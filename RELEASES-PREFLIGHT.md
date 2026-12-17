@@ -604,6 +604,33 @@ projects consumes a wire contract, so a release that renames a request key or mo
 that asserts the old shape. Trace each failure to the source: the 2026-09-15 unified-funnel release had five stale
 consumers across the gates and the specs, and no product defect behind any of them.
 
+### Pass-rate snapshot
+
+Checked by hand: no `scripts/release/preflight.sh` sub-command reads the snapshot.
+
+- [ ] **The pass-rate snapshot is current.** `/pass-rates`, the guides and the fix pages print the share of the curated
+  web leaderboard that passes each check, read from `src/data/web-audit/pass-rates.json`, and `read_on` there is the day
+  the snapshot was read. [`RELEASES.md` § Releasing dev to main](./RELEASES.md#releasing-dev-to-main) refreshes it
+  through its own PR to `dev` before the cut, so a current snapshot was read today (UTC):
+
+  ```bash
+  jq -r .read_on src/data/web-audit/pass-rates.json
+  date -u +%F
+  ```
+
+  The two days match when the refresh ran today. An earlier `read_on` means the refresh has not run for this cut: run
+  the refresh, merge its PR to `dev`, and rerun this box. A check added since the last refresh reads "not measured
+  yet" on every page until the next one.
+
+  ```bash
+  git checkout dev && git pull
+  git checkout -b fix/pass-rates-$(date -u +%F)
+  bun scripts/web-audit/pass-rates.ts
+  ```
+
+  The script reads production's public scorecards with GET only, and a stop leaves the committed file unchanged; the
+  step in `RELEASES.md` lists each stop reason and the commit, push and PR that follow.
+
 ### PR changelog sections
 
 Driven by `scripts/release/preflight.sh changelog-sections`.
