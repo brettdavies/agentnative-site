@@ -17,7 +17,7 @@ execution: code
 - **Means:** an answer-first rewrite of every page at its current URL, topic guides over the web-audit checks, and two data pages built from what only anc.dev measures (Key Decisions: the shape, the data add-on).
 - **Product authority:** Brett. The principle requirements (MUST/SHOULD/MAY) belong to the spec `AGENTS.md` names and are not changed here.
 - **Execution profile:** two releases. PR1 (agent-traffic counting, #677) ships first in a release of its own. PR2 to PR4 under Implementation Units are built as a stack that lands on `dev` together, then ships to `main` through a `release/*` branch per `RELEASES.md`. Site agent slots execute the units with `ce-work` and report to agentnative-site-prime, which coordinates the stack and links it with `gh stack link --base dev`, since `ci.yml` runs only on PRs based on `dev` or `main` and an unlinked upper PR shows no checks; Brett approves each merge and the release.
-- **Stop conditions:** stop and report when a rewrite would need a `registry.yaml` edit (it reflows the whole board), would change a principle's requirement line, cannot fit the copy-paste prompt budget without dropping fix content, or when PR2 would start before the spec fold's U3 has landed.
+- **Stop conditions:** stop and report when a rewrite would need a `registry.yaml` edit (it reflows the whole board), would change a principle's requirement line, or cannot fit the copy-paste prompt budget without dropping fix content.
 - **Open blockers:** none for the stack: the spec fold's U3 (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`) landed on `dev` in #693, and PR1 shipped in #677. The re-audit success measure needs the scorecard-retention plan, which is not written yet.
 
 ---
@@ -54,7 +54,7 @@ Google indexes about 10 requested pages a day and little else. 165 of 241 sitema
 - **Positioning is detail, context and the fix, in human and machine prose, on every channel.** (session-settled: user-directed, chosen over a human-only site with an agent appendix.) Governs R15–R17.
 - **Topic choice and measurement use the full review set: Bing Webmaster, Context.dev, Search Console, search-presence, and DataForSEO only with a go.** (session-settled: user-approved, chosen over DataForSEO alone: Bing's volumes reordered the topics, and Bing and Context cost little or nothing.) Governs R12, R26.
 - **Existing URLs that make sense stay; anything else gets a 301; nothing returns 404.** Every 404 spends crawl requests that Google rations, and the 74 indexed pages would lose their standing. Governs R23.
-- **Principle pages change voice and framing, not requirements.** `AGENTS.md` names the source of principle meaning, which the spec fold's U3 moves from the vault to `src/data/spec/principles/` (the spec, frozen at 0.8.0) before PR2 starts. Governs R14.
+- **Principle pages change voice and framing, not requirements.** `AGENTS.md` names the source of principle meaning: `src/data/spec/principles/`, the spec frozen at 0.8.0 (the spec fold's U3, #693). Governs R14.
 - **Fix text keeps one source.** The `/fix/` pages, the MCP tools, the result page and WebMCP already read one remediation catalog, and the rewrite keeps it that way. Governs R15.
 - **The pass-rate page measures the curated web leaderboard only, as percentages with no per-figure site count.** (session-settled: user-directed, Brett picked option 2 on 2026-12-12, chosen over all audited sites and a per-figure count; he added: "I want to expand to the top 1000+ sites, could be 5k, who knows. top sites.") The under-10 rule on R21 is the planner's default, open to his override. The tally must not depend on the set's size. Governs R21.
 - **The agent-traffic page launches with whatever complete days exist, the date range on the page, and becomes a rolling 30 days once 30 exist.** (session-settled: user-directed, Brett picked option 1 on 2026-12-12, chosen over leaving the page out until 30 days exist and a "collecting since" note with no figures.) The floor per resource kind is 15 requests (session-settled: user-directed, Brett's answer on 2026-12-13, relayed by agentnative-site-prime, chosen over the planner's default of 30). In his words: "start with 15". Governs R18–R20.
@@ -171,7 +171,8 @@ flowchart TB
 This plan covers the content overhaul. The surrounding areas below are the current understanding, not a committed roadmap.
 
 - **Search fixes from the 2026-12-12 review:** on `dev` through #662, including the `/llms.txt` link to `/mcp`'s description doc.
-- **Spec fold (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`):** its U3 makes `BRAND.md` and `styles/brand/` site-owned (its KTD5). PR2 edits `BRAND.md` only after that lands.
+- **Spec fold (`docs/plans/2026-12-12-1020-refactor-spec-fold-plan.md`):** its U3 (#693, on `dev`) made `BRAND.md` and `styles/brand/` site-owned and removed `scripts/sync-prose-tooling.sh`, so PR2 edits them in this repo.
+- **Web-first surfaces (#711, #712, #714, #715, #716, on `dev`):** websites lead the surfaces that are not pages (the MCP identity and instructions, `llms.txt`, JSON-LD, WebMCP, `package.json`, the README); the website lane is the default on the homepage, `/scorecards` and `/audit`, with and without JavaScript; the social card is redrawn for the website audit; `/scorecards` gives each lane its own heading and lede; and the footer's Ask an AI links fit the page they sit on. U8, U10, U11 and U12 build on them (KTD15).
 - **Search-presence monitor (`docs/plans/2026-12-08-0117-feat-search-presence-monitor-plan.md`):** its Request-indexing queue and its release-time IndexNow step are where R25's order goes once they are live.
   - **Scorecard retention** (keep every audit's scorecard, with an epoch timestamp in the filename): this plan's re-audit success measure depends on it. It enables C. Still to plan.
     - **C, the audit result as the tailored answer with re-audit history:** depends on scorecard retention. Deferred, not dropped.
@@ -186,7 +187,7 @@ This plan covers the content overhaul. The surrounding areas below are the curre
 
 - C: the audit result page as the visitor's tailored answer, with re-audit history and "fixed since your last audit".
 - The scorecard-retention storage change, as a plan of its own.
-- Directory listings for the MCP server.
+- Directory listings for the MCP server, which run under their own plan.
 - New audit checks.
 
 **Outside this plan**
@@ -211,11 +212,11 @@ This plan covers the content overhaul. The surrounding areas below are the curre
 
 ### Dependencies / Assumptions
 
-- PR2's branch is cut after the spec fold's U3 lands. That unit makes `BRAND.md` and `styles/brand/` site-owned, which the `BRAND.md` part of R2 and any brand-rule change need, and it edits `AGENTS.md`, `CONTRIBUTING.md`, `PRODUCT.md` and `styles/site/README.md`, which U4 and U5 also edit. PR1 does not wait.
+- The spec fold's U3 (#693) made `BRAND.md` and `styles/brand/` site-owned, so the `BRAND.md` part of R2 and any brand-rule change are edits in this repo.
 - `page.request` records each HTML and markdown request, labelled by agent name and client class and unsampled. It skips plain-text and JSON responses, so R19 counts those separately (KTD8).
 - The leaderboard aggregate stores only each site's total score, not per-check results, so R20 computes rates from each site's stored scorecard (KTD11).
 - The retired-path redirect table already serves 301s, so any redirect R23 needs is a row in it.
-- Copy is pinned in tests (the homepage lede, the `og:image` alt text, the `Fix: … · agentnative` title shape, the `/llms.txt` fixtures), and those change with the rewrite.
+- Copy is pinned in tests (the homepage lede, the `Fix: … · agentnative` title shape, the `/llms.txt` fixtures), and those change with the rewrite.
 - Cloudflare's Browser Integrity Check refuses some stdlib agent clients before the Worker runs, so the traffic page counts only requests that reached the Worker and says so.
 
 ### Sources / Research
@@ -263,14 +264,14 @@ This plan covers the content overhaul. The surrounding areas below are the curre
 - KTD5. **Each `/fix/` page owns its check's question, and the guide owns the topic question.** The `llms-txt` guide answers "What should be in an llms.txt file?" and `/fix/llms-txt` answers a narrower question such as "How do I publish an llms.txt file?". Two anc.dev pages answering one query would split the citations the success measure counts. The agent-skills index keeps its present description, `Fix the "<title>" web-audit check.`, because agents read it to decide when to load a skill. Governs R8, R9.
 - KTD6. **`goal` and `fix` stay inside the copy-paste prompt's budget.** `tests/webmcp.test.ts` builds every catalog prompt with worst-case evidence and holds it to WebMCP's 1,500-character cap, and it stays green over the rewritten catalog. The longer explanation goes in `what`, `why` and `example`, which never reach the prompt. Governs R15.
 - KTD7. **The Verify section is generated, one text for every fix page.** It names when a re-audit is real (`freshness.refresh_after`; a result younger than `WEB_AUDIT_STALE_AFTER_MS` in `src/shared/audit-envelope.ts` is reused, its seconds generated from that constant), that fresh audits are rate limited, and, only while `ANC_WEB_RELEASED` (`src/worker/audit-web/provenance-copy.ts`) is true, that `anc web <host> --check <id>` re-checks locally with no limit and exits with that row's code. The constant is false today because no published `anc` release has `web`, so the fix-page build reads it and leaves the command out until it flips. Governs R9.
-- KTD8. **Agent-resource requests are counted at request time into a daily table in the existing `ViewTally` Durable Object.** Workers Logs keep 7 days and no Worker code reads them back, so a rollup cannot be computed afterwards. The table is keyed on UTC day, resource kind, `client_class` and the agent label, never on path. Resource kind is a closed set: `llms-txt`, `llms-full`, `twin`, `server-card`, `mcp`. A new table in the existing SQLite class needs no migration. Rows older than 90 days are pruned, and `/privacy` states that retention. Governs R18, R19.
+- KTD8. **Agent-resource requests are counted at request time into a daily table in `agent-resource`, a second named instance of the `ViewTally` Durable Object class (#677).** Workers Logs keep 7 days and no Worker code reads them back, so a rollup cannot be computed afterwards. The table is keyed on UTC day, resource kind, `client_class` and the agent label, never on path. Resource kind is a closed set: `llms-txt`, `llms-full`, `twin`, `server-card`, `mcp`. Its own instance keeps the counts apart from the audit-email cap and digest counts the `tally` instance holds, with no binding or migration. Rows older than 90 days are pruned, and `/privacy` states that retention. `readResources(from, to, now)` in `src/worker/telemetry/view-tally.ts` reads a window of rows. Governs R18, R19.
 - KTD9. **The counter leaves out anc.dev's own traffic by User-Agent.** A self-token table in `src/worker/telemetry/client-class.ts`, checked before the crawler and client tables, holds `anc-web-audit/`, `anc-sitemap-walk/`, `search-presence/` and `agent-web-audit/` (the maintainer's audit skill, which fetches exactly the counted resources), plus the `anc-release-smoke/`, `anc-url-inventory/` and `anc-pass-rates/` tokens this plan adds. Each keeps its own name and the `cli-client` class, so `curl/8.7.1 anc-release-smoke/1.0` classifies as `anc-release-smoke` rather than `curl`. `isSelfTraffic(classification, userAgent)` there is the only exclusion check: a self-table name, or a User-Agent equal to `AI_USER_FETCHER_PROBE_UA` (`src/shared/user-agents.ts`), which no real ChatGPT request sends. `SITE_WALKS` keeps its own purpose, the walks the view tally counts apart from views, and both its names sit in the self table. The release and deploy smokes send curl's default User-Agent today (`scripts/release/mcp-smoke.sh`, postflight's `ecurl`), and `deploy.yml` runs the MCP smoke against production on every deploy, launch day included; U1 makes both send `curl/<version> anc-release-smoke/1.0`, which keeps the `curl/` token the Worker's markdown routing matches (`MARKDOWN_UA_TOKENS` in `src/worker/accept.ts`). What stays counted, and the page says so: the daily stdlib-signature probe (`scripts/release/ua-ban-probe.sh`, about two `/llms.txt` and two `/mcp` requests a day), whose stdlib User-Agents are its test input; the audit's `curl/8.7.1` probe, because macOS ships that curl, and any request that declares a crawler's User-Agent, such as search-presence's Googlebot and Bingbot presets, because the counter does not verify crawlers. Governs R18.
 - KTD10. **The traffic page is a built page whose figures the Worker fills at serve time.** `dist/agent-traffic.html` and its twin carry one placeholder that the Worker fills from the daily table over complete UTC days, as `{{WEB_BOARD_ROWS}}` is filled today (`src/worker/index.ts`), so the build's head guard still covers its title and description. `/llms-full.txt` carries the page's prose with a one-line pointer in place of the figures. The window starts on the UTC day after the first recorded day, since deploy day is partial, and with no complete UTC day in the window, including when only the partial deploy day has rows, the page says counting has recorded nothing yet. The page's `dateModified` is the window's end day, as `datedBoardPage` raises a board page's. The response is cached under one tag that the 06:00 cron purges in a try block of its own, so a lake-freshness or digest failure cannot skip it; `scheduled()` passes its `ctx` for the purge. A counter read that throws, or a missing binding, serves the page uncached with "Figures are unavailable right now", never a stale empty state and never a `{{` placeholder. A resource kind with fewer than 15 requests in the window reads "too few requests to report", so small totals cannot reveal the counts R21 withholds; 15 is Brett's floor (Key Decisions). Governs R18, R19, R21.
 - KTD11. **Pass rates come from a committed snapshot of production's public scorecards.** A script reads `/score/<host>/json` for each domain in `src/data/web-audit/seed.yaml` and writes `src/data/web-audit/pass-rates.json` with the day it read them, the oldest and newest audit time among the scorecards it used (the range the pages state as the date), the hosts it skipped and, per check, the share of sites that pass among those where it was scored. Scored means a status in `SCORED_STATUSES` (`src/worker/audit-web/score.ts`), so `n_a`, `unprobed`, `skip` and `error` stay outside the denominator, and a scorecard whose envelope reads `registry_outdated: true` is left out. The snapshot holds rates and the too-few flag, not counts. A live check the snapshot lacks, as after a release that adds a check production has not scored, reads "not measured yet" on every surface; a snapshot id the registry lacks is ignored with a build log line naming it. The build reads it for `/pass-rates`, the guides, the fix pages and their twins, which keeps every surface on one string and every agent-skills digest true. It is refreshed before each release as a feature-branch PR to `dev`, since a release branch overlays `dev`'s tree and `src/data/` is not under the dev-direct exception (`RELEASES.md`). Governs R20, R21.
 - KTD12. **No existing page merges into a guide in this release, and a frozen inventory proves no URL breaks.** Every current URL keeps answering 200 at its present path. The inventory is taken from production before PR2 starts: every sitemap `<loc>`, every `.md` twin, every `/llms.txt` link and every URL in `/.well-known/agent-skills/index.json`. The capture records each URL's source: `build` when the base commit's `dist/` holds its asset, resolved the way the production asset binding's `auto-trailing-slash` handling does (`/` to `index.html`, `/x` to `x.html` or `x/index.html`, exact files as they are), and `worker-record` otherwise. The `worker-record` URLs are each website board row's `/score/<host>` page and its twin, which the sitemap lists from R2 (`src/worker/sitemap.ts`); CLI scorecards at `/score/<slug>` are build-emitted and stay in the fixture. The fixture holds the `build` URLs, and a test sends each to the built Worker and requires a 200 or one 301 that lands on a 200; `worker-record` URLs stay with postflight's `gate_sitemap`, which walks every production `<loc>` (`scripts/release/postflight.sh`), because the test's Worker has assets and no R2. AE1's merge case has no instance in this release; the test holds any later merge to it. Governs R23.
 - KTD13. **The machine-checkable voice rules are Vale rules in `styles/site/`, and the rules Vale cannot express are build validators.** Vale runs in the pre-push prose gate on every machine with the prose stack; unslop is a global skill outside this repo, so no rule lives there. A question H1 and a description length are build validators (U6, U8). The built fix and guide twins are linted too, because their text comes from YAML and generated lists that Vale never sees as source. That runs as its own Vale step in `scripts/hooks/pre-push`, not inside `scripts/prose-check.sh`, which leaves `dist/` out by design. A hit in `dist/fix/<id>.md` names its entry by the file and its key by the section it falls in. The gate stays pre-push only, since the prose stack never ships to `main`; the build's head limits guard production. Governs R3, R4.
 - KTD14. **`/llms.txt` puts the guides right after `Programmatic access`, then the data pages, the website scorecards and the CLI track (U10 gives the full order), and keeps what the site's own audit checks.** It keeps an H1, a `>` summary, a `Programmatic access` heading, and a first eight links that all resolve, which the `llms-txt-*` checks score anc.dev on. Fix pages stay out of `/llms.txt` and `/llms-full.txt`; each guide's twin links its fix pages, so a fetch-only agent reaches any fix page in two hops. Governs R16.
-- KTD15. **The positioning strings outside `content/` change with the pages.** They are the homepage title (`HOME_HEAD_TITLE`), `SITE_TAGLINE`, the JSON-LD descriptions, the OG alt text and image, `package.json`'s description, and the MCP card and handshake text (`src/shared/mcp-discovery.ts`, `src/worker/mcp/instructions.ts`), each within its existing limit. This is the planner's reading of R5: engines and agents read these strings as the site's identity. Governs R5.
+- KTD15. **The positioning strings outside `content/` lead web-first.** #712 and #715 moved `package.json`'s description, the JSON-LD descriptions, the MCP card and handshake text (`src/shared/mcp-discovery.ts`, `src/worker/mcp/instructions.ts`), WebMCP's orientation, anc.dev's seed row, and the OG card and its alt text. U11 moves the two that still lead with the CLI standard, the homepage title (`HOME_HEAD_TITLE`, "anc.dev: the agent-native CLI standard") and `SITE_TAGLINE`, each within its existing limit. This is the planner's reading of R5: engines and agents read these strings as the site's identity. Governs R5.
 - KTD16. **The indexing queue and the baseline re-run are operations after the release, not PRs.** R25's Google order goes into the search-presence monitor's Request-indexing queue, and its release-time IndexNow step reaches Bing, wherever those are live; the maintainer runs either by hand where they are not. R26 runs when URL Inspection shows every guide crawled after launch, or four weeks after launch, whichever comes first; that trigger is this plan's default. Governs R25, R26.
 
 ### Guide set
@@ -346,7 +347,7 @@ flowchart TB
 - **Every MCP remediation changes text.** `get_web_remediation` and row remediation return the rewritten `goal` and `fix` for every check: a public-surface change, so PR2's title is a `feat` or `fix`. `content/web-scorecard-schema.md`'s claim that remediation is "identical for every audit of a given check id" becomes a cache rule an agent can act on: cache remediation by check id and the `contract_fingerprint` from `GET /api/web-audit/version`, and a new fingerprint invalidates it. `src/worker/audit-web/remediation.ts`'s doc comment says the same. The change is additive to the published contract.
 - **Fix pages redate together.** All 68 share one date input, so PR2 and each pass-rate refresh move every fix page's `lastmod` and its agent-skills digest.
 - **The head-date record conflicts across the stack.** Every PR rewrites `src/data/head-dates.json`; regenerate it with `bun run head-dates` after each restack rather than merging it by hand.
-- **Privacy changes.** The daily table is a new retained record; `/privacy` and `docs/runbooks/sitewide-analytics.md` change with it.
+- **Privacy holds.** PR1 (#677) stated the daily table and its retention on `/privacy` and in `docs/runbooks/sitewide-analytics.md`; U16 reads the table and changes no collection.
 - **anc.dev's own score.** anc.dev is a curated row, so the `/llms.txt` reorder is re-checked against the `llms-txt-*` checks before it merges.
 
 ### Risks
@@ -355,10 +356,10 @@ flowchart TB
 | --- | --- |
 | A rewritten `fix` pushes a prompt over 1,500 characters | the prompt-fit test fails the PR; move the excess into `what` or `why` (KTD6) |
 | The whole-file prose gate blocks a push on words that were already there | run `vale sync` and `scripts/prose-check.sh --changed-only` before each push; add terms to `styles/config/vocabularies/site/accept.txt` |
-| The vendored brand rules (`brand.HedgeWords`, `brand.MarketingRegister`) reject the second-person answer voice | the brand-pack change waits on the spec fold's U3 with `BRAND.md` (Dependencies) |
+| The brand rules (`brand.HedgeWords`, `brand.MarketingRegister`) reject the second-person answer voice | U5 runs them over the answer register and changes `styles/brand/`, site-owned since #693, where a rule rejects it |
 | The MCP guide's checks apply to few curated sites | R21's under-10 rule shows "too few sites to report" |
 | A question H1 runs over 56 characters | the build validators fail it with the length and the limit, before `headTitle` runs |
-| The traffic page opens with no complete days | PR1 ships ahead of the stack, so counting runs before the page launches; with no complete day the page says counting has recorded nothing yet |
+| The traffic page opens with no complete days | counting has run on production since PR1's release on 2026-12-14, ahead of the stack; with no complete day the page says counting has recorded nothing yet |
 
 ---
 
@@ -369,7 +370,7 @@ flowchart TB
 | U1 | Count agent-resource requests per day | `src/worker/telemetry/view-tally.ts`, `src/worker/telemetry/agent-resource.ts`, `src/worker/index.ts`, `scripts/release/mcp-smoke.sh` | none |
 | U2 | State the new counting on `/privacy` | `content/privacy.md` | U1 |
 | U3 | Freeze the URL inventory in a test | `scripts/url-inventory.ts`, `tests/fixtures/url-inventory.json`, `tests/url-inventory.test.ts` | none |
-| U4 | Rewrite `VOICE.md` and align the positioning docs | `docs/research/VOICE.md`, `AGENTS.md`, `PRODUCT.md`, `BRAND.md` | the spec fold's U3 |
+| U4 | Rewrite `VOICE.md` and align the positioning docs | `docs/research/VOICE.md`, `AGENTS.md`, `PRODUCT.md`, `BRAND.md` | none |
 | U5 | Encode the voice rules as site Vale rules | `styles/site/*.yml`, `.vale.ini`, `scripts/hooks/pre-push` | U4 |
 | U6 | Give fix pages their answer structure | `src/build/13-web-audit-registry.mjs`, `src/build/15-web-audit-skills.mjs`, `src/shared/search-head.ts` | U4, U7 |
 | U7 | Rewrite the 68 fix entries answer-first | `src/data/web-audit/remediation.yaml`, `src/data/web-audit/contract/**` | U4, U5 |
@@ -449,7 +450,7 @@ Waits on: nothing; cut from `dev` and shipped in a release of its own (#677). PR
 
 ### PR2: Voice and the 68 fix pages
 
-Waits on: PR1, merge order only; its branch is cut after the spec fold's U3 lands (Dependencies). Unit order: U3, U4, U5, U7, U6.
+Waits on: nothing; cut from `dev` as the stack's base. Unit order: U3, U4, U5, U7, U6.
 
 A separate PR because Brett's standing instruction is that multi-PR work ships as stacked PRs (Key Decisions), and he reads and approves each PR before it merges, which a whole-site rewrite in one PR would make too large for one careful reading.
 
@@ -482,7 +483,7 @@ A separate PR because Brett's standing instruction is that multi-PR work ships a
 
 **Requirements:** R1, R2.
 
-**Dependencies:** the spec fold's U3 (Dependencies).
+**Dependencies:** none.
 
 **Files:** `docs/research/VOICE.md`, `AGENTS.md` (§ Voice, and § Structure for the guides and data pages), `PRODUCT.md`, `BRAND.md`, `CONTRIBUTING.md` (its voice-gate line).
 
@@ -509,6 +510,7 @@ A separate PR because Brett's standing instruction is that multi-PR work ships a
 - `scripts/__fixtures__/prose-check/<rule>/case.md` and the `CASES` table in `scripts/test-prose-check.mjs`
 - `styles/site/README.md` (regenerated with `bun scripts/generate-pack-readme.mjs site`)
 - `.vale.ini`, `styles/config/vocabularies/site/accept.txt`
+- `styles/brand/*.yml` and `styles/brand/README.md` (regenerated), only where a brand rule rejects the answer register (Risks)
 - `scripts/hooks/pre-push` (a Vale step over `dist/fix/*.md` and `dist/guides/*.md` when `remediation.yaml`, `guides.yaml` or `content/guides/` change; pre-push builds before its prose stage)
 
 **Approach:** run each rule over today's `content/` before setting its severity, and record the expected hits in PR2's body, so the gate starts from a measured baseline; `styles/site/README.md` is generated and regenerate-only. `content/principles/` stays outside `scripts/prose-check.sh`: the requirement lines there are written by hand from the spec (R14) and are not reworded to satisfy a lint, so U13 runs Vale on those pages itself.
@@ -608,7 +610,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - `content/guides/index.md` (the index prose), and `content/guides/<slug>.md` stubs for the ten guides
 - `tests/helpers/site-facts.ts`, `tests/regression.test.ts` (sitemap input map), `tests/guides.test.ts` (new)
 
-**Approach:** mirror `emitWebAuditSkillPages`, which returns its own `pageDates` and paths. Web guides take `lane: 'web'`, the CLI guide `cli`. U8 commits each guide `.md` as a stub (no H1, the web guides' one placeholder, one answer sentence), which U9 replaces, so every commit in PR3 builds. The build writes each guide's H1 from its `guides.yaml` question (at most `QUESTION_MAX` characters), and a guide `.md` that carries its own H1 fails the build. Each web guide holds exactly one `{{GUIDE_CHECKS}}` and the CLI guide none. The first sentence stays within 160 characters, which `extractDescription` already enforces. Each error names the file, the slug or id, the rule and the edit, such as `guides.yaml: live check "dns-aid" is in no guide; add it to one guide's checks`.
+**Approach:** mirror `emitWebAuditSkillPages`, which returns its own `pageDates` and paths. Web guides take `lane: 'web'`, the CLI guide `cli`. U8 commits each guide `.md` as a stub (no H1, the web guides' one placeholder, one answer sentence), which U9 replaces, so every commit in PR3 builds. The build writes each guide's H1 from its `guides.yaml` question (at most `QUESTION_MAX` characters), and a guide `.md` that carries its own H1 fails the build. Each web guide holds exactly one `{{GUIDE_CHECKS}}` and the CLI guide none. The first sentence stays within 160 characters, which `extractDescription` already enforces. Each guide page passes its `guides.yaml` lane to the shell, so the footer's Ask an AI block asks about the website audit on the web guides and about the CLI standard on `/guides/cli`; #711's per-page prompts (`src/shared/ask-ai.ts`) cover scorecards, principles and leaderboards, and guides need none of their own. Each error names the file, the slug or id, the rule and the edit, such as `guides.yaml: live check "dns-aid" is in no guide; add it to one guide's checks`.
 
 **Patterns to follow:** `src/build/15-web-audit-skills.mjs`; `docs/solutions/conventions/new-content-page-requires-three-registrations-2026-05-21.md`.
 
@@ -620,6 +622,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - `/guides` lists every guide; `/guides/llms-txt` has the trail Guides then the guide, and one TechArticle plus a BreadcrumbList in its JSON-LD.
 - The sitemap lists every guide and `/guides` with a `lastmod`.
 - No built guide or twin contains `{{`.
+- `/guides/cli`'s Ask an AI block carries the CLI prompt, and `/guides/llms-txt`'s the website prompt.
 
 **Verification:** the guide pages render correctly in both themes (R22).
 
@@ -653,7 +656,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 
 **Files:** `src/build/llms.mjs`, `src/build/09-llms-emit.mjs`, `tests/agent-readiness-discovery.test.ts`, `tests/build-discovery-emit.test.ts`, `tests/build.test.ts`, `tests/e2e/agents.e2e.ts`, `tests/e2e/discoverability.e2e.ts`, `tests/regression.test.ts` (these slice on or pin `## Principles` with eight bullets, and the e2e files fail only in live e2e).
 
-**Approach:** sections in order: `Programmatic access`, Guides, Data, Website scorecards, CLI standard, Pages, Skill, Scorecards. The Data section reads a list U15 and U16 each add one entry to. Each guide's link text is its question. `## CLI standard` holds the CLI guide, then the P1 to P8 twins, in the place `## Principles` holds them today.
+**Approach:** sections in order: `Programmatic access`, Guides, Data, Website scorecards, CLI standard, Pages, Skill, CLI scorecards. #712 already lists `## Website scorecards` before `## CLI scorecards` and names the CLI board "CLI leaderboard" under Pages; U10 adds Guides and Data, moves Website scorecards up, and turns `## Principles` into `## CLI standard`. The Data section reads a list U15 and U16 each add one entry to. Each guide's link text is its question. `## CLI standard` holds the CLI guide, then the P1 to P8 twins, in the place `## Principles` holds them today.
 
 **Patterns to follow:** `docs/solutions/design-patterns/llms-txt-lists-a-post-only-endpoint-by-linking-its-description-doc.md`.
 
@@ -677,27 +680,24 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 **Files:**
 - `content/_intro.md`, `content/_use.md`, `content/_spec-context.md`
 - `src/build/06-homepage.mjs` (CTAs, the board heading, the "checks for a website" heading that counts categories, the `#principles` band linking `/guides/cli`, the twin body)
-- `src/build/shell.mjs` (`NAV_LINKS` with Guides and "CLI standard"; the header's primary action; `SITE_TAGLINE`; `AI_SUMMARY_PROMPTS`; JSON-LD descriptions)
-- `src/client/surface.ts` (`getSurface` falls back to `web`), `src/build/audit-form.mjs` (`s-web` checked), `src/styles/site.css` (the no-JS `[data-s]` rules show the web panes)
+- `src/build/shell.mjs` (`NAV_LINKS` with Guides and "CLI standard"; the header's primary action; `SITE_TAGLINE`)
 - `src/build/build.mjs` (each principle page's breadcrumb parent and P1's prev link)
-- `src/shared/search-head.ts` (`HOME_HEAD_TITLE`), `src/shared/og-card.ts`, `scripts/og/og.html`, `public/og-image.png`
-- `package.json` (description), `src/shared/mcp-discovery.ts`, `src/worker/mcp/instructions.ts`, `src/client/webmcp-orientation.ts`, `src/data/web-audit/seed.yaml` (anc.dev's row description)
-- `tests/search-head.test.ts`, `tests/build.test.ts`, `tests/structured-data.test.ts`, `tests/e2e/flows.e2e.ts`, `tests/helpers/ask-ai.ts`, `tests/worker-mcp.test.ts`, `tests/mcp-client-limits.test.ts`, `tests/webmcp.test.ts`, and the tests that pin the CLI default: `tests/lane-init.test.ts`, `tests/audit-form.test.ts`, `tests/e2e/homepage-score.e2e.ts`
+- `src/shared/search-head.ts` (`HOME_HEAD_TITLE`)
+- `tests/search-head.test.ts`, `tests/build.test.ts`, `tests/structured-data.test.ts`, `tests/e2e/flows.e2e.ts`
 
 **Approach:**
-1. The homepage's CLI/Website toggle defaults to Website: with nothing stored and without JavaScript, a first visit, a crawler and the header's Leaderboards and Audit links see the website board, the web checks and a web audit form. Copy alone leaves the CLI half showing, because the default lives in `getSurface`, the form's checked radio and the no-JS CSS.
+1. The website lane is the default (#714): with nothing stored and without JavaScript, the homepage, `/scorecards` and `/audit` open on the website half, so U11's copy leads in that half and the CLI half follows the toggle.
 2. The `#principles` link to `/guides/cli` renders outside the `data-s` panes, so it shows whichever half is selected.
 3. The header's primary action is "Audit your site", linking `/audit?lane=web`, on every page (Key Decisions: Brett's decision). Where the install pill sits is settled in the `/impeccable` pass; install stays reachable from the Install nav entry and the CLI guide.
 4. The Guides entry in `NAV_LINKS` matches `/guides` and `/guides/<slug>` except `/guides/cli` with a regex, because `navCurrent` treats a string as a path prefix.
-5. Structure and styling go through `/impeccable` (R22); the OG image is regenerated with `bun run og`.
+5. Structure and styling go through `/impeccable` (R22).
 
 **Test scenarios:**
 - The nav renders Guides and "CLI standard"; "CLI standard" is current on `/guides/cli` and on `/p1` through `/p8`; the e2e nav count derives from `NAV_LINKS`.
 - The homepage keeps an element with `id="principles"` that links `/guides/cli`.
-- With no stored preference and no JavaScript, the homepage shows the website board and web checks, the audit form has `s-web` checked, and the `/guides/cli` link is visible.
+- With no stored preference and no JavaScript, the homepage's `/guides/cli` link is visible.
 - On `/guides/cli` exactly one nav link, "CLI standard", carries `aria-current`; on `/guides/llms-txt` only Guides does.
 - P1's prev link and every principle page's breadcrumb parent point at `/guides/cli`.
-- The MCP card description is at most 100 characters, its representative queries number 2 to 5, and the instructions and tool descriptions fit `src/worker/mcp/client-limits.ts`.
 - The homepage title and description fit their limits, and the structured-data test's `alternateName` matches the new tagline.
 
 **Verification:** the homepage and nav are browser-checked in both themes, the header at 1025px and 1100px, and the menu panel lists every entry below 1025px; an `/impeccable` critique reads one voice.
@@ -711,11 +711,11 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 **Dependencies:** U4, U5.
 
 **Files:**
-- `content/about.md`, `content/methodology.md` (both surfaces, R6), `content/audit.md`, `content/_audit-web.md`, `content/install.md`, `content/badge.md`, `content/contribute.md`, `content/scorecard-schema.md`, `content/web-scorecard-schema.md`, `content/mcp-docs.md`, `content/mcp-skill.md`, `content/privacy.md` (voice beyond U2), `content/changelog.md` (its intro only)
+- `content/about.md`, `content/methodology.md` (both surfaces, R6), `content/audit.md`, `content/_audit-web.md`, `content/install.md`, `content/badge.md`, `content/contribute.md`, `content/scorecard-schema.md`, `content/web-scorecard-schema.md`, `content/mcp-docs.md`, `content/mcp-skill.md`, `content/privacy.md` (voice beyond U2), `content/support.md`, `content/changelog.md` (its intro only)
 - `src/build/skill-page.mjs` (the page's own prose, not the skill package), `src/build/08-scorecards-emit.mjs` (leaderboard, scorecard and coverage titles and intros), `src/worker/audit/result.ts` (the CLI result description)
 - `src/data/head-dates.json`
 
-**Approach:** the gate lints each touched file whole, so score each file before editing and clear its words that were already there.
+**Approach:** the gate lints each touched file whole, so score each file before editing and clear its words that were already there. `/contribute` keeps #698's issue routing and AI-disclosure policy, and `/scorecards` keeps #716's per-lane heading and lede; both are reworded for voice only. `content/terms.md` stays out: it is the operator's terms of use (#700, #708), not an answer page.
 
 **Test scenarios:**
 - The CLI result page's description fits 25–160 characters and ends a sentence (the Worker-rendered head has its own test).
@@ -734,7 +734,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 
 **Files:** `content/principles/p1-non-interactive-by-default.md` through `content/principles/p8-discoverable-skill-bundle.md`, `src/data/head-dates.json`.
 
-**Approach:** read each principle's file in `src/data/spec/principles/` (the spec's home after the spec fold's U3, as `AGENTS.md` then states) before editing its page. `content/principles/` sits outside the prose gate, so run `vale content/principles/p*.md` before each push.
+**Approach:** read each principle's file in `src/data/spec/principles/` (the spec's home, as `AGENTS.md` states) before editing its page. `content/principles/` sits outside the prose gate, so run `vale content/principles/p*.md` before each push.
 
 **Test expectation:** none -- framing prose; the head guard holds the heads.
 
@@ -800,9 +800,9 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 
 **Dependencies:** U1, U10.
 
-**Files:** `content/agent-traffic.md` (new), `src/build/07-subpages.mjs` (the entry, the placeholder, the `/llms-full.txt` pointer), `src/worker/index.ts` (the fill, its cache tag and failure line, the 06:00 purge in its own try block with `scheduled()`'s `ctx`), `src/worker/telemetry/view-tally.ts` (the window read), `src/build/llms.mjs` (the Data entry), `tests/worker-agent-traffic.test.ts` (new).
+**Files:** `content/agent-traffic.md` (new), `src/build/07-subpages.mjs` (the entry, the placeholder, the `/llms-full.txt` pointer), `src/worker/index.ts` (the fill, its cache tag and failure line, the 06:00 purge in its own try block with `scheduled()`'s `ctx`), `src/worker/telemetry/view-tally.ts` (a read of the first recorded day, beside #677's `readResources`, which reads the window), `src/build/llms.mjs` (the Data entry), `tests/worker-agent-traffic.test.ts` (new).
 
-**Approach:** the window is the complete UTC days from the day after the first recorded day, up to a rolling 30 (Key Decisions, KTD10). The page states that it counts requests that reached the Worker, which ones it leaves out and which of anc.dev's own it still counts (KTD9), that audits sending `curl/8.7.1` cannot be told apart, and that a request declaring a crawler's User-Agent is counted under that crawler unverified.
+**Approach:** the window is the complete UTC days from the day after the first recorded day, up to a rolling 30 (Key Decisions, KTD10). Production has counted since PR1's release on 2026-12-14, so the page launches with figures. The page states that it counts requests that reached the Worker, which ones it leaves out and which of anc.dev's own it still counts (KTD9), that audits sending `curl/8.7.1` cannot be told apart, and that a request declaring a crawler's User-Agent is counted under that crawler unverified.
 
 **Test scenarios:**
 - Covers AE4. Over 30 complete days of fixture rows the page reads "N% of `/llms.txt` requests in the 30 days to <date> came from <class>", names anc.dev, and shows no request count, in both HTML and twin.
@@ -815,7 +815,7 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - `Accept: text/markdown` and a HEAD on `/agent-traffic` each answer with the filled twin's headers.
 - The page's `dateModified` is the window's end day.
 
-**Verification:** `bun run dev` with seeded rows renders the page in both themes; after the release, production says counting has recorded nothing yet, then fills from the first full UTC day.
+**Verification:** `bun run dev` with seeded rows renders the page in both themes; after the release, production shows shares over the complete UTC days from 2026-12-15, up to the last 30.
 
 ---
 
@@ -831,7 +831,6 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 | Prose gate | `vale sync`, then `scripts/prose-check.sh --changed-only` (pre-push stage 10) | every push that touches content |
 | Prose gate, full scope | `bash scripts/prose-check.sh`, output in PR4's body; passes when the new rules report no hit outside the baseline recorded in PR2's body (U13's Vale run covers the principle pages) | the stack's top commit |
 | Vale rule fixtures | `node scripts/test-prose-check.mjs` | U5 |
-| OG image | `bun run og` | U11 |
 | Local preview | `bun run dev` on 8787; a slot that finds 8787 held by another slot runs `bun run build`, then `wrangler dev -c wrangler.jsonc -c src/og-render/wrangler.jsonc --env staging --local --port <free port>`, and never stops another slot's server | U1, U8, U11, U15, U16 |
 | Browser, both themes | the in-page theme toggle on each changed surface | any CSS, layout or markup change (R22) |
 | Design critique | `/impeccable` | the homepage, the nav, the guides, the data pages (R22) |
@@ -869,13 +868,13 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 | U13 | P1 to P8 read in the new voice with no requirement line changed |
 | U14 | the snapshot is committed with its date and its tests pass |
 | U15 | every surface shows one rate string from the snapshot |
-| U16 | the page fills over complete days, states its window and exclusions, fails closed to an uncached line, and launches saying counting has recorded nothing yet |
+| U16 | the page fills over complete days, states its window and exclusions, fails closed to an uncached line, and launches with the days counted since PR1's release |
 
 ## Documentation / Operational Notes
 
 - **Before PR2:** capture the URL inventory from production (U3).
 - **Before the release:** refresh the pass-rate snapshot with the U14 script through its feature-branch PR to `dev` (`RELEASES.md`).
-- **At the release:** production counting starts at deploy, and the traffic page shows no figures until the first complete UTC day after deploy day.
+- **At the release:** the traffic page fills from the complete UTC days counted since PR1's release on 2026-12-14.
 - **After the release:** run R25's queue (KTD16), send the `anc web` re-pin request to agentnative-cli-prime on release day with the new `FINGERPRINT` value, and run R26 on its trigger.
 
 ## Review log
@@ -892,3 +891,4 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - 2026-12-14: PR1 (#677): security audit round 1 (Opus, plain prompt) started on ed2d2d2a.
 - 2026-12-14: PR1 (#677): security audit round 1 ended on ed2d2d2a: no P0 or P1, 1 P2 (the agent-resource write shares the object that holds the audit-email cap and the digest counts), 3 P3 (90-day cut keeps one day more than stated; a requester can raise or hide its own counts; self tokens match anywhere in the string) (Opus, `claude -p` from a clone, 134 s).
 - 2026-12-14: PR1 (#677): /compound-engineering:ce-code-review round 1 ended on 2a3313e4: ready to merge, no P0 or P1, 1 P3 applied (`postflight.sh` ended a run when curl reported no version) (Opus, light single-pass, `claude -p` from a clone, 253 s). Departure from KTD8's wording, from the security audit's P2: the agent-resource counts live in a second named instance, `agent-resource`, of the `ViewTally` class rather than in the `tally` instance, with no binding or migration. The audit's 90-day P3 is applied too, and its other two P3 are accepted.
+- 2026-12-16: reconciled with what landed on `dev` since 2026-12-13, by openseo-exploration at Brett's request. The spec fold's U3 landed in #693, so its wait, stop condition and dependency lines go and U5 may change `styles/brand/`. The web-first PRs did part of U11: #714 made the website lane the default, #712 moved the identity strings and `/llms.txt`'s scorecard order, and #715 redrew the social card, so U11 keeps the homepage copy, the header's "Audit your site", the Guides and "CLI standard" nav, the `#principles` link, the principle breadcrumbs and `HOME_HEAD_TITLE` and `SITE_TAGLINE` (KTD15). U10's last section is `CLI scorecards`, after #712. U8 passes each guide's lane to #711's Ask an AI block. U12 adds `/support` and keeps `/terms` out, and keeps #698's and #716's copy. KTD8 names #677's `agent-resource` instance and `readResources`, and U16 launches with the days counted since PR1's release on 2026-12-14. No review round: the changes record merged work and narrow units; the one addition is U8's lane line, which keeps #711's block right on guide pages, as the fix pages pass `lane: 'web'` today.
