@@ -84,9 +84,10 @@ Built through the API on 2026-12-15 with no wizard and no script pause, so no un
 `anc_telemetry_production_stream`, sink `anc_telemetry_production_sink` (into `anc-telemetry-lake`, table
 `telemetry.trace_events`, Parquet, zstd, rolling every 300 s or 100 MiB), pipeline `anc_telemetry_production`, and job
 `anc_telemetry_production` with the same seven-field allowlist and `timestamp_format`, the exact-match filter on
-`agentnative-site`, and frequency `high`. The job is created `enabled: false` and stays off until the staging gates
-pass and the `/privacy` archive-tier line is live in production; its destination carries the production Pipelines Send
-token, and its full options object is in the [config export](#config-export).
+`agentnative-site`, and frequency `high`. The job was created `enabled: false` and enabled at 2026-12-17 06:13 UTC,
+once the staging gates had passed and the `/privacy` archive-tier line was live in production; a read-back before
+the change confirmed the allowlist and the filter. Its destination carries the production Pipelines Send token, and
+its full options object is in the [config export](#config-export).
 
 ### Config export
 
@@ -205,10 +206,9 @@ Every object sits under one catalog root and one table root:
 | `<table root>/metadata/snap-<id>-0-<uuid>.avro`       | one manifest list per snapshot                                 |
 | `<table root>/metadata/<uuid>-m0.avro`                | one manifest per commit                                        |
 
-Staging holds data files and all three metadata kinds under its root. Production holds the root and the first metadata
-file (`00000-<uuid>.gz.metadata.json`) only, because its job is disabled; its `data/` directory appears with the first
-roll. Both buckets hold nothing outside `__r2_data_catalog/`, and each root has the same shape under its own catalog
-identifier, so `__r2_data_catalog/` is the longest prefix they share.
+Staging and production both hold data files and all three metadata kinds under their roots; production's first sink
+roll landed on 2026-12-17 at 06:21 UTC. Both buckets hold nothing outside `__r2_data_catalog/`, and each root has the
+same shape under its own catalog identifier, so `__r2_data_catalog/` is the longest prefix they share.
 
 Basin Catalog table maintenance writes compaction output into `data/` under a `compacted-` file-name prefix. No
 `compacted-` file exists in staging yet, so that name is documented behavior, not an observed one. Metadata files change
