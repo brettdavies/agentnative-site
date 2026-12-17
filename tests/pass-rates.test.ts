@@ -305,6 +305,11 @@ describe('collecting the rates', () => {
     ],
     ['a result with no status', () => scorecard([{ id: 'lead' } as Row]), 'host-malformed'],
     ['a scorecard with no audit time', () => Response.json({ scorecard: { results: [] } }), 'host-malformed'],
+    [
+      'a scorecard with no registry_outdated flag',
+      () => Response.json({ freshness: { scored_at: '2026-12-14T00:00:00Z' }, scorecard: { results: [] } }),
+      'host-malformed',
+    ],
   ];
 
   test.each(stops)('%s stops the script, naming the host', async (_name, answer, reason) => {
@@ -314,6 +319,31 @@ describe('collecting the rates', () => {
     expect(error).toBeInstanceOf(PassRatesError);
     expect((error as PassRatesError).reason).toBe(reason);
     expect((error as PassRatesError).message).toContain('bad.example');
+  });
+
+  test('a scorecard with no registry_outdated flag names the flag, since its currency was never evaluated', async () => {
+    const answer = Response.json({ freshness: { scored_at: '2026-12-14T00:00:00Z' }, scorecard: { results: [] } });
+    const error = await collectPassRates(['bad.example'], deps(site({ 'bad.example': [answer] }).fetcher)).catch(
+      (e: unknown) => e,
+    );
+    expect((error as PassRatesError).message).toContain('registry_outdated');
+  });
+
+  test('a body that stops mid-read is host-unreachable, not a malformed scorecard', async () => {
+    const dropped = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new TypeError('connection reset'));
+          },
+        }),
+        { status: 200 },
+      );
+    const error = await collectPassRates(['bad.example'], deps(site({ 'bad.example': [dropped] }).fetcher)).catch(
+      (e: unknown) => e,
+    );
+    expect((error as PassRatesError).reason).toBe('host-unreachable');
+    expect((error as PassRatesError).message).toContain('connection reset');
   });
 
   test('no scorecard to measure stops the script', async () => {

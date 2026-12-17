@@ -79,6 +79,11 @@ type ReadCard = { host: string; scoredAt: string; rows: Row[] };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+function unreachable(host: string, error: unknown): PassRatesError {
+  const cause = error instanceof Error ? error.message : String(error);
+  return new PassRatesError('host-unreachable', `${host} could not be read from ${ORIGIN}${scoreJsonPath(host)}: ${cause}`);
+}
+
 function malformed(host: string, problem: string): PassRatesError {
   return new PassRatesError('host-malformed', `${host} answered a scorecard that ${problem}`);
 }
@@ -99,7 +104,11 @@ function readCard(host: string, body: unknown): { card: ReadCard; outdated: bool
     }
     return { id: row.id, status: row.status, unprobed: row.unprobed === true };
   });
-  return { card: { host, scoredAt, rows }, outdated: body.registry_outdated === true };
+  const outdated = body.registry_outdated;
+  if (typeof outdated !== 'boolean') {
+    throw malformed(host, 'has no registry_outdated flag, so whether it was scored under the current registry is unknown');
+  }
+  return { card: { host, scoredAt, rows }, outdated };
 }
 
 async function fetchScorecard(host: string, deps: Deps): Promise<Response> {
@@ -113,8 +122,7 @@ async function fetchScorecard(host: string, deps: Deps): Promise<Response> {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
-      const cause = error instanceof Error ? error.message : String(error);
-      throw new PassRatesError('host-unreachable', `${host} could not be read from ${url}: ${cause}`);
+      throw unreachable(host, error);
     }
     if (response.status !== 202) return response;
     if (waited >= POLL_LIMIT_MS) {
@@ -150,8 +158,9 @@ async function readHost(host: string, deps: Deps): Promise<Outcome> {
   let body: unknown;
   try {
     body = await response.json();
-  } catch {
-    throw malformed(host, 'is not JSON');
+  } catch (error) {
+    if (error instanceof SyntaxError) throw malformed(host, 'is not JSON');
+    throw unreachable(host, error);
   }
   const { card, outdated } = readCard(host, body);
   return outdated ? { skipped: { host, reason: 'registry-outdated' } } : { card };
