@@ -115,6 +115,25 @@ release's entry with the day it merged.
 
 ## Releasing dev to main
 
+**Before step 0 — refresh the pass-rate snapshot.** `/pass-rates`, the guides and the fix pages print the share of the
+curated web leaderboard that passes each check, read from `src/data/web-audit/pass-rates.json`. A release branch
+overlays `dev`'s tree, and `src/data/` is outside the [dev-direct exception](#dev-direct-exception), so the refresh
+lands on `dev` through its own PR before the cut:
+
+```bash
+git checkout dev && git pull
+git checkout -b fix/pass-rates-<date>
+bun scripts/web-audit/pass-rates.ts
+git add src/data/web-audit/pass-rates.json
+# open the PR to dev, merge it, then run the preflight checklist
+```
+
+The script reads production's public scorecard of each domain in `src/data/web-audit/seed.yaml` with GET only and
+writes the file once every host has answered. A host that redirects, answers 5xx, returns a body the script cannot read,
+or still reports a running audit after 130 seconds stops it with the host named and the committed file unchanged; run it
+again when the cause clears, since a rescore in flight is the usual one. A host with no scorecard yet, and a scorecard
+scored under an older registry, are left out and listed under `skipped`.
+
 **Step 0 — run the preflight checklist.** [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) gates the cut of every
 `release/*` branch. Every box must be checked, including the **mandatory live-scoring DO smoke** against a fresh
 non-registry binary (the surface CI cannot cover and the one that caused the 2026-06-01 rename / container coordination
