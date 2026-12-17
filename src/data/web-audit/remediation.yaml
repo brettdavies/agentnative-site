@@ -49,8 +49,8 @@ remediation:
       The result names the server and the protocol revision. The audit passes when it carries
       `serverInfo` with a `name`.
     why: |
-      A client sends it before anything else. When it fails, no tool or resource is ever listed, and
-      the checks that need a session have nothing to score.
+      A client sends it before anything else. When it fails, a client never gets as far as listing
+      your tools or resources.
     goal: Answer the JSON-RPC initialize request with server identity and protocol revision so clients can begin a session
     fix: |
       Answer the JSON-RPC `initialize` method on your MCP endpoint with a `result` that carries
@@ -180,6 +180,13 @@ remediation:
       Mcp-Method: tools/list
 
       {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"example-client","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}
+      ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+
+      {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"search_docs","inputSchema":{"type":"object"}}]}}
       ```
     resources:
       - { label: MCP lifecycle (2026-07-28), url: "https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle" }
@@ -334,7 +341,7 @@ remediation:
   mcp-modern-clientcaps:
     title: _meta missing clientCapabilities is rejected (-32602 or -32600)
     question: Must MCP requests declare client capabilities?
-    description: Yes, on revision 2026-07-28. Refuse a request that declares no client capabilities with error code -32602.
+    description: "On revision 2026-07-28, yes: refuse a request that declares no client capabilities with error code -32602."
     what: |
       Every `2026-07-28` request carries `io.modelcontextprotocol/clientCapabilities` in
       `params._meta`, an empty object when the client has nothing to declare. The audit sends a
@@ -451,6 +458,13 @@ remediation:
       curl -sS -i https://example.com/mcp -H 'Content-Type: application/json' -H 'Accept: application/json' \
         -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
       ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+
+      {"jsonrpc":"2.0","id":1,"result":{"tools":[]}}
+      ```
     resources:
       - { label: MCP transports, url: "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports" }
       - { label: "RFC 9110 section 12.5.1 (Accept)", url: "https://www.rfc-editor.org/rfc/rfc9110#name-accept" }
@@ -509,7 +523,7 @@ remediation:
   mcp-cors-preflight:
     title: CORS preflight succeeds with Access-Control-Allow-* headers
     question: How do I handle CORS preflight on an MCP server?
-    description: Either answer the preflight and the POST with CORS headers, or send none on both. A mix of the two fails.
+    description: Answer both the preflight and the POST with CORS headers, or send none on either, since a mix of the two fails.
     what: |
       Before a browser sends a cross-origin `POST`, it asks permission with an `OPTIONS` preflight.
       The audit reads the preflight and an `Origin`-bearing `POST` together and scores the posture of
@@ -898,6 +912,12 @@ remediation:
       ```sh
       curl -sS -i -H 'Accept: text/markdown' https://example.com/
       ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: text/markdown; charset=utf-8
+      Vary: Accept
+      ```
     resources:
       - { label: RFC 7763 (text/markdown), url: "https://www.rfc-editor.org/rfc/rfc7763" }
   markdown-cli-ua:
@@ -919,6 +939,12 @@ remediation:
     example: |
       ```sh
       curl -sS -i https://example.com/
+      ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: text/markdown; charset=utf-8
+      Vary: Accept, User-Agent
       ```
     resources:
       - { label: RFC 7763 (text/markdown), url: "https://www.rfc-editor.org/rfc/rfc7763" }
@@ -943,6 +969,12 @@ remediation:
       ```sh
       curl -sS -i -A 'ChatGPT-User/1.0' https://example.com/
       ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: text/markdown; charset=utf-8
+      Vary: Accept, User-Agent
+      ```
     resources:
       - { label: RFC 7763 (text/markdown), url: "https://www.rfc-editor.org/rfc/rfc7763" }
       - { label: OpenAI bots and User-Agents, url: "https://platform.openai.com/docs/bots" }
@@ -963,6 +995,12 @@ remediation:
     example: |
       ```sh
       curl -sS -i -H 'Accept: text/plain' https://example.com/
+      ```
+
+      ```http
+      HTTP/1.1 200 OK
+      Content-Type: text/markdown; charset=utf-8
+      Vary: Accept
       ```
     resources:
       - { label: RFC 7763 (text/markdown), url: "https://www.rfc-editor.org/rfc/rfc7763" }
@@ -1265,12 +1303,12 @@ remediation:
       standard trust signal.
     goal: Publish security.txt with a Contact and Expires field
     fix: |
-      Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` field and an `Expires` date in
-      the future.
+      Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` field and an `Expires` date less
+      than a year ahead.
     example: |
       ```text
       Contact: mailto:security@example.com
-      Expires: 2027-12-31T23:00:00Z
+      Expires: 2027-06-30T23:00:00Z
       ```
     resources:
       - { label: RFC 9116, url: "https://www.rfc-editor.org/rfc/rfc9116" }
@@ -1352,18 +1390,19 @@ remediation:
     question: What should an API error response look like?
     description: Answer a client error on your API with a 4xx status and a JSON body, not with an HTML error page.
     what: |
-      A client error is a `4xx` answer. The audit sends one GET, to a documented 4xx path from your
-      OpenAPI description when there is one and otherwise to `/anc-web-audit-no-such-api`, and expects
-      a `4xx` with a JSON body.
+      A client error is a `4xx` answer. The audit sends one GET to your API and expects a `4xx` with a
+      JSON body. It picks a GET your OpenAPI description documents a `4xx` for; without one, the first
+      GET or HEAD path listed, with each path parameter filled by a value that does not exist; without
+      a usable description, `/anc-web-audit-no-such-api` under the API base path.
     why: |
       An agent reads a JSON error to learn what went wrong and whether to retry. An HTML error page, or
       a `200`, leaves it nothing to act on.
     goal: Return a JSON error body on client-error API responses so agents can parse the failure
     fix: |
       On a client-error API response (4xx), return `Content-Type: application/json` and a JSON object
-      (for example `{ "error": { "code": "not_found", "message": "..." } }`), not an HTML error page.
-      The audit probes a documented OpenAPI 4xx GET when one exists, otherwise
-      `GET /anc-web-audit-no-such-api`.
+      (for example `{ "error": { "code": "not_found", "message": "..." } }`), not an HTML error page,
+      for unknown paths too. Document a `4xx` response on a GET in your OpenAPI description, so the
+      audit probes that path.
     example: |
       ```http
       HTTP/1.1 404 Not Found
@@ -1379,15 +1418,16 @@ remediation:
     description: Send rate-limit headers on API responses so an agent knows its quota and can back off before it is refused.
     what: |
       Rate-limit headers report the quota a client has, what is left, and when it resets. The audit
-      sends one GET to an API path and passes when the answer carries a `RateLimit-*` or
-      `X-RateLimit-*` header, or `Retry-After`.
+      reads them from the GET its JSON-error check sends, a request meant to draw a `4xx`, and
+      passes when that answer carries a `RateLimit-*` or `X-RateLimit-*` header, or `Retry-After`.
     why: |
       Without them an agent has no budget to plan around. It learns the limit by hitting it, and
       retries until it is locked out.
     goal: Advertise remaining quota on API responses so agents can back off instead of retrying blindly
     fix: |
       Send IETF RateLimit headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) or
-      the common `X-RateLimit-*` aliases on API responses. A 429 should also carry `Retry-After`.
+      the common `X-RateLimit-*` aliases on every API response, `4xx` answers and unknown paths
+      included. A 429 should also carry `Retry-After`.
     example: |
       ```http
       HTTP/1.1 200 OK

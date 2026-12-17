@@ -29,6 +29,7 @@ import { emitShell } from './shell.mjs';
 import { composeTwin, resolveBaseUrl } from './util.mjs';
 
 const THIS_MODULE = fileURLToPath(import.meta.url);
+const moduleSource = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 const KEYWORD_LABELS = { must: 'MUST', should: 'SHOULD', may: 'MAY' };
 
@@ -194,9 +195,9 @@ async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebRelea
 /**
  * Emit every fix-skill page (HTML + markdown twin) and return the entries
  * the agent-skills discovery index lists, plus the canonical path of every
- * page emitted, a retired check's included, and each page's content day. Every
- * page renders from the registry and the remediation catalog, so its inputs
- * are those two files and this module.
+ * page emitted, a retired check's included, and each page's content day. A
+ * page's inputs are the registry, the remediation catalog, this module, and the
+ * two modules its Verify text takes values from.
  *
  * @param {{ distDir: string, registryPath: string, remediationPath: string, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string, ancWebReleased?: boolean }} opts
  * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], pageDates: Map<string, string> }>}
@@ -220,7 +221,13 @@ export async function emitWebAuditSkillPages({
     Object.keys(retired),
   );
 
-  const inputDay = fileDate(registryPath, remediationPath, THIS_MODULE);
+  const inputDay = fileDate(
+    registryPath,
+    remediationPath,
+    THIS_MODULE,
+    moduleSource('../shared/audit-envelope.ts'),
+    moduleSource('../worker/audit-web/provenance-copy.ts'),
+  );
   const pageDates = new Map();
   const skillDir = join(distDir, 'fix');
   // dist/ survives between builds, and the Worker no longer claims the retired
