@@ -4,10 +4,10 @@ A website audit scores the checks that apply to the site and reports a relative 
 beside it. A CLI audit scores the behavioral audits that apply to the tool and reports the credit earned. This page
 states how each score is computed, how the ANC 100 leaderboard is built, and what the scores do not claim to measure.
 
-| Surface | Audit                                                        | Headline score                                                                                  | Detail                                                                      |
-| ------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Website | [Web audit](/audit?lane=web), network probes from the Worker | Points earned over the maximum for the site's applicable checks                                 | [Web audits](#web-audits-scoring-a-website-and-its-mcp-server)              |
-| CLI     | `anc audit <binary>`                                         | Credit earned over the behavioral audits that apply: pass 1.0, warn 0.5, fail and opt_out 0.0   | [How a score is computed](#how-a-score-is-computed)                         |
+| Surface | Audit                                                        | Headline score                                                                                  | Detail                                                         |
+| ------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Website | [Web audit](/audit?lane=web), network probes from the Worker | Points earned over the maximum for the site's applicable checks                                 | [Web audits](#web-audits-scoring-a-website-and-its-mcp-server) |
+| CLI     | `anc audit <binary>`                                         | Credit earned over the behavioral audits that apply: pass 1.0, warn 0.5, fail and `opt_out` 0.0 | [How a score is computed](#how-a-score-is-computed)            |
 
 For the field-by-field shape of the JSON, see the [web scorecard schema](/web-scorecard-schema) and the
 [CLI scorecard schema](/scorecard-schema).
