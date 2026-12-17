@@ -10,6 +10,12 @@
 // Names in registration order — tools/list order is the registration
 // order in src/worker/mcp/tools/index.ts.
 export const EXPECTED_TOOL_NAMES = [
+  'get_website_audit',
+  'audit_website',
+  'list_website_audits',
+  'get_web_remediation',
+  'get_scorecard',
+  'score_cli',
   'list_tools',
   'get_tool',
   'search_tools',
@@ -17,13 +23,6 @@ export const EXPECTED_TOOL_NAMES = [
   'get_principle',
   'list_spec_sections',
   'get_spec_section',
-  'get_scorecard',
-  'score_cli',
-  'get_website_audit',
-  'audit_website',
-  'list_website_audits',
-  'set_website_public_listing',
-  'get_web_remediation',
 ] as const;
 
 export const EXPECTED_TOOL_COUNT = EXPECTED_TOOL_NAMES.length;
@@ -41,7 +40,6 @@ export const EXPECTED_TOOL_TITLES: Record<string, string> = {
   get_website_audit: 'Get a cached website audit',
   audit_website: 'Run a live website audit',
   list_website_audits: 'List cached website audits',
-  set_website_public_listing: "Set a website's public listing",
   get_web_remediation: 'Get web-audit remediation guidance',
 };
 
@@ -52,18 +50,6 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 // score_cli and audit_website reach external systems and write cache /
 // leaderboard state, so readOnlyHint is false and openWorldHint true.
 const AUDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
-
-// set_website_public_listing overwrites one stored choice in place: not
-// read-only, destructive, repeatable. openWorldHint is true although it reaches
-// only anc's own bindings, because it changes the public visibility of any
-// audited website, an open-ended set of entities
-// (https://developers.openai.com/plugins/plugin-guidelines#correct-annotation).
-const LISTING_WRITE = {
-  readOnlyHint: false,
-  destructiveHint: true,
-  idempotentHint: true,
-  openWorldHint: true,
-} as const;
 
 // The exact hints each tool declares on tools/list.
 export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[number], Record<string, boolean>> = {
@@ -79,6 +65,30 @@ export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[numb
   get_website_audit: READ_ONLY,
   audit_website: AUDIT,
   list_website_audits: READ_ONLY,
-  set_website_public_listing: LISTING_WRITE,
   get_web_remediation: READ_ONLY,
+};
+
+// Tool names the server does not register. No served description, instruction,
+// or tool-result message names one, since a client acting on it would call a
+// tool `tools/list` does not offer.
+export const RETIRED_TOOL_NAMES: readonly string[] = ['set_website_public_listing'];
+
+// The tools each description names, by exact tool name. A tool an agent could
+// pick instead of this one, or the tool a result tells it to call next, is
+// named so the description routes the choice. Written out by hand, like the
+// hints, so a registration cannot change its own expectation.
+export const EXPECTED_TOOL_SIBLINGS: Record<(typeof EXPECTED_TOOL_NAMES)[number], readonly string[]> = {
+  list_tools: ['get_tool', 'search_tools'],
+  get_tool: ['list_tools', 'search_tools'],
+  search_tools: ['list_tools', 'get_tool'],
+  list_principles: ['get_principle', 'get_spec_section'],
+  get_principle: ['list_principles', 'get_spec_section'],
+  list_spec_sections: ['get_spec_section', 'get_principle'],
+  get_spec_section: ['list_spec_sections', 'get_principle'],
+  get_scorecard: ['score_cli', 'get_tool', 'get_website_audit'],
+  score_cli: ['get_scorecard'],
+  get_website_audit: ['audit_website', 'list_website_audits', 'get_scorecard'],
+  audit_website: ['get_website_audit'],
+  list_website_audits: ['get_website_audit'],
+  get_web_remediation: ['get_website_audit', 'audit_website'],
 };

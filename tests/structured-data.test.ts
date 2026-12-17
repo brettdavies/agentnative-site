@@ -13,7 +13,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
-import { ANC_VERSION, SITE_SPEC_VERSION } from '../src/build/util.mjs';
+import { ANC_VERSION } from '../src/build/util.mjs';
+import { MCP_SERVER_VERSION, mcpServerMetadata } from '../src/shared/mcp-discovery';
 import { scorecardReviewJsonLd } from '../src/shared/scorecard-review';
 import { BRAND } from '../src/shared/search-head';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
@@ -89,6 +90,11 @@ describe('JSON-LD graph', () => {
   test('the organization states a contact point', () => {
     const org = nodeOf(graphOf(shell()), 'Organization');
     expect(org?.contactPoint).toMatchObject({ '@type': 'ContactPoint', contactType: 'technical support' });
+  });
+
+  test('the contact point names the support address and the support page', () => {
+    const org = nodeOf(graphOf(shell()), 'Organization');
+    expect(org?.contactPoint).toMatchObject({ email: 'support@anc.dev', url: `${CANONICAL_SITE_URL}/support` });
   });
 
   test('a subpage carries a breadcrumb trail from the home page to itself', () => {
@@ -201,12 +207,26 @@ describe('JSON-LD graph', () => {
     expect(graphOf(shell()).filter((n) => n['@type'] === 'Review')).toEqual([]);
   });
 
+  test('the MCP server node comes before the CLI node', () => {
+    const ids = graphOf(shell()).map((n) => n['@id']);
+    expect(ids.indexOf(`${CANONICAL_SITE_URL}/#mcp-server`)).toBeGreaterThan(-1);
+    expect(ids.indexOf(`${CANONICAL_SITE_URL}/#mcp-server`)).toBeLessThan(
+      ids.indexOf(`${CANONICAL_SITE_URL}/#anc-cli`),
+    );
+  });
+
   test('both applications state the version a reader would install', () => {
     const graph = graphOf(shell());
     const cli = graph.find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#anc-cli`);
     const mcp = graph.find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#mcp-server`);
     expect(cli?.softwareVersion).toBe(ANC_VERSION);
-    expect(mcp?.softwareVersion).toBe(SITE_SPEC_VERSION);
+    expect(mcp?.softwareVersion).toBe(MCP_SERVER_VERSION);
+  });
+
+  test('the MCP server node names itself the way the handshake does', () => {
+    const mcp = graphOf(shell()).find((n) => n['@id'] === `${CANONICAL_SITE_URL}/#mcp-server`);
+    const { title, description } = mcpServerMetadata(CANONICAL_SITE_URL);
+    expect({ name: mcp?.name, description: mcp?.description }).toEqual({ name: title, description });
   });
 
   // Google wants two of offers, aggregateRating, applicationCategory and

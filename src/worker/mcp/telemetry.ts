@@ -32,6 +32,8 @@ export interface McpRequestLogInput {
   outcome: McpRequestOutcome;
   error_code: number | null;
   duration_ms: number;
+  /** Set for a request from a listed browser origin; absent otherwise. */
+  browser_origin?: true;
 }
 
 const MAX_ERROR_BODY_BYTES = 4096;
@@ -138,6 +140,7 @@ export function logMcpRequest(input: McpRequestLogInput): void {
       outcome: input.outcome,
       error_code: input.error_code,
       duration_ms: input.duration_ms,
+      browser_origin: input.browser_origin,
     },
   );
 }

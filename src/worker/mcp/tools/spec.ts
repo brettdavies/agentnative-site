@@ -32,9 +32,10 @@ export function registerSpecTools(server: McpServer, catalog: Catalog): void {
     {
       title: 'List spec sections',
       description:
-        'Return the table of contents for the vendored agentnative spec at the current spec_version. Each entry carries ' +
-        'slug, title, level (1 for top-level files, 2 for sub-folder files such as principles/p*.md), and parent_slug ' +
-        '(null for top-level sections).',
+        'List the table of contents of the agent-native spec anc.dev vendors, at the current spec_version. ' +
+        'get_spec_section returns one section by slug; get_principle returns a principle with its requirements. ' +
+        'Returns { spec_version, sections }, all sections in one response. Each entry carries slug, title, level (1 for top-level files, 2 for sub-folder files such as ' +
+        'principles/p*.md), and parent_slug (null for top-level sections).',
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -46,10 +47,15 @@ export function registerSpecTools(server: McpServer, catalog: Catalog): void {
     {
       title: 'Get a spec section',
       description:
-        'Return the full body of a single spec section by slug. Fields: slug, title, body_markdown, spec_version. ' +
-        'Look-not-found returns isError: false with a typed { found: false, message } body.',
+        'Return the full body of one section of the vendored agent-native spec, by slug. list_spec_sections lists ' +
+        'the slugs; get_principle returns a principle with its requirements. Fields: slug, title, body_markdown, ' +
+        'spec_version. An unknown slug returns isError: false with { found: false, message }.',
       inputSchema: z.strictObject({
-        slug: z.string().describe('The section slug, e.g. "p1-non-interactive-by-default" or "scoring".'),
+        slug: z
+          .string()
+          .describe(
+            'The section slug: readme, changelog, scoring, flag-names, or a principle slug such as "p1-non-interactive-by-default".',
+          ),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

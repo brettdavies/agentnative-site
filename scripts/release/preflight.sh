@@ -51,9 +51,10 @@
 #             ## Changelog section (generate-changelog.py --audit-sections). Not env-dependent.
 #   mechanics Release mechanics sanity: leak check (no guarded paths in the diff vs origin/main),
 #             unguarded docs the release adds to main, CHANGELOG.md's top section names this
-#             release's deploy stamp (site-version.sh --verify), and diff-B against the commit
-#             that stamp names (origin/dev without one), filtered by the guarded set. Not
-#             env-dependent.
+#             release's deploy stamp (site-version.sh --verify), both site Workers hold the
+#             CLIENT_IP_HMAC_SECRET secret (SKIPs when wrangler is not logged in), and diff-B
+#             against the commit that stamp names (origin/dev without one), filtered by the
+#             guarded set. Not env-dependent.
 #   all       Run every above sequentially, drift first. Sub-gates within each section continue past
 #             individual failures so the operator sees the full picture; the script exits 1 if any
 #             gate failed.
@@ -85,6 +86,7 @@
 #   - bun, bunx, git, gh, jq, jaq, curl, grep on PATH
 #   - uv (changelog-sections runs scripts/generate-changelog.py, which starts through `uv run --script`)
 #   - docker (optional; coord's pull-and-inspect gate skips if absent)
+#   - wrangler, on PATH or in node_modules (mechanics' secret check skips when not logged in)
 #   - ~/.claude/skills/1password/scripts/read_field.sh (for --env staging CF Access token)
 #
 # Companion to scripts/release/postflight.sh (runs AFTER release/* merges to main). Postflight
@@ -1026,6 +1028,31 @@ check_release_changelog() {
   fi
 }
 
+# check_client_ip_secret: both site Workers hold CLIENT_IP_HMAC_SECRET, without
+# which a deployed Worker refuses /mcp and every fresh audit.
+check_client_ip_secret() {
+  local gate="CLIENT_IP_HMAC_SECRET on both site Workers"
+  local -x PATH="$PATH:$REPO_ROOT/node_modules/.bin"
+  local whoami_out
+  if ! whoami_out=$(cd "$REPO_ROOT" && wrangler whoami 2>/dev/null) \
+    || ! grep -q 'You are logged in' <<<"$whoami_out"; then
+    gate_skip "$gate" "wrangler is not logged in; run bunx wrangler login or set CLOUDFLARE_API_TOKEN"
+    return
+  fi
+  local worker secrets
+  for worker in agentnative-site agentnative-site-staging; do
+    if ! secrets=$(cd "$REPO_ROOT" && wrangler secret list --name "$worker" --format json 2>/dev/null); then
+      gate_fail "$gate" "wrangler could not list the secrets of $worker" \
+        "bunx wrangler secret list --name $worker --env="
+    elif jq -e 'any(.[]; .name == "CLIENT_IP_HMAC_SECRET")' <<<"$secrets" >/dev/null; then
+      gate_pass "$worker holds CLIENT_IP_HMAC_SECRET"
+    else
+      gate_fail "$worker lacks CLIENT_IP_HMAC_SECRET" "it refuses /mcp and every fresh audit until the secret is set" \
+        "openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name $worker --env="
+    fi
+  done
+}
+
 # Gate: mechanics (release mechanics sanity) --------------------------------
 
 gate_mechanics() {
@@ -1073,6 +1100,7 @@ gate_mechanics() {
   fi
 
   check_release_changelog
+  check_client_ip_secret
 
   # Triple-diff sanity vs origin/main + origin/dev. diff-B reads the commit the
   # changelog's stamp names: origin/dev can move past it after the cut, and a

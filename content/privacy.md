@@ -20,10 +20,15 @@ Requests arriving close together may share a journey key so the site can see whi
 exists only within that window: it is not stored in a cookie, is derived from nothing persistent, and cannot be
 reconstructed after the window closes.
 
-## What is never stored
+## Client addresses and User-Agent strings
 
-No record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent string.
-Both are read in the moment to derive the fields above, then discarded.
+No telemetry record the site writes, and no record it exports anywhere, contains a client IP address or a raw User-Agent
+string. Both are read in the moment to derive the fields above, then discarded.
+
+No record the site writes, and no rate-limit key or hourly window, holds a client IP address. The platform's per-IP
+rate-limit bindings and the hourly windows kept in Workers KV are keyed on an HMAC-SHA-256 of the address under a secret
+only the site holds, so one caller's requests are still counted together. Each counter expires within two hours, and the
+site uses it for nothing but enforcing its limits.
 
 ## How long records are kept
 
@@ -81,6 +86,21 @@ agent-facing resources per resource and client class; and the scorecard requests
 which name themselves in their User-Agent and are counted apart from views. No email contains an IP address, a
 User-Agent string, or any identifier that links one visit to another.
 
+## What an MCP tool call stores
+
+A tool that only reads, such as `get_scorecard` or `list_tools`, stores nothing from the call beyond its place in the
+rate-limit counters, one unit in the daily count of MCP calls described under
+[How long records are kept](#how-long-records-are-kept), and the request log line below. A call that runs an audit,
+`score_cli` or `audit_website`, stores the target it names and the resulting scorecard, which is public at its URL. It is
+also counted in the view tally and sent to the operator as an audit email, as described under
+[How long records are kept](#how-long-records-are-kept) and [Email to the operator](#email-to-the-operator).
+
+Every call writes one request log line: the protocol era, the method, the name of the tool or resource the call
+addresses, the client's self-reported name and protocol version, the host, the response format, the outcome, the error
+code when there is one, whether the request came from a listed browser origin, and a coarse timing. The line carries no
+IP address and no tool result. A tool call's line names no target. A read of a templated resource names the resource,
+which can be a scorecard's binary.
+
 ## The performance beacon
 
 Pages served to browsers load the Cloudflare Web Analytics beacon, which measures page views and Core Web Vitals. The
@@ -89,12 +109,11 @@ cookies and does no cross-site tracking.
 
 ## Who is responsible
 
-The site is operated by Brett Davies, who is the data controller for the processing described on this page; the
-[site repository](https://github.com/brettdavies/agentnative-site) is the contact channel. The lawful basis is
-legitimate interest: operating the site and measuring, in aggregate, how it is used. Cloudflare processes all traffic as
-the hosting platform under its standard data processing addendum, with its EU-approved safeguards covering international
-transfers. The operator's email provider receives and stores the operator emails described under
-[Email to the operator](#email-to-the-operator).
+The site is operated by Brett Davies, who is the data controller for the processing described on this page; the address
+to write to is support@anc.dev. The lawful basis is legitimate interest: operating the site and measuring, in aggregate,
+how it is used. Cloudflare processes all traffic as the hosting platform under its standard data processing addendum,
+with its EU-approved safeguards covering international transfers. The operator's email provider receives and stores the
+operator emails described under [Email to the operator](#email-to-the-operator).
 
 Requests that require identifying you, such as access or erasure, cannot be honored: nothing the site retains identifies
 you, so there is no record to look up.

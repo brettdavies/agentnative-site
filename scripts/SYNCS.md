@@ -113,7 +113,7 @@ flowchart LR
 | --------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Footer          | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual, by the contributor who reconciles `content/principles/p*-*.md` against `src/data/spec/`.         |
 | Per-tool badges | Each scorecard's `spec_version` field              | Automatic; bumps when the scorecard is regenerated against a newer `anc` build (via `docker/score/`).    |
-| OG card         | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual: `bun run og` after the footer bump; the regenerated `public/og-image.png` is committed.          |
+| OG card         | `SITE_SPEC_VERSION` ← `content/principles/VERSION` | Manual after a footer bump: `bun run og`, `bun run build` twice, commit the PNG and `og-image.gen.ts`.   |
 | (no surface)    | `SPEC_VERSION` ← `src/data/spec/VERSION`           | Frozen at 0.8.0; the spec takes no later version. Keys scorecards and boards. No rendered surface.       |
 
 Why three sources, not one: the spec's version (frozen), scoring (anc was compiled against this spec), and site

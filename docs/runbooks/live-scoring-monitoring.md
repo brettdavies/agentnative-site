@@ -124,8 +124,8 @@ The signal-bearing codes:
   siteverify outage) or the homepage form is dispatching tokens incorrectly.
 - `rate_limited` (HTTP 429): caller burned through 10 distinct-tool requests per session per minute (`SCORE_LIMITER`) or
   30 requests per minute per IP (`SCORE_LIMITER_IP`). Spike is abuse or a hot user.
-- `service_misconfigured` (HTTP 500): a required secret (`TURNSTILE_SECRET`, `SESSION_HMAC_SECRET`) is missing. Always
-  operator-actionable; investigate immediately.
+- `service_misconfigured` (HTTP 500): a required secret (`TURNSTILE_SECRET`, `SESSION_HMAC_SECRET`,
+  `CLIENT_IP_HMAC_SECRET`) is missing. Always operator-actionable; investigate immediately.
 - `incomplete_response_contract` (HTTP 500): handler produced a payload missing the response triad. Drift-guard for a
   future regression; should be zero.
 - `scoring_disabled` (HTTP 503): kill-switch is on. Expected during incidents; unexpected otherwise.
@@ -345,12 +345,14 @@ Diagnostic + resolution:
 # List wrangler secrets to confirm what's bound.
 bun x wrangler secret list --env staging
 
-# Re-set whichever is missing. The handler fail-closes when either is absent.
+# Re-set whichever is missing. The handler fails closed without all three.
 bun x wrangler secret put TURNSTILE_SECRET --env staging
 bun x wrangler secret put SESSION_HMAC_SECRET --env staging
+openssl rand -hex 32 | bun x wrangler secret put CLIENT_IP_HMAC_SECRET --env staging
 ```
 
-Both secrets are required for `/api/score` to mint sessions and verify tokens. Treat any occurrence of this error as an
+All three secrets are required for `/api/score` to verify tokens, mint sessions, and key its limits. Rotating
+`CLIENT_IP_HMAC_SECRET` starts every rate-limit bucket and hourly window over. Treat any occurrence of this error as an
 immediate page; the route serves only `curated` + cache tiers (the unmetered ones) while it persists.
 
 ## Cost-watch checklist

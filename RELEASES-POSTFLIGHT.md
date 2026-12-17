@@ -226,8 +226,10 @@ catches and the preflight could not: deploy-side rate-limiter bindings (`MCP_LIM
 burst + 5/60min per-IP KV ceiling), binding drift between `wrangler.jsonc` and the live Worker, and either secret kill
 switch (`MCP_ENABLED`, `MCP_LIVE_SCORING_ENABLED`) left off in the target environment. Those two are
 `wrangler secret put` values that appear in no wrangler block, and an unset secret reads as off, so absence fails
-closed. The committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the deploy, so drift there is a
-`wrangler.jsonc` question, not a secret one. Shapes and flip verbs:
+closed. `score_cli` answers a stored scorecard with live scoring off, so `MCP_LIVE_SCORING_ENABLED` left off shows only
+where the smoke needs a fresh audit: a binary with no stored scorecard, or staging's `bypass_cache` sub-gate. The
+committed var `MCP_LEGACY_ENABLED` is the other shape: it rides the deploy, so drift there is a `wrangler.jsonc`
+question, not a secret one. Shapes and flip verbs:
 [`RELEASES.md` § Bindings added by the MCP endpoint](./RELEASES.md#bindings-added-by-the-mcp-endpoint).
 
 Runs against both envs:
@@ -264,13 +266,13 @@ binary without bypass (asserts `source=live-cache`). Both paths must produce the
     | jq '{server: .result.serverInfo.name, instructions: (.result.instructions | contains("2026-07-28"))}'
   # expect: server: "anc", instructions: true
 
-  # Legacy tools/list — 14 tools
+  # Legacy tools/list — 13 tools
   curl -fsSL -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
     https://anc.dev/mcp \
     | jq '.result.tools | length'
-  # expect: 14
+  # expect: 13
 
   META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"postflight","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}'
   curl -fsSL -H 'Content-Type: application/json' \
@@ -279,12 +281,12 @@ binary without bypass (asserts `source=live-cache`). Both paths must produce the
     -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{${META}}}" \
     https://anc.dev/mcp \
     | jq '{count: (.result.tools | length), ttlMs: .result.ttlMs, cacheScope: .result.cacheScope}'
-  # expect: count: 14, ttlMs: 300000, cacheScope: "public"
+  # expect: count: 13, ttlMs: 300000, cacheScope: "public"
   ```
 
   A 503 / kill-switch envelope means the production `MCP_ENABLED` secret is unset or not `"true"`. Fix it with
   `wrangler secret put MCP_ENABLED` and no `--env` flag, because production is the top-level config and there is no
-  `env.production` block; the value takes effect on the next request to a fresh isolate, with no redeploy. A non-14 tool
+  `env.production` block; the value takes effect on the next request to a fresh isolate, with no redeploy. A non-13 tool
   count is a tool-wiring regression that escaped preflight — block and roll back if it cannot be hotfixed quickly.
 
 - [ ] **Symmetry contract: registry tier returns matching envelopes from both scorecard tools.** Same shape as

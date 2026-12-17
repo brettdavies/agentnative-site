@@ -1,5 +1,5 @@
 /**
- * Shared CLI | Website segment markup for board and audit Probe A surfaces.
+ * Shared Website | CLI segment markup for board and audit Probe A surfaces.
  *
  * @param {object} opts
  * @param {string} opts.dataAttr - e.g. `data-surface-board-seg` (no leading space)
@@ -13,7 +13,7 @@ export function renderSurfaceSeg({ dataAttr, radioName, cliId, webId, checked, a
   const cliChecked = checked === 'cli' ? ' checked' : '';
   const webChecked = checked === 'web' ? ' checked' : '';
   return `<div class="seg" role="radiogroup" aria-label="${ariaLabel}" ${dataAttr}>
-    <input type="radio" name="${radioName}" id="${cliId}"${cliChecked} /><label for="${cliId}">CLI</label>
     <input type="radio" name="${radioName}" id="${webId}"${webChecked} /><label for="${webId}">Website</label>
+    <input type="radio" name="${radioName}" id="${cliId}"${cliChecked} /><label for="${cliId}">CLI</label>
   </div>`;
 }

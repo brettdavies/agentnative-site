@@ -35,6 +35,7 @@ import { scoreWebAudit } from '../src/worker/audit-web/score';
 import type { EngineResult } from '../src/worker/audit-web/scorecard';
 import worker, { type Env } from '../src/worker/index';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
+import { TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { captureLogs } from './helpers/log-capture';
 import { isModernProbe, MODERN_PROTOCOL } from './helpers/mcp-modern';
 import { resetMcpTestState } from './helpers/mcp-rpc';
@@ -2537,6 +2538,7 @@ describe('runMcp conformance dogfood against the in-process handler', () => {
       MCP_ENABLED: 'true',
       MCP_LIVE_SCORING_ENABLED: 'true',
       MCP_LEGACY_ENABLED: (opts.legacyEnabled ?? true) ? 'true' : 'false',
+      CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
       MCP_LIMITER: {
         limit: () => Promise.resolve({ success: opts.limiterSucceeds ?? true }),
       },

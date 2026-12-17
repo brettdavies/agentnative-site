@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "agentnative.dev — the agent-native CLI standard",
+  "description": "anc.dev: agent-readiness audits for websites and CLIs, and the agent-native standard",
   "scripts": {
     "build": "bun src/build/build.mjs",
     "dev": "bun run build && wrangler dev -c wrangler.jsonc -c src/og-render/wrangler.jsonc --env staging --local --port 8787",

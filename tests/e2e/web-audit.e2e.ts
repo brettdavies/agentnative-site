@@ -38,12 +38,11 @@ function isAuditPost(r: import('@playwright/test').Request): boolean {
 }
 
 /**
- * Selects the Website lane. The listing checkbox lives in the website pane
- * (`data-s="web"`) and the form opens on the CLI lane, so a test that touches
- * the box has to make the visitor's own lane gesture first: the submit-time
- * flip happens too late to expose it, and `listingChoice` deliberately reports
- * no choice when the box was never on screen. The radio is visually hidden
- * behind its label, so this clicks the label the way a visitor does.
+ * Selects the Website lane and waits for the listing checkbox, which lives in
+ * the website pane (`data-s="web"`). The form opens there unless a stored
+ * preference names the CLI lane, where the box is off screen and
+ * `listingChoice` reports no choice. The radio is visually hidden behind its
+ * label, so this clicks the label the way a visitor does.
  */
 async function selectWebsiteLane(page: import('@playwright/test').Page): Promise<void> {
   await page.click('label[for="s-web"]');
@@ -55,14 +54,8 @@ test.describe('web audit — entry form, progress page, and result', () => {
     await page.goto('/audit');
     await expect(page.locator('[data-audit-form]')).toBeVisible();
 
-    // Opt in, matching the value the round-trip test below stores. The two are
-    // the only tests here that let a flag-changing write reach the Worker, and
-    // a write that changes the stored flag spends one of the five per-hour
-    // listing flips this domain gets across every run and developer at once.
-    // Disagreeing on the value made them flip it back and forth twice a run,
-    // so a third run in the same hour was refused and this flow timed out
-    // waiting on a redirect the Worker had declined. Agreeing costs one flip
-    // the first time and nothing after.
+    // The target is on the curated seed, so it is always listed and no write
+    // here spends the domain's per-hour listing flips.
     await page.fill('[data-audit-target]', TARGET_DOMAIN);
     await selectWebsiteLane(page);
     await page.check('[data-audit-listing]');
@@ -221,26 +214,16 @@ test.describe('web audit — per-check fix skills', () => {
 });
 
 test.describe('web audit — public_listing opt-in transport', () => {
-  // Serial: these tests write and then read the one shared staging flag
-  // for TARGET_DOMAIN, so each page-driven write must settle (forward or
-  // terminal error state) before the next test touches the flag. The
-  // "form navigates" test above also patches an explicit false (its box
-  // is unchecked) and can overlap this block in wall clock; its write
-  // settles inside that test, so the overlap window is the moments
-  // between this block's two round-trip POSTs.
+  // Serial: the round-trip test writes and then reads the one shared staging
+  // record for TARGET_DOMAIN, so each page-driven test settles (forward or
+  // terminal error state) before the next one starts.
   test.describe.configure({ mode: 'serial' });
 
   /**
    * Answer the audit POST locally with a cache-hit envelope.
    *
-   * These three tests assert what the client puts on the wire, so the server
-   * round-trip is a side effect they never look at. Letting it through spends
-   * a fresh audit and, when the flag actually changes, one of the five
-   * per-hour `public_listing` flips available for this domain across every
-   * run, worker, and developer at once. Four of those five went to this file,
-   * which starved the end-to-end flow test above: its 429 renders a status
-   * message and, by design, never redirects, so it timed out waiting for a
-   * navigation the server had already refused.
+   * These tests assert what the client puts on the wire, so a server
+   * round-trip would only spend a fresh audit on an answer they never read.
    *
    * The body is the shared result envelope, which is what the client tests
    * for before it forwards: it takes the cache-hit branch only on a payload
@@ -293,12 +276,26 @@ test.describe('web audit — public_listing opt-in transport', () => {
     await settled(page);
   });
 
-  test('an unchecked box (the default) sends an explicit public_listing: false', async ({ page }) => {
+  test('an untouched box sends no public_listing', async ({ page }) => {
     await stubAuditPost(page);
     await page.goto('/audit');
     await page.fill('[data-audit-target]', TARGET_DOMAIN);
     await selectWebsiteLane(page);
     await expect(page.locator('[data-audit-listing]')).not.toBeChecked();
+    const posted = page.waitForRequest(isAuditPost, { timeout: 60_000 });
+    await page.click('[data-audit-submit]');
+    const body = (await posted).postDataJSON() as Record<string, unknown>;
+    expect('public_listing' in body).toBe(false);
+    await settled(page);
+  });
+
+  test('a box ticked and then unticked sends public_listing: false', async ({ page }) => {
+    await stubAuditPost(page);
+    await page.goto('/audit');
+    await page.fill('[data-audit-target]', TARGET_DOMAIN);
+    await selectWebsiteLane(page);
+    await page.check('[data-audit-listing]');
+    await page.uncheck('[data-audit-listing]');
     const posted = page.waitForRequest(isAuditPost, { timeout: 60_000 });
     await page.click('[data-audit-submit]');
     const body = (await posted).postDataJSON() as Record<string, unknown>;
@@ -317,7 +314,7 @@ test.describe('web audit — public_listing opt-in transport', () => {
     expect('public_listing' in body).toBe(false);
   });
 
-  test('an explicit true round-trips to the stored flag and a blank preserves it', async ({ request }) => {
+  test('the curated target answers listed to a true, a blank, and an unlist request', async ({ request }) => {
     // Serve-cached, patch, and fresh-stream responses all carry the
     // envelope this helper extracts.
     async function envelopeOf(res: import('@playwright/test').APIResponse): Promise<Record<string, unknown>> {
@@ -350,6 +347,14 @@ test.describe('web audit — public_listing opt-in transport', () => {
     });
     expect(blank.status()).toBe(200);
     expect((await envelopeOf(blank)).public_listing).toBe(true);
+
+    const unlist = await request.post('/api/score', {
+      headers: { 'content-type': 'application/json' },
+      data: { target: TARGET_DOMAIN, turnstile_token: 'x', public_listing: false },
+      timeout: 75_000,
+    });
+    expect(unlist.status()).toBe(200);
+    expect((await envelopeOf(unlist)).public_listing).toBe(true);
   });
 });
 
@@ -467,7 +472,7 @@ test.describe('@render web audit — result-page context and WebMCP tools', () =
   // Tools that fill the entry form. They belong to the two entry pages and
   // must never reach a result page: a browser-origin audit path would sit
   // outside the Turnstile gate the form submit goes through.
-  const SUBMISSION_TOOLS = ['set_surface', 'fill_target', 'open_audit', 'audit_website', 'set_website_public_listing'];
+  const SUBMISSION_TOOLS = ['set_surface', 'fill_target', 'open_audit', 'audit_website'];
   // The browser tools answer within a DOMString cap that binds WebMCP only,
   // not the regular MCP server. WEBMCP_EXECUTE_MAX in
   // src/client/webmcp-lib.ts is the source of truth.

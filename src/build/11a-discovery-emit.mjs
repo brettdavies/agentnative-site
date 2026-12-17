@@ -18,13 +18,6 @@
 // The SEP-1649 card, security.txt, and ai.txt lift from streamsgrp's
 // 07-well-known.mjs (anc and streamsgrp converged on the same wire shape
 // during the cross-repo MCP work).
-//
-// The canonical contact for anc.dev is the operator's iCloud address;
-// both security.txt and ai.txt point at the same inbox. Apex-domain
-// aliases like security@anc.dev are not provisioned, and pinning the
-// real address in the file is how the discoverability surfaces stay
-// reachable today. If a routed alias lands in the future the constant
-// flips here in one place.
 
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -48,7 +41,8 @@ import {
   SEP_1649_CARD_PATH,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
-import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import { SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
+import { MCP_BROWSER_ORIGINS } from '../worker/mcp/browser-origins';
 import { canonicalBaseUrl, escapeNonAscii, expiresInOneYearIso, resolveBaseUrl } from './util.mjs';
 
 const MCP_SPEC_VERSION = '2026-07-28';
@@ -145,7 +139,7 @@ function buildMcpDescriptor(baseUrl) {
 function buildSecurityTxt(baseUrl) {
   const expires = expiresInOneYearIso();
   return [
-    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `Contact: mailto:${SECURITY_CONTACT_EMAIL}`,
     `Expires: ${expires}`,
     'Preferred-Languages: en',
     `Canonical: ${baseUrl}/.well-known/security.txt`,
@@ -164,7 +158,7 @@ function buildAiTxt(baseUrl) {
     'Allow-AI-Training: yes',
     'Allow-Inference: yes',
     `Programmatic-API: ${baseUrl}/mcp`,
-    `Contact: mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `Contact: mailto:${SUPPORT_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }
@@ -283,8 +277,8 @@ export function buildAgentSkillsIndex(baseUrl, skillDigest, packageEntry, webAud
             name: 'anc-mcp',
             type: 'skill-md',
             description:
-              "Connect to anc.dev's Model Context Protocol server to query the agent-native CLI standard: " +
-              'scorecards, the eight principles, and the vendored spec.',
+              "Connect to anc.dev's Model Context Protocol server to read and run website audits and CLI scorecards, " +
+              'and to query the agent-native standard: the eight principles and the vendored spec.',
             url: `${baseUrl}/mcp-skill.md`,
             digest: `sha256:${skillDigest}`,
           },
@@ -335,16 +329,18 @@ function buildAuthMd(baseUrl) {
   // absence of any credential flow. Kept pure ASCII so clients that decode
   // markdown as Latin-1 do not mangle it. The H1 MUST contain "auth.md" for
   // the convention's detector.
+  const listedOrigins = MCP_BROWSER_ORIGINS.map(({ origin }) => `\`${origin}\``).join(', ');
   return [
     '# auth.md - anc.dev agent authentication',
     '',
-    'anc.dev publishes a public catalog of the agent-native CLI standard. The programmatic surfaces',
-    'below require **no authentication, no API key, and no agent registration**.',
+    'anc.dev publishes a public catalog of website and CLI agent-readiness scorecards and the agent-native',
+    'standard they are scored against. The programmatic surfaces below require **no authentication, no API',
+    'key, and no agent registration**.',
     '',
     '## Audience',
     '',
-    'AI agents and MCP clients (Claude Code, Codex, Cursor, custom runtimes) that query the',
-    'agent-native CLI standard: scorecards, the eight principles, and the vendored spec.',
+    'AI agents and MCP clients (Claude Code, Codex, Cursor, custom runtimes) that read and run website',
+    'audits and CLI scorecards, and query the eight principles and the vendored spec.',
     '',
     '## Endpoints',
     '',
@@ -370,8 +366,10 @@ function buildAuthMd(baseUrl) {
     '`Access-Control-Allow-Origin: *` because these are read-only catalogs meant for cross-origin',
     'agent tools and automated scanners. No secrets are exposed.',
     '',
-    '`POST /mcp` deliberately omits CORS so a malicious web page cannot drive JSON-RPC calls',
-    '(including metered `score_cli` audits) against the visitor IP. MCP clients are server-side',
+    '`POST /mcp` rejects a non-localhost browser `Origin` with HTTP 403, so a web page cannot drive JSON-RPC',
+    'calls against the visitor IP. The exceptions are the listed directory origins',
+    `(${listedOrigins}), whose in-browser clients get CORS headers and reach the read tools; the`,
+    'metered `audit_website` and `score_cli` tools start no audit for them. Other MCP clients are server-side',
     'agent runtimes, not browser tabs.',
     '',
     '## Credential use',
@@ -380,13 +378,16 @@ function buildAuthMd(baseUrl) {
     '',
     '## Rate limits',
     '',
-    'Reads are gated at 60 requests per 60 seconds per IP. The cost-bearing live-scoring tool',
-    '(`score_cli`) is metered separately at 5 fresh audits per 60 minutes per IP. Both are keyed on',
-    'the client IP; there is no per-agent identity.',
+    'Every `POST /mcp` request shares 60 requests per 60 seconds per IP (per tool and IP on the modern',
+    'lane). The cost-bearing tools are metered separately: `audit_website` at 30 fresh audits per 60 minutes',
+    'per IP behind a burst of 30 per 60 seconds, and `score_cli` at 5 fresh audits per 60 minutes per IP.',
+    'Following the hosts a site declares is also capped at about 30 audits per hour per declared',
+    'registrable domain across all callers. The counters other than the per-domain one are keyed on the',
+    'client IP; there is no per-agent identity.',
     '',
     '## Contact',
     '',
-    `mailto:${OPERATOR_CONTACT_EMAIL}`,
+    `mailto:${SUPPORT_CONTACT_EMAIL}`,
     '',
   ].join('\n');
 }

@@ -30,9 +30,11 @@ import { resetCatalogCacheForTests } from '../src/worker/mcp/catalog';
 import { runWithMcpCaller } from '../src/worker/mcp/request-context';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { resetWebRemediationCacheForTests } from '../src/worker/mcp/tools/web-remediation';
+import { CTA } from '../src/worker/score/response-shape';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { webRegistryJson } from './helpers/audit-api-env';
 import { countClaims, fakeJobNamespace } from './helpers/audit-job-state';
+import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import {
   at,
   REGISTRY,
@@ -55,6 +57,7 @@ import {
   mcpRpc,
   resetMcpTestState,
 } from './helpers/mcp-rpc';
+import { RETIRED_TOOL_NAMES } from './helpers/mcp-tools';
 import type { SentMessage } from './helpers/notify-fakes';
 import { fakeRender } from './helpers/og-site-fakes';
 import { stubFetch } from './helpers/stub-fetch';
@@ -213,6 +216,7 @@ async function makeEnv(opts: WebEnvOpts = {}): Promise<McpEnv> {
     WEB_AUDIT_ENABLED: (opts.webEnabled ?? true) ? 'true' : undefined,
     WEB_AUDIT_FOLLOW_ENABLED: opts.followSwitch,
     MCP_ENABLED: (opts.mcpEnabled ?? true) ? 'true' : undefined,
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     WEB_AUDIT_LIMITER_IP: {
       async limit() {
         return { success: opts.limiterOk ?? true };
@@ -610,6 +614,10 @@ describe('audit_website gates', () => {
     const body = jsonContent(await callTool(env, 'audit_website', { url: 'example.com' }, '203.0.113.4'));
     expect(body.audited).toBe(false);
     expect(String(body.message).toLowerCase()).toContain('disabled');
+    // A true miss: get_website_audit would miss too and point back here.
+    expect(String(body.message)).not.toContain('get_website_audit');
+    expect(String(body.message)).toContain('no stored scorecard exists');
+    expect(body.next_tool).toBeUndefined();
   });
 
   test('cache hit short-circuits without running a fresh audit', async () => {
@@ -707,6 +715,48 @@ describe('audit_website gates', () => {
     expect(res.result?.isError).toBe(true);
     const body = jsonContent(res) as { error?: { code: number } };
     expect(body.error?.code).toBe(-32099);
+  });
+
+  test('the burst limiter and the hourly window count the HMAC of the address, not the address', async () => {
+    const hashed = clientIpHmac('203.0.113.4');
+    const bucket = Math.floor(Date.now() / 3_600_000);
+    const env = await makeEnv({ kvSeed: { [`audit:web:${hashed}:${bucket}`]: '30' } });
+    const keys: string[] = [];
+    const keyed = {
+      async limit({ key }: { key: string }) {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const res = await callTool(
+      { ...env, WEB_AUDIT_LIMITER_IP: keyed },
+      'audit_website',
+      { url: 'never-seen.dev' },
+      '203.0.113.4',
+    );
+    expect(keys).toEqual([hashed]);
+    expect(res.result?.content?.[0]?.text ?? '').toContain('per hour');
+  });
+
+  test('with CLIENT_IP_HMAC_SECRET unset a fresh audit answers service_misconfigured and draws no unit', async () => {
+    const kvPuts: string[] = [];
+    const env = await makeEnv({ kvPuts });
+    let burst = 0;
+    const counting = {
+      async limit() {
+        burst += 1;
+        return { success: true };
+      },
+    };
+    const res = await callTool(
+      { ...env, CLIENT_IP_HMAC_SECRET: undefined, WEB_AUDIT_LIMITER_IP: counting },
+      'audit_website',
+      { url: 'never-seen.dev' },
+      '203.0.113.4',
+    );
+    expect(res.result?.isError).toBe(true);
+    expect(jsonContent(res)).toMatchObject({ error: { code: 'service_misconfigured', cta: CTA.installAnc } });
+    expect({ burst, kvPuts }).toEqual({ burst: 0, kvPuts: [] });
   });
 
   test('SSRF-blocked url returns isError before any probe', async () => {
@@ -937,8 +987,10 @@ describe('list_website_audits', () => {
   });
 });
 
+const LISTING_BOX_LABEL = 'List this site on the public web leaderboard';
+
 describe('tool registration', () => {
-  test('all five web tools appear in tools/list after the existing tools', async () => {
+  test('all four web tools appear in tools/list after the existing tools', async () => {
     const env = await makeEnv();
     const { body } = await mcpRpc(env, {
       jsonrpc: '2.0',
@@ -947,13 +999,7 @@ describe('tool registration', () => {
       params: {},
     });
     const names = (body.result?.tools as Array<{ name: string }> | undefined)?.map((t) => t.name) ?? [];
-    for (const name of [
-      'audit_website',
-      'get_website_audit',
-      'list_website_audits',
-      'set_website_public_listing',
-      'get_web_remediation',
-    ]) {
+    for (const name of ['audit_website', 'get_website_audit', 'list_website_audits', 'get_web_remediation']) {
       expect(names).toContain(name);
     }
   });
@@ -1239,7 +1285,9 @@ describe('audit_website never changes the listing', () => {
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
     expect(text).toContain('public_listing is not an audit_website argument');
-    expect(text).toContain('set_website_public_listing');
+    expect(text).toContain(`${CANONICAL_TEST_ORIGIN}/audit?lane=web&target=example.com`);
+    expect(text).toContain(LISTING_BOX_LABEL);
+    for (const retired of RETIRED_TOOL_NAMES) expect(text).not.toContain(retired);
     expect(bucket.objects.get(await keyFor(TARGET, SPEC_VERSION))).toEqual(before);
     expect(bucket.puts).toEqual([]);
     expect(kvPuts).toEqual([]);
@@ -1252,11 +1300,16 @@ describe('audit_website never changes the listing', () => {
       callTool(env, 'audit_website', { url: 'example.com', public_listing: false }, IP),
     );
     expect(result.result?.isError).toBe(true);
-    expect(result.result?.content?.[0]?.text ?? '').toContain('set_website_public_listing');
+    expect(result.result?.content?.[0]?.text ?? '').toContain('/audit?lane=web&target=example.com');
     expect(requests).toBe(0);
     expect(bucket.puts).toEqual([]);
     expect(kvPuts).toEqual([]);
     expect(burstTakes()).toBe(0);
+  });
+
+  test('the box label the refusal names is the label the audit form renders', async () => {
+    const form = await readFile(join(import.meta.dir, '..', 'src/build/audit-form.mjs'), 'utf8');
+    expect(form).toContain(LISTING_BOX_LABEL);
   });
 
   test('every value of public_listing is refused, a non-boolean one included', async () => {
@@ -1264,7 +1317,7 @@ describe('audit_website never changes the listing', () => {
     for (const value of [true, false, 'false', 1, null]) {
       const res = await callTool(env, 'audit_website', { url: 'example.com', public_listing: value }, IP);
       expect(res.result?.isError).toBe(true);
-      expect(res.result?.content?.[0]?.text ?? '').toContain('set_website_public_listing');
+      expect(res.result?.content?.[0]?.text ?? '').toContain('/audit?lane=web&target=example.com');
     }
     expect(bucket.puts).toEqual([]);
   });
@@ -1274,7 +1327,7 @@ describe('audit_website never changes the listing', () => {
     const res = await callTool(env, 'audit_website', { url: 'example.com', public_listing: true, siteType: 'x' }, IP);
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
-    expect(text).toContain('set_website_public_listing');
+    expect(text).toContain('/audit?lane=web&target=example.com');
     expect(text).not.toContain('siteType');
   });
 
@@ -1284,7 +1337,7 @@ describe('audit_website never changes the listing', () => {
     expect(res.result?.isError).toBe(true);
     const text = res.result?.content?.[0]?.text ?? '';
     expect(text).toContain('siteType');
-    expect(text).not.toContain('set_website_public_listing');
+    expect(text).not.toContain('/audit?lane=web');
     expect(kvPuts).toEqual([]);
     expect(burstTakes()).toBe(0);
   });
@@ -1349,7 +1402,7 @@ describe('audit_website never changes the listing', () => {
     expect(tool?.inputSchema.properties).not.toHaveProperty('public_listing');
     expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['url', 'site_type', 'follow_declarations']);
     expect(tool?.description).toContain(
-      `${FOLLOW_DISCLOSURE_SHORT} An audit never changes the site's leaderboard listing: a first audit saves the site unlisted, and later audits keep the stored choice; set_website_public_listing changes it.`,
+      `${FOLLOW_DISCLOSURE_SHORT} An audit never changes the site's leaderboard listing: a first audit saves the site unlisted, and later audits keep the stored choice; the audit page at /audit?lane=web sets it.`,
     );
   });
 });
@@ -1911,6 +1964,9 @@ describe('audit_website with follow_declarations false', () => {
       );
       expect(disabled.body).toMatchObject({ audited: false });
       expect(String(disabled.body?.message)).toContain('disabled');
+      // A stored scorecard exists, so the message points at it rather than denying it.
+      expect(String(disabled.body?.message)).toContain('get_website_audit');
+      expect(String(disabled.body?.message)).not.toContain('no stored scorecard exists');
       expect(disabled.body).not.toHaveProperty('scorecard');
     }
   });
@@ -1930,7 +1986,10 @@ describe('audit_website with follow_declarations false', () => {
 
   test('with the hourly window exhausted it is refused and runs no audit', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const out = await run({ follow_declarations: false }, { kvSeed: { [`audit:web:${IP}:${bucket}`]: '30' } });
+    const out = await run(
+      { follow_declarations: false },
+      { kvSeed: { [`audit:web:${clientIpHmac(IP)}:${bucket}`]: '30' } },
+    );
     expect(out.result.result?.isError).toBe(true);
     expect(out.result.result?.content?.[0]?.text).toContain('30 fresh audits per hour');
     expect(out.runRecord).toBeUndefined();
@@ -2112,7 +2171,7 @@ describe('audit_website discloses third-party probing', () => {
     const description = (await auditWebsite())?.description ?? '';
     expect(description).toContain(FOLLOW_DISCLOSURE_SHORT);
     expect(description).not.toContain(FOLLOW_DISCLOSURE);
-    expect(description).toContain('MCP_ENABLED');
+    expect(description).not.toContain('MCP_ENABLED');
     expect(description).not.toContain('\u2014');
   });
 

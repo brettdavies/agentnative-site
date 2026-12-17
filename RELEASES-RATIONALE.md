@@ -388,8 +388,8 @@ significantly.
 `MCP_AUDIT_LIMITER` (5 req / 60s binding burst floor + KV-backed hourly window) gates only `score_cli` cache-miss
 audits. The two layers exist because Cloudflare Rate Limiting only accepts `period: 10 | 60` seconds. The plan's "5 per
 60 minutes" ceiling cannot be expressed in the binding alone; the binding holds the burst floor and an application-side
-KV window in `SCORE_KV` (`mcp_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the hourly ceiling. **No anon fallback at
-this tier** (KTD-4 of the MCP plan): a request with no `cf-connecting-ip` returns `-32099` immediately rather than
+KV window in `SCORE_KV` (`mcp_audit:<hmac>:<hour_bucket>`, 2-hour TTL) enforces the hourly ceiling. **No anon fallback
+at this tier** (KTD-4 of the MCP plan): a request with no `cf-connecting-ip` returns `-32099` immediately rather than
 consuming a shared bucket, because container-run cost is non-trivial and a shared anon audit budget is a DoS vector.
 
 The two-layer enforcement has a small TOCTOU race between the binding read and the KV write inside `score_cli`. The race
@@ -412,9 +412,10 @@ JSON-RPC envelope, because the surface is off, not in-error; an agent that gets 
 a JSON-RPC handler.
 
 A cost-level emergency (audit budget overrun, container instability surfacing only on `score_cli` runs) needs the
-expensive tool off but the read tier alive. `MCP_LIVE_SCORING_ENABLED=false` returns `isError: false` with
-`audited: false` and `next_tool: get_scorecard` — the agent learns the score is unavailable and that the cached path is
-still there. Read tools (`list_tools`, `get_principle`, etc.) keep serving.
+expensive tool off but the read tier alive. `MCP_LIVE_SCORING_ENABLED=false` starts no audit. A stored scorecard is
+still answered, and an input with none returns `isError: false` with `audited: false` and a message that names no next
+tool, because a `get_scorecard` miss names `score_cli` and naming either one would loop. Read tools (`list_tools`,
+`get_principle`, etc.) keep serving.
 
 Collapsing the two into a single switch would force the operator to choose between losing the catalog and losing the
 audits. The split lets the cost emergency cost the operator nothing visible on the read surface.

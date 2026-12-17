@@ -49,7 +49,7 @@ Sub-commands let you re-run one section in isolation:
 | `mcp`       | Delegates to `scripts/release/mcp-smoke.sh` against the `--env` target                                                                        | `scripts/release/mcp-smoke.sh` + `~/.claude/skills/1password` (staging mode) |
 | `dist`      | Served `skill.json` version and archive SHA-256 vs source against the `--env` target; `X-Robots-Tag: noindex` only in staging mode            | `curl`                                                                       |
 | `e2e`       | The four live Playwright projects against the `--env` target: `staging-mcp`, `edge-hit`, `web-audit`, `web-audit-webkit`. SKIPs in local mode | `bun x playwright test` + `~/.claude/skills/1password` (staging mode)        |
-| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set                               | `git`, `scripts/release/guarded-paths.sh`                                    |
+| `mechanics` | Leak check vs `origin/main`, unguarded docs added to `main`, diff-B vs `origin/dev` filtered by the guarded set, both Workers' HMAC secret    | `git`, `scripts/release/guarded-paths.sh`, `wrangler` (skips logged out)     |
 | `all`       | every above sequentially, drift first                                                                                                         |                                                                              |
 
 Flags:
@@ -369,7 +369,7 @@ Driven by `scripts/release/preflight.sh do-smoke`. The fresh-binary picker is th
 
 The MCP transport surface composes the same orchestrator core (`lookupOnly` for the read tier, `runFreshOnly` for the
 run-fresh tier) as the HTTP `/api/score` handler. What this section covers and the HTTP smoke above does not: transport
-wiring, the 14-tool dual-stack surface (legacy + modern SEP-2243), MCP kill switches (`MCP_ENABLED`,
+wiring, the 13-tool dual-stack surface (legacy + modern SEP-2243), MCP kill switches (`MCP_ENABLED`,
 `MCP_LIVE_SCORING_ENABLED`, `MCP_LEGACY_ENABLED`), and the orchestrator's MCP-side result envelope (`next_tool`
 bouncing, `source: "registry" | "live-cache" | "live"`).
 
@@ -418,7 +418,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
     | jq '{server: .result.serverInfo.name, instructions: (.result.instructions | contains("2026-07-28"))}'
   # expect: server: "anc", instructions: true
 
-  # Legacy tools/list — 14 tools
+  # Legacy tools/list — 13 tools
   curl -fsS -H 'Content-Type: application/json' \
     -H 'Accept: application/json, text/event-stream' \
     -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
@@ -426,7 +426,7 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
     -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}" \
     https://agentnative-site-staging.brettdavies.workers.dev/mcp \
     | jq '.result.tools | length'
-  # expect: 14
+  # expect: 13
 
   META='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"preflight","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}'
   # Modern tools/list — no initialize; cache hints on result
@@ -438,12 +438,12 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
     -d "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\",\"params\":{${META}}}" \
     https://agentnative-site-staging.brettdavies.workers.dev/mcp \
     | jq '{count: (.result.tools | length), ttlMs: .result.ttlMs, cacheScope: .result.cacheScope}'
-  # expect: count: 14, ttlMs: 300000, cacheScope: "public"
+  # expect: count: 13, ttlMs: 300000, cacheScope: "public"
   ```
 
   A 503 or `MCP_ENABLED` kill-switch envelope means the switch is unset or not `"true"` on the staging Worker. It is a
   secret and appears in no wrangler env block: read it with `wrangler secret list --env staging` and set it with
-  `wrangler secret put MCP_ENABLED --env staging`. A non-14 tool count is a tool-wiring regression: block.
+  `wrangler secret put MCP_ENABLED --env staging`. A non-13 tool count is a tool-wiring regression: block.
 
 - [ ] **Symmetry contract: registry tier returns matching envelopes from both scorecard tools.** Exercises the
   curated-registry branch shared by `lookupOnly` and `runFreshOnly`. No cache write, no container invocation, no audit
@@ -665,6 +665,16 @@ guarded planning paths as leaked.
   release was cut from, and the file has no `[Unreleased]` placeholder. The gate runs
   `scripts/release/site-version.sh --verify v<version>`, and fails a section that is already tagged or whose stamp does
   not match its commit on `origin/dev`.
+
+- [ ] **Both site Workers hold `CLIENT_IP_HMAC_SECRET`.** A deploy onto a Worker without it fails closed: `POST /mcp`
+  answers 500 and every fresh audit is refused. The gate lists each Worker's secret names, fails a Worker that lacks it,
+  and skips when wrangler is not logged in. Set a missing one with a generated value, a different one on each Worker.
+  `--env=` selects the top-level config, so `--name` is taken as written:
+
+  ```bash
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site --env=
+  openssl rand -hex 32 | bunx wrangler secret put CLIENT_IP_HMAC_SECRET --name agentnative-site-staging --env=
+  ```
 
 - [ ] **og:video production setup is in place.** Run `scripts/og/setup.sh production --check`; it reads `ok` once
   og:video is live in production. Before the release that first ships og:video, run `scripts/og/setup.sh production`

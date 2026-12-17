@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797485488-g37bd4ae] - 2026-12-17
+
+### Breaking changes
+
+- Remove the `set_website_public_listing` MCP tool. A site's leaderboard listing is set on the audit page, `/audit?lane=web&target=<domain>`, and `audit_website` returns that URL when a call passes `public_listing`. by @brettdavies in [#699](https://github.com/brettdavies/agentnative-site/pull/699)
+
+### Added
+
+- feat(ops): export the anc.dev zone and Turnstile configuration by @brettdavies in [#694](https://github.com/brettdavies/agentnative-site/pull/694)
+- Add square logo marks at `/logo-512.png`, `/logo-400.png` and `/logo.svg`. by @brettdavies in [#700](https://github.com/brettdavies/agentnative-site/pull/700)
+- Add `/terms` and `/support`, each with a markdown twin, and link both from the footer.
+- Add a section to `/privacy` on what an MCP tool call stores.
+- Add browser access to `/mcp` for `https://glama.ai`, whose Inspector tests a server from the visitor's browser: a CORS preflight answer, and `Access-Control-Allow-Origin` and `Vary: Origin` on every response to that origin. The browser origin reads stored scorecards and starts no audit. by @brettdavies in [#702](https://github.com/brettdavies/agentnative-site/pull/702)
+- Add the `CLIENT_IP_HMAC_SECRET` Worker secret, required on both Workers. Without it `POST /mcp` answers 500 and fresh audits answer `service_misconfigured`. by @brettdavies in [#707](https://github.com/brettdavies/agentnative-site/pull/707)
+- Name the operator of anc.dev on the support and terms pages. by @brettdavies in [#708](https://github.com/brettdavies/agentnative-site/pull/708)
+
+### Changed
+
+- [/contribute](/contribute) routes questions about the spec, skill package issues, and tool proposals for the leaderboard to this site's repository. Only `anc` CLI bugs, grading findings and CLI feature requests go to the CLI repository. by @brettdavies in [#698](https://github.com/brettdavies/agentnative-site/pull/698)
+- Rewrite the descriptions and parameter text of all 13 MCP tools so each opens with what it does and names the tool to use instead. The `tools` array shrinks from 20,775 to 19,385 bytes. by @brettdavies in [#699](https://github.com/brettdavies/agentnative-site/pull/699)
+- Rewrite the MCP rate-limit section of `/mcp-skill` and `/auth.md` around the four counters, with a table of calls that spend no metered unit.
+- Change the MCP server's title to "Agent Native (anc.dev)" and its version to 0.2.0, and list `/logo-512.png` first among its icons, in the handshake and both server cards. by @brettdavies in [#700](https://github.com/brettdavies/agentnative-site/pull/700)
+- Change the contact on `/privacy` and in the site's structured data from the repository and the operator address to `support@anc.dev`.
+- Change `/mcp` to record `browser_origin: true` on the `mcp.request` log line for a request from a listed browser origin, and say so on `/privacy`. by @brettdavies in [#702](https://github.com/brettdavies/agentnative-site/pull/702)
+- Change the contact in `/.well-known/security.txt` to `security@anc.dev`, and the contact in `/.well-known/ai.txt` and `/auth.md` to `support@anc.dev`. Both forward to the operator. by @brettdavies in [#703](https://github.com/brettdavies/agentnative-site/pull/703)
+- Change the per-client rate limits to key on an HMAC-SHA-256 of the client address, so no rate-limit key or hourly window holds an IP address. Per-client counters restart when this deploys. by @brettdavies in [#707](https://github.com/brettdavies/agentnative-site/pull/707)
+- Change the footer's "Ask an AI" links on scorecards, principle pages and the leaderboard to ask about that page, naming its markdown version on anc.dev. by @brettdavies in [#711](https://github.com/brettdavies/agentnative-site/pull/711)
+- Change the footer question on other pages (terms, privacy, about, install, not-found and the rest) from the CLI standard to the website audit.
+- Change the MCP server description, representative queries and instructions to name websites first, and change `tools/list` to return the four website tools ahead of the CLI, principle and spec tools. by @brettdavies in [#712](https://github.com/brettdavies/agentnative-site/pull/712)
+- Change `auth.md`, the agent-skills index, the JSON-LD graph, `llms.txt` (website scorecards now precede the CLI scorecards, under a renamed `## CLI scorecards` heading), and the WebMCP tool descriptions to name websites before CLIs.
+- Change the `error.message` and `error.cta` text of the `invalid_body`, `target_empty` and `invalid_target` responses on `/api/score`, and the matching form messages, to name a website first. Codes and field names are unchanged.
+- Change the default lane on the homepage, `/scorecards` and `/audit` from CLI to Website. A stored CLI preference and an explicit `?lane=` still win. by @brettdavies in [#714](https://github.com/brettdavies/agentnative-site/pull/714)
+- List Website before CLI in the lane toggle on the homepage, `/scorecards` and `/audit`.
+- Change the site-wide social card to three website-first lines, with its meter captioned as anc.dev's website audit score on the checks that apply. by @brettdavies in [#715](https://github.com/brettdavies/agentnative-site/pull/715)
+- Change the site-wide card's URL in `og:image`, `twitter:image`, and the JSON-LD `image` to `/og-image-<hash>.png`, cached for a year, so a redrawn card gets a new URL.
+- Change `/og-image.png` from a year-long immutable cache to the short cache. It serves the current card.
+- Change the `/scorecards` heading and lede to follow the selected tab, showing the website leaderboard's copy by default. by @brettdavies in [#716](https://github.com/brettdavies/agentnative-site/pull/716)
+- Change the `/scorecards` page title and meta description to name both leaderboards, websites first.
+
+### Fixed
+
+- Fix `/privacy`, which said no record the site writes contains a client IP address. It now says the rate-limit counters, the platform's bindings and the hourly windows in Workers KV, are keyed on the client's IP address, expire within two hours, and serve nothing but the limits. by @brettdavies in [#700](https://github.com/brettdavies/agentnative-site/pull/700)
+- Fix the `/privacy` section on what an MCP tool call stores. A read-only call also adds one unit to the daily count of MCP calls, an audit call is also counted in the view tally and sent to the operator as an audit email, and the request log line carries more fields than the page listed. A read of a templated resource names the resource.
+- Fix the client guide's server-cards section, which said the card carries two icons. It carries three.
+- Fix `score_cli` sending a caller to `get_scorecard` and back when live scoring is off: an input with no stored scorecard now gets a message saying none exists and no audit can run, with no next tool. by @brettdavies in [#709](https://github.com/brettdavies/agentnative-site/pull/709)
+- Fix `score_cli` answering "disabled" for a tool that already has a stored scorecard while live scoring is off: it returns the scorecard as usual.
+- Fix `audit_website` pointing at `get_website_audit` when the website audit is switched off and the site has no stored scorecard, which sent agents in a loop between the two tools. by @brettdavies in [#710](https://github.com/brettdavies/agentnative-site/pull/710)
+- Fix the CORS section of `auth.md` to name the listed browser origin that can reach the read tools. by @brettdavies in [#712](https://github.com/brettdavies/agentnative-site/pull/712)
+- Fix the website audit form asking to unlist a site when nobody touched the listing box. by @brettdavies in [#713](https://github.com/brettdavies/agentnative-site/pull/713)
+- Fix curated websites being stored or reported as unlisted: they are always listed.
+- Show one footer ask-an-AI block, not both, in a browser without `:has()`. by @brettdavies in [#714](https://github.com/brettdavies/agentnative-site/pull/714)
+
+### Documentation
+
+- Add a "Connect a client" section to `/mcp-skill` with the Claude Code, Codex, Cursor and VS Code connection steps. by @brettdavies in [#699](https://github.com/brettdavies/agentnative-site/pull/699)
+- Change the privacy page to say that rate-limit counters are keyed on an HMAC of the address. by @brettdavies in [#707](https://github.com/brettdavies/agentnative-site/pull/707)
+
 ## [0.0.1797347131-g20e121e] - 2026-12-15
 
 ### Changed

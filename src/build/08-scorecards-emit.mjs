@@ -19,6 +19,7 @@
 import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leaderboardAskAi, scorecardAskAi } from '../shared/ask-ai';
 import { buildRegistryEnvelope, scorePctOf } from '../shared/audit-envelope';
 import { SCORECARDS_PATH, scoreMarkdownPath, scorePath } from '../shared/audit-routes';
 import { resultAlternateLinks } from '../shared/result-head';
@@ -222,9 +223,9 @@ export async function emitScorecardSurface({
   const leaderboardBody = buildLeaderboardBody(leaderboard, methodologyHtml);
   const leaderboardMeta = dated(
     {
-      title: 'ANC 100 — Agent-Native CLI Leaderboard',
+      title: 'Agent-Readiness Leaderboards: Websites and CLI Tools',
       description:
-        'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
+        'Automated agent-readiness scores for public websites and real CLI tools, scored against the agent-native standard.',
       canonicalPath: SCORECARDS_PATH,
     },
     newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
@@ -237,6 +238,7 @@ export async function emitScorecardSurface({
       bodyHtml: leaderboardBody,
       themeInitJs: themeInit,
       lane: 'both',
+      askAi: leaderboardAskAi(),
       // This page alone: the panes must settle on the stored surface before
       // they paint, and no other page carries both boards.
       extraHeadJs: laneInit,
@@ -309,6 +311,7 @@ export async function emitScorecardSurface({
       emitShell({
         ...toolMeta,
         breadcrumb: tool.name,
+        askAi: scorecardAskAi(tool.name),
         markdownTwinPath: scoreMarkdownPath(tool.name),
         alternatesHtml: resultAlternateLinks(tool.name),
         bodyHtml: scorecardBody,

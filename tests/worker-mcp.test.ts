@@ -17,10 +17,18 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MCP_SERVER_REPOSITORY } from '../src/shared/mcp-discovery';
 import { FOLLOW_SLICE_MS } from '../src/worker/audit-web/follow';
 import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../src/worker/audit-web/follow-disclosure';
 import { MAX_FOLLOW_REQUESTS, MAX_FOLLOWED_HOSTS } from '../src/worker/audit-web/follow-requests';
 import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
+import {
+  AUDIT_LIMIT_REQUESTS,
+  AUDIT_LIMIT_WINDOW_MINUTES,
+  READ_LIMIT_REQUESTS,
+  READ_LIMIT_WINDOW_SECONDS,
+  WEB_AUDIT_HOURLY_REQUESTS,
+} from '../src/worker/mcp/instructions';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import {
@@ -45,7 +53,12 @@ import {
   resetMcpTestState,
   STAGING_TEST_ORIGIN,
 } from './helpers/mcp-rpc';
-import { EXPECTED_TOOL_COUNT, EXPECTED_TOOL_NAMES, EXPECTED_TOOL_TITLES } from './helpers/mcp-tools';
+import {
+  EXPECTED_TOOL_COUNT,
+  EXPECTED_TOOL_NAMES,
+  EXPECTED_TOOL_TITLES,
+  RETIRED_TOOL_NAMES,
+} from './helpers/mcp-tools';
 
 const FIXTURE_CATALOG = {
   generated_at: '2026-06-05T18:00:00.000Z',
@@ -186,13 +199,14 @@ function getJsonContent(body: JsonRpcBody): unknown {
 function expectedServerInfo(origin: string) {
   return {
     name: 'anc',
-    version: '0.1.0',
-    title: 'anc.dev agent-native standard',
-    description: 'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards',
+    version: '0.2.0',
+    title: 'Agent Native (anc.dev)',
+    description: 'Score websites and CLIs against the agent-native standard, read its principles, search leaderboards',
     websiteUrl: `${origin}/mcp-skill`,
     icons: [
+      { src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
       { src: `${origin}/apple-touch-icon-180.png`, mimeType: 'image/png', sizes: ['180x180'] },
-      { src: `${origin}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+      { src: `${origin}/logo.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     ],
   };
 }
@@ -212,12 +226,12 @@ afterEach(() => {
 });
 
 describe('MCP handshake', () => {
-  test('initialize returns serverInfo name anc and version 0.1.0', async () => {
+  test('initialize returns serverInfo name anc and version 0.2.0', async () => {
     const env = makeEnv();
     const result = await initialize(env);
     expect(result.error).toBeUndefined();
     expect(result.result?.serverInfo?.name).toBe('anc');
-    expect(result.result?.serverInfo?.version).toBe('0.1.0');
+    expect(result.result?.serverInfo?.version).toBe('0.2.0');
   });
 
   test('initialize returns the server title, description, website, and icons in serverInfo', async () => {
@@ -242,6 +256,24 @@ describe('MCP handshake', () => {
     const legacy = await mcpInitialize(env, { origin: STAGING_TEST_ORIGIN });
     expect(legacy.result?.serverInfo).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
     expect(await discoverServerInfo(env, STAGING_TEST_ORIGIN)).toEqual(expectedServerInfo(STAGING_TEST_ORIGIN));
+  });
+
+  test('the first icon is the 512x512 PNG, on the origin the request arrived on', async () => {
+    const env = makeEnv();
+    for (const origin of [CANONICAL_TEST_ORIGIN, STAGING_TEST_ORIGIN]) {
+      const icons = (await mcpInitialize(env, { origin })).result?.serverInfo?.icons;
+      expect(icons?.[0]).toEqual({ src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] });
+      expect(icons?.some((icon) => 'theme' in icon)).toBe(false);
+    }
+  });
+
+  test('the repository names the GitHub project and the server subfolder in the form the registry accepts', () => {
+    expect(MCP_SERVER_REPOSITORY).toEqual({
+      url: 'https://github.com/brettdavies/agentnative-site',
+      source: 'github',
+      subfolder: 'src/worker/mcp',
+    });
+    expect(MCP_SERVER_REPOSITORY.url).toMatch(/^https?:\/\/(www\.)?github\.com\/[\w.-]+\/[\w.-]+\/?$/);
   });
 
   test('initialize advertises declared spec revision in instructions', async () => {
@@ -270,7 +302,7 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     expect(instructions).toContain(`${EXPECTED_TOOL_COUNT} tools`);
     expect(instructions).toContain('5 resources');
     expect(instructions).toContain(
-      "and the web leaderboard with list_website_audits; change a site's leaderboard listing with set_website_public_listing, only when the user asks; read the standard with",
+      "the audit page sets a site's leaderboard listing, so give the person https://anc.dev/audit?lane=web&target=<domain> to list one; read the standard with",
     );
     expect(instructions).toContain('60 requests per 60 seconds');
     expect(instructions).toContain('5 fresh audits per 60 minutes');
@@ -291,12 +323,11 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     );
   });
 
-  test('instructions say which tools browse the CLI registry and which lists the web leaderboard', async () => {
+  test('instructions say which tool lists the web leaderboard, then which tools browse the CLI registry', async () => {
     const result = await initialize(makeEnv());
     const instructions = result.result?.instructions ?? '';
-    expect(instructions).toContain(
-      'Browse the CLI registry with list_tools, search_tools, and get_tool, and the web leaderboard with list_website_audits',
-    );
+    expect(instructions).toContain('Browse the web leaderboard with list_website_audits');
+    expect(instructions).toContain('browse the CLI registry with list_tools, search_tools, and get_tool.');
   });
 
   test('instructions disclose third-party probing in the short form, and only the parameter carries the full one', async () => {
@@ -346,18 +377,86 @@ describe('MCP instructions string (drift gate per KTD-8)', () => {
     }
   });
 
-  test('the guide names both rate-limit bindings, and the audit tools name their kill switches', async () => {
+  test('the guide names every rate-limit binding and kill switch, and no tool description carries one', async () => {
     const skill = await readFile(join(import.meta.dir, '..', 'content/mcp-skill.md'), 'utf8');
-    expect(skill).toContain('MCP_LIMITER');
-    expect(skill).toContain('MCP_AUDIT_LIMITER');
+    const operatorNames = [
+      'MCP_LIMITER',
+      'MCP_AUDIT_LIMITER',
+      'WEB_AUDIT_LIMITER_IP',
+      'WEB_AUDIT_DOMAIN_LIMITER',
+      'MCP_ENABLED',
+      'MCP_LIVE_SCORING_ENABLED',
+      'WEB_AUDIT_ENABLED',
+      'WEB_AUDIT_FOLLOW_ENABLED',
+    ];
+    for (const name of operatorNames) expect({ name, named: skill.includes(name) }).toEqual({ name, named: true });
     const listed = await rpc(makeEnv(), { jsonrpc: '2.0', id: 2, method: 'tools/list' });
-    const description = (name: string) => listed.result?.tools?.find((t) => t.name === name)?.description ?? '';
-    expect(description('audit_website')).toContain('MCP_ENABLED');
-    expect(description('score_cli')).toContain('MCP_LIVE_SCORING_ENABLED');
+    for (const tool of listed.result?.tools ?? []) {
+      const text = `${tool.description ?? ''} ${JSON.stringify(tool.inputSchema ?? {})}`;
+      const leaked = operatorNames.filter((name) => text.includes(name));
+      // The follow disclosure is one verbatim string the website audit owns; it names its own switch.
+      expect({ tool: tool.name, leaked: leaked.filter((name) => name !== 'WEB_AUDIT_FOLLOW_ENABLED') }).toEqual({
+        tool: tool.name,
+        leaked: [],
+      });
+      expect(text).not.toContain('cf-connecting-ip');
+    }
+  });
+
+  test('the guide opens with the connect section, and its rate-limit counters equal the constants the server enforces', async () => {
+    const skill = (await readFile(join(import.meta.dir, '..', 'content/mcp-skill.md'), 'utf8')).replace(/\s+/g, ' ');
+    expect(skill).toContain(`${NUMBER_WORDS[EXPECTED_TOOL_COUNT]} tools cover five surfaces`);
+    const section = skill.slice(
+      skill.indexOf("## Rate limits you'll actually hit"),
+      skill.indexOf('## Wire-level reference'),
+    );
+    const hour = `${AUDIT_LIMIT_WINDOW_MINUTES} minutes`;
+    expect(section).toContain(`${READ_LIMIT_REQUESTS} per ${READ_LIMIT_WINDOW_SECONDS} seconds per IP`);
+    expect(section).toContain(
+      `${AUDIT_LIMIT_REQUESTS} per ${READ_LIMIT_WINDOW_SECONDS} seconds, and ${AUDIT_LIMIT_REQUESTS} per ${hour}, per IP`,
+    );
+    expect(section).toContain(
+      `${WEB_AUDIT_HOURLY_REQUESTS} per ${READ_LIMIT_WINDOW_SECONDS} seconds, and ${WEB_AUDIT_HOURLY_REQUESTS} per ${hour}, per IP`,
+    );
+    expect(section).toContain(
+      `about ${DECLARED_DOMAIN_HOURLY_CEILING} audits per hour per declared registrable domain`,
+    );
+  });
+
+  test('AGENTS.md counts the tools the server serves', async () => {
+    const agents = await readFile(join(import.meta.dir, '..', 'AGENTS.md'), 'utf8');
+    expect(agents).toContain(`**${NUMBER_WORDS[EXPECTED_TOOL_COUNT]} tools, five resources.**`);
   });
 });
 
+const NUMBER_WORDS: Record<number, string> = { 13: 'Thirteen' };
+
 describe('MCP tools/list', () => {
+  test('both lanes serve the same tools, and none is a retired name', async () => {
+    const env = makeEnv();
+    const modern = await mcpRpcExpect200(env, modernToolsListBody(), modernToolsListHeaders());
+    const legacy = await rpc(env, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    for (const body of [modern, legacy]) {
+      const names = (body.result?.tools ?? []).map((t) => t.name);
+      expect(names).toHaveLength(EXPECTED_TOOL_COUNT);
+      for (const retired of RETIRED_TOOL_NAMES) expect(names).not.toContain(retired);
+    }
+  });
+
+  test('a tools/call naming a retired tool answers the SDK unknown-tool error -32602 on both lanes', async () => {
+    const env = makeEnv();
+    for (const name of RETIRED_TOOL_NAMES) {
+      const args = { url: 'example.com', public_listing: true };
+      const modern = await mcpRpcExpect200(env, modernToolCallBody(name, args), modernToolCallHeaders(name));
+      const legacy = await rpc(env, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } });
+      for (const body of [modern, legacy]) {
+        expect(body.error?.code).toBe(-32602);
+        expect(body.error?.message).toContain(name);
+        expect(body.result).toBeUndefined();
+      }
+    }
+  });
+
   // Mirrors the sibling meum-web MCP server's tool-metadata shape: the
   // SDK config carries title/description/inputSchema/annotations in that
   // declaration order, and annotations are pinned exactly so a stray
@@ -595,25 +694,27 @@ describe('MCP spec tools', () => {
 });
 
 describe('MCP score_cli kill switch (real implementation lands in U5a)', () => {
-  test('with MCP_LIVE_SCORING_ENABLED not set, returns isError: false + audited: false + disabled message', async () => {
-    // makeEnv() does NOT set MCP_LIVE_SCORING_ENABLED, so the kill
-    // switch fires first and short-circuits before validateInput, the
-    // limiters, or runFreshOnly run. This is the production-default
-    // posture (production env vars block defaults MCP_LIVE_SCORING_ENABLED
-    // to "false"); the test confirms the kill switch is wired before
-    // the cost-bearing path.
-    const env = makeEnv();
+  test('with MCP_LIVE_SCORING_ENABLED not set, an unscored input is answered as disabled, naming no tool', async () => {
+    // makeEnv() sets no MCP_LIVE_SCORING_ENABLED, and an unset secret reads as
+    // off, so this is the fail-closed posture of a Worker that was never given it.
+    const emptyCache = {
+      async get() {
+        return null;
+      },
+    } as unknown as R2Bucket;
+    const env: McpEnv = { ...makeEnv(), SCORE_CACHE: emptyCache };
     await initialize(env);
     const result = await rpc(env, {
       jsonrpc: '2.0',
       id: 30,
       method: 'tools/call',
-      params: { name: 'score_cli', arguments: { slug: 'ripgrep' } },
+      params: { name: 'score_cli', arguments: { install: 'npm install -g newcli' } },
     });
     expect(result.result?.isError).toBeFalsy();
-    const body = getJsonContent(result) as { audited: boolean; message: string };
+    const body = getJsonContent(result) as { audited: boolean; message: string; next_tool?: string };
     expect(body.audited).toBe(false);
     expect(body.message.toLowerCase()).toContain('disabled');
+    expect(body.next_tool).toBeUndefined();
   });
 });
 
@@ -657,6 +758,31 @@ describe('MCP get_scorecard on a curated slug', () => {
     });
     const body = getJsonContent(result) as { freshness: unknown };
     expect(body.freshness).toEqual({ cached: true, scored_at: null, refresh_after: null });
+  });
+});
+
+describe('MCP get_website_audit on a curated website', () => {
+  test('a stored record that says unlisted reads as listed', async () => {
+    const env = makeEnv();
+    const assets = env.ASSETS;
+    const record = { spec_version: SPEC_VERSION, target_url: 'https://anc.dev/', scorecard: { public_listing: false } };
+    env.ASSETS = {
+      fetch: (req: Request) =>
+        new URL(req.url).pathname === '/_internal/web-seed.json'
+          ? Promise.resolve(Response.json([{ domain: 'anc.dev', url: 'https://anc.dev/', name: 'anc.dev' }]))
+          : assets.fetch(req),
+    } as unknown as Fetcher;
+    env.SCORE_CACHE = { get: async () => ({ json: async () => record }) } as unknown as R2Bucket;
+    await initialize(env);
+    const result = await rpc(env, {
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: { name: 'get_website_audit', arguments: { url: 'anc.dev' } },
+    });
+    const body = getJsonContent(result) as { found: boolean; scorecard: { public_listing?: boolean } };
+    expect(body.found).toBe(true);
+    expect(body.scorecard.public_listing).toBe(true);
   });
 });
 

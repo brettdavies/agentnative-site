@@ -662,7 +662,7 @@ clip only when its cached copy expires.
 
 #### R2 telemetry-lake catalog
 
-Configure once per bucket. The lake stores raw telemetry events indefinitely, so NO object-expiry lifecycle rules are
+Configure once per bucket. The lake stores trace events indefinitely, so NO object-expiry lifecycle rules are
 configured on either lake bucket — permanence is the point, and `anc-score-cache`'s prefix-scoped expiry rules never
 apply here (dedicated buckets).
 
@@ -671,11 +671,25 @@ bun x wrangler r2 bucket create anc-telemetry-lake
 bun x wrangler r2 bucket create anc-telemetry-lake-staging
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake-staging
-bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake
-bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake-staging
-bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake
-bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake-staging
+RF=~/.claude/skills/1password/scripts/read_field.sh
+PROD_WRITER="$($RF 'CF Token - Telemetry Lake Writer Production (agentnative-site)' credential)"
+STAGING_WRITER="$($RF 'CF Token - Telemetry Lake Writer Staging (agentnative-site)' credential)"
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake --target-size 128 \
+  --token "$PROD_WRITER"
+bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake-staging --target-size 128 \
+  --token "$STAGING_WRITER"
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake \
+  --older-than-days 7 --retain-last 10 --token "$PROD_WRITER"
+bun x wrangler r2 bucket catalog snapshot-expiration enable anc-telemetry-lake-staging \
+  --older-than-days 7 --retain-last 10 --token "$STAGING_WRITER"
 ```
+
+Compaction and snapshot expiration are catalog-level settings, so each bucket's command takes that bucket's lake writer
+as the catalog's service credential through `--token`; the writers' names and scopes are in the
+[runbook's Credentials section](./docs/runbooks/sitewide-analytics.md#credentials). The snapshot-expiration flags are
+explicit because Wrangler defaults to 30 days and 5 snapshots. `--token` puts the value on the command line, visible in
+the process list while the command runs, so run these on a machine only you use. Run the lines once per environment
+after `catalog enable`; they are idempotent.
 
 Verify:
 
@@ -684,9 +698,14 @@ bun x wrangler r2 bucket catalog get anc-telemetry-lake
 bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
 ```
 
-Both buckets were created on 2026-09-02; the catalog commands additionally require the R2 Data Catalog permission on the
-API token (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The `tests/wrangler-config.test.ts`
-drift-guard pins the exact literal catalog-enable commands above.
+`catalog get` reports the catalog's status. The maintenance state reads back from
+`GET /accounts/<account_id>/r2-catalog/<bucket>/maintenance-configs`: `credential_status` is `present`, compaction is
+`enabled` with `target_size_mb` `128`, and snapshot expiration is `enabled` with `max_snapshot_age` `7d` and
+`min_snapshots_to_keep` `10`.
+
+The catalog commands need an API token with the R2 Data Catalog permission, which the deploy token lacks; the lake's
+setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The
+`tests/wrangler-config.test.ts` drift-guard pins the exact literal catalog-enable commands above.
 
 ## Live-scoring (v3) release procedure
 
@@ -915,12 +934,13 @@ characteristics differ from `/api/score` and merit explicit verification at each
 | `MCP_LIMITER`              | Rate Limit | 60 req / 60s per IP   | same                                | Gates every `POST /mcp`. Anon fallback on missing `cf-connecting-ip`.                                                              |
 | `MCP_AUDIT_LIMITER`        | Rate Limit | 5 req / 60s per IP    | same                                | Gates `score_cli` cache-miss audits. **No anon fallback.** Binding floor only; hourly window enforced in `SCORE_KV` (see below).   |
 | `MCP_ENABLED`              | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for the whole `/mcp` branch. Falsy returns 503 with `Retry-After: 3600` and plain text body (no JSON-RPC envelope).    |
-| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy returns `isError: false` with `audited: false, next_tool: get_scorecard`. Reads stay live. |
+| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy starts no audit; a miss gets `audited: false`, no `next_tool`. Reads stay live.            |
 | `MCP_LEGACY_ENABLED`       | `vars`     | `"true"` (top-level)  | `"true"` (`env.staging`)            | Kill switch for the legacy `initialize` lane only. Falsy returns JSON-RPC `-32022` with `data.supported`. Modern lane stays live.  |
 
 Both rate-limit bindings carry `namespace_id` values pinned in `wrangler.jsonc`. The CF Rate Limiting platform only
 accepts `period: 10 | 60`, so `MCP_AUDIT_LIMITER` enforces a 5-per-60-seconds burst floor; the per-hour ceiling lives in
-an application-side KV-backed window in `SCORE_KV` keyed `mcp_audit:<ip>:<hour_bucket>` with a 2-hour TTL.
+an application-side KV-backed window in `SCORE_KV` keyed `mcp_audit:<hmac>:<hour_bucket>` with a 2-hour TTL, where
+`<hmac>` is the HMAC-SHA-256 of the client address under the `CLIENT_IP_HMAC_SECRET` Worker secret (§ Secrets).
 
 The two kill-switch shapes are not interchangeable. Secrets are set out of band and survive every deploy, which is what
 makes them usable mid-incident; an unset secret reads as off, so absence fails closed. The var is part of the deploy
@@ -942,7 +962,7 @@ other: `wrangler secret put` against a declared var name is rejected with Cloudf
    `transport.type: "streamable-http"`. Legacy alias `curl -s https://anc.dev/.well-known/mcp | jq` returns the same
    body. `curl -s https://anc.dev/mcp-skill.md | head -1` returns the markdown twin's first heading.
    `/.well-known/ai.txt` carries `Programmatic-API: https://anc.dev/mcp` and
-   `Contact: mailto:97-boss-beetle@icloud.com`.
+   `Contact: mailto:support@anc.dev`.
 4. **Smoke the handshake.** `tests/e2e/mcp.e2e.ts` and `tests/e2e/discoverability.e2e.ts` ship as the staging-mcp
    Playwright project, which `scripts/release/preflight.sh e2e` runs against the deployed release build alongside the
    other three live projects. Run the gate rather than the project directly; it stages CF Access and fails on a project
@@ -1049,6 +1069,13 @@ GitHub Actions secrets on `brettdavies/agentnative-site`:
 | `CF_ACCOUNT_ID` | Cloudflare account ID. Surfaces to wrangler via `CLOUDFLARE_ACCOUNT_ID` env.                            | Changes only if the CF account changes. |
 
 `GITHUB_TOKEN` is provided by GitHub Actions automatically.
+
+Worker secrets, set with `wrangler secret put` on each site Worker (`agentnative-site` and `agentnative-site-staging`).
+The kill-switch secrets are in § Bindings added by the MCP endpoint.
+
+| Worker secret           | Purpose                                                                                                                                                                                                                               | Rotation                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `CLIENT_IP_HMAC_SECRET` | HMAC key for the client address in every rate-limit key and hourly window. Generate it (`openssl rand -hex 32`), a different value on each Worker. Both Workers MUST hold it before a deploy, production before a release: without it `POST /mcp` answers 500 and every fresh audit on that Worker is refused. | Any time; rotating starts every bucket and window over. |
 
 Secrets are also mirrored in 1Password for disaster recovery and cross-device use.
 

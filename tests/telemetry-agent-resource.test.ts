@@ -7,6 +7,7 @@ import { AI_USER_FETCHER_PROBE_UA, AUDIT_USER_AGENT } from '../src/shared/user-a
 import worker, { type Env } from '../src/worker/index';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { resourceTally, utcDay, type ViewTally } from '../src/worker/telemetry/view-tally';
+import { TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { captureLogs, type LogCapture } from './helpers/log-capture';
 import { MODERN_PROTOCOL, modernToolsListBody, modernToolsListHeaders } from './helpers/mcp-modern';
 import { resetMcpTestState } from './helpers/mcp-rpc';
@@ -283,7 +284,7 @@ describe('agent-resource counts: POST /mcp', () => {
       'a rate-limited call, answered 200',
       'rate_limited',
       200,
-      { MCP_LIMITER: { limit: async () => ({ success: false }) } },
+      { CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET, MCP_LIMITER: { limit: async () => ({ success: false }) } },
       modern,
     ],
     [

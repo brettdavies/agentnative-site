@@ -11,6 +11,14 @@ export const WEB_ASK_AI_PROMPT =
 
 export const CLI_ASK_AI_HEADING = 'Ask an AI about this standard';
 export const WEB_ASK_AI_HEADING = 'Ask an AI about this audit';
+export const SCORECARD_ASK_AI_HEADING = 'Ask an AI about this scorecard';
+export const PRINCIPLE_ASK_AI_HEADING = 'Ask an AI about this principle';
+export const LEADERBOARD_ASK_AI_HEADING = 'Ask an AI about this leaderboard';
+
+const LEADERBOARD_ASK_AI_PROMPTS = {
+  cli: 'Read https://anc.dev/scorecards.md: which CLI tools lead on the CLI leaderboard, and why?',
+  web: 'Read https://anc.dev/scorecards.md: which websites lead on the web leaderboard, and why?',
+};
 
 /** `set` is the lane marker on the block holding the link, null on a page with one block. */
 export type AskAiLink = { set: string | null; prompt: string | null };
@@ -41,7 +49,9 @@ export async function askAiFooter(html: string): Promise<AskAiFooter> {
     })
     .on('a.ai-summary__link', {
       element(el) {
-        const params = new URL(el.getAttribute('href') ?? '').searchParams;
+        // HTMLRewriter returns the attribute as written, character references included.
+        const href = (el.getAttribute('href') ?? '').replaceAll('&#39;', "'").replaceAll('&amp;', '&');
+        const params = new URL(href).searchParams;
         links.push({ set, prompt: params.get('q') ?? params.get('text') });
       },
     })
@@ -50,21 +60,43 @@ export async function askAiFooter(html: string): Promise<AskAiFooter> {
   return { links, headings };
 }
 
-const PROMPTS = { cli: CLI_ASK_AI_PROMPT, web: WEB_ASK_AI_PROMPT };
-const HEADINGS = { cli: CLI_ASK_AI_HEADING, web: WEB_ASK_AI_HEADING };
+const LANES = ['cli', 'web'] as const;
+const GENERIC = {
+  cli: { heading: CLI_ASK_AI_HEADING, prompt: CLI_ASK_AI_PROMPT },
+  web: { heading: WEB_ASK_AI_HEADING, prompt: WEB_ASK_AI_PROMPT },
+};
 
-/** The footer of a page that belongs to one lane: one heading, one link per provider. */
-export function laneFooter(lane: 'cli' | 'web'): AskAiFooter {
+function footerOf(blocks: { set: string | null; heading: string; prompt: string }[]): AskAiFooter {
   return {
-    links: AI_PROVIDERS.map(() => ({ set: null, prompt: PROMPTS[lane] })),
-    headings: [{ set: null, text: HEADINGS[lane] }],
+    links: blocks.flatMap(({ set, prompt }) => AI_PROVIDERS.map(() => ({ set, prompt }))),
+    headings: blocks.map(({ set, heading }) => ({ set, text: heading })),
   };
+}
+
+/** The footer of a page that asks about one lane: one heading, one link per provider. */
+export function laneFooter(lane: 'cli' | 'web'): AskAiFooter {
+  return footerOf([{ set: null, ...GENERIC[lane] }]);
+}
+
+/** A scorecard's footer. `segment` is the target as its twin's path encodes it. */
+export function scorecardFooter(target: string, segment = target): AskAiFooter {
+  const prompt = `Read https://anc.dev/score/${segment}/md: how agent-ready is ${target}, and what should it fix first?`;
+  return footerOf([{ set: null, heading: SCORECARD_ASK_AI_HEADING, prompt }]);
+}
+
+export function principleFooter(n: number): AskAiFooter {
+  const prompt = `Explain principle ${n} from https://anc.dev/p${n}.md: what does it require and why?`;
+  return footerOf([{ set: null, heading: PRINCIPLE_ASK_AI_HEADING, prompt }]);
 }
 
 /** The footer of a page that follows the CLI | Website segment: both blocks, each marked with its lane. */
 export function bothLanesFooter(): AskAiFooter {
-  return {
-    links: (['cli', 'web'] as const).flatMap((lane) => AI_PROVIDERS.map(() => ({ set: lane, prompt: PROMPTS[lane] }))),
-    headings: (['cli', 'web'] as const).map((lane) => ({ set: lane, text: HEADINGS[lane] })),
-  };
+  return footerOf(LANES.map((lane) => ({ set: lane, ...GENERIC[lane] })));
+}
+
+/** The leaderboard's two blocks, each asking about its own board. */
+export function leaderboardFooter(): AskAiFooter {
+  return footerOf(
+    LANES.map((lane) => ({ set: lane, heading: LEADERBOARD_ASK_AI_HEADING, prompt: LEADERBOARD_ASK_AI_PROMPTS[lane] })),
+  );
 }

@@ -31,7 +31,8 @@ auto-detect.
 `follow_declarations` defaults to `true`. `false` audits only the site itself and is transient: it skips the cache tier
 and the in-flight flags, claims no audit job, writes nothing to R2, rebuilds no board, and its `complete` event carries
 null result URLs with `summary_html` in their place. A `public_listing` that differs from the stored choice answers
-`400 listing_requires_follow`; a non-boolean value answers `400 invalid_follow_declarations`.
+`400 listing_requires_follow`, except on a curated site, which is always listed; a non-boolean value answers
+`400 invalid_follow_declarations`.
 
 A cache hit answers with a single `application/json` body instead of a stream: the same envelope with no `type`.
 Content-type is the discriminator: `application/json` means served from cache, NDJSON means the engine ran. Both shapes
@@ -206,7 +207,7 @@ absent value means the deploy forgot it.
 | Switch                     | Lane | Absent means | Set to `"true"` means | Reaches                                                                    |
 | -------------------------- | ---- | ------------ | --------------------- | -------------------------------------------------------------------------- |
 | `MCP_LIVE_SCORING_ENABLED` | CLI  | disabled     | enabled               | `score_cli`; the read tier stays alive                                     |
-| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website`, `set_website_public_listing`, and the endpoint's web lane |
+| `WEB_AUDIT_ENABLED`        | web  | disabled     | enabled               | `audit_website` and the endpoint's web lane (its listing-only change included) |
 | `MCP_ENABLED`              | both | disabled     | enabled               | the whole MCP surface                                                      |
 
 A missing binding, as opposed to a missing value, fails closed on both lanes. Flipping any of them off leaves every
@@ -266,14 +267,9 @@ summary line to Workers Logs (`observability.enabled` with 100% head sampling in
 
 Query them in the dashboard under Workers & Pages -> agentnative-site -> Logs, filtering on the `scope` field.
 
-A listing change is not an audit and writes no `web-audit.run` line. `set_website_public_listing` writes one
-`scope: web-listing.change` record for each change it applies, once the new value is stored: `target` (the resolved host
-whose stored listing changed, so `www.<domain>` folded onto `<domain>` logs `<domain>`), `public_listing` (the value now
-stored), and `surface` (`mcp`). A call that finds the value already stored, a curated site, a refusal, and a change that
-fails to save write no such record; the request's `mcp.request` line (`name: set_website_public_listing`) records the
-call and its transport outcome, not the tool's answer. The browser form's listing-only change logs an `audit.request`
-row with `outcome: patched`, keyed on the requested host and also written when the re-read finds the value already
-stored, so a count of every listing-only change reads both and its browser side can run slightly high.
+A listing change is not an audit and writes no `web-audit.run` line. The browser form's listing-only change logs an
+`audit.request` row with `outcome: patched`, keyed on the requested host and also written when the re-read finds the
+value already stored.
 
 ### The declared-domain budget
 
@@ -340,17 +336,21 @@ cannot honestly reach.
 `src/worker/notify.ts` emails the operator when the audit engine throws (stream task or MCP tool) on staging or
 production, deduplicated to one email per alert key per hour through `SCORE_KV`. The lake-freshness stall alert uses the
 same path and sends only from production ([sitewide analytics runbook](./sitewide-analytics.md#lake-freshness-check)).
-Alerts go from `ALERT_SENDER_EMAIL` to `OPERATOR_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, the contact
-`/.well-known/security.txt` publishes. An environment without the binding gets `unprovisioned` from `notifyFailure`, and
-its failures show only in Workers Logs: `web-audit.error` for the audit engine, `telemetry.lake-freshness` for the lake
-check.
+Alerts go from `ALERT_SENDER_EMAIL` to `SUPPORT_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, which Email Routing
+forwards to the operator's inbox ([listings
+runbook](./mcp-listings.md#email-routing-for-the-support-and-security-addresses-operator)). An environment without the
+binding gets `unprovisioned` from `notifyFailure`, and its failures show only in Workers Logs: `web-audit.error` for the
+audit engine, `telemetry.lake-freshness` for the lake check.
 
 Provisioning (Cloudflare Email Service, Email Sending beta, Workers Paid):
 
 1. Dashboard -> Compute -> Email Service -> Email Sending -> Onboard Domain -> pick the site zone. Cloudflare adds the
    bounce/SPF/DKIM/DMARC records on a `cf-bounce` subdomain.
-2. Verify the destination address (Email Routing -> Destination addresses) if it is off-zone; sending to verified
-   destination addresses is free on all plans.
+2. Keep the Email Routing rule for the recipient in place. The recipient is an `anc.dev` address, not a verified
+   destination address, so every operator email counts toward the 3,000 emails a month the Workers Paid plan includes
+   for the account, then $0.35 per 1,000: failure alerts (one per key per hour), production audit notices (at most
+   `DAILY_CAP`, 100 a day, plus one cap notice) and the daily views digest. At the cap that is about 3,160 a month,
+   cents past the included count.
 3. Both `wrangler.jsonc` blocks declare the binding, which wrangler does not inherit, pinned by
    `tests/wrangler-config.test.ts`; the addresses come only from `src/shared/operator-contact.ts`. A `dev` merge deploys
    the staging block; the top-level block reaches production with the next release.

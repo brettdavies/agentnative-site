@@ -50,6 +50,19 @@ export async function isSeededDomain(env: WebSeedEnv, domain: string): Promise<b
 }
 
 /**
+ * `isSeededDomain` for the listing paths, where an unreadable seed reads as not
+ * curated: curated board rows come from the seed and never from a stored flag.
+ */
+export async function isCurated(env: WebSeedEnv, domain: string): Promise<boolean> {
+  try {
+    return await isSeededDomain(env, domain);
+  } catch (err) {
+    emitLog({ scope: 'web-seed' }, { error: err instanceof Error ? err.message : String(err) }, { level: 'warn' });
+    return false;
+  }
+}
+
+/**
  * Board exclude set for the user-row enumeration: the already-rendered
  * curated domains plus every seeded domain. Both are excluded because the
  * curated aggregate can lag the seed in either direction (a freshly seeded

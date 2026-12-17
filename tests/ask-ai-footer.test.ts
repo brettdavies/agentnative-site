@@ -6,38 +6,63 @@ import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { emitShell } from '../src/build/shell.mjs';
-import { askAiFooter, bothLanesFooter, laneFooter } from './helpers/ask-ai';
+import {
+  type AskAiFooter,
+  askAiFooter,
+  bothLanesFooter,
+  laneFooter,
+  leaderboardFooter,
+  principleFooter,
+  scorecardFooter,
+} from './helpers/ask-ai';
 
 const DIST = join(import.meta.dir, '..', 'dist');
 
 const footerOn = async (page: string) => askAiFooter(await readFile(join(DIST, page), 'utf8'));
 
+// The pages that ask something other than the website audit question.
+const OWN_QUESTION = /^(score\/.+|p[1-8]\.html|index\.html|audit\.html|scorecards\.html)$/;
+
+async function builtPages(): Promise<string[]> {
+  const files = await readdir(DIST, { recursive: true });
+  return files.filter((file) => file.endsWith('.html') && !file.startsWith('_internal/'));
+}
+
 describe('the ask-an-AI footer on built pages', () => {
-  test('every fix page asks about the website audit', async () => {
-    const pages = (await readdir(join(DIST, 'fix'))).filter((file) => file.endsWith('.html'));
+  test.each([1, 2, 3, 4, 5, 6, 7, 8])('/p%i asks about that principle from its own twin', async (n) => {
+    expect(await footerOn(`p${n}.html`)).toEqual(principleFooter(n));
+  });
+
+  test('every CLI scorecard asks about its tool from its own twin', async () => {
+    const pages = (await builtPages()).filter((file) => file.startsWith('score/'));
     expect(pages.length).toBeGreaterThan(0);
     for (const page of pages) {
-      expect(await footerOn(`fix/${page}`), page).toEqual(laneFooter('web'));
+      const name = page.slice('score/'.length, -'.html'.length);
+      expect(await footerOn(page), page).toEqual(scorecardFooter(name));
     }
   });
 
-  test('the web scorecard schema page asks about the website audit', async () => {
-    expect(await footerOn('web-scorecard-schema.html')).toEqual(laneFooter('web'));
+  test('every other page asks about the website audit', async () => {
+    const pages = (await builtPages()).filter((file) => !OWN_QUESTION.test(file));
+    for (const page of ['terms.html', 'privacy.html', 'support.html', 'about.html', 'install.html']) {
+      expect(pages).toContain(page);
+    }
+    for (const page of pages) {
+      expect(await footerOn(page), page).toEqual(laneFooter('web'));
+    }
   });
 
-  test.each(['p1.html', 'score/ripgrep.html', 'scorecard-schema.html', 'about.html'])(
-    '%s asks about the CLI standard',
-    async (page) => {
-      expect(await footerOn(page)).toEqual(laneFooter('cli'));
-    },
-  );
+  test.each(['index.html', 'audit.html'])('%s carries both blocks, each marked with its lane', async (page) => {
+    expect(await footerOn(page)).toEqual(bothLanesFooter());
+  });
 
-  test.each(['index.html', 'scorecards.html', 'audit.html'])(
-    '%s carries both blocks, each marked with its lane',
-    async (page) => {
-      expect(await footerOn(page)).toEqual(bothLanesFooter());
-    },
-  );
+  test.each(['cli', 'web'] as const)('the leaderboard %s segment asks who leads on its own board', async (lane) => {
+    const inLane = ({ links, headings }: AskAiFooter) => ({
+      links: links.filter((link) => link.set === lane),
+      headings: headings.filter((heading) => heading.set === lane),
+    });
+    expect(inLane(await footerOn('scorecards.html'))).toEqual(inLane(leaderboardFooter()));
+  });
 });
 
 test('emitShell refuses a lane it has no prompt for', () => {

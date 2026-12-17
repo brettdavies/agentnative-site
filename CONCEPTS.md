@@ -56,7 +56,8 @@ copy, the floor in `src/data/spec/principles/scoring.md`, and the constant to on
 ### Visitor surface preference
 
 The visitor's chosen CLI vs Website leaderboard surface (`cli` | `web`), stored in `localStorage` under `anc-surface`.
-Writers are the homepage CLI|Website segment, the board Probe A segment, and the audit landing Probe A segment; readers
+Web is the default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript.
+Writers are the homepage Website|CLI segment, the board Probe A segment, and the audit landing Probe A segment; readers
 are the dual header Leaderboards and Audit anchors (CSS visibility flip via homepage `:has` or off-home
 `html[data-surface]`). Preference drives where Leaderboards and Audit point next even when it differs from the board or
 audit page currently displayed; visiting a board or audit URL alone does not write preference. On the homepage, no-JS
@@ -302,12 +303,13 @@ only.
 ### Public listing
 
 A per-domain, submitter-set boolean stored on a web-audit envelope and mirrored into the R2 board metadata, recording
-whether the submitter consents to that domain appearing on public board-listing surfaces. Curated (seeded) domains are
-exempt and always exposed regardless of the flag. Explicit values always take effect; an omitted value never erases a
-previously stored choice, and only a domain's first-ever audit defaults it to unlisted. Because the flag is out-of-band
-state relative to an audit's own inputs, every write path capable of rewriting a domain's stored audit, a fresh
-submission, a flag-only patch, a scheduled rescore, or a registry-fingerprint reflow, must explicitly resolve and carry
-it forward, or it silently reverts to the default.
+whether the submitter consents to that domain appearing on public board-listing surfaces. A curated (seeded) domain is
+always listed: a request to leave it unlisted stores it listed, and every result reports it listed. For any other domain
+an explicit value takes effect, an omitted value never erases a previously stored choice, and only the domain's
+first-ever audit defaults it to unlisted. The entry form sends a value only when the visitor's box says one, so an
+untouched box omits it. Because the flag is out-of-band state relative to an audit's own inputs, every write path capable
+of rewriting a domain's stored audit, a fresh submission, a flag-only patch, a scheduled rescore, or a
+registry-fingerprint reflow, must explicitly resolve and carry it forward, or it silently reverts to the default.
 
 ### Staleness window
 

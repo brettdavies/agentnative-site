@@ -5,7 +5,7 @@
 //
 // The CLI ⇆ Web toggle is CSS-first: hidden radios + `:has()` swap the
 // board, the spec index, the try-form, and the hero proof card together
-// with zero JS (CLI is the no-JS default). CLI board rows and both hero
+// with zero JS (website is the no-JS default). CLI board rows and both hero
 // cards are baked at build time (CLI from the leaderboard; web from
 // src/data/web-audit/hero-anc.dev.json). The web board pane still emits
 // {{WEB_BOARD_ROWS}} for the Worker to fill from R2.

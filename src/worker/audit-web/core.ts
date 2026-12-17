@@ -61,6 +61,7 @@ import {
 import { type RerunSwitchEnv, registryCurrency, registryCurrencyFields } from './registry-currency';
 import { loadWebRemediationCatalog, type WebRemediationCatalog } from './remediation';
 import type { EngineResult, WebScorecard } from './scorecard';
+import { isCurated } from './seed';
 import type { PairReport } from './site-pair';
 import { planSiteRecord, settleSiteRecord } from './site-record';
 import type { WebScorecardShape } from './summary-model';
@@ -124,7 +125,8 @@ export async function readWebTier(
   known?: CachedWebAudit | null,
 ): Promise<WebTier> {
   const cached = await readStoredWebAudit(env, target, known);
-  const write = decidePublicListingWrite({ explicit: publicListing, cached });
+  const curated = await isCurated(env, target.host);
+  const write = decidePublicListingWrite({ explicit: publicListing, cached, curated });
   const fresh = cached !== null && !isStale(cached.scored_at, WEB_AUDIT_STALE_AFTER_MS);
   if (cached && fresh && write.path === 'serve-cached') return { kind: 'serve', cached, fresh: true };
   if (write.path === 'patch') return { kind: 'patch', write, cached: write.cached };
@@ -170,11 +172,12 @@ export async function webEnvelope(
   },
 ): Promise<AuditEnvelope> {
   const { registry, catalog } = await displayInputs(env);
-  const scorecard = enrichWebScorecardForDisplay(input.record.scorecard, {
+  const enriched = enrichWebScorecardForDisplay(input.record.scorecard, {
     registry,
     catalog,
     origin: input.origin,
   });
+  const scorecard = (await isCurated(env, input.host)) ? scorecardWithPublicListing(enriched, true) : enriched;
   // An unreadable registry leaves the fields out: currency is not evaluated, never assumed.
   const current = registry === null ? null : await registryFingerprintPrefix(registry);
   const recorded = (input.record.scorecard as { registry_fingerprint?: unknown } | null)?.registry_fingerprint;
@@ -214,20 +217,23 @@ export type PatchOutcome =
  * because the rate-limit windows before it can take over a second, and an
  * audit saved meanwhile must not be replaced by an older scorecard. A record
  * that already stores the flag is returned unwritten (`written: false`) with
- * the budget unit spent.
+ * the budget unit spent. A curated site is stored listed whatever was asked,
+ * and spends no unit.
  */
 export async function patchWebListing(env: WebCoreEnv, target: WebTarget, value: boolean): Promise<PatchOutcome> {
-  if ((await meterListingFlip(env.SCORE_KV, target.host)) === 'rate-limited') {
+  const curated = await isCurated(env, target.host);
+  const listed = curated || value;
+  if (!curated && (await meterListingFlip(env.SCORE_KV, target.host)) === 'rate-limited') {
     return { ok: false, reason: 'flip_rate_limited' };
   }
   const current = await cacheGet(env, await keyFor(target.canonical, SPEC_VERSION));
   if (current === null) return { ok: false, reason: 'patch_failed' };
-  if (storedPublicListing(current) === value) return { ok: true, cached: current, written: false };
-  if (!(await patchStoredPublicListing(env, current, value))) return { ok: false, reason: 'patch_failed' };
+  if (storedPublicListing(current) === listed) return { ok: true, cached: current, written: false };
+  if (!(await patchStoredPublicListing(env, current, listed))) return { ok: false, reason: 'patch_failed' };
   queueHitMinPurge([webTag()]);
   return {
     ok: true,
-    cached: { ...current, scorecard: scorecardWithPublicListing(current.scorecard, value) },
+    cached: { ...current, scorecard: scorecardWithPublicListing(current.scorecard, listed) },
     written: true,
   };
 }

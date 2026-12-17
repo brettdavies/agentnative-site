@@ -24,10 +24,25 @@ editor in the Cloudflare dashboard. Both lake buckets run with the R2 Data Catal
 expiration. The setup commands live in
 [`RELEASES.md` § R2 telemetry-lake catalog](../../RELEASES.md#r2-telemetry-lake-catalog).
 
-Both buckets were created on 2026-09-02. Catalog, compaction, and snapshot expiration are not yet enabled: the
-`wrangler r2 bucket catalog` commands require the R2 Data Catalog permission on the API token, which the current
-`CLOUDFLARE_API_TOKEN` does not carry. Grant the permission in the dashboard token editor, then run the setup and verify
-commands from `RELEASES.md`.
+Both buckets were created on 2026-09-02 and have Basin Catalog enabled (2026-12-15). Each catalog runs compaction at a
+128 MB target and snapshot expiration for snapshots older than 7 days, keeping the last 10, with its environment's lake
+writer as the catalog's service credential. The `wrangler r2 bucket catalog` commands need an API token with Workers R2
+Data Catalog Write, which `CLOUDFLARE_API_TOKEN` does not carry, so they run with the setup token (see
+[Credentials](#credentials)).
+
+Basin Catalog turns compaction on at 128 MB when a catalog is enabled, with no credential
+(`credential_status: absent`), so a fresh catalog reads compaction `enabled` while nothing can run. The maintenance
+settings are applied and read back through the catalog API; the Wrangler form is in
+[`RELEASES.md`](../../RELEASES.md#r2-telemetry-lake-catalog).
+
+| Call (setup token, `/accounts/<account_id>/r2-catalog/<bucket>`) | Body                                                                                                        |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `POST /credential`                                               | `{"token": "<the environment's lake writer>"}`                                                              |
+| `POST /maintenance-configs`                                      | `{"compaction": {"state": "enabled", "target_size_mb": "128"}}`                                             |
+| `POST /maintenance-configs`                                      | `{"snapshot_expiration": {"state": "enabled", "max_snapshot_age": "7d", "min_snapshots_to_keep": 10}}`      |
+| `GET /maintenance-configs` (read back)                           | `credential_status: present`, compaction `enabled` at `128`, snapshot expiration `enabled` at `7d` and `10` |
+
+Both buckets read back that state on 2026-12-15.
 
 ## Logpush job
 
@@ -39,16 +54,74 @@ environment's lake bucket, filtered to the environment's script name, no samplin
 
 The job's output field list is an allowlist naming exactly `EventTimestampMs`, `EventType`, `Outcome`, `ScriptName`,
 `ScriptVersion`, `Exceptions`, `Logs`. The `Event` envelope is excluded until the [export audit](#export-audit) clears
-it. Logpush job updates replace the options object wholesale, so this section records each job's full options object
-verbatim once created.
+it. Logpush job updates replace the options object wholesale, so each job's full options object is committed in the
+[config export](#config-export), and an update states the whole object again.
+
+### Pipeline SQL
+
+The wizard's Custom SQL step takes one statement per environment, committed in the [config export](#config-export) as
+`.cloudflare/telemetry-lake/<environment>/pipeline.sql`. Each statement selects only the allowlisted columns and only
+the environment's script, so the lake holds no other field even if the job's options are wrong. The wizard assigns the
+stream and sink names, and the names it shows go into the `INSERT INTO` and `FROM` clauses.
+
+Pipelines SQL folds an unquoted identifier to lower case, so every column is double-quoted: an unquoted `ScriptName`
+fails the pipeline step with `column 'scriptname' not found`. The script name in the `WHERE` clause is a string literal.
 
 ### Staging job
 
-Not yet created; this subsection records the job's full options object verbatim once it exists.
+The job `anc_telemetry_staging` feeds pipeline `anc_telemetry_staging`, whose stream is `anc_telemetry_staging_stream`
+and whose sink `anc_telemetry_staging_sink` writes Iceberg table `telemetry.trace_events` in `anc-telemetry-lake-staging`
+(Parquet, zstd, rolling every 300 s or 100 MiB). The wizard created the chain on 2026-12-15 at 13:55 UTC, and the job
+started with all 13 dataset fields and no filter. One update at 13:57 UTC set the seven-field allowlist,
+`timestamp_format: "unixnano"`, and the exact-match script filter, and a read-back confirmed them while both site
+scripts had `logpush` off. The job was enabled at 2026-12-15 14:08 UTC, with the site scripts left running: it already
+carried the allowlist and filter, so no unfiltered export was possible. Its destination carries the staging Pipelines
+Send token, and its full options object is in the [config export](#config-export).
 
 ### Production job
 
-Not yet created; this subsection records the job's full options object verbatim once it exists.
+Built through the API on 2026-12-15 with no wizard and no script pause, so no unfiltered job ever existed. Stream
+`anc_telemetry_production_stream`, sink `anc_telemetry_production_sink` (into `anc-telemetry-lake`, table
+`telemetry.trace_events`, Parquet, zstd, rolling every 300 s or 100 MiB), pipeline `anc_telemetry_production`, and job
+`anc_telemetry_production` with the same seven-field allowlist and `timestamp_format`, the exact-match filter on
+`agentnative-site`, and frequency `high`. The job is created `enabled: false` and stays off until the staging gates
+pass and the `/privacy` archive-tier line is live in production; its destination carries the production Pipelines Send
+token, and its full options object is in the [config export](#config-export).
+
+### Config export
+
+`.cloudflare/` is an export of live Cloudflare state in two areas. `telemetry-lake/<environment>/` holds each
+environment's lake resources: `stream.json`, `sink.json`, `pipeline.sql`, `logpush-job.json`, and `catalog.json`.
+`anc-dev/` holds the anc.dev zone and its Turnstile widget: `dns.json` (every DNS record, the DNSSEC status, and what
+manages each record), `zone-settings.json` (a named list of twelve zone settings), `bot-management.json` (its four
+switches), and `turnstile.json` (the widget `anc.dev - prod`: name, mode, domains). Nothing applies either area to
+Cloudflare, so a change to a live resource is not complete until its export is refreshed and committed. The export
+holds no token, account or zone identifier, stream ingest host, Turnstile site key, or widget secret; each script builds
+its files from named fields and writes nothing when a 32-character hex string reaches its output. A DNS record whose
+content holds one, or whose content is the origin behind the proxy (a proxied record that is not a Worker custom
+domain), is written with `content: null` and `content_withheld: true`. A record's `comment` is exported as written, so
+a comment on a record in the dashboard is public once the export is committed. Token permission sets stay
+in [Credentials](#credentials).
+
+```bash
+RF=~/.claude/skills/1password/scripts/read_field.sh
+CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
+  scripts/ops/export-telemetry-lake.sh <staging|production>
+CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
+  scripts/ops/export-anc-dev-config.sh
+```
+
+Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment; the dashboard's account overview shows it. The config
+export token refreshes every file and stays after the setup token is revoked. Each script exits 0 when the files are
+written, 3 for a usage or prerequisite error, and 4 when Cloudflare refuses a read, a response lacks a field the export
+names, or a resource is missing. An error prints `<script>: <reason>: <message>` and a `next:` line on stderr, and a
+refused read names its file and Cloudflare's code.
+
+A `dns.json` record's `owner` names what manages it: `Cloudflare Email Sending (read-only)` and
+`Worker custom domain (read-only)` for records Cloudflare maintains, `scripts/dns-aid/publish-anc-dev.sh` for the
+`_agents` SVCB records that script publishes, and `added by hand` for the rest. `zone-settings.json` records the zone's
+own HSTS switch under `security_header`; the Worker sets `Strict-Transport-Security` on its https responses
+(`src/worker/headers.ts`) regardless of that switch.
 
 ## Field-selection audit
 
@@ -70,31 +143,98 @@ Findings:
 
 ## Export audit
 
-Records the inspection of one delivered staging batch for identifying data and the resulting decision on whether `Event`
-joins the allowlist. Not yet recorded.
+Records the inspection of delivered rows for identifying data and the decision on whether `Event` joins the allowlist.
+`Event` stays off the allowlist: nothing the lake serves needs it, and its content (request metadata for fetch events)
+is the one part of the dataset no scan covers.
+
+The scan reads every `Logs` element and flags four patterns: an IPv4 address, an IPv6 address, browser User-Agent text,
+and a product/version token such as `name/1.2`. It groups by day and flag set, so a flagged line shows with its count.
+The `control` column marks the lines that carry the positive control (below); every flagged group without `control` is a
+finding. Run the same statement over `Exceptions` with the column name swapped and the `control` column dropped.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '(^|[^0-9.])[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}([^0-9]|$)') THEN 'ipv4' ELSE '-' END AS ipv4,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|[0-9a-fA-F]*::[0-9a-fA-F:]*') THEN 'ipv6' ELSE '-' END AS ipv6,
+  CASE WHEN regexp_like(t."Logs"[idx.i], 'Mozilla/|AppleWebKit|Gecko/|Chrome/|Safari/|Firefox/|Edg/|MSIE|Trident/|\(compatible;') THEN 'browser-ua' ELSE '-' END AS browser_ua,
+  CASE WHEN regexp_like(t."Logs"[idx.i], '[A-Za-z][A-Za-z0-9._-]*/[0-9]+\.[0-9]+') THEN 'product-token' ELSE '-' END AS product_token,
+  CASE WHEN t."Logs"[idx.i] LIKE '%throwaway_probe%' THEN 'control' ELSE '-' END AS control,
+  count(*) AS lines
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+WHERE idx.i <= array_length(t."Logs")
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY 1, 2, 3, 4, 5, 6
+```
+
+A scan that returns no flagged line proves nothing until it has flagged a known one. The control is a staging-only
+build whose `page.request` records carry three added fields: `throwaway_probe`, `probe_addr` (`192.0.2.1`, an RFC 5737
+documentation address), and `probe_ua` (a `Mozilla/5.0` string). The build was deployed to staging by dispatch from a
+scratch branch on 2026-12-15 from 14:32 to 14:46 UTC, then staging went back to `dev`. Seven control lines reached the
+lake and appear in `Logs` with no change to the pipeline or the Logpush job, so a field added to an emitted record
+passes the allowlist unfiltered. The scan flags exactly those seven (IPv4, browser text, and product token) and none
+of the 63 other lines then in the table. The control build never ships, and the control lines stay in the table, so a
+flagged group without `control` is a finding and a run with no `control` group means the scan is broken.
+
+`Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
+positive control: the control field is a log line, and an exception cannot be forced without a code change.
+
+On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
+objects, then disable the job and delete its pipeline and sink.
+
+Staging day-one result: not yet recorded. Production first-day result: not yet recorded.
 
 ## Sink layout
 
-Records the object layout the Pipelines sink writes (prefix, file naming) and whether catalog compaction writes into the
-same listed prefix — the lake-freshness check depends on this answer. Not yet recorded.
+Records the object layout the Pipelines sink writes and whether catalog compaction writes into the same directory, which
+the [lake freshness check](#lake-freshness-check) depends on. Listed 2026-12-15 over the S3 API with the environment's
+writer token, read-only.
+
+Every object sits under one catalog root and one table root:
+
+| Path                                                  | Holds                                                          |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| `__r2_data_catalog/<catalog id>/<table id>/`          | the table root; both identifiers are UUIDs the catalog assigns |
+| `<table root>/data/<uuid>.parquet`                    | one data file per sink roll, written by the sink               |
+| `<table root>/metadata/NNNNN-<uuid>.gz.metadata.json` | one table-metadata file per commit, numbered from `00000`      |
+| `<table root>/metadata/snap-<id>-0-<uuid>.avro`       | one manifest list per snapshot                                 |
+| `<table root>/metadata/<uuid>-m0.avro`                | one manifest per commit                                        |
+
+Staging holds data files and all three metadata kinds under its root. Production holds the root and the first metadata
+file (`00000-<uuid>.gz.metadata.json`) only, because its job is disabled; its `data/` directory appears with the first
+roll. Both buckets hold nothing outside `__r2_data_catalog/`, and each root has the same shape under its own catalog
+identifier, so `__r2_data_catalog/` is the longest prefix they share.
+
+Basin Catalog table maintenance writes compaction output into `data/` under a `compacted-` file-name prefix. No
+`compacted-` file exists in staging yet, so that name is documented behavior, not an observed one. Metadata files change
+on every commit and every snapshot expiration. The freshness rule counts a key only when its parent directory is `data/`
+and its file name does not start with `compacted-`.
 
 ## Lake freshness check
 
 `src/worker/telemetry/lake-freshness.ts`, dispatched from the Worker's `scheduled()` handler on the daily `0 6 * * *`
 cron (both env blocks declare it beside the weekly rescore cron; `tests/wrangler-config.test.ts` pins the pair). The
 check lists the lake bucket through the `TELEMETRY_LAKE` binding under `LAKE_INGEST_PREFIX` and compares the newest
-object's upload age to a 24-hour threshold; an empty listing counts as stale (a sink that never delivered is a stall).
-On breach it calls the KV-deduped email path with key `telemetry-lake-stale`, naming the environment in the subject and
-the stale age in the text. `TELEMETRY_ENVIRONMENT` gates sending: only `production` emails; staging logs the breach and
-stops, because its lake is legitimately quiet most days and routine staging alerts would train the operator to ignore
-the production key. Every run emits one `telemetry.lake-freshness` status line.
+sink-written data file's upload age to a 24-hour threshold; a listing with no data file counts as stale (a sink that
+never delivered is a stall). On breach it calls the KV-deduped email path with key `telemetry-lake-stale`, naming the
+environment in the subject and the stale age in the text. `TELEMETRY_ENVIRONMENT` gates sending: only `production`
+emails; staging logs the breach and stops, because its lake is legitimately quiet most days and routine staging alerts
+would train the operator to ignore the production key. Every run emits one `telemetry.lake-freshness` status line.
 
-`LAKE_INGEST_PREFIX` must scope to ingest-written objects: catalog compaction rewrites old data into new objects with
-fresh timestamps, so a whole-bucket signal reads young during a real stall. The [Sink layout](#sink-layout) record
-governs the constant's value; update it there first, then in the module. While the constant is empty (layout
-unrecorded), the check fails closed: it emits `ingest_prefix_unrecorded` and renders no verdict — arming it is the
-one-line prefix change after the layout is recorded. A listing failure in production alerts through the same email path
-with key `telemetry-lake-check-failed`; off production it is log-only.
+A data file is a key whose parent directory is `data/` and whose file name does not start with `compacted-`.
+Compaction rewrites old data into new files with fresh timestamps, and metadata files change on every commit, so a
+whole-bucket signal reads young during a real stall. `LAKE_INGEST_PREFIX` is `__r2_data_catalog/`, the prefix both
+buckets share ([Sink layout](#sink-layout)); change the layout record first, then the module. An empty prefix is the
+unrecorded sentinel: the check emits `ingest_prefix_unrecorded` and renders no verdict. A listing failure in production
+alerts through the same email path with key `telemetry-lake-check-failed`; off production it is log-only.
+
+A staging run reads `stale: false` only when the sink delivered inside the previous 24 hours, so the proof that the rule
+finds files in the real layout needs staging traffic on the day before the 06:00 UTC run.
 
 ## Views digest
 
@@ -218,13 +358,182 @@ invocation record by request id, because that record already holds the address i
 
 ## Credentials
 
-Records every credential minted for the pipeline: name, permission set, scope. All credentials are least-privilege,
-scoped to the two lake buckets only, with no public read path. None minted yet.
+Records every credential minted for the pipeline: name, permission set, scope. Each holds only the permission groups
+its calls need, scoped to a lake bucket wherever the API accepts a bucket resource, with no public read path. Each lives
+in 1Password vault `secrets-dev`; the item's `credential` field holds the token and `token_id` its ID. Read a value by
+item name through the 1Password skill's scripts, never on a command line or in a log.
+
+| Credential         | 1Password item                                                   | Permission set                                                                                                                              | Scope                                                                     | Expiry     | Consumer                                                                                              |
+| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| Setup token        | `CF Token - Telemetry Lake Setup (agentnative-site)`             | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read)                    | 2027-01-14 | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
+| Writer, staging    | `CF Token - Telemetry Lake Writer Staging (agentnative-site)`    | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake-staging`                                       | none       | the staging catalog's maintenance credential                                                          |
+| Writer, production | `CF Token - Telemetry Lake Writer Production (agentnative-site)` | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake`                                               | none       | the production catalog's maintenance credential                                                       |
+| Sink, staging      | `CF Token - Telemetry Lake Sink Staging (agentnative-site)`      | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write                                                                         | account (catalog write); bucket `anc-telemetry-lake-staging` (item write) | none       | the staging sink's catalog token                                                                      |
+| Sink, production | `CF Token - Telemetry Lake Sink Production (agentnative-site)` | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write | account (catalog write); bucket `anc-telemetry-lake` (item write) | none | the production sink's catalog token |
+| Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
+| Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
+| Config export | `CF Token - Cloudflare Config Export (agentnative-site)` | account: Pipelines Read, Workers Scripts Read, Workers R2 Data Catalog Read, Turnstile Sites Read, Logs Write; zone `anc.dev`: Zone Read, DNS Read, Zone Settings Read, Bot Management Read | account; zone `anc.dev` (zone permissions) | none | every config export refresh; it outlives the setup token |
+
+The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
+(`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
+catalogs' maintenance credentials only; each sink runs on its own sink token. A Logpush job's destination carries the
+Send token of its own environment, so the setup token never reaches a job.
+
+The config export token is read-only apart from Logs Write, which it holds because Cloudflare has no Logpush read
+permission and the job list needs it. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`)
+although the OpenAPI spec names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
+
+### Sink token scope
+
+The sink validates its catalog token when the token is set (`PATCH /pipelines/v1/sinks/<sink_id>`, then
+`POST /pipelines/v1/pipelines/<pipeline_id>/update_tables`) and refuses one it cannot match to the bucket with code 1012,
+`the provided token is not authorized the provided bucket or account_id`. Tried on the staging sink 2026-12-15:
+
+| Token                      | Workers R2 Data Catalog Write | Workers R2 Storage Bucket Item Write | Other                            | Result                   |
+| -------------------------- | ----------------------------- | ------------------------------------ | -------------------------------- | ------------------------ |
+| Writer, staging            | bucket resource               | bucket resource                      | none                             | refused, code 1012       |
+| Experiment token (revoked) | bucket resource               | bucket resource                      | Workers R2 Storage Read, account | refused, code 1012       |
+| Sink, staging              | account                       | bucket resource                      | none                             | accepted, sink version 2 |
+
+The sink accepts the catalog group only at account scope. The wizard's own sink token holds both groups at account
+scope; the narrower token in the last row keeps file writes to the one lake bucket, so the sink's data access matches
+the writers'. Catalog metadata access spans the account's catalogs, which is why the writers, not this token, are the
+catalogs' maintenance credentials.
+
+### Writer isolation check
+
+Each writer lists its own catalog's namespaces and is refused the other's. The probe is
+`GET https://catalog.cloudflarestorage.com/<account_id>/<bucket>/v1/<prefix>/namespaces`, where `<prefix>` is
+`overrides.prefix` from `GET .../<bucket>/v1/config?warehouse=<account_id>_<bucket>`. The config call answers 200 for any
+valid token, so it proves nothing about scope. Run 2026-12-15:
+
+| Token              | Catalog                      | Result                                                       |
+| ------------------ | ---------------------------- | ------------------------------------------------------------ |
+| Writer, staging    | `anc-telemetry-lake-staging` | 200, no namespaces                                           |
+| Writer, staging    | `anc-telemetry-lake`         | 403, `Insufficient permission for R2 Data Catalog Warehouse` |
+| Writer, production | `anc-telemetry-lake`         | 200, no namespaces                                           |
+| Writer, production | `anc-telemetry-lake-staging` | 403, `Insufficient permission for R2 Data Catalog Warehouse` |
+
+### Script export state before the first wizard
+
+Read 2026-12-15 with the setup token through `GET /accounts/<account_id>/workers/scripts`: 26 Worker scripts, and
+only `agentnative-site` and `agentnative-site-staging` have `logpush` on. The account held no Logpush job, pipeline,
+stream, or sink.
+
+### Wizard attempts
+
+| Attempt | Window (UTC)              | Pause and hold                                                                                  | Outcome                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------- | ------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | 2026-12-15 12:50 to 13:31 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened | The wizard's Dataset step listed no datasets, so no job was created. The account held 0 jobs, pipelines, streams, and sinks afterwards. Both scripts read `logpush: true` again and `deploy.yml` read active.                                                                                                                                                                                                                             |
+| 2       | 2026-12-15 13:36 to 13:59 | `logpush` false on both site scripts; `deploy.yml` disabled; read back before the wizard opened | A first run failed at the pipeline step on unquoted SQL columns, and its orphan stream and sink were deleted. The second run created the staging chain at 13:55. The allowlist and filter were set at 13:57 and read back while export was paused. The sink then refused the writer as its catalog token, so the job was disabled at 13:58, both scripts resumed `logpush`, and `deploy.yml` read active at 13:59. No event was exported. |
+
+With the setup token, `GET /accounts/<account_id>/logpush/datasets/workers_trace_events/fields` returns 13 fields, so the
+dataset exists at the account scope the wizard uses.
+
+The wizard mints two tokens per chain, named `[Logpush] Pipelines Send: <pipeline>` (the job's destination header) and
+`[Pipelines] Basin Catalog: telemetry:trace_events` (the sink's catalog token). The staging chain's pair was revoked
+on 2026-12-15 after the job's destination moved to the staging Send token and the sink to the staging sink token. No
+wizard-minted token remains, and the production chain never had one.
 
 ## Canonical queries
 
-Reserved for the saved R2 SQL queries: the headline agent-share query, the crawler series with ai/search and
-named-crawler breakouts, and the unknown line. None saved yet.
+Run in the dashboard's Basin SQL editor against the production catalog, or with
+`wrangler basin sql query <account_id>_<bucket> "<sql>"` and a token holding Workers R2 SQL Read in
+`WRANGLER_BASIN_SQL_AUTH_TOKEN`. Every column is double-quoted: Basin SQL folds an unquoted identifier to lower case,
+and the table's columns are mixed case.
+
+Each `Logs` element is a JSON string, `{"Level", "Message": [<record>], "TimestampMs"}`, and the emitter's record
+sits inside `Message` as a second JSON string, so a quote inside the record reads `\"` in the column. The queries
+flatten `Logs` by joining each row to a list of the first 50 row numbers and keeping the element at that index, then
+match fields with `LIKE`, where `_` stands for the backslash. They return `longest_logs`, the longest `Logs` array in
+the table: a value above 50 means the index list clips lines and the `LIMIT 50` must rise. The index list also needs
+the table to hold at least `longest_logs` rows, up to 50. `day` is days since the Unix epoch.
+
+R1 headline: the agent numerator by day, series, and format. `mcp` counts `mcp.request` records, which carry no format.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE
+    WHEN t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%' THEN 'mcp'
+    WHEN t."Logs"[idx.i] LIKE '%client_class_":_"ai-fetcher_"%' THEN 'ai-fetcher'
+    ELSE 'cli-client'
+  END AS series,
+  CASE
+    WHEN t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%' THEN 'n/a'
+    WHEN t."Logs"[idx.i] LIKE '%format_":_"markdown_"%' THEN 'markdown'
+    ELSE 'html'
+  END AS format,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND (
+    t."Logs"[idx.i] LIKE '%event_":_"mcp.request_"%'
+    OR (
+      t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+      AND (
+        t."Logs"[idx.i] LIKE '%client_class_":_"ai-fetcher_"%'
+        OR t."Logs"[idx.i] LIKE '%client_class_":_"cli-client_"%'
+      )
+    )
+  )
+GROUP BY 1, 2, 3, 5
+ORDER BY 1, 2, 3
+```
+
+Crawler series: ai-crawler and search-crawler together as one top-level series, split by kind and named crawler.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  CASE WHEN t."Logs"[idx.i] LIKE '%client_class_":_"ai-crawler_"%' THEN 'ai-crawler' ELSE 'search-crawler' END AS crawler_kind,
+  regexp_replace(t."Logs"[idx.i], '.*agent_name\W+([A-Za-z0-9_.-]+).*', '\1') AS agent_name,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+  AND (
+    t."Logs"[idx.i] LIKE '%client_class_":_"ai-crawler_"%'
+    OR t."Logs"[idx.i] LIKE '%client_class_":_"search-crawler_"%'
+  )
+GROUP BY 1, 2, 3, 5
+ORDER BY 1, 2, 3
+```
+
+Unknown line: unknown-class page requests per day, which join no numerator.
+
+```sql
+SELECT
+  CAST(t."EventTimestampMs" / 86400000 AS BIGINT) AS day,
+  count(*) AS requests,
+  m.longest_logs
+FROM telemetry.trace_events t
+CROSS JOIN (
+  SELECT CAST(row_number() OVER (ORDER BY "EventTimestampMs") AS BIGINT) AS i
+  FROM telemetry.trace_events
+  LIMIT 50
+) idx
+CROSS JOIN (SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events) m
+WHERE idx.i <= array_length(t."Logs")
+  AND t."Logs"[idx.i] LIKE '%scope_":_"page.request_"%'
+  AND t."Logs"[idx.i] LIKE '%client_class_":_"unknown_"%'
+GROUP BY 1, 3
+ORDER BY 1
+```
 
 ## Web Analytics
 
@@ -236,9 +545,9 @@ Records the Custom Dashboard over `httpRequests1dGroups`: its name and panels. N
 
 ## Email Sending onboarding
 
-`anc.dev` is onboarded to Email Sending, with its bounce, SPF, DKIM and DMARC records on `cf-bounce.anc.dev`, and the
-published contact in `src/shared/operator-contact.ts` is a verified destination address. Both `wrangler.jsonc` blocks
-bind `EMAIL`; the module names the sender and the recipient. Steps and checks:
+`anc.dev` is onboarded to Email Sending, with its bounce, SPF, DKIM and DMARC records on `cf-bounce.anc.dev`. Alerts go
+to `SUPPORT_CONTACT_EMAIL` in `src/shared/operator-contact.ts`, which Email Routing forwards to the operator's inbox.
+Both `wrangler.jsonc` blocks bind `EMAIL`; the module names the sender and the recipient. Steps and checks:
 [`docs/runbooks/web-audit-operations.md` § Failure notifications](./web-audit-operations.md#failure-notifications).
 
 ## Verification discipline

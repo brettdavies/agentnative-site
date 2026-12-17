@@ -20,7 +20,13 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALERT_SENDER_EMAIL, OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { ALERT_SENDER_EMAIL, SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import {
+  AUDIT_LIMIT_REQUESTS,
+  READ_LIMIT_REQUESTS,
+  READ_LIMIT_WINDOW_SECONDS,
+  WEB_AUDIT_HOURLY_REQUESTS,
+} from '../src/worker/mcp/instructions';
 import { OG_RENDERED_MAX_ATTEMPTS, OG_RENDERED_PURGE_TAG_LIMIT } from '../src/worker/og/rendered-consumer';
 
 const WRANGLER_PATH = join(import.meta.dir, '..', 'wrangler.jsonc');
@@ -181,6 +187,25 @@ describe('wrangler.jsonc — env.staging mirrors required non-inheritable bindin
       expect(names).toContain('WEB_AUDIT_LIMITER_IP');
       expect(shapeOf(list, 'WEB_AUDIT_LIMITER')).toEqual({ limit: 10, period: 60 });
       expect(shapeOf(list, 'WEB_AUDIT_LIMITER_IP')).toEqual({ limit: 30, period: 60 });
+    }
+  });
+
+  // The guide and the handshake instructions state these figures, and each audit tool's burst equals its hourly ceiling.
+  test('the burst limits the MCP guide quotes are the ones both environments bind', () => {
+    const shapeOf = (list: unknown, name: string) =>
+      (list as Array<Record<string, unknown>>).find((r) => r.name === name)?.simple as
+        | { limit: number; period: number }
+        | undefined;
+    for (const list of [config.ratelimits, staging.ratelimits]) {
+      expect(shapeOf(list, 'MCP_LIMITER')).toEqual({ limit: READ_LIMIT_REQUESTS, period: READ_LIMIT_WINDOW_SECONDS });
+      expect(shapeOf(list, 'MCP_AUDIT_LIMITER')).toEqual({
+        limit: AUDIT_LIMIT_REQUESTS,
+        period: READ_LIMIT_WINDOW_SECONDS,
+      });
+      expect(shapeOf(list, 'WEB_AUDIT_LIMITER_IP')).toEqual({
+        limit: WEB_AUDIT_HOURLY_REQUESTS,
+        period: READ_LIMIT_WINDOW_SECONDS,
+      });
     }
   });
 
@@ -602,21 +627,23 @@ describe('wrangler.jsonc — operator alert email binding', () => {
   }
 
   // Every other test compares against these constants, so this is the one
-  // place a changed address fails: the contact is published in security.txt
-  // and ai.txt, and the recipient must stay a verified destination address.
-  test('the shared module holds the published contact and the onboarded sender', () => {
-    expect(OPERATOR_CONTACT_EMAIL).toBe('97-boss-beetle@icloud.com');
+  // place a changed address fails: security.txt, ai.txt and the support
+  // pages publish them, and each needs a matching Email Routing rule.
+  test('the shared module holds the published contacts and the onboarded sender', () => {
+    expect(SECURITY_CONTACT_EMAIL).toBe('security@anc.dev');
     expect(ALERT_SENDER_EMAIL).toBe('alerts@anc.dev');
+    expect(SUPPORT_CONTACT_EMAIL).toBe('support@anc.dev');
   });
 
-  test('names neither alert address, which the shared module holds', () => {
+  test('names none of the addresses the shared module holds', () => {
     const raw = readFileSync(WRANGLER_PATH, 'utf8');
-    expect(raw.includes(OPERATOR_CONTACT_EMAIL), 'wrangler.jsonc names the contact address').toBe(false);
+    expect(raw.includes(SECURITY_CONTACT_EMAIL), 'wrangler.jsonc names the security address').toBe(false);
     expect(raw.includes(ALERT_SENDER_EMAIL), 'wrangler.jsonc names the alert sender').toBe(false);
+    expect(raw.includes(SUPPORT_CONTACT_EMAIL), 'wrangler.jsonc names the support address').toBe(false);
   });
 });
 
-const SECRET_BOUND_MCP_FLAGS = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED'] as const;
+const SECRET_BOUND_NAMES = ['MCP_ENABLED', 'MCP_LIVE_SCORING_ENABLED', 'CLIENT_IP_HMAC_SECRET'] as const;
 
 describe('wrangler.jsonc — MCP kill-switch binding shapes (plan U6)', () => {
   const config = loadWranglerConfig();
@@ -634,14 +661,14 @@ describe('wrangler.jsonc — MCP kill-switch binding shapes (plan U6)', () => {
     expect(vars?.MCP_LEGACY_ENABLED).toBe('true');
   });
 
-  test('the secret-bound MCP flags are declared in no vars block (CF 10053 guard)', () => {
+  test('the secret-bound names are declared in no vars block (CF 10053 guard)', () => {
     const blocks: Array<[string, Record<string, unknown>]> = [
       ['top-level', config],
       ['env.staging', staging],
     ];
     for (const [label, block] of blocks) {
       const vars = (block.vars ?? {}) as Record<string, unknown>;
-      for (const name of SECRET_BOUND_MCP_FLAGS) {
+      for (const name of SECRET_BOUND_NAMES) {
         expect(Object.hasOwn(vars, name), `${label} vars must not declare ${name}`).toBe(false);
       }
     }

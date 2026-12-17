@@ -4,7 +4,12 @@
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { CLI_ASK_AI_HEADING, WEB_ASK_AI_HEADING } from '../helpers/ask-ai';
+import {
+  CLI_ASK_AI_HEADING,
+  LEADERBOARD_ASK_AI_HEADING,
+  PRINCIPLE_ASK_AI_HEADING,
+  WEB_ASK_AI_HEADING,
+} from '../helpers/ask-ai';
 import { AI_PROVIDER_COUNT, NAV_ENTRY_COUNT, PRINCIPLE_COUNT, WEB_CHECK_COUNT } from '../helpers/site-facts';
 
 // A bare overflow delta names no culprit, and these assertions have failed on
@@ -55,6 +60,7 @@ test.describe('cold HN land → browse principles → theme dark → reload stil
 
   test('clicking a principle row navigates to its detail page', async ({ page }) => {
     await page.goto('/');
+    await page.locator('label[for="s-cli"]').click();
     await page.locator('.spec__title[href="/p3"]').click();
     await expect(page).toHaveURL(/\/p3$/);
     await expect(page.locator('h1')).toContainText('Progressive Help Discovery');
@@ -248,8 +254,9 @@ test.describe('code-copy + anchor-copy', () => {
   test('copy button on <pre> writes code to clipboard', async ({ page, context, browserName }) => {
     test.skip(browserName === 'webkit', 'WebKit does not support clipboard permission grants');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    // /audit has 4 code blocks. /p3 has none (no shell snippets in p3 prose).
-    await page.goto('/audit');
+    // /audit has 4 code blocks, the first in its CLI pane. /p3 has none (no
+    // shell snippets in p3 prose).
+    await page.goto('/audit?lane=cli');
     // The copy button is injected by src/client/clipboard.ts: each <pre> is
     // wrapped in <div class="code-wrap"> and the <button class="copy-button">
     // is appended to the wrap as a SIBLING of <pre> (not a child). Visibility
@@ -320,13 +327,37 @@ test.describe('code-copy + anchor-copy', () => {
 const DESKTOP_NAV_VIEWPORT = { width: 1280, height: 900 };
 
 test.describe('homepage surface toggle (CLI ⇆ Web)', () => {
-  test('default (CLI) shows the CLI board, every principle, and the Score form', async ({ page }) => {
+  test('default (Website) shows the web board, every web check, and the Score form', async ({ page }) => {
     await page.goto('/');
+    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
+    await expect(page.locator('.board[data-s="cli"]')).toBeHidden();
+    await expect(page.locator('.spec[data-s="web"] .spec__row')).toHaveCount(WEB_CHECK_COUNT);
+    await expect(page.locator('.spec[data-s="cli"]')).toBeHidden();
+    await expect(page.locator('[data-audit-form]')).toBeVisible();
+    await expect(page.locator('[data-audit-form] [data-s="web"]').first()).toBeVisible();
+    await expect(page.locator('[data-audit-form] [data-s="cli"]').first()).toBeHidden();
+    await expect(page.locator('.hero__proof > [data-s="web"]')).toBeVisible();
+    await expect(page.locator('.hero__proof > [data-s="cli"]')).toBeHidden();
+    await expect(page.locator('.hero__proof > [data-s="web"]')).toContainText('anc.dev');
+  });
+
+  test('activating the CLI radio swaps board, spec index, hero, and input together (no JS)', async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const page = await ctx.newPage();
+    await page.goto('/');
+    // Website is the no-JS default.
+    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
+    await expect(page.locator('.hero__proof > [data-s="web"]')).toBeVisible();
+
+    await page.locator('label[for="s-cli"]').click();
     await expect(page.locator('.board[data-s="cli"]')).toBeVisible();
     await expect(page.locator('.board[data-s="web"]')).toBeHidden();
     await expect(page.locator('.spec[data-s="cli"] .spec__row')).toHaveCount(PRINCIPLE_COUNT);
     await expect(page.locator('.spec[data-s="web"]')).toBeHidden();
+    // One form serves both lanes, so what swaps is its website-only opt-in and
+    // its per-lane examples, not the form itself.
     await expect(page.locator('[data-audit-form]')).toBeVisible();
+    await expect(page.locator('[data-audit-form] [data-s="cli"]').first()).toBeVisible();
     await expect(page.locator('[data-audit-form] [data-s="web"]').first()).toBeHidden();
     await expect(page.locator('.hero__proof > [data-s="cli"]')).toBeVisible();
     await expect(page.locator('.hero__proof > [data-s="web"]')).toBeHidden();
@@ -335,36 +366,12 @@ test.describe('homepage surface toggle (CLI ⇆ Web)', () => {
     const rows = page.locator('.board[data-s="cli"] .lrow');
     expect(await rows.count()).toBeGreaterThan(0);
     await expect(rows.first().locator('.meter')).toBeVisible();
-  });
-
-  test('activating the Website radio swaps board, spec index, hero, and input together (no JS)', async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext({ javaScriptEnabled: false });
-    const page = await ctx.newPage();
-    await page.goto('/');
-    // CLI is the no-JS default.
-    await expect(page.locator('.board[data-s="cli"]')).toBeVisible();
-    await expect(page.locator('.hero__proof > [data-s="cli"]')).toBeVisible();
-
-    await page.locator('label[for="s-web"]').click();
-    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
-    await expect(page.locator('.board[data-s="cli"]')).toBeHidden();
-    await expect(page.locator('.spec[data-s="web"] .spec__row')).toHaveCount(WEB_CHECK_COUNT);
-    await expect(page.locator('.spec[data-s="cli"]')).toBeHidden();
-    // One form serves both lanes, so what swaps is its website-only opt-in and
-    // its per-lane examples, not the form itself.
-    await expect(page.locator('[data-audit-form]')).toBeVisible();
-    await expect(page.locator('[data-audit-form] [data-s="web"]').first()).toBeVisible();
-    await expect(page.locator('[data-audit-form] [data-s="cli"]').first()).toBeHidden();
-    await expect(page.locator('.hero__proof > [data-s="web"]')).toBeVisible();
-    await expect(page.locator('.hero__proof > [data-s="cli"]')).toBeHidden();
-    await expect(page.locator('.hero__proof > [data-s="web"]')).toContainText('anc.dev');
     await ctx.close();
   });
 
   test('principle row links to its detail page', async ({ page }) => {
     await page.goto('/');
+    await page.locator('label[for="s-cli"]').click();
     await page.locator('.spec__title[href="/p5"]').click();
     await expect(page).toHaveURL(/\/p5$/);
     await expect(page.locator('h1')).toContainText('Safe Retries');
@@ -406,7 +413,7 @@ test.describe('homepage surface toggle (CLI ⇆ Web)', () => {
     await expect(nav.locator('[data-audit-nav]')).toHaveAttribute('href', '/audit');
     // The segment swaps the panes on the page; the header no longer repoints,
     // so a visitor keeps one Leaderboards and one Audit destination.
-    await page.locator('label[for="s-web"]').click();
+    await page.locator('label[for="s-cli"]').click();
     await expect(nav.locator('[data-leaderboards-nav]')).toHaveAttribute('href', '/scorecards');
     await expect(nav.locator('[data-audit-nav]')).toHaveAttribute('href', '/audit');
     await expect(nav.locator('[data-leaderboards-nav]')).toHaveCount(1);
@@ -541,11 +548,11 @@ test.describe('shell — grouped nav, hamburger, footer rows', () => {
 });
 
 test.describe('leaderboard surface nav', () => {
-  test('a stored web preference leaves the header pointing at the one board destination', async ({ page }) => {
+  test('a stored CLI preference leaves the header pointing at the one board destination', async ({ page }) => {
     await page.setViewportSize(DESKTOP_NAV_VIEWPORT);
     await page.goto('/');
-    await page.locator('label[for="s-web"]').click();
-    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
+    await page.locator('label[for="s-cli"]').click();
+    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('cli');
     await page.goto('/about');
     // The preference selects the pane on a board page; it no longer repoints
     // the header, which carries one anchor per entry.
@@ -553,7 +560,7 @@ test.describe('leaderboard surface nav', () => {
     await expect(page.locator('.site-nav [data-leaderboards-nav]')).toHaveAttribute('href', '/scorecards');
   });
 
-  test('cold /web visit does not write preference (Leaderboards stays CLI default)', async ({ page }) => {
+  test('cold /web visit does not write preference (the Website default stands)', async ({ page }) => {
     await page.setViewportSize(DESKTOP_NAV_VIEWPORT);
     await page.addInitScript(() => localStorage.removeItem('anc-surface'));
     await page.goto('/web');
@@ -564,36 +571,37 @@ test.describe('leaderboard surface nav', () => {
   test('the leaderboard segment swaps panes in place and writes the preference', async ({ page }) => {
     await page.setViewportSize(DESKTOP_NAV_VIEWPORT);
     await page.goto('/scorecards');
+    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
     // Both boards live here now, so the segment is a pane switch rather than a
     // navigation to a second page.
-    await page.locator('label[for="s-web"]').click();
-    await expect(page).toHaveURL(/\/scorecards$/);
-    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
-    await expect(page.locator('.board[data-s="cli"]')).toBeHidden();
-    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
-  });
-
-  test('the leaderboard segment swaps back from Website to CLI in place and writes the preference', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await page.locator('label[for="s-web"]').click();
-    await page.goto('/scorecards');
-    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
-    await expect(page.locator('.board[data-s="cli"]')).toBeHidden();
     await page.locator('label[for="s-cli"]').click();
     await expect(page).toHaveURL(/\/scorecards$/);
     await expect(page.locator('.board[data-s="cli"]')).toBeVisible();
     await expect(page.locator('.board[data-s="web"]')).toBeHidden();
     expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('cli');
   });
+
+  test('the leaderboard segment swaps back from CLI to Website in place and writes the preference', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.locator('label[for="s-cli"]').click();
+    await page.goto('/scorecards');
+    await expect(page.locator('.board[data-s="cli"]')).toBeVisible();
+    await expect(page.locator('.board[data-s="web"]')).toBeHidden();
+    await page.locator('label[for="s-web"]').click();
+    await expect(page).toHaveURL(/\/scorecards$/);
+    await expect(page.locator('.board[data-s="web"]')).toBeVisible();
+    await expect(page.locator('.board[data-s="cli"]')).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
+  });
 });
 
 test.describe('audit surface nav', () => {
-  test('a stored web preference leaves the header pointing at the one audit destination', async ({ page }) => {
+  test('a stored CLI preference leaves the header pointing at the one audit destination', async ({ page }) => {
     await page.setViewportSize(DESKTOP_NAV_VIEWPORT);
     await page.goto('/');
-    await page.locator('label[for="s-web"]').click();
+    await page.locator('label[for="s-cli"]').click();
     await page.goto('/about');
     await expect(page.locator('.site-nav [data-audit-nav]')).toHaveCount(1);
     await expect(page.locator('.site-nav [data-audit-nav]')).toHaveAttribute('href', '/audit');
@@ -610,26 +618,27 @@ test.describe('audit surface nav', () => {
   test('the entry form switches lanes in place on /audit and writes the preference', async ({ page }) => {
     await page.setViewportSize(DESKTOP_NAV_VIEWPORT);
     await page.goto('/audit');
+    await expect(page.locator('[data-audit-listing]')).toBeVisible();
     // One form serves both lanes here, so the lane is a pane switch and not a
     // navigation. The gesture writes the preference a later page opens on.
-    await page.locator('label[for="s-web"]').click();
-    await expect(page).toHaveURL(/\/audit$/);
-    await expect(page.locator('[data-audit-listing]')).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
-    await expect(page.locator('.site-nav [data-audit-nav]')).toHaveAttribute('href', '/audit');
-  });
-
-  test('the entry form switches back from Website to CLI in place on /audit and writes the preference', async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await page.locator('label[for="s-web"]').click();
-    await page.goto('/audit');
-    await expect(page.locator('[data-audit-listing]')).toBeVisible();
     await page.locator('label[for="s-cli"]').click();
     await expect(page).toHaveURL(/\/audit$/);
     await expect(page.locator('[data-audit-listing]')).toBeHidden();
     expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('cli');
+    await expect(page.locator('.site-nav [data-audit-nav]')).toHaveAttribute('href', '/audit');
+  });
+
+  test('the entry form switches back from CLI to Website in place on /audit and writes the preference', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.locator('label[for="s-cli"]').click();
+    await page.goto('/audit');
+    await expect(page.locator('[data-audit-listing]')).toBeHidden();
+    await page.locator('label[for="s-web"]').click();
+    await expect(page).toHaveURL(/\/audit$/);
+    await expect(page.locator('[data-audit-listing]')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
   });
 });
 
@@ -685,16 +694,20 @@ test.describe('footer AI-provider icons', () => {
   });
 });
 
-test.describe('footer ask-an-AI block follows the CLI | Website segment', () => {
-  const HEADING = { cli: CLI_ASK_AI_HEADING, web: WEB_ASK_AI_HEADING };
+test.describe('footer ask-an-AI block follows the Website | CLI segment', () => {
+  // Both of the leaderboard's blocks ask about the board's own twin.
+  const heading = (path: string, lane: 'cli' | 'web') => {
+    if (path === '/scorecards') return LEADERBOARD_ASK_AI_HEADING;
+    return lane === 'web' ? WEB_ASK_AI_HEADING : CLI_ASK_AI_HEADING;
+  };
   const block = (page: Page, lane: 'cli' | 'web') => page.locator(`[data-ask-lane="${lane}"]`);
 
   // The heading and the links are one block, so one lane's pair is visible and
   // the other's is not.
-  async function expectShows(page: Page, lane: 'cli' | 'web') {
+  async function expectShows(page: Page, path: string, lane: 'cli' | 'web') {
     await expect(block(page, lane)).toBeVisible();
     await expect(block(page, lane === 'cli' ? 'web' : 'cli')).toBeHidden();
-    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(HEADING[lane]);
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(heading(path, lane));
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   }
 
@@ -703,24 +716,24 @@ test.describe('footer ask-an-AI block follows the CLI | Website segment', () => 
   for (const path of ['/', '/scorecards', '/audit']) {
     test(`${path} swaps the block when the segment changes`, async ({ page }) => {
       await page.goto(path);
-      await expectShows(page, 'cli');
-      await page.locator('label[for="s-web"]').click();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
       await page.locator('label[for="s-cli"]').click();
-      await expectShows(page, 'cli');
+      await expectShows(page, path, 'cli');
+      await page.locator('label[for="s-web"]').click();
+      await expectShows(page, path, 'web');
     });
 
     test(`${path} shows the web block to a returning Website visitor`, async ({ page }) => {
       await storeWebsiteLane(page);
       await page.goto(path);
       await expect(page.locator('#s-web')).toBeChecked();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
     });
 
     test(`${path}?lane=web shows the web block`, async ({ page }) => {
       await page.goto(`${path}?lane=web`);
       await expect(page.locator('#s-web')).toBeChecked();
-      await expectShows(page, 'web');
+      await expectShows(page, path, 'web');
     });
   }
 
@@ -729,11 +742,11 @@ test.describe('footer ask-an-AI block follows the CLI | Website segment', () => 
   test('/p1 keeps its one block for a Website visitor', async ({ page }) => {
     await storeWebsiteLane(page);
     await page.goto('/p1');
-    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(CLI_ASK_AI_HEADING);
+    await expect(page.locator('.ai-summary__heading:visible')).toHaveText(PRINCIPLE_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
   });
 
-  test('a web-only page shows the web block to a CLI visitor', async ({ page }) => {
+  test('a page with no segment and no question of its own shows the web block to a CLI visitor', async ({ page }) => {
     await page.goto('/fix/llms-txt');
     await expect(page.locator('.ai-summary__heading:visible')).toHaveText(WEB_ASK_AI_HEADING);
     await expect(page.locator('.ai-summary__link:visible')).toHaveCount(AI_PROVIDER_COUNT);
@@ -757,7 +770,7 @@ test.describe('GitHub mark and copy icons', () => {
   });
 
   test('code-block copy icon has a non-zero rendered bounding box', async ({ page }) => {
-    await page.goto('/audit');
+    await page.goto('/audit?lane=cli');
     await page.locator('html.js').waitFor();
     const svg = page.locator('main .code-wrap .copy-button .copy-button__icon svg').first();
     await expect(svg).toHaveCount(1);

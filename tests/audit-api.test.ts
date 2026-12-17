@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import type { AuditEvent } from '../src/shared/audit-events';
 import { streamedResultLine, streamedRowHost } from '../src/shared/scoring-copy';
 import { isAuditApiPath } from '../src/worker/audit/api';
-import { WEB_AUDIT_STALE_AFTER_MS, keyFor as webKeyFor } from '../src/worker/audit-web/cache';
+import { sha256Hex, WEB_AUDIT_STALE_AFTER_MS, keyFor as webKeyFor } from '../src/worker/audit-web/cache';
 import { rowHostsOf } from '../src/worker/audit-web/provenance';
 import {
   registryFingerprintPrefix,
@@ -26,6 +26,7 @@ import {
   WEB_RECORD,
   webRegistryJson,
 } from './helpers/audit-api-env';
+import { clientIpHmac } from './helpers/client-key';
 import { budgetKeyPrefix, memoryRateLimit } from './helpers/domain-budget-fakes';
 import {
   ardManifest,
@@ -87,6 +88,11 @@ describe('POST /api/score: request contract', () => {
     const viaInput = await call(post({ input: 'ripgrep', turnstile_token: 'x' }), makeEnv());
     expect(viaInput.res.status).toBe(400);
     expect((await errorOf(viaInput.res)).code).toBe('target_empty');
+    const blank = await call(post({ target: ' ', turnstile_token: 'x' }), makeEnv());
+    expect(await errorOf(blank.res)).toMatchObject({
+      message: 'Enter a website or a CLI tool.',
+      cta: 'Enter a website, a CLI tool, or a GitHub repository.',
+    });
   });
 });
 
@@ -236,7 +242,7 @@ describe('POST /api/score: unmetered tiers', () => {
       const body = (await res.json()) as { error: Record<string, unknown> };
       expect(res.status).toBe(400);
       expect(body.error.code).toBe('invalid_target');
-      expect(body.error.message).toBe('That does not look like a CLI tool, a GitHub repository, or a website.');
+      expect(body.error.message).toBe('That does not look like a website, a CLI tool, or a GitHub repository.');
       expect(body.error).not.toHaveProperty('next_step');
       expect(body.error).not.toHaveProperty('reason');
     }
@@ -255,7 +261,7 @@ describe('POST /api/score: unmetered tiers', () => {
       expect({ target, status: res.status }).toEqual({ target, status: 400 });
       expect({ target, message: body.error.message }).toEqual({
         target,
-        message: 'That does not look like a CLI tool, a GitHub repository, or a website.',
+        message: 'That does not look like a website, a CLI tool, or a GitHub repository.',
       });
       expect(body.error).not.toHaveProperty('next_step');
     }
@@ -329,7 +335,7 @@ describe('POST /api/score: admission', () => {
     );
     const hourly = tracker.kvPuts.find((k) => k.startsWith('audit:web:'));
     expect(hourly).toBeDefined();
-    expect(hourly).toContain('2001:db8:abcd::/48');
+    expect(hourly).toStartWith(`audit:web:${clientIpHmac('2001:db8:abcd::/48')}:`);
   });
 
   test('a missing limiter or KV binding is service_misconfigured', async () => {
@@ -364,7 +370,7 @@ describe('POST /api/score: admission', () => {
 
   test('exhausting the CLI hourly window leaves the website window untouched for the same IP', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const env = makeEnv({ kvSeed: { [`audit:cli:203.0.113.9:${bucket}`]: '30' } });
+    const env = makeEnv({ kvSeed: { [`audit:cli:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } });
     const cli = await call(post({ target: 'cargo binstall ouch', turnstile_token: 'x' }), env);
     expect(cli.res.status).toBe(429);
     const web = await call(post({ target: 'anc.dev', turnstile_token: 'x' }, { accept: 'application/x-ndjson' }), env);
@@ -784,7 +790,7 @@ describe('POST /api/score: review pins', () => {
 
   test('the website lane draws from the hourly bucket the legacy route and the MCP tool share', async () => {
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const env = makeEnv({ kvSeed: { [`audit:web:203.0.113.9:${bucket}`]: '30' } });
+    const env = makeEnv({ kvSeed: { [`audit:web:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } });
     const { res } = await call(post({ target: 'anc.dev', turnstile_token: 'x' }), env);
     expect(res.status).toBe(429);
     expect((await errorOf(res)).code).toBe('rate_limited');
@@ -994,10 +1000,13 @@ describe("POST /api/score: a run a declared domain's spent hourly budget limited
   }
 
   // The endpoint env over a site declaring ENDPOINT, every R2 write recorded.
-  async function declaringEnv(opts: { prior?: unknown; kvSeed?: Record<string, string>; probe?: typeof fetch } = {}) {
+  async function declaringEnv(
+    opts: { prior?: unknown; kvSeed?: Record<string, string>; probe?: typeof fetch; curated?: string[] } = {},
+  ) {
     const env = makeEnv({
       followSwitch: 'true',
       kvSeed: opts.kvSeed,
+      curated: opts.curated,
       cacheContent: opts.prior === undefined ? {} : { [await KEY()]: opts.prior },
       deps: { probeFetch: opts.probe ?? router(siteDeclaring(ENDPOINT), []) },
     });
@@ -1051,6 +1060,15 @@ describe("POST /api/score: a run a declared domain's spent hourly budget limited
     expect(summary).toMatch(/Try again after <time datetime="[^"]+">\d{2}:00 UTC<\/time>\./);
     expect(env.puts).toEqual([]);
     expect(await storedText(env)).toBe(JSON.stringify(saved));
+  });
+
+  test('a held run of a curated site leaves it listed when the request asks to unlist it', async () => {
+    const listed = { ...prior(), scorecard: { ...prior().scorecard, public_listing: true } };
+    const env = await declaringEnv({ prior: listed, kvSeed: await spentBudget(), curated: ['example.com'] });
+    const body = await audit(env, { public_listing: false });
+    expect(body.scorecard.public_listing).toBe(true);
+    expect((await stored(env))?.scorecard.public_listing).toBe(true);
+    expect(env.puts).toEqual([]);
   });
 
   test('a redirect hop whose domain spent its hour is the domain the trail and the reason line name', async () => {
@@ -1403,7 +1421,11 @@ describe('POST /api/score: a run that does not follow declared hosts', () => {
     const refusals: Array<{ overrides: Parameters<typeof makeEnv>[0]; status: number; code: string }> = [
       { overrides: { limiter: false }, status: 429, code: 'rate_limited' },
       { overrides: { ipLimiter: false }, status: 429, code: 'rate_limited' },
-      { overrides: { kvSeed: { [`audit:web:203.0.113.9:${bucket}`]: '30' } }, status: 429, code: 'rate_limited' },
+      {
+        overrides: { kvSeed: { [`audit:web:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' } },
+        status: 429,
+        code: 'rate_limited',
+      },
       { overrides: { turnstile: 'reject' }, status: 403, code: 'turnstile_failed' },
       { overrides: { turnstile: 'transport' }, status: 503, code: 'turnstile_unavailable' },
     ];
@@ -1744,5 +1766,74 @@ describe('POST /api/score: the operator audit email', () => {
       expect(await status(env, post(CLI_POST))).toBe(200);
       expect(await answers()).toEqual([]);
     });
+  });
+});
+
+describe('POST /api/score: a curated website is always listed', () => {
+  const KEY = () => webKeyFor('https://anc.dev/', SPEC_VERSION);
+
+  const STALE = WEB_AUDIT_STALE_AFTER_MS * 2;
+
+  // A record scored `ageMs` ago; the default is inside the freshness window.
+  function saved(listing: boolean, ageMs = 1_000) {
+    const record = WEB_RECORD('anc.dev');
+    return {
+      ...record,
+      scored_at: new Date(Date.now() - ageMs).toISOString(),
+      scorecard: { ...record.scorecard, public_listing: listing },
+    };
+  }
+
+  // One POST for anc.dev over `record`, with the domain's flip budget already spent.
+  async function auditCurated(record: unknown, body: Record<string, unknown>) {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const flips = `web_audit_flip:${await sha256Hex('anc.dev')}:`;
+    const tracker = newTracker();
+    const env = makeEnv({
+      tracker,
+      curated: ['anc.dev'],
+      cacheContent: record === null ? {} : { [await KEY()]: record },
+      kvSeed: { [`${flips}${hour}`]: '5', [`${flips}${hour + 1}`]: '5' },
+    });
+    const { res, ctx } = await call(post({ target: 'anc.dev', turnstile_token: 'x', ...body }), env);
+    await Promise.all(ctx._promises);
+    const object = await env.SCORE_CACHE.get(await KEY());
+    const stored = (await object?.json()) as { scorecard: { public_listing?: boolean } } | undefined;
+    return {
+      status: res.status,
+      answered: ((await res.json()) as { scorecard?: { public_listing?: boolean } }).scorecard?.public_listing,
+      stored: stored?.scorecard.public_listing,
+      flipPuts: tracker.kvPuts.filter((key) => key.startsWith(flips)),
+    };
+  }
+
+  const listed = { status: 200, answered: true, stored: true, flipPuts: [] };
+
+  test('an unlist request on a fresh listed record changes nothing and spends no flip budget', async () => {
+    expect(await auditCurated(saved(true), { public_listing: false })).toEqual(listed);
+  });
+
+  test('an unlist request on a fresh unlisted record lists it', async () => {
+    expect(await auditCurated(saved(false), { public_listing: false })).toEqual(listed);
+  });
+
+  test('a first audit that asks to stay unlisted saves the site listed', async () => {
+    expect(await auditCurated(null, { public_listing: false })).toEqual(listed);
+  });
+
+  test('a re-audit that asks to unlist saves the site listed', async () => {
+    expect(await auditCurated(saved(true, STALE), { public_listing: false })).toEqual(listed);
+  });
+
+  test('a re-audit with no choice saves a record that said unlisted as listed', async () => {
+    expect(await auditCurated(saved(false, STALE), {})).toEqual(listed);
+  });
+
+  test('a saved record that says unlisted is answered as listed', async () => {
+    expect(await auditCurated(saved(false), {})).toEqual({ ...listed, stored: false });
+  });
+
+  test('a run that follows nothing takes an unlist request instead of refusing it', async () => {
+    expect(await auditCurated(saved(true), { public_listing: false, follow_declarations: false })).toEqual(listed);
   });
 });

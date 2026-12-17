@@ -4,7 +4,7 @@
 #
 #   1. server-card: protocolVersion=2026-07-28, mcp_endpoint points at {base}/mcp
 #   2. legacy-initialize: client 2025-06-18, instructions mention 2026-07-28
-#   3. legacy-tools-list: 14 tools with core names
+#   3. legacy-tools-list: 13 tools with core names
 #   4. legacy-get-scorecard: registry hit on curated slug ripgrep
 #   5. modern-tools-list: _meta + headers, ttlMs=300000, cacheScope=public
 #   6. modern-get-scorecard: hit on ripgrep + miss on unknown slug
@@ -315,8 +315,8 @@ run_check_3_legacy_tools_list() {
     report 3 legacy-tools-list no "HTTP 503 (MCP_ENABLED off?)"
     return
   fi
-  if [[ "$http_code" == "200" && "$tool_count" == "14" && ${#missing[@]} -eq 0 ]]; then
-    report 3 legacy-tools-list ok "14 tools, core names present"
+  if [[ "$http_code" == "200" && "$tool_count" == "13" && ${#missing[@]} -eq 0 ]]; then
+    report 3 legacy-tools-list ok "13 tools, core names present"
   else
     report 3 legacy-tools-list no "http=$http_code count=$tool_count missing=${missing[*]:-none}"
   fi
@@ -360,10 +360,10 @@ run_check_5_modern_tools_list() {
     report 5 modern-tools-list no "HTTP 503 (MCP_ENABLED off?)"
     return
   fi
-  if [[ "$http_code" == "200" && "$tool_count" == "14" && "$ttl" == "300000" && "$cache_scope" == "public" ]]; then
-    report 5 modern-tools-list ok "14 tools ttlMs=$ttl cacheScope=$cache_scope"
+  if [[ "$http_code" == "200" && "$tool_count" == "13" && "$ttl" == "300000" && "$cache_scope" == "public" ]]; then
+    report 5 modern-tools-list ok "13 tools ttlMs=$ttl cacheScope=$cache_scope"
   else
-    report 5 modern-tools-list no "http=$http_code count=$tool_count ttlMs=$ttl cacheScope=$cache_scope (want http=200 count=14 ttlMs=300000 cacheScope=public)"
+    report 5 modern-tools-list no "http=$http_code count=$tool_count ttlMs=$ttl cacheScope=$cache_scope (want http=200 count=13 ttlMs=300000 cacheScope=public)"
   fi
 }
 
@@ -541,13 +541,18 @@ grade_score_cli() {
     gate_fail "$label" "error: $SCORE_CLI_ERR"
     return
   fi
+  if [[ "$SCORE_CLI_AUDITED" == "false" && -z "$SCORE_CLI_SOURCE" && -z "$SCORE_CLI_NEXT" ]]; then
+    gate_fail "$label" \
+      "score_cli started no audit: MCP_LIVE_SCORING_ENABLED is off or SCORE_KV scoring_disabled is set"
+    return
+  fi
   case "$required" in
     fresh-audit)
       if [[ "$SCORE_CLI_SOURCE" == "fresh-audit" && "$SCORE_CLI_AUDITED" == "true" && "$SCORE_CLI_HAS_SC" == "true" && -n "$SCORE_CLI_ANC" ]]; then
         gate_pass "$label: source=fresh-audit anc=$SCORE_CLI_ANC (full DO path exercised)"
       elif [[ "$SCORE_CLI_SOURCE" == "live-cache" ]]; then
         gate_fail "$label" \
-          "expected source=fresh-audit but got live-cache. MCP_CACHE_BYPASS_ALLOWED not bound? (staging env.staging.vars; absent on prod). Or bypass_cache silently ignored by an older deploy."
+          "expected source=fresh-audit but got live-cache. MCP_LIVE_SCORING_ENABLED off or scoring_disabled set? MCP_CACHE_BYPASS_ALLOWED not bound? (staging env.staging.vars; absent on prod). Or bypass_cache silently ignored by an older deploy."
       else
         gate_fail "$label" \
           "audited=$SCORE_CLI_AUDITED has_scorecard=$SCORE_CLI_HAS_SC source=$SCORE_CLI_SOURCE next_tool=$SCORE_CLI_NEXT anc=$SCORE_CLI_ANC err=$SCORE_CLI_ERR"

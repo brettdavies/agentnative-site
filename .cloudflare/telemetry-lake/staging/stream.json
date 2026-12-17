@@ -1,0 +1,96 @@
+{
+  "name": "anc_telemetry_staging_stream",
+  "format": {
+    "type": "json",
+    "timestamp_format": "rfc3339"
+  },
+  "http": {
+    "enabled": true,
+    "authentication": true,
+    "cors": {}
+  },
+  "worker_binding": {
+    "enabled": true
+  },
+  "schema": {
+    "fields": [
+      {
+        "name": "CPUTimeMs",
+        "type": "int64",
+        "required": false
+      },
+      {
+        "name": "DispatchNamespace",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "Entrypoint",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "Event",
+        "type": "json",
+        "required": false
+      },
+      {
+        "name": "EventTimestampMs",
+        "type": "int64",
+        "required": false
+      },
+      {
+        "name": "EventType",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "Exceptions",
+        "type": "list",
+        "required": false,
+        "items": {
+          "type": "json",
+          "required": false
+        }
+      },
+      {
+        "name": "Logs",
+        "type": "list",
+        "required": false,
+        "items": {
+          "type": "json",
+          "required": false
+        }
+      },
+      {
+        "name": "Outcome",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "ScriptName",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "ScriptTags",
+        "type": "list",
+        "required": false,
+        "items": {
+          "type": "string",
+          "required": false
+        }
+      },
+      {
+        "name": "ScriptVersion",
+        "type": "json",
+        "required": false
+      },
+      {
+        "name": "WallTimeMs",
+        "type": "int64",
+        "required": false
+      }
+    ]
+  }
+}

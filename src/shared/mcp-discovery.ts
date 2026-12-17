@@ -8,7 +8,7 @@
 
 /** The `serverInfo` the MCP server reports, which its card must not contradict. */
 export const MCP_SERVER_NAME = 'anc';
-export const MCP_SERVER_VERSION = '0.1.0';
+export const MCP_SERVER_VERSION = '0.2.0';
 /**
  * The capabilities the handshake on both lanes and the SEP-1649 card declare.
  * Nothing publishes a list change, so a list is as fresh as its cache hint,
@@ -19,10 +19,10 @@ export const MCP_SERVER_CAPABILITIES = {
   tools: { listChanged: false },
   resources: { subscribe: false, listChanged: false },
 } as const;
-export const MCP_SERVER_TITLE = 'anc.dev agent-native standard';
+export const MCP_SERVER_TITLE = 'Agent Native (anc.dev)';
 /** The SEP-2127 card schema caps a description at 100 characters. */
 export const MCP_SERVER_DESCRIPTION =
-  'Score CLIs and websites against the agent-native standard, read its principles, search leaderboards';
+  'Score websites and CLIs against the agent-native standard, read its principles, search leaderboards';
 export const MCP_SERVER_WEBSITE_PATH = '/mcp-skill';
 /**
  * The ARD entry's `representativeQueries`: requests a user might make that
@@ -30,12 +30,28 @@ export const MCP_SERVER_WEBSITE_PATH = '/mcp-skill';
  * two to five.
  */
 export const MCP_SERVER_REPRESENTATIVE_QUERIES: readonly string[] = [
-  'score this CLI tool against the agent-native standard',
   'audit my website for AI agent readiness',
-  'what does the agent-native standard require of a CLI for machine-readable output',
-  'which command-line tools rank highest on the agent-native leaderboard',
   'how do I fix a failing website agent-readiness check',
+  'which websites rank highest for AI agent readiness',
+  'score this CLI tool against the agent-native standard',
+  'what does the agent-native standard require of a CLI for machine-readable output',
 ];
+
+/**
+ * Where the server's source lives, in the shape the SEP-2127 card schema and
+ * the registry's `server.json` both give `repository`. A rename edits `url`.
+ */
+export interface McpServerRepository {
+  url: string;
+  source: 'github';
+  subfolder: string;
+}
+
+export const MCP_SERVER_REPOSITORY: McpServerRepository = {
+  url: 'https://github.com/brettdavies/agentnative-site',
+  source: 'github',
+  subfolder: 'src/worker/mcp',
+};
 
 /** An MCP `Icon`: an image a client can show for the server. */
 export interface McpServerIcon {
@@ -53,10 +69,10 @@ export interface McpServerMetadata {
 }
 
 /**
- * The server's display fields, with each URL on `origin`. The PNG comes first
+ * The server's display fields, with each URL on `origin`. The PNGs come first
  * because a client that renders icons MUST support PNG and only SHOULD support
- * SVG. The mark draws its own background, so both icons read on light and dark
- * surfaces and carry no `theme`.
+ * SVG. The mark draws its own background, so every icon reads on light and
+ * dark surfaces and carries no `theme`.
  */
 export function mcpServerMetadata(origin: string): McpServerMetadata {
   return {
@@ -64,8 +80,9 @@ export function mcpServerMetadata(origin: string): McpServerMetadata {
     description: MCP_SERVER_DESCRIPTION,
     websiteUrl: `${origin}${MCP_SERVER_WEBSITE_PATH}`,
     icons: [
+      { src: `${origin}/logo-512.png`, mimeType: 'image/png', sizes: ['512x512'] },
       { src: `${origin}/apple-touch-icon-180.png`, mimeType: 'image/png', sizes: ['180x180'] },
-      { src: `${origin}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
+      { src: `${origin}/logo.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
     ],
   };
 }

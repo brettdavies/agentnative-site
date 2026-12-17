@@ -11,6 +11,7 @@ import { SPEC_VERSION } from '../spec-version.gen';
 import { type CachedWebAudit, get as cacheGet, keyFor, patchStoredScorecard, remove, type WebCacheEnv } from './cache';
 import { storedPublicListing } from './public-listing';
 import type { WebScorecard } from './scorecard';
+import { isCurated, type WebSeedEnv } from './seed';
 import type { PairReport } from './site-pair';
 import { recordedSiteHosts, targetOfHost, type WebTarget } from './web-target';
 
@@ -67,9 +68,16 @@ async function replacedListing(
 /**
  * The record this audit writes. Reads the record it replaces, plus the bare
  * host's when a pair is involved, and the www host's when a folded write has
- * no listing choice to take from the caller or the bare host.
+ * no listing choice to take from the caller or the bare host. A curated site
+ * is saved listed, whatever the request or the stored records say.
  */
-export async function planSiteRecord(env: WebCacheEnv, input: SiteRecordInput): Promise<SiteRecord> {
+export async function planSiteRecord(env: WebCacheEnv & WebSeedEnv, input: SiteRecordInput): Promise<SiteRecord> {
+  const record = await planByPair(env, input);
+  if (record.listing || !(await isCurated(env, record.target.host))) return record;
+  return { ...record, listing: true, scorecard: withListing(record.scorecard, true) };
+}
+
+async function planByPair(env: WebCacheEnv, input: SiteRecordInput): Promise<SiteRecord> {
   const { target, requested, pair, scorecard } = input;
   const hosts = sitePairOf(requested.host);
   if (pair === null || hosts === null) {

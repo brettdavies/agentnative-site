@@ -1,16 +1,20 @@
 # agentnative-site
 
-Source for [anc.dev](https://anc.dev), the public surface for the agent-native CLI standard. The site publishes the
-eight principles of the standard, the ANC 100 leaderboard, per-tool curated scorecards, one audit entry form for CLI
-tools and websites, the score badge surface, and the agent-native-cli skill bundle distribution endpoint.
+Source for [anc.dev](https://anc.dev), which audits websites and CLI tools for agent readiness against the agent-native
+standard. The site publishes the website audit and the curated web leaderboard, one audit entry form for websites and CLI
+tools, the ANC 100 CLI leaderboard and per-tool scorecards, the eight principles of the standard, the score badge
+surface, the MCP server, and the agent-native-cli skill bundle distribution endpoint.
 
 ## What it serves
 
 | Route                                                               | Purpose                                                                |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/scorecards?lane=web`                                              | The curated web leaderboard                                            |
+| `/score/<target>`                                                   | Per-site and per-tool scorecards                                       |
+| `/fix/<check-id>`                                                   | One fix skill per web-audit check                                      |
+| `/api/web-audit/version`                                            | Web-audit contract signal for clients that vendor the contract         |
 | `/`                                                                 | Homepage with the principle index and the audit entry form             |
 | `/scorecards`                                                       | The ANC 100 leaderboard (every curated tool, sortable)                 |
-| `/score/<tool>`                                                     | Per-tool curated scorecards (renders from `scorecards/<tool>.json`)    |
 | `/score/live/<binary>`                                              | Shareable live-score result pages backed by the R2 score cache         |
 | `/audit`, `/install`, `/methodology`, `/badge`, `/scorecard-schema` | Supporting pages on usage, install, scoring methodology, badge, schema |
 | `/contribute`, `/about`                                             | Contribution map and attribution                                       |
@@ -113,9 +117,10 @@ bun test
 ```
 
 The full tier breakdown, pre-push hook contents, and PR conventions live in [`CONTRIBUTING.md`](./CONTRIBUTING.md).
-Cross-repo routing: the spec is frozen at 0.8.0 and takes no changes; scoring-engine and registry work, and grading
-findings, go to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose); skill bundle
-changes to this repo's [issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose).
+Cross-repo routing: `anc` CLI bugs, CLI feature requests, scoring-engine work, and grading findings go to
+[agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose). Everything else goes to this repo's
+[issue chooser](https://github.com/brettdavies/agentnative-site/issues/new/choose), including tool proposals for the
+registry, skill bundle issues, and questions about the spec, which is frozen at 0.8.0 and takes no changes.
 
 ## License
 

@@ -7,6 +7,7 @@ import type { Catalog } from '../src/worker/mcp/catalog';
 import type { McpEnv } from '../src/worker/mcp/server';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import { mcpRpcExpect200, resetMcpTestState } from './helpers/mcp-rpc';
+import { EXPECTED_TOOL_COUNT } from './helpers/mcp-tools';
 
 const buildMcpCatalog = _buildMcpCatalog as (args: unknown) => Catalog;
 
@@ -305,7 +306,7 @@ describe('built dist artifacts', () => {
     } as McpEnv;
     const result = await mcpRpcExpect200(env, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const served = (result.result?.tools ?? []).map((t) => t.name);
-    expect(emitted.length).toBe(14);
+    expect(emitted.length).toBe(EXPECTED_TOOL_COUNT);
     expect([...emitted].sort()).toEqual([...served].sort());
   });
 
@@ -314,6 +315,18 @@ describe('built dist artifacts', () => {
     const md = await readFile(join(DIST_DIR, 'mcp-skill.md'), 'utf8');
     expect(html).toContain('<html');
     expect(md).toContain('# ');
+  });
+
+  test('the guide opens with "Connect a client" in the page and the twin, with the Claude Code line and auth: none', async () => {
+    const html = await readFile(join(DIST_DIR, 'mcp-skill.html'), 'utf8');
+    const md = await readFile(join(DIST_DIR, 'mcp-skill.md'), 'utf8');
+    const firstHeading = /<h2[^>]*>(?:<a[^>]*>)?([^<]*)/.exec(html)?.[1]?.trim();
+    expect(firstHeading).toBe('Connect a client');
+    expect(md.split('\n').find((line) => line.startsWith('## '))).toBe('## Connect a client');
+    for (const page of [html, md]) {
+      expect(page).toContain('claude mcp add --transport http anc https://anc.dev/mcp');
+      expect(page).toContain('auth: none');
+    }
   });
 
   test('dist/sitemap.xml includes /mcp-skill', async () => {

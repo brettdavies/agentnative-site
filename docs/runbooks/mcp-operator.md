@@ -18,7 +18,7 @@ environment, and the flip verb follows the shape.
 | Flag                       | Binding shape                                       | Scope                                     | Falsy behavior                                                                                                                                                                                                                          |
 | -------------------------- | --------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MCP_ENABLED`              | secret, both environments                           | the entire `/mcp` branch                  | `503 Service Unavailable` with `Retry-After: 3600` and a one-line plain-text body. No JSON-RPC envelope, because the surface is off, not in-error. Discoverability siblings stay live.                                                  |
-| `MCP_LIVE_SCORING_ENABLED` | secret, both environments                           | only the `score_cli` tool                 | `score_cli` returns `isError: false` with `audited: false, message: "live scoring is currently disabled by the operator; cached scorecards remain available via get_scorecard", next_tool: "get_scorecard"`. `SCORE_KV` `scoring_disabled` gives the same answer. Read tier stays alive. |
+| `MCP_LIVE_SCORING_ENABLED` | secret, both environments                           | only the `score_cli` tool                 | `score_cli` starts no audit. A registry or cache hit answers as usual; any other input gets `isError: false` with `audited: false`, a "no stored scorecard exists" message and no `next_tool`. `SCORE_KV` `scoring_disabled` answers the same. Read tier stays alive.                    |
 | `MCP_LEGACY_ENABLED`       | committed var `"true"`, top-level and `env.staging` | legacy `initialize` lane                  | When `'false'`, shell logs `legacy_rejected` with `error_code: -32022` and returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`) before SDK dispatch. Modern lane unaffected.                                                    |
 | `WEB_AUDIT_FOLLOW_ENABLED` | var `"true"` on `env.staging`, secret in production | following declared hosts, every web audit | Audits keep running on the site's own origin. The stored scorecard records `follow_declarations: false`, and rows that need a declared host read `n_a` with reason `follow-disabled`. Re-audits save with following off; see the decision flow. |
 
@@ -49,8 +49,8 @@ Decision flow:
   set `scoring_disabled` in `SCORE_KV`, which stops every live CLI audit, `score_cli` included (see
   [Live-scoring kill switch interplay](#live-scoring-kill-switch-interplay)). To stop only the MCP audit path and leave
   `/api/score` running, flip `MCP_LIVE_SCORING_ENABLED` instead. Either way the catalog tools and `get_scorecard` keep
-  serving cached scorecards; agents that were about to call `score_cli` get a typed "disabled" response with
-  `next_tool: "get_scorecard"` and route themselves back to it.
+  serving cached scorecards, and `score_cli` still answers a stored one. An agent that calls it for an input with none
+  gets a typed "disabled" response that names no next tool.
 - **A declared host objects to being probed, or the follow phase misbehaves** → flip `WEB_AUDIT_FOLLOW_ENABLED` to
   `false`. Audits keep running and scoring each site's own origin. A stored scorecard keeps the follow state it was
   scored with until it is re-audited, but while following is off every re-audit saves as not followed: the next board
@@ -109,21 +109,25 @@ Restore by deploying without the override, which reloads the committed literal:
 bun x wrangler deploy --env staging   # or `bun x wrangler deploy` for production
 ```
 
-## Origin posture: server-to-agent, no CORS
+## Origin posture: server-to-agent, one listed browser origin
 
-`POST /mcp` returns no `Access-Control-Allow-Origin` header. This is deliberate, not an oversight.
-
-The endpoint is server-to-agent JSON-RPC, not browser-to-server. MCP clients are agent runtimes (Claude Code, Codex,
-Cursor, custom CLIs) that do not issue CORS preflights and send no `Origin` header. A POST carrying any non-localhost
-`Origin`, the site's own included, is rejected server-side with HTTP 403 and a JSON-RPC `-32000` envelope on every
-deployment. That refusal also covers a CORS-simple cross-site POST, which a browser sends without a preflight.
+An MCP client is an agent runtime (Claude Code, Codex, Cursor, custom CLIs) that issues no CORS preflight and sends no
+`Origin`, so `POST /mcp` returns it no `Access-Control-Allow-Origin` header. A POST carrying a non-localhost `Origin`, the
+site's own included, is rejected server-side with HTTP 403 and a JSON-RPC `-32000` envelope on every deployment. That
+refusal also covers a CORS-simple cross-site POST, which a browser sends without a preflight.
 
 The threat that drives this posture: a browser-reachable `/mcp` would let any malicious web page trigger `score_cli`
 runs charged against the visitor's `cf-connecting-ip` rather than the attacker's. The visitor would burn their own audit
 quota, then face rate-limited cache misses on their legitimate calls.
 
-If a future use case needs browser access, it gets its own KTD revision, an explicit allow-list, and a rate-limit policy
-designed for browser traffic. Do not add a wildcard CORS header to this endpoint without that review.
+One case is revised. `MCP_BROWSER_ORIGINS` in `src/worker/mcp/browser-origins.ts` lists `https://glama.ai`, whose
+Inspector at `https://glama.ai/mcp/inspector` calls the server from the visitor's browser. A request from a listed origin
+reaches the read tools only: `score_cli` and `audit_website` answer `audited: false` and draw nothing from the audit
+limiters, the hourly windows or the per-domain budget, so a page on that origin cannot spend a visitor's audit quota.
+The request still counts against `MCP_LIMITER`. The wire detail is in the
+[wire-protocol reference](mcp-wire-protocol.md#cors-for-a-listed-browser-origin). Filter the traffic in `mcp.request` on
+`browser_origin: true`. To list another origin, add an entry with its evidence and revise this section and the
+`AGENTS.md` paragraph; do not add a wildcard CORS header to this endpoint.
 
 ### Host validation
 
@@ -149,10 +153,11 @@ bun x wrangler tail --env staging --format json | rg 'error_code.:-32000'
 **`-32000` is shared, so a line carrying it is not proof of a Host rejection.** `allowedOriginHostnames` is set to the
 SDK's `localhostAllowedOrigins()`, and the SDK answers an Origin rejection with the same 403 and the same `-32000`. The
 list is passed explicitly because the wrapper's default adds the request's own hostname on `*.workers.dev` only, which
-would let staging admit a same-origin POST that production rejects. A browser POST carrying any non-localhost `Origin`
-lands on a log line the Host rejection cannot be told apart from, because `mcp.request` records the request `host` from
-the URL and never the header or the Origin. To separate them, reproduce the call and read `error.message`: the Host path
-reports `Invalid Host: <hostname>` or `Missing Host header`, the Origin path reports `Invalid Origin: <hostname>`.
+would let staging admit a same-origin POST that production rejects. A browser POST carrying an `Origin` that is neither
+localhost nor listed lands on a log line the Host rejection cannot be told apart from, because `mcp.request` records the
+request `host` from the URL and never the header or the Origin. To separate them, reproduce the call and read
+`error.message`: the Host path reports `Invalid Host: <hostname>` or `Missing Host header`, the Origin path reports
+`Invalid Origin: <hostname>`.
 
 ## Structured logging (`mcp.request`)
 
@@ -170,13 +175,10 @@ Every `POST /mcp` attempt emits **exactly one** PII-free JSON log line with `"ev
 | `response_format`  | `sse` when the served `content-type` is `text/event-stream`, else `json`           |
 | `outcome`          | `ok`, `error`, `legacy_rejected`, `rate_limited`, `disabled`, `accept_rejected`, … |
 | `error_code`       | Numeric JSON-RPC transport code only (nullable); no tool payloads                  |
+| `browser_origin`   | `true` for a request from a listed browser origin; absent for every other request  |
 | `ms_bucket`        | `<50`, `50-200`, `200-1000`, `>1000`                                               |
 
 No IP, slug, query text, or tool results appear in the log line. Use Cloudflare rate-limit analytics for IP triage.
-
-A `set_website_public_listing` call that changes a listing also writes one `scope: web-listing.change` record, described
-in the [web-audit operations runbook](./web-audit-operations.md#logging); it is a second line for that request, not part
-of the `mcp.request` line.
 
 ### Reading `response_format`
 
@@ -230,9 +232,12 @@ refactor doesn't drop the security argument.
 
 ### Read tier (`MCP_LIMITER`): 60 req / 60s per IP, anon fallback allowed
 
-Read tier keys are **era-aware**: `legacy:{ip}` for legacy requests; `modern:{mcp-name}:{ip}` when `Mcp-Name` names a
-registered tool or resource template (from `registered_tool_names` / `registered_resource_templates` in the catalog
-emit); otherwise `modern:{ip}`. Spoofed `Mcp-Name` values fall back to `modern:{ip}`.
+Read tier keys are **era-aware**: `legacy:{hmac}` for legacy requests; `modern:{mcp-name}:{hmac}` when `Mcp-Name`
+names a registered tool or resource template (from `registered_tool_names` / `registered_resource_templates` in the
+catalog emit); otherwise `modern:{hmac}`. Spoofed `Mcp-Name` values fall back to `modern:{hmac}`. `{hmac}` is the
+HMAC-SHA-256 of `cf-connecting-ip` under the `CLIENT_IP_HMAC_SECRET` Worker secret, and `anon` stands in when the header
+is missing. With the secret unset the Worker keys nothing: `POST /mcp` answers `500` and logs a `client-key` record that
+names the secret.
 
 ### Audit tier (`MCP_AUDIT_LIMITER`): 5 audits / 60min per IP, NO anon fallback
 
@@ -247,7 +252,7 @@ The hourly ceiling is enforced in two layers because the CF Rate Limiting bindin
 - **CF binding** enforces 5-per-60-seconds burst floor.
 - **KV-backed per-hour window** in `SCORE_KV` enforces the hourly ceiling.
 
-Key shape: `mcp_audit:<ip>:<hour_bucket>` with a 7200-second TTL (window plus one-hour grace). There's a small TOCTOU
+Key shape: `mcp_audit:<hmac>:<hour_bucket>` with a 7200-second TTL (window plus one-hour grace). There's a small TOCTOU
 window between read and write but it's bounded by the burst gate; worst-case overshoot is a handful of audits per hour,
 not orders of magnitude.
 
@@ -272,7 +277,7 @@ export CF_ACCESS_CLIENT_SECRET=…
 scripts/release/mcp-smoke.sh https://agentnative-site-staging.brettdavies.workers.dev
 ```
 
-Expect **6/6** pass: server card `2026-07-28`, legacy initialize + 14 tools, modern list cache hints, modern
+Expect **6/6** pass: server card `2026-07-28`, legacy initialize + 13 tools, modern list cache hints, modern
 `get_scorecard` hit/miss.
 
 **Check 6 miss input (recorded 2026-08-26):** unknown registry slugs (`nope-not-a-tool`) are validator rejection
@@ -376,9 +381,9 @@ Discovery surfaces advertise the MCP endpoint. Operators are responsible for kee
   `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/.well-known/jwks.json`, and
   `POST /oauth2/token` answer as unknown paths. A client that finds protected-resource metadata concludes it must sign
   in.
-- `/.well-known/ai.txt`: `Programmatic-API: https://anc.dev/mcp` plus the canonical contact
-  (`97-boss-beetle@icloud.com`).
-- `/.well-known/security.txt`: RFC 9116 contact; `Expires` must stay at least 300 days in the future (tests assert).
+- `/.well-known/ai.txt`: `Programmatic-API: https://anc.dev/mcp` plus the support contact (`support@anc.dev`).
+- `/.well-known/security.txt`: RFC 9116 contact (`security@anc.dev`); `Expires` must stay at least 300 days in the
+  future (tests assert).
 - `/llms.txt`: Programmatic access section listing `/mcp`, `/.well-known/mcp/server-card.json`, and the client-skill
   URL.
 - `InitializeResult.instructions`: session-time summary plus a pointer back to the client-skill URL.

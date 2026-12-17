@@ -30,7 +30,16 @@ import {
 import { minifyDist } from '../src/build/12-minify-dist.mjs';
 import { loadWebSeed } from '../src/build/14-web-scorecards-emit.mjs';
 import { readCardSchema } from '../src/build/web-audit-card-schema.mjs';
-import { OPERATOR_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { SECURITY_CONTACT_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
+import { DECLARED_DOMAIN_HOURLY_CEILING } from '../src/worker/audit-web/limiter';
+import { MCP_BROWSER_ORIGINS } from '../src/worker/mcp/browser-origins';
+import {
+  AUDIT_LIMIT_REQUESTS,
+  AUDIT_LIMIT_WINDOW_MINUTES,
+  READ_LIMIT_REQUESTS,
+  READ_LIMIT_WINDOW_SECONDS,
+  WEB_AUDIT_HOURLY_REQUESTS,
+} from '../src/worker/mcp/instructions';
 import { distAssetsEnv } from './helpers/dist';
 import { mcpInitialize, resetMcpTestState } from './helpers/mcp-rpc';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -257,7 +266,7 @@ describe('.well-known/security.txt (built dist/)', () => {
   test('file exists and has the RFC 9116 fields in order', async () => {
     const raw = await readFile(join(DIST_DIR, '.well-known', 'security.txt'), 'utf8');
     const lines = raw.trim().split('\n');
-    expect(lines[0]).toBe(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
+    expect(lines[0]).toBe(`Contact: mailto:${SECURITY_CONTACT_EMAIL}`);
     expect(lines[1]).toMatch(/^Expires:\s+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
     expect(lines[2]).toBe('Preferred-Languages: en');
     expect(lines[3]).toBe('Canonical: https://anc.dev/.well-known/security.txt');
@@ -281,7 +290,7 @@ describe('.well-known/ai.txt (built dist/)', () => {
     expect(raw).toContain('Allow-AI-Training: yes');
     expect(raw).toContain('Allow-Inference: yes');
     expect(raw).toContain('Programmatic-API: https://anc.dev/mcp');
-    expect(raw).toContain(`Contact: mailto:${OPERATOR_CONTACT_EMAIL}`);
+    expect(raw).toContain(`Contact: mailto:${SUPPORT_CONTACT_EMAIL}`);
   });
 });
 
@@ -328,8 +337,9 @@ describe('emitDiscovery() in isolation', () => {
       expect(card.name).toBe('dev.anc/anc');
       expect(card.websiteUrl).toBe('https://example.test/mcp-skill');
       expect(card.icons.map((icon) => icon.src)).toEqual([
+        'https://example.test/logo-512.png',
         'https://example.test/apple-touch-icon-180.png',
-        'https://example.test/favicon.svg',
+        'https://example.test/logo.svg',
       ]);
       expect(card.remotes[0].url).toBe('https://example.test/mcp');
 
@@ -347,9 +357,11 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
     const start = llms.indexOf('\n## Website scorecards\n');
-    expect(start).toBeGreaterThan(llms.indexOf('\n## Scorecards\n'));
+    const cliStart = llms.indexOf('\n## CLI scorecards\n');
+    expect(start).toBeGreaterThan(-1);
+    expect(start).toBeLessThan(cliStart);
     const links = llms
-      .slice(start)
+      .slice(start, cliStart)
       .split('\n')
       .filter((line) => line.startsWith('- ['));
     expect(links).toEqual(seed.entries.map((e) => `- [${e.domain}](https://anc.dev/score/${e.domain}/md)`));
@@ -357,7 +369,7 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
 
   test('no two scorecard links share their text across the CLI and website sections', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
-    const section = llms.slice(llms.indexOf('\n## Scorecards\n'));
+    const section = llms.slice(llms.indexOf('\n## Website scorecards\n'));
     const texts = [...section.matchAll(/^- \[([^\]]+)\]\(/gm)].map((match) => match[1]);
     expect(texts.length).toBeGreaterThan(1);
     expect(texts.filter((text, i) => texts.indexOf(text) !== i)).toEqual([]);
@@ -366,7 +378,7 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
   test('keeps the CLI list free of website hosts', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
-    const cli = llms.slice(llms.indexOf('\n## Scorecards\n'), llms.indexOf('\n## Website scorecards\n'));
+    const cli = llms.slice(llms.indexOf('\n## CLI scorecards\n'));
     expect(cli).toContain('https://anc.dev/score/ripgrep/md');
     for (const entry of seed.entries) expect(cli).not.toContain(`/score/${entry.domain}/`);
   });
@@ -567,6 +579,28 @@ describe('auth.md (built dist/)', () => {
     expect(raw).toContain('https://anc.dev/mcp/server-card');
     expect(raw).toContain('https://anc.dev/.well-known/ard.json');
     expect(raw).not.toContain('ai-catalog');
+  });
+
+  test('the CORS section names every listed browser origin and both metered tools', async () => {
+    const raw = await readFile(join(DIST_DIR, 'auth.md'), 'utf8');
+    const section = raw.slice(raw.indexOf('## CORS posture'), raw.indexOf('## Credential use'));
+    for (const { origin } of MCP_BROWSER_ORIGINS) expect(section).toContain(`\`${origin}\``);
+    expect(section).toContain('`audit_website` and `score_cli`');
+  });
+
+  test('the rate-limit section names the counters the server enforces', async () => {
+    const raw = (await readFile(join(DIST_DIR, 'auth.md'), 'utf8')).replace(/\s+/g, ' ');
+    const section = raw.slice(raw.indexOf('## Rate limits'), raw.indexOf('## Contact'));
+    expect(section).toContain(`${READ_LIMIT_REQUESTS} requests per ${READ_LIMIT_WINDOW_SECONDS} seconds per IP`);
+    expect(section).toContain(
+      `\`score_cli\` at ${AUDIT_LIMIT_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP`,
+    );
+    expect(section).toContain(
+      `\`audit_website\` at ${WEB_AUDIT_HOURLY_REQUESTS} fresh audits per ${AUDIT_LIMIT_WINDOW_MINUTES} minutes per IP behind a burst of ${WEB_AUDIT_HOURLY_REQUESTS} per ${READ_LIMIT_WINDOW_SECONDS} seconds`,
+    );
+    expect(section).toContain(
+      `about ${DECLARED_DOMAIN_HOURLY_CEILING} audits per hour per declared registrable domain`,
+    );
   });
 });
 

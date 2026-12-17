@@ -1,5 +1,5 @@
 // Daily telemetry-lake freshness check. Lists the lake bucket through the
-// Worker binding, compares the newest ingest-written object's age to the
+// Worker binding, compares the newest sink-written data file's age to the
 // stall threshold, and alerts the operator through the KV-deduped email
 // path on breach. Worker-path reads only — the CLI read path can serve
 // stale copies, so it cannot witness freshness. Best-effort like the other
@@ -21,14 +21,22 @@ const HOUR_MS = 3_600_000;
 // at under 48 hours against the live layer's 7-day loss window.
 export const LAKE_STALE_THRESHOLD_MS = 24 * HOUR_MS;
 
-// Freshness must be measured over ingest-written objects only: catalog
-// compaction rewrites old data into new objects with fresh timestamps, so
-// a signal over compaction-managed keys reads young during a real stall.
-// The recorded sink layout (docs/runbooks/sitewide-analytics.md § Sink
-// layout) governs this value. Empty means the layout is unrecorded, and
-// the check fails closed: it renders no verdict rather than trusting a
-// whole-bucket listing that compaction can make read fresh.
-export const LAKE_INGEST_PREFIX = '';
+// Freshness is measured over the data files the sink wrote: catalog
+// compaction rewrites old data into `compacted-` files in the same `data/`
+// directory with fresh timestamps, and metadata files change on every commit,
+// so either would read young during a real stall. Both lake buckets hold only
+// catalog data under this root, and the data-file rule scopes the rest.
+// Empty is the unrecorded sentinel: the check renders no verdict rather than
+// trust a whole-bucket listing.
+export const LAKE_INGEST_PREFIX = '__r2_data_catalog/';
+
+const COMPACTED_FILE_PREFIX = 'compacted-';
+
+function isSinkDataFile(key: string): boolean {
+  const segments = key.split('/');
+  const file = segments[segments.length - 1];
+  return segments[segments.length - 2] === 'data' && !file.startsWith(COMPACTED_FILE_PREFIX);
+}
 
 async function newestUploadedMs(bucket: R2Bucket, prefix: string): Promise<number | null> {
   let newest: number | null = null;
@@ -36,6 +44,7 @@ async function newestUploadedMs(bucket: R2Bucket, prefix: string): Promise<numbe
   do {
     const page = await bucket.list({ prefix, cursor });
     for (const obj of page.objects) {
+      if (!isSinkDataFile(obj.key)) continue;
       const uploaded = obj.uploaded.getTime();
       if (newest === null || uploaded > newest) newest = uploaded;
     }
@@ -92,8 +101,8 @@ export async function runLakeFreshnessCheck(
     if (environment === 'production') {
       const ageText =
         newestAgeMs === null
-          ? 'no objects under the ingest prefix (the sink has never delivered)'
-          : `the newest ingest-written object is ${Math.round(newestAgeMs / HOUR_MS)}h old ` +
+          ? 'no sink data files under the ingest prefix (the sink has never delivered)'
+          : `the newest sink data file is ${Math.round(newestAgeMs / HOUR_MS)}h old ` +
             `(threshold ${LAKE_STALE_THRESHOLD_MS / HOUR_MS}h)`;
       notify = await notifyFailure(env, {
         key: 'telemetry-lake-stale',

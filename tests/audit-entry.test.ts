@@ -1,10 +1,26 @@
 import { describe, expect, test } from 'bun:test';
-import { followChoice, listingChoice } from '../src/client/audit-entry';
+import { boxChoice, followChoice, listingChoice } from '../src/client/audit-entry';
 
 // The entry form's public-listing decision. The opt-in lives in the website
 // pane, so only a visitor who chose that lane themselves can be said to have
 // answered it; every other path sends no answer, and the server keeps
 // whatever listing the site already has.
+
+describe('boxChoice', () => {
+  test('a box the visitor never touched says nothing, so the saved listing stands', () => {
+    expect(boxChoice(false, false)).toBeNull();
+  });
+
+  test('a touched box says what it shows', () => {
+    expect(boxChoice(true, true)).toBe(true);
+    expect(boxChoice(false, true)).toBe(false);
+  });
+
+  test('a ticked box says listed even when no change event reached the page', () => {
+    // Form restoration can bring a ticked box back without one.
+    expect(boxChoice(true, false)).toBe(true);
+  });
+});
 
 describe('listingChoice', () => {
   test('a visitor flipped to the website lane by the target shape sends no decision', () => {
