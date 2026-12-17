@@ -26,6 +26,11 @@ export const SMOKE_CLIENT_NAME = 'anc-mcp-smoke';
 
 export const DAILY_CAP = 100;
 
+// An install's output reaches the reason line, and the sandbox keeps up to 500
+// characters of it. This cap keeps one run's output from burying the fields
+// below it in the email.
+export const REASON_MAX_LENGTH = 200;
+
 // Control, format, line separator, and paragraph separator characters. Without
 // them a request's free text stays on its own line of the message.
 const UNPRINTABLE = /[\p{C}\p{Zl}\p{Zp}]/gu;
@@ -97,6 +102,22 @@ function surfaceLine(surface: AuditNotice['surface']): string {
     : `MCP ${surface}`;
 }
 
+// What the run returned to its caller, as one line: a bounce or error's
+// details, else its pm, else its message; an incomplete run's own reason.
+// Details can be a third party's install output, so line breaks become spaces
+// before `oneLine` drops the rest, and the line is cut to REASON_MAX_LENGTH.
+function failureReason(terminal: TerminalEvent): string | null {
+  if (terminal.type === 'complete') return null;
+  const candidates =
+    terminal.type === 'incomplete'
+      ? [terminal.reason]
+      : [terminal.error.details, terminal.error.pm ? `pm=${terminal.error.pm}` : undefined, terminal.error.message];
+  const text = candidates.map((c) => oneLine((c ?? '').replace(/\s+/g, ' ')).trim()).find((c) => c !== '');
+  if (!text) return null;
+  const chars = Array.from(text);
+  return chars.length > REASON_MAX_LENGTH ? `${chars.slice(0, REASON_MAX_LENGTH).join('')}\u2026` : text;
+}
+
 function auditEmail(notice: AuditNotice, finishedAt: Date, dayCount: number, source: string | null) {
   const { terminal, surface } = notice;
   const complete = terminal.type === 'complete' ? terminal : null;
@@ -109,11 +130,13 @@ function auditEmail(notice: AuditNotice, finishedAt: Date, dayCount: number, sou
   const { derived, declared } = notice.client;
   const agent = derived.agentName ? ` (${oneLine(derived.agentName)})` : '';
   const url = complete?.scorecard_url;
+  const reason = failureReason(terminal);
   return {
     subject: `anc.dev audit: ${target} ${headline} (${tags.join(', ')})`,
     text: [
       `target: ${target} (${kind})`,
       `result: ${resultText(result)}`,
+      ...(reason ? [`reason: ${reason}`] : []),
       ...(score ? [`score: ${score}`] : []),
       `surface: ${surfaceLine(surface)}`,
       `client: ${derived.clientClass}${agent}`,
