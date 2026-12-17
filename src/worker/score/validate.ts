@@ -52,7 +52,7 @@ const PM_PREFIX_RE = /^(brew|cargo|bun|uv|pip|pip3|pipx|npm|yarn|pnpm|go)\s/;
 // These prefixes are routed to `unparseable_install_command` (not
 // `unrecognized_input`) so the homepage form can render a precise
 // "this kind of install isn't supported" copy with the supported set
-// listed, rather than a generic "not a recognized tool" line. Each
+// listed, rather than the generic unrecognized-input line. Each
 // entry is a literal head token; `apt-get` is hyphenated so the regex
 // pins the whole word boundary.
 const UNSUPPORTED_PM_PREFIX_RE =
@@ -127,7 +127,7 @@ export function validateInput(raw: string, registryIndex: RegistryIndexShape): V
   // Looks-like-install-command for an unsupported package manager:
   // route directly to `unparseable_install_command` so the homepage form
   // surfaces the "PM isn't supported" copy with the supported set listed,
-  // rather than the generic "not a recognized tool" line. Without this
+  // rather than the generic unrecognized-input line. Without this
   // branch, `apt-get install foo` would fall through to
   // `unrecognized_input` and read the same as random text.
   if (UNSUPPORTED_PM_PREFIX_RE.test(trimmed)) {
