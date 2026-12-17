@@ -6,6 +6,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
+import { CLI_OG_IMAGE_VERSIONED_PATH } from '../shared/og-image.gen.ts';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 
 async function copyBinary(src, dest) {
@@ -65,6 +66,8 @@ export async function copyAssets({ repoRoot, distDir }) {
   for (const path of [SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH]) {
     await copyBinary(join(repoRoot, 'public/og-image.png'), join(distDir, path));
   }
+  // The CLI card ships under its content-hashed name only.
+  await copyBinary(join(repoRoot, 'public/og-image-cli.png'), join(distDir, CLI_OG_IMAGE_VERSIONED_PATH));
 
   // 5. Favicon set. SVG is the primary surface (modern browsers); the
   // 32×32 PNG is a fallback for older Safari, apple-touch-icon-180 covers
