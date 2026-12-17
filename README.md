@@ -1,5 +1,7 @@
 # agentnative-site
 
+[![mcptry](https://mcptry.com/badge/dev.anc/anc)](https://mcptry.com/servers/dev.anc/anc)
+
 Source for [anc.dev](https://anc.dev), which audits websites and CLI tools for agent readiness against the agent-native
 standard. The site publishes the website audit and the curated web leaderboard, one audit entry form for websites and CLI
 tools, the ANC 100 CLI leaderboard and per-tool scorecards, the eight principles of the standard, the score badge
