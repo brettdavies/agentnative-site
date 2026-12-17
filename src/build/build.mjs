@@ -63,7 +63,7 @@ import { minifyDist } from './12-minify-dist.mjs';
 import { emitWebAuditContractFingerprint, emitWebAuditRegistry, emitWebRemediation } from './13-web-audit-registry.mjs';
 import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs';
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
-import { emitGuides, loadGuides } from './16-guides.mjs';
+import { emitGuides, GuideRegistryError, loadGuides } from './16-guides.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
 import { loadHeadDates } from './head-dates.mjs';
@@ -556,7 +556,7 @@ if (import.meta.main) {
     const summary = await build();
     console.log('build complete:', summary);
   } catch (err) {
-    if (!(err instanceof ContentDateError)) throw err;
+    if (!(err instanceof ContentDateError || err instanceof GuideRegistryError)) throw err;
     console.error(`error: ${err.message}`);
     process.exit(1);
   }

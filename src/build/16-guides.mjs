@@ -30,7 +30,8 @@ const THIS_MODULE = fileURLToPath(import.meta.url);
 
 export const GUIDE_CHECKS_PLACEHOLDER = '{{GUIDE_CHECKS}}';
 
-const REGISTRY_FILE = 'guides.yaml';
+const REGISTRY_FILE = 'src/data/guides.yaml';
+const WEB_REGISTRY_FILE = 'src/data/web-audit/registry.yaml';
 const GUIDE_KEYS = ['slug', 'label', 'lane', 'question', 'checks'];
 const LANES = ['web', 'cli'];
 const INDEX_SLUG = 'index';
@@ -44,9 +45,21 @@ const LANE_HEADINGS = [
 
 export const guidePath = (slug) => `${GUIDES_PATH}/${slug}`;
 
+/** A mistake in the registry or a guide's prose, which the build reports as one `error:` line. */
+export class GuideRegistryError extends Error {}
+
 const fail = (file, problem) => {
-  throw new Error(`${file}: ${problem}`);
+  throw new GuideRegistryError(`${file}: ${problem}`);
 };
+
+function parseYaml(text, file) {
+  try {
+    return yaml.load(text);
+  } catch (err) {
+    if (err instanceof yaml.YAMLException) return fail(file, err.message);
+    throw err;
+  }
+}
 
 /** A question works as a page's H1 and `<title>` with the brand appended. */
 function checkQuestion(file, subject, question) {
@@ -54,7 +67,9 @@ function checkQuestion(file, subject, question) {
     fail(file, `${subject} needs a question; write one line ending in "?"`);
   }
   if (question.includes('\n')) fail(file, `${subject}.question holds a line break; write it on one line`);
-  if (!question.endsWith('?')) fail(file, `${subject}.question must end in "?"; write it as a question`);
+  if (!question.endsWith('?')) {
+    fail(file, `${subject}.question is ${JSON.stringify(question)}, which must end in "?"; write it as a question`);
+  }
   if (question.length > QUESTION_MAX) {
     fail(
       file,
@@ -83,8 +98,12 @@ function checkShape(guide, position) {
     }
   }
   if (typeof guide.label !== 'string' || guide.label.trim() === '') {
-    fail(REGISTRY_FILE, `guide "${slug}" needs a label; it names the page in its breadcrumb`);
+    fail(
+      REGISTRY_FILE,
+      `guide "${slug}" needs a label, not ${JSON.stringify(guide.label)}; it names the page in its breadcrumb`,
+    );
   }
+  if (guide.lane === undefined) fail(REGISTRY_FILE, `guide "${slug}" needs a lane; use ${LANES.join(' or ')}`);
   if (!LANES.includes(guide.lane)) {
     fail(REGISTRY_FILE, `guide "${slug}".lane is ${JSON.stringify(guide.lane)}; use ${LANES.join(' or ')}`);
   }
@@ -92,7 +111,10 @@ function checkShape(guide, position) {
   const checks = guide.checks ?? [];
   if (!Array.isArray(checks)) fail(REGISTRY_FILE, `guide "${slug}".checks is not a list; give it check ids`);
   if (guide.lane === 'cli' && checks.length > 0) {
-    fail(REGISTRY_FILE, `guide "${slug}" has lane cli and lists checks; remove them, since it walks the principles`);
+    fail(
+      REGISTRY_FILE,
+      `guide "${slug}" has lane cli and lists checks; remove them, since it walks the principles, or set the lane to web`,
+    );
   }
   if (guide.lane === 'web' && checks.length === 0) {
     fail(REGISTRY_FILE, `web guide "${slug}" lists no checks; add its check ids or remove the guide`);
@@ -114,22 +136,32 @@ export function normalizeGuides(doc, { checkIds, retired = {} }) {
   const guides = doc.guides.map((guide, i) => checkShape(guide, i + 1));
 
   const slugs = new Set();
+  const questionOf = new Map();
   const guideOf = new Map();
   const live = new Set(checkIds);
+  const listed = new Set(guides.flatMap((guide) => guide.checks));
   for (const guide of guides) {
     if (slugs.has(guide.slug)) fail(REGISTRY_FILE, `two guides share the slug "${guide.slug}"; rename one`);
     slugs.add(guide.slug);
+    const key = guide.question.toLowerCase();
+    if (questionOf.has(key)) {
+      fail(REGISTRY_FILE, `guides "${questionOf.get(key)}" and "${guide.slug}" share one question; reword one`);
+    }
+    questionOf.set(key, guide.slug);
     for (const id of guide.checks) {
       if (Object.hasOwn(retired, id)) {
+        const { successor } = retired[id];
         fail(
           REGISTRY_FILE,
-          `"${id}" in guide "${guide.slug}" is a retired check; use its successor "${retired[id].successor}"`,
+          listed.has(successor)
+            ? `"${id}" in guide "${guide.slug}" is a retired check and its successor "${successor}" is listed too; remove "${id}"`
+            : `"${id}" in guide "${guide.slug}" is a retired check; use its successor "${successor}"`,
         );
       }
       if (!live.has(id)) {
         fail(
           REGISTRY_FILE,
-          `"${id}" in guide "${guide.slug}" is not a check in registry.yaml; fix the id or remove it`,
+          `"${id}" in guide "${guide.slug}" is not a check in ${WEB_REGISTRY_FILE}; fix the id or remove it`,
         );
       }
       if (guideOf.has(id)) {
@@ -181,7 +213,38 @@ function answerDescription(file, markdown) {
   return description;
 }
 
-const placeholderCount = (source) => source.split(GUIDE_CHECKS_PLACEHOLDER).length - 1;
+/**
+ * How often the placeholder appears, and how many of those are a line of its
+ * own outside a code fence. A web guide's check list takes one whole line, so a
+ * placeholder inside a sentence, an indent or a code fence would render a
+ * broken list.
+ */
+function placeholderUse(source) {
+  let fenced = false;
+  let total = 0;
+  let alone = 0;
+  for (const line of source.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    const found = line.split(GUIDE_CHECKS_PLACEHOLDER).length - 1;
+    total += found;
+    if (found === 1 && !fenced && line === GUIDE_CHECKS_PLACEHOLDER) alone += 1;
+  }
+  return { total, alone };
+}
+
+/** A guide's question is its page's title, so no fix page may carry the same one. */
+export function checkQuestionsDistinct(guides, remediation) {
+  const fixOf = new Map(Object.entries(remediation).map(([id, entry]) => [entry.question?.toLowerCase(), id]));
+  for (const guide of guides) {
+    const id = fixOf.get(guide.question.toLowerCase());
+    if (id !== undefined) {
+      fail(REGISTRY_FILE, `guide "${guide.slug}".question matches the question of the fix page for "${id}"; reword it`);
+    }
+  }
+}
 
 /** One guide's prose against its registry entry. Returns its meta description. */
 export function checkGuideSource(guide, source) {
@@ -189,14 +252,20 @@ export function checkGuideSource(guide, source) {
   if (topHeadings(source).length > 0) {
     fail(file, `carries its own H1; delete it, since the build writes the H1 from the question in ${REGISTRY_FILE}`);
   }
-  const count = placeholderCount(source);
-  if (guide.lane === 'web' && count !== 1) {
+  const { total, alone } = placeholderUse(source);
+  if (guide.lane === 'web' && total !== 1) {
     fail(
       file,
-      `holds ${GUIDE_CHECKS_PLACEHOLDER} ${count} times; a web guide holds it once, where its check list goes`,
+      `holds ${GUIDE_CHECKS_PLACEHOLDER} ${total} times; a web guide holds it once, where its check list goes`,
     );
   }
-  if (guide.lane === 'cli' && count !== 0) {
+  if (guide.lane === 'web' && alone !== 1) {
+    fail(
+      file,
+      `holds ${GUIDE_CHECKS_PLACEHOLDER} inside a sentence, an indent or a code fence; put it alone on its own line, where its check list goes`,
+    );
+  }
+  if (guide.lane === 'cli' && total !== 0) {
     fail(file, `holds ${GUIDE_CHECKS_PLACEHOLDER}; the CLI guide lists no checks, so remove it`);
   }
   return answerDescription(file, `# ${guide.question}\n\n${source}`);
@@ -222,7 +291,7 @@ export async function loadGuides({ guidesPath, registryPath, contentDir }) {
   const registry = normalizeWebAuditRegistry(yaml.load(await readFile(registryPath, 'utf8')));
   const checkIds = registry.checks.map((check) => check.id);
   const retired = registry.retired ?? {};
-  const guides = normalizeGuides(yaml.load(await readFile(guidesPath, 'utf8')), { checkIds, retired });
+  const guides = normalizeGuides(parseYaml(await readFile(guidesPath, 'utf8'), REGISTRY_FILE), { checkIds, retired });
 
   const sourceDir = join(contentDir, 'guides');
   const withSources = [];
@@ -288,6 +357,7 @@ function indexList(guides) {
 export async function emitGuides({ distDir, loaded, remediationPath, themeInit, fileDate, pageDate, baseUrl }) {
   const { guidesPath, guides, index, checkIds, retiredIds } = loaded;
   const remediation = normalizeWebFixPages(yaml.load(await readFile(remediationPath, 'utf8')), checkIds, retiredIds);
+  checkQuestionsDistinct(guides, remediation);
   const outDir = join(distDir, 'guides');
   // dist/ survives between builds, and a renamed guide's page would keep answering its old URL.
   await rm(outDir, { recursive: true, force: true });

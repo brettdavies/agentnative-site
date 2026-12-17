@@ -9,18 +9,33 @@
 # first paragraph answers the question in 25 to 160 characters, ending a
 # sentence: it is the page's meta description.
 #
-# Keys per guide. Every one is required, and any other key stops the build.
-#   slug      the page's path under /guides/ and its content file's name
-#   label     the page's name in its breadcrumb
-#   lane      web or cli: which surface the footer's Ask an AI block asks about
-#   question  the page's H1 and <title>: one line ending in "?", at most 56
-#             characters
-#   checks    ids from src/data/web-audit/registry.yaml, in the order the page
-#             walks them. A web guide lists at least one; the CLI guide, which
-#             walks the principles, has none and omits the key.
+# Keys per guide. Any other key stops the build.
+#   slug      required. The page's path under /guides/ and its content file's
+#             name
+#   label     required. The page's name in its breadcrumb
+#   lane      required. web or cli. A web guide needs `checks` and the
+#             placeholder, and the CLI guide takes neither. The lane also sets
+#             the guide's heading on /guides, its place in /llms.txt and the
+#             surface the footer's Ask an AI block asks about.
+#   question  required. The page's H1 and <title>: one line ending in "?", at
+#             most 56 characters, and different from every other guide's
+#             question and every fix page's question.
+#   checks    web guides only. Ids from src/data/web-audit/registry.yaml, in the
+#             order the page walks them, at least one. The CLI guide, which
+#             walks the principles, omits the key.
+#
+# Entry order sets the order of the guides on /guides within each lane.
 #
 # Every live check is in exactly one guide, so a new check needs its id added to
-# one of them.
+# one of them, and a check that moves leaves the guide that held it. A guide's
+# example scorecards state that each passed every check that applied in the
+# guide's set; when a move changes the set, those lines are re-read against
+# production.
+#
+# A new guide takes four edits: an entry here, with its checks taken out of the
+# guides that held them; content/guides/<slug>.md; the topic's evidence in
+# docs/research/guide-demand.md; and `bun run head-dates`, which records the
+# page's title and description. `bun test` fails until that record is written.
 
 guides:
   - slug: llms-txt
