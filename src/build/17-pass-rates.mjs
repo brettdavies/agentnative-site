@@ -61,7 +61,7 @@ export async function passRatesWidget({ loaded, remediationPath, passRates }) {
     .filter((guide) => guide.lane === 'web')
     .map((guide) => {
       const rows = guide.checks.map(
-        (id) => `| [${remediation[id].question}](${fixPath(id)}) | ${passRates.rate(id)} |`,
+        (id) => `| [${remediation[id].question}](${fixPath(id)}) (\`${id}\`) | ${passRates.rate(id)} |`,
       );
       const heading = `### [${guide.question}](${guidePath(guide.slug)})`;
       return [heading, '', '| Check | Pass rate |', '| --- | --- |', ...rows].join('\n');

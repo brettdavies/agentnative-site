@@ -261,9 +261,9 @@ describe('the /pass-rates slot', () => {
   test('prints each check the way its guide does', async () => {
     const passRates = await fixtureRates();
     const { md } = await passRatesWidget({ loaded, remediationPath: REMEDIATION_PATH, passRates });
-    expect(md).toContain(`(/fix/${RATED}) | 79% |`);
-    expect(md).toContain(`(/fix/${TOO_FEW}) | ${TOO_FEW_TEXT} |`);
-    expect(md).toContain(`(/fix/${UNMEASURED}) | ${NOT_MEASURED_TEXT} |`);
+    expect(md).toContain(`(/fix/${RATED}) (\`${RATED}\`) | 79% |`);
+    expect(md).toContain(`(/fix/${TOO_FEW}) (\`${TOO_FEW}\`) | ${TOO_FEW_TEXT} |`);
+    expect(md).toContain(`(/fix/${UNMEASURED}) (\`${UNMEASURED}\`) | ${NOT_MEASURED_TEXT} |`);
   });
 
   test('is dated by the snapshot, the guides registry and the catalog', async () => {
@@ -279,7 +279,7 @@ describe('the built site', () => {
 
   test('/pass-rates lists all 68 checks, names the set and the days, and shows no count', async () => {
     const twin = await dist('pass-rates.md');
-    const rows = [...twin.matchAll(/^\| \[[^\]]+\]\(https:\/\/anc\.dev\/fix\/([^)]+)\) \| ([^|]+) \|$/gm)];
+    const rows = [...twin.matchAll(/^\| \[[^\]]+\]\(https:\/\/anc\.dev\/fix\/([^)]+)\) \(`\1`\) \| ([^|]+) \|$/gm)];
     expect(rows.map((row) => row[1]).sort()).toEqual([...CHECK_IDS].sort());
     expect(CHECK_IDS).toHaveLength(68);
     for (const [, id, cell] of rows) expect({ id, ok: CELL.test(cell) }).toEqual({ id, ok: true });
@@ -297,10 +297,9 @@ describe('the built site', () => {
 
   test('the same check reads the same on /pass-rates, its guide and its fix page', async () => {
     const table = new Map(
-      [...(await dist('pass-rates.md')).matchAll(/\]\(https:\/\/anc\.dev\/fix\/([^)]+)\) \| ([^|]+) \|/g)].map((m) => [
-        m[1],
-        m[2],
-      ]),
+      [...(await dist('pass-rates.md')).matchAll(/\]\(https:\/\/anc\.dev\/fix\/([^)]+)\) \(`\1`\) \| ([^|]+) \|/g)].map(
+        (m) => [m[1], m[2]],
+      ),
     );
     for (const guide of WEB_GUIDES as Array<{ slug: string; checks: string[] }>) {
       const guideTwin = await dist(`guides/${guide.slug}.md`);
