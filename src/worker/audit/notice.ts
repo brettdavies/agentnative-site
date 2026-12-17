@@ -3,8 +3,9 @@
 // audit_website's. Only production sends, the release smoke's run sends
 // nothing, and a per-UTC-day count in the view tally caps the volume. The
 // claim that counts a run also records it for the daily digest. The message
-// names the target, the result, and the client the site derives for every
-// request; it carries no address, User-Agent, session, or request header.
+// names the target, the result, why a run did not complete, and the client the
+// site derives for every request; it carries no visitor address, User-Agent,
+// session, or request header.
 
 import type { TerminalEvent } from '../../shared/audit-events';
 import { API_SCORE_PATH, type Lane, TARGET_MAX_LENGTH } from '../../shared/audit-routes';
