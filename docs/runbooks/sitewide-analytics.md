@@ -85,8 +85,8 @@ Built through the API on 2026-12-15 with no wizard and no script pause, so no un
 `telemetry.trace_events`, Parquet, zstd, rolling every 300 s or 100 MiB), pipeline `anc_telemetry_production`, and job
 `anc_telemetry_production` with the same seven-field allowlist and `timestamp_format`, the exact-match filter on
 `agentnative-site`, and frequency `high`. The job was created `enabled: false` and enabled at 2026-12-17 06:13 UTC,
-once the staging gates had passed and the `/privacy` archive-tier line was live in production; a read-back before
-the change confirmed the allowlist and the filter. Its destination carries the production Pipelines Send token, and
+after the `/privacy` archive-tier line went live in production; a read-back before the change confirmed the
+allowlist and the filter. Its destination carries the production Pipelines Send token, and
 its full options object is in the [config export](#config-export).
 
 ### Config export
@@ -200,9 +200,15 @@ through 2026-12-17: the only flagged group in `Logs` is the 15 control lines of 
 that day, the 2,496 lines of 2026-12-16, and the 1,659 lines of 2026-12-17 carry no IPv4, IPv6, browser-text, or
 product-token match. `Exceptions` holds no element.
 
+Staging table checks, on 2026-12-17: the only `ScriptName` is `agentnative-site-staging`, the longest `Logs` array is
+973 and the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker.
+
 Production result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 06:13 UTC, when the job was enabled:
 1,144 `Logs` lines (longest array 6) and no flagged group. `Exceptions` holds no element. Production's first-full-day
 result: not yet recorded.
+
+Production table checks, on 2026-12-17: the only `ScriptName` is `agentnative-site`, the longest `Logs` array is 6 and
+the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker.
 
 ## Sink layout
 
@@ -555,6 +561,11 @@ WHERE idx.i <= array_length(t."Logs")
 GROUP BY 1, 3
 ORDER BY 1
 ```
+
+Production run, on 2026-12-17 at about 07:57 UTC over the rows from 06:13 UTC, each with `longest_logs` 6. The
+headline returned, for day 20804, 1 `ai-fetcher` markdown request, 18 `cli-client` HTML, 199 `cli-client` markdown,
+and 150 `mcp`. The crawler series returned 47 `PerplexityBot`, 37 `Googlebot`, and 5 `bingbot`. The unknown line
+returned 29.
 
 ## Web Analytics
 
