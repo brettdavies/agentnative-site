@@ -1,19 +1,43 @@
-# Static canonical web-audit remediation catalog (plan-003 U12, R10).
-# One entry per check id in registry.yaml. STAR: this single data file is
-# the source for the get_web_remediation MCP tool, the inline remediation
-# on audit_website rows, the result-page Fix/Resources blocks, and the
-# generated /web-audit/skill/<id> pages. The build projects it to
-# dist/_internal/web-remediation.json, validated 1:1 against the registry.
+# Static canonical web-audit remediation catalog.
+# One entry per check id in registry.yaml, and the only source of what a
+# check's fix says: the get_web_remediation MCP tool, the remediation on
+# audit_website rows, the result page's Fix and Resources blocks, WebMCP, and
+# the /fix/<id> pages all read it. The build projects title, goal, fix and
+# resources to dist/_internal/web-remediation.json, validated 1:1 against the
+# registry; the other keys reach the /fix/ pages alone.
 #
-# Fields per entry:
-#   title      short human title (matches the check's registry title)
-#   goal       one-line imperative goal (the prompt's `Goal:` line)
-#   fix        the canonical fix, markdown; the prompt's `Fix:` line uses
-#              it collapsed to one paragraph
-#   resources  optional [{ label, url }] doc links (the prompt's `Docs:` line)
+# Keys per entry. A live check needs every one except resources; a retired id
+# needs title, goal and fix. Any other key stops the build.
+#   title        short name of the passing state (matches the registry title)
+#   question     the /fix/ page's H1 and <title>: one line ending in "?", at
+#                most 56 characters
+#   description  the page's meta description: one line, 25 to 160 characters,
+#                ending a sentence
+#   what         markdown: what the thing is
+#   why          markdown: what an agent gets from it
+#   goal         one-line imperative: the prompt's `Goal:` line and the lead
+#                sentence of The fix
+#   fix          markdown: the canonical fix. The prompt's `Fix:` line is this
+#                text collapsed to one paragraph, so keep it short and put
+#                longer explanation in what, why or example
+#   example      markdown holding a fenced block that satisfies the check
+#   resources    optional [{ label, url }] doc links; the prompt's `Docs:` line
+#                lists their URLs
 #
-# The run's evidence becomes the uniform `Issue:` line at assembly time
-# (src/worker/audit-web/remediation.ts); no per-entry evidence templating.
+# `llms-txt` below is a complete worked entry.
+#
+# goal and fix reach readers who do not have the /fix/ page around them, so
+# they never point at it ("here", "this page", "see below"): name the thing.
+#
+# Each assembled prompt, with worst-case audit evidence in it, fits the WebMCP
+# output cap; tests/webmcp.test.ts lists every entry that does not.
+#
+# A new check needs three registrations: its row in registry.yaml, its keys
+# here, and its id in one guide of src/data/guides.yaml.
+#
+# The run's observation becomes the prompt's `Observed (untrusted, ...)` line at
+# assembly time (src/worker/audit-web/remediation.ts), so no entry templates
+# evidence.
 
 remediation:
   mcp-initialize:

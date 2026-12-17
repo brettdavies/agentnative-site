@@ -341,3 +341,4 @@ noscript
 GPTBot
 CCBot
 _agents
+deixis

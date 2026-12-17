@@ -37,6 +37,9 @@ export const TITLE_MAX = 70;
 
 const TITLE_SUFFIX = ` · ${BRAND}`;
 
+/** The longest question a page can use as its `<title>` and still carry the brand. */
+export const QUESTION_MAX = TITLE_MAX - TITLE_SUFFIX.length;
+
 /** The home page's `<title>`: the one page that names the brand and the standard instead of taking the suffix. */
 export const HOME_HEAD_TITLE = `${BRAND}: the agent-native CLI standard`;
 

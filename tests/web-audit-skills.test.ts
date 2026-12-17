@@ -13,9 +13,11 @@ import {
   buildAgentSkillsIndexMd,
   skillPackageIndexEntry,
 } from '../src/build/11a-discovery-emit.mjs';
-import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
+import { normalizeWebAuditRegistry, projectWebRemediation } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
+import { WEB_AUDIT_STALE_AFTER_MS } from '../src/shared/audit-envelope';
 import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
+import { DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN } from '../src/shared/search-head';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
 import { inputDayOnly } from './helpers/head-record';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
@@ -47,7 +49,29 @@ async function pagedRetiredSources(): Promise<typeof REAL_SOURCES> {
   return sources;
 }
 
-async function emitToTmp(pageDate = inputDayOnly, sources = REAL_SOURCES) {
+/** A live check's catalog entry, with every key its fix page renders. */
+const ENTRY = {
+  title: 'An OpenAPI description is published',
+  question: 'How do I publish an OpenAPI description?',
+  description: 'Publish an OpenAPI description of your HTTP API so an agent can find its endpoints.',
+  what: 'An OpenAPI description lists the endpoints of an HTTP API.',
+  why: 'An agent builds a client from it.',
+  goal: 'Publish an OpenAPI description so non-MCP agents can call your API',
+  fix: 'Publish an OpenAPI 3.1 description\nat /openapi.json.',
+  example: '```json\n{ "openapi": "3.1.0" }\n```',
+  resources: [{ label: 'OpenAPI 3.1', url: 'https://spec.openapis.org/oas/latest.html' }],
+};
+
+/** The body of one `##` section of a twin, up to the next heading. */
+function section(md: string, heading: string): string {
+  const start = md.indexOf(`## ${heading}\n\n`);
+  expect(start).toBeGreaterThan(-1);
+  const body = md.slice(start + heading.length + 5);
+  const end = body.indexOf('\n## ');
+  return (end === -1 ? body : body.slice(0, end)).trimEnd();
+}
+
+async function emitToTmp(pageDate = inputDayOnly, sources = REAL_SOURCES, ancWebReleased = true) {
   const distDir = await mkdtemp(join(tmpdir(), 'web-audit-skills-'));
   tmpDirs.push(distDir);
   const emitted = await emitWebAuditSkillPages({
@@ -57,8 +81,14 @@ async function emitToTmp(pageDate = inputDayOnly, sources = REAL_SOURCES) {
     fileDate: FILE_DATE,
     pageDate,
     baseUrl: 'https://anc.dev',
+    ancWebReleased,
   });
   return { distDir, ...emitted };
+}
+
+async function liveCheckIds(): Promise<string[]> {
+  const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
+  return (registry.checks as Array<{ id: string }>).map((check) => check.id);
 }
 
 describe('buildSkillMarkdown', () => {
@@ -69,28 +99,40 @@ describe('buildSkillMarkdown', () => {
     keyword: 'must',
     hint: 'Publish an OpenAPI 3.1 description.',
   };
-  const md = buildSkillMarkdown(
-    check,
-    {
-      title: 'An OpenAPI description is published',
-      goal: 'Publish an OpenAPI description so non-MCP agents can call your API',
-      fix: 'Publish an OpenAPI 3.1 description\nat /openapi.json.',
-      resources: [{ label: 'OpenAPI 3.1', url: 'https://spec.openapis.org/oas/latest.html' }],
-    },
-    { api: 'API' },
-    'https://anc.dev',
-  );
+  const md = buildSkillMarkdown(check, ENTRY, { api: 'API' }, 'https://anc.dev', true);
 
-  test('carries Goal, Fix, Resources, the copy-paste prompt, and the Verify tail', () => {
-    expect(md).toContain('## Goal');
-    expect(md).toContain('## Fix');
-    expect(md).toContain('## Resources');
+  test('answers its question in order: what, why, fix, example, verify, resources, prompt', () => {
+    expect(md.match(/^#{1,2} .+$/gm)).toEqual([
+      '# How do I publish an OpenAPI description?',
+      '## What it is',
+      '## Why it matters',
+      '## The fix',
+      '## Example',
+      '## Verify',
+      '## Resources',
+      '## Copy-paste prompt',
+    ]);
+    expect(md).toStartWith(`# ${ENTRY.question}\n\n${ENTRY.description}\n`);
+    expect(md).toContain('the `openapi` check (API, MUST)');
+    expect(section(md, 'What it is')).toBe(ENTRY.what);
+    expect(section(md, 'The fix')).toBe(`${ENTRY.goal}.\n\n${ENTRY.fix}`);
+    expect(section(md, 'Example')).toBe(ENTRY.example);
     expect(md).toContain('- [OpenAPI 3.1](https://spec.openapis.org/oas/latest.html)');
-    expect(md).toContain('## Copy-paste prompt');
     expect(md).toContain('Skill: https://anc.dev/fix/openapi');
     expect(md).toContain('Docs: https://spec.openapis.org/oas/latest.html');
-    expect(md).toContain('## Verify');
-    expect(md).toContain('API, MUST');
+  });
+
+  test('Verify states when a re-audit is real and that fresh audits are limited', () => {
+    const verify = section(md, 'Verify');
+    expect(verify).toContain('`openapi` check should report `pass`');
+    expect(verify).toContain(`younger than ${WEB_AUDIT_STALE_AFTER_MS / 1000} seconds is reused`);
+    expect(verify).toContain('`freshness.refresh_after`');
+    expect(verify).toContain('Fresh audits are rate limited.');
+    expect(verify).toContain('`anc web <host> --check openapi`');
+  });
+
+  test('Verify leaves out the local command until a released anc has it', () => {
+    expect(buildSkillMarkdown(check, ENTRY, { api: 'API' }, 'https://anc.dev', false)).not.toContain('anc web');
   });
 
   test('the prompt Fix line is the fix collapsed to one line', () => {
@@ -172,18 +214,68 @@ describe('emitWebAuditSkillPages', () => {
     expect(html).toContain('<h1');
     expect(html).toContain('Copy-paste prompt');
     const md = await readFile(join(distDir, 'fix', 'openapi.md'), 'utf8');
-    expect(md).toContain('\n---\n\n# Fix: ');
+    expect(md).toContain('\n---\n\n# How do I publish an OpenAPI description?\n');
   });
+
+  test('a page takes its title and description from its question, and still names its check', async () => {
+    const { distDir } = await emitToTmp();
+    const html = await readFile(join(distDir, 'fix', 'llms-txt.html'), 'utf8');
+    const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+    expect(title).toEndWith('? · agentnative');
+    expect(title.length).toBeGreaterThanOrEqual(TITLE_MIN);
+    expect(title.length).toBeLessThanOrEqual(TITLE_MAX);
+    expect(description.length).toBeGreaterThanOrEqual(DESCRIPTION_MIN);
+    expect(description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+    expect(html).toContain('<code>llms-txt</code>');
+  });
+
+  test("the agent-skills index keeps describing each page by its check's title", async () => {
+    const { pages } = await emitToTmp();
+    const llms = pages.find((page) => page.id === 'llms-txt');
+    expect(llms?.description).toBe('Fix the "/llms.txt present with a summary and link index" web-audit check.');
+    for (const page of pages) expect(page.description).toBe(`Fix the "${page.title}" web-audit check.`);
+  });
+
+  // get_web_remediation answers from the Worker's projection of the catalog,
+  // so the page's fix section has to be that goal and fix, not a second copy.
+  test('the fix section is the goal and fix get_web_remediation returns', async () => {
+    const { distDir } = await emitToTmp();
+    const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
+    const catalog = projectWebRemediation(
+      await readFile(REMEDIATION_PATH, 'utf8'),
+      registry as Parameters<typeof projectWebRemediation>[1],
+    );
+    const served = assembleRemediation(catalog['llms-txt'], { checkId: 'llms-txt', origin: 'https://anc.dev' });
+    const md = await readFile(join(distDir, 'fix', 'llms-txt.md'), 'utf8');
+    expect(section(md, 'The fix')).toBe(`${served.goal}.\n\n${served.fix}`);
+  });
+
+  test("every live page's Verify names the local command for its own check", async () => {
+    const { distDir } = await emitToTmp();
+    for (const id of await liveCheckIds()) {
+      const md = await readFile(join(distDir, 'fix', `${id}.md`), 'utf8');
+      expect(section(md, 'Verify')).toContain(`\`anc web <host> --check ${id}\``);
+    }
+  }, 30_000);
+
+  test('no page or twin names anc web while no released anc has it', async () => {
+    const { distDir } = await emitToTmp(inputDayOnly, await pagedRetiredSources(), false);
+    for (const name of await readdir(join(distDir, 'fix'))) {
+      const page = await readFile(join(distDir, 'fix', name), 'utf8');
+      expect({ name, namesAncWeb: page.includes('anc web') }).toEqual({ name, namesAncWeb: false });
+    }
+  }, 30_000);
 
   test('skill HTML carries the prompt in a hidden data attribute and renders no fenced prompt', async () => {
     const { distDir } = await emitToTmp();
     const html = await readFile(join(distDir, 'fix', 'openapi.html'), 'utf8');
-    // Goal/Fix prose still render as headings.
-    expect(html).toContain('Goal');
-    expect(html).toContain('Fix');
-    // The prompt rides in the carrier, never as a fenced/pre block.
+    // The prompt rides in the carrier, never as a fenced/pre block; the
+    // example is the page's one code block.
     expect(html).toContain('data-copy-text=');
-    expect(html).not.toContain('<pre>');
+    const blocks = html.match(/<pre[\s\S]*?<\/pre>/g) ?? [];
+    expect(blocks.length).toBe(1);
+    expect(blocks[0]).not.toContain('Skill:');
     // The raw (unescaped) prompt Issue line is not present as visible text.
     expect(html).not.toContain("Issue: <the audit's finding for this check>");
   });
@@ -311,12 +403,6 @@ describe('agent-skills directory of pointers (U11)', () => {
 // time by assembleRemediation(). They drifted once already, when the delimited
 // evidence block replaced the prompt's `Issue:` line and only one side moved.
 describe('the skill-page prompt equals the assembled remediation prompt', () => {
-  const ENTRY = {
-    title: 'An OpenAPI description is published',
-    goal: 'Publish an OpenAPI description so non-MCP agents can call your API',
-    fix: 'Publish an OpenAPI 3.1 description at /openapi.json covering your REST\nsurface.',
-    resources: [{ label: 'OpenAPI 3.1', url: 'https://spec.openapis.org/oas/latest.html' }],
-  };
   const CHECK = {
     id: 'openapi',
     category: 'api',
