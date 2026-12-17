@@ -77,6 +77,15 @@ describe('/cli as a page', () => {
     expect(jsonLdImage(body)).toBe(card);
   });
 
+  test('describes the CLI card in the image alt text, not the site-wide card', async () => {
+    const cli = (await get('/cli', HTML)).body;
+    const home = (await get('/', HTML)).body;
+    const alt = meta(cli, 'property', 'og:image:alt');
+    expect(alt).toContain('MUST run without prompting');
+    expect(meta(cli, 'name', 'twitter:image:alt')).toBe(alt);
+    expect(alt).not.toBe(meta(home, 'property', 'og:image:alt'));
+  });
+
   test('og:url is /cli and the canonical link is the homepage', async () => {
     const { body } = await get('/cli', HTML);
     expect(meta(body, 'property', 'og:url')).toBe('https://anc.dev/cli');
@@ -142,12 +151,20 @@ describe('the /cli twin', () => {
     expect(negotiated.res.headers.get('content-type') ?? '').toContain('text/markdown');
     expect(negotiated.body).toBe(named.body);
   });
+
+  test('Accept: text/markdown on /cli/ is filled, answers the same twin and carries the homepage cache tag', async () => {
+    const slashed = await get('/cli/', MARKDOWN);
+    const named = await get('/cli.md', {});
+    expect(slashed.body).not.toContain('{{');
+    expect(slashed.body).toBe(named.body);
+    expect(slashed.res.headers.get('cache-tag')).toBe(hitMinCacheTag('/'));
+  });
 });
 
 describe('/cli is the homepage for caching and discovery', () => {
   test('carries the homepage cache tag, so a board purge reaches it', () => {
     expect(hitMinCacheTag('/')).not.toBeNull();
-    for (const path of ['/cli', '/cli.md']) expect(hitMinCacheTag(path)).toBe(hitMinCacheTag('/'));
+    for (const path of ['/cli', '/cli/', '/cli.md']) expect(hitMinCacheTag(path)).toBe(hitMinCacheTag('/'));
     for (const path of ['/cli/extra', '/clip', '/cli.json']) expect(hitMinCacheTag(path)).toBeNull();
   });
 

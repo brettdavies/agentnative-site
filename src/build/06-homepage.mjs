@@ -1,7 +1,9 @@
 // Homepage emit. Section 6 of the build pipeline.
 //
 // Produces dist/index.html (instrument hero + CLI ⇆ Web board section +
-// principles/checks spec index) and the trimmed-to-match dist/index.md twin.
+// principles/checks spec index) and the trimmed-to-match dist/index.md twin,
+// then dist/cli.html and dist/cli.md: the same page and twin with the CLI lane
+// selected, under their own social card and og:url.
 //
 // The CLI ⇆ Web toggle is CSS-first: hidden radios + `:has()` swap the
 // board, the spec index, the try-form, and the hero proof card together
@@ -252,7 +254,8 @@ ${buildWebCheckRows()}
 }
 
 /**
- * Emit dist/index.html and dist/index.md. The intro is sourced from three
+ * Emit dist/index.html and dist/index.md, then dist/cli.html and dist/cli.md
+ * from the same body with the CLI lane selected. The intro is sourced from three
  * single-responsibility sidecars in content/:
  *
  *   _intro.md         — H1 + hero subhead + philosophy paragraph. Sources

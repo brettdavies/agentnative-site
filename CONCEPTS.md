@@ -59,9 +59,10 @@ The visitor's chosen lane, Website or CLI (`web` | `cli`), stored in `localStora
 default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript. The one
 writer is the Website|CLI segment on the homepage, the leaderboard, and the audit page: changing it records the choice
 and swaps the panes in place, and visiting a page writes nothing. The WebMCP `set_surface` tool drives that segment on
-the homepage and the audit page. All three pages open on the stored lane, except when the URL names a `?lane=`. The
-header's Leaderboards and Audit links each have one destination, whatever is stored. With JavaScript off the segment
-still swaps panes through `:has()`, and nothing is stored.
+the homepage and the audit page. All three pages open on the stored lane, except when the URL names a lane: a
+`?lane=`, or `/cli`, the homepage with the CLI lane selected. The header's Leaderboards and Audit links each have one
+destination, whatever is stored. With JavaScript off the segment still swaps panes through `:has()`, and nothing is
+stored.
 
 ## Content surface
 

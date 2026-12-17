@@ -1,6 +1,8 @@
 // public/og-image-cli.png: the CLI social card `bun run og` draws. The number on
-// its meter is the anc CLI's own score, so a rescore that moves it fails here
-// until the card is redrawn.
+// its meter is the anc CLI's own score. This file checks the ANC_CLI_SCORE
+// constant against the newest scorecard, so a rescore fails it until the constant
+// moves; redrawing the PNG is the manual `bun run og` step, and no test reads the
+// number back out of the image.
 
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';

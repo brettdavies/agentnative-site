@@ -515,9 +515,12 @@ export function isHitMinPath(pathname: string): boolean {
   return pathname === '/' || pathname === '/index.md' || isCliLaneRoute(pathname) || isLeaderboardPath(pathname);
 }
 
-/** `/cli` and its twin: the homepage's shell and web board, served under the CLI lane's path. */
+/**
+ * `/cli` and its twin: the homepage's shell and web board, served under the CLI lane's path. The slash form is
+ * included because a markdown request for it is rewritten to the twin after the pathname is read.
+ */
 export function isCliLaneRoute(pathname: string): boolean {
-  return pathname === CLI_LANE_PATH || pathname === `${CLI_LANE_PATH}.md`;
+  return pathname === CLI_LANE_PATH || pathname === `${CLI_LANE_PATH}/` || pathname === `${CLI_LANE_PATH}.md`;
 }
 
 // ---------------------------------------------------------------------------

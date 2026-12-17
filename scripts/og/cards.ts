@@ -6,7 +6,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareVersions } from '../../src/build/scorecards.mjs';
+import { indexScorecardsByName } from '../../src/build/scorecards.mjs';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -28,21 +28,20 @@ export type OgCard = {
  * The anc CLI's own score: `badge.score_pct` of the highest-versioned
  * `scorecards/anc-v*.json`, the number `/score/anc` shows. The generator refuses
  * to draw it when the scorecard says otherwise, and tests/og-cli-card.test.ts
- * fails after a rescore moves it, so a stale card cannot ship unnoticed.
+ * fails when this constant and the scorecard disagree. Nothing reads the number
+ * back out of the PNG, so after a rescore the card is redrawn by hand with
+ * `bun run og`.
  */
 export const ANC_CLI_SCORE = 99;
 
 /** The newest anc scorecard's score, as the leaderboard discovers it. */
-export async function readAncCliScore(root: string = REPO_ROOT): Promise<number> {
-  const dir = join(root, 'scorecards');
-  const newest = (await readdir(dir))
-    .map((file) => ({ file, version: /^anc-v(.+)\.json$/.exec(file)?.[1] }))
-    .filter((entry): entry is { file: string; version: string } => entry.version !== undefined)
-    .sort((a, b) => compareVersions(b.version, a.version))[0];
+export async function readAncCliScore(): Promise<number> {
+  const dir = join(REPO_ROOT, 'scorecards');
+  const newest = (indexScorecardsByName(await readdir(dir)).get('anc') as { filename: string }[] | undefined)?.[0];
   if (!newest) throw new Error(`no scorecards/anc-v*.json under ${dir}`);
-  const card = JSON.parse(await readFile(join(dir, newest.file), 'utf8')) as { badge?: { score_pct?: unknown } };
+  const card = JSON.parse(await readFile(join(dir, newest.filename), 'utf8')) as { badge?: { score_pct?: unknown } };
   const score = card.badge?.score_pct;
-  if (typeof score !== 'number') throw new Error(`${newest.file} has no numeric badge.score_pct`);
+  if (typeof score !== 'number') throw new Error(`${newest.filename} has no numeric badge.score_pct`);
   return score;
 }
 

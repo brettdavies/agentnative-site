@@ -1211,8 +1211,9 @@ The card design landed on 2026-04-30 via a `/design-shotgun` â†’ `/impeccable` â
   without prompting.", "SHOULD speak machine-first.", "MAY decorate when a TTY is open." and a meter that shows the anc
   CLI's own score, captioned "anc CLI audit, credit-weighted score". `scripts/og/cards.ts` lists both cards.
   `ANC_CLI_SCORE` there is the `badge.score_pct` of the newest `scorecards/anc-v*.json`, the number `/score/anc` shows:
-  `bun run og` refuses to draw a number the scorecard does not state, and `tests/og-cli-card.test.ts` fails after a
-  rescore moves it, until the card is redrawn. The hashed name is `CLI_OG_IMAGE_VERSIONED_PATH` in
+  `bun run og` refuses to draw a number the scorecard does not state, and `tests/og-cli-card.test.ts` fails when the
+  constant and the scorecard disagree. No test reads the number back out of the PNG, so the redraw after a rescore is the
+  manual `bun run og` step. The hashed name is `CLI_OG_IMAGE_VERSIONED_PATH` in
   `src/shared/og-image.gen.ts`, copied and cached as the site-wide card's is; the CLI card has no stable path. Its
   `og:image:alt` is `CLI_OG_IMAGE_ALT` in `src/build/06-homepage.mjs`.
 
