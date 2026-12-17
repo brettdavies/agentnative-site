@@ -268,6 +268,8 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  * @param {string=} args.ogImage             — absolute, site-relative, or a `{{OG_IMAGE}}`
  *     placeholder. Omitted pages use the site-wide card.
  * @param {string=} args.ogImageAlt          — alt for that card. Omitted pages use the site-wide alt.
+ * @param {string=} args.ogUrlPath           — the path `og:url` names (default `canonicalPath`). A page
+ *     that serves another page's content names the page it duplicates in `canonicalPath` and its own path here.
  * @param {string=} args.ogVideo             — og:video meta markup, or the `{{OG_VIDEO}}` placeholder the
  *     Worker fills when the page's clip exists. Omitted pages name no video.
  * @param {string=} args.dateModified        — the page's `YYYY-MM-DD` content date
@@ -301,6 +303,7 @@ export function emitShell({
   extraScripts = [],
   ogImage = null,
   ogImageAlt = null,
+  ogUrlPath = canonicalPath,
   ogVideo = '',
   dateModified = null,
   datePublished = null,
@@ -496,7 +499,7 @@ ${isIndex || turnstileSitekey ? `    <meta name="turnstile-sitekey" content="{{T
     <meta property="og:type" content="article" />
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(description)}" />
-    <meta property="og:url" content="${canonical}" />
+    <meta property="og:url" content="${base + ogUrlPath}" />
 ${dateMeta ? `    ${dateMeta}\n` : ''}    <meta property="og:image" content="${esc(resolvedOgImage)}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />

@@ -21,7 +21,7 @@ const DIST = join(import.meta.dir, '..', 'dist');
 const footerOn = async (page: string) => askAiFooter(await readFile(join(DIST, page), 'utf8'));
 
 // The pages that ask something other than the website audit question.
-const OWN_QUESTION = /^(score\/.+|p[1-8]\.html|guides\/cli\.html|index\.html|audit\.html|scorecards\.html)$/;
+const OWN_QUESTION = /^(score\/.+|p[1-8]\.html|guides\/cli\.html|index\.html|cli\.html|audit\.html|scorecards\.html)$/;
 
 async function builtPages(): Promise<string[]> {
   const files = await readdir(DIST, { recursive: true });
@@ -57,9 +57,12 @@ describe('the ask-an-AI footer on built pages', () => {
     expect(await footerOn('guides/llms-txt.html')).toEqual(laneFooter('web'));
   });
 
-  test.each(['index.html', 'audit.html'])('%s carries both blocks, each marked with its lane', async (page) => {
-    expect(await footerOn(page)).toEqual(bothLanesFooter());
-  });
+  test.each(['index.html', 'cli.html', 'audit.html'])(
+    '%s carries both blocks, each marked with its lane',
+    async (page) => {
+      expect(await footerOn(page)).toEqual(bothLanesFooter());
+    },
+  );
 
   test.each(['cli', 'web'] as const)('the leaderboard %s segment asks who leads on its own board', async (lane) => {
     const inLane = ({ links, headings }: AskAiFooter) => ({
