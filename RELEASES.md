@@ -669,9 +669,10 @@ apply here (dedicated buckets).
 ```bash
 bun x wrangler r2 bucket create anc-telemetry-lake
 bun x wrangler r2 bucket create anc-telemetry-lake-staging
+RF=~/.claude/skills/1password/scripts/read_field.sh
+export CLOUDFLARE_API_TOKEN="$($RF 'CF Token - Telemetry Lake Setup (agentnative-site)' credential)"
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake-staging
-RF=~/.claude/skills/1password/scripts/read_field.sh
 PROD_WRITER="$($RF 'CF Token - Telemetry Lake Writer Production (agentnative-site)' credential)"
 STAGING_WRITER="$($RF 'CF Token - Telemetry Lake Writer Staging (agentnative-site)' credential)"
 bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake --target-size 128 \
@@ -691,7 +692,7 @@ explicit because Wrangler defaults to 30 days and 5 snapshots. `--token` puts th
 the process list while the command runs, so run these on a machine only you use. Run the lines once per environment
 after `catalog enable`; they are idempotent.
 
-Verify:
+Verify, in the same shell:
 
 ```bash
 bun x wrangler r2 bucket catalog get anc-telemetry-lake
@@ -704,7 +705,9 @@ bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
 `min_snapshots_to_keep` `10`.
 
 The catalog commands need an API token with the R2 Data Catalog permission, which the deploy token lacks; the lake's
-setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The
+setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The block exports it as
+`CLOUDFLARE_API_TOKEN` before `catalog enable`, and Wrangler reads that variable in place of its login, so the
+verify commands read the catalog with the same token when they run in the same shell. The
 `tests/wrangler-config.test.ts` drift-guard pins the exact literal catalog-enable commands above.
 
 ## Live-scoring (v3) release procedure
