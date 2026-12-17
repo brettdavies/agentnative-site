@@ -91,8 +91,9 @@ do the work. Every fence holds a real, runnable command. No comparative claim ab
 
 ### Reference
 
-Third person, present tense, exact field names. The first paragraph says what the document covers and who reads it.
-Tables beat prose for fields. `/terms` is the operator's terms of use and is edited only for accuracy.
+Third person, present tense, exact field names. The first paragraph answers the question the page exists for, then the
+list or table follows. Tables beat prose for fields. `/terms` is the operator's terms of use and is edited only for
+accuracy.
 
 ### Results and data
 
