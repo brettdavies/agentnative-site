@@ -890,3 +890,8 @@ served responses and Worker-path reads — built output and CLI object reads are
   credentials. The coordinating session also ruled that staging's job could be enabled with both site scripts
   exporting, because it already read back with the allowlist and filter. A config export of both chains is committed
   under `.cloudflare/`.
+- 2026-12-17: the coordinating session relayed that Brett chose to enable the production export and to close PR B
+  (#690) as superseded: #694's squash carried the lake files to `dev` on 2026-12-15, and the job was enabled at 06:13
+  UTC. PR B's three reviews had not run, so they run now against the lake files as they sit on `dev`, one round each.
+- 2026-12-17: `/compound-engineering:ce-code-review`, `/devex-review`, and a plain-text security audit started on
+  `dfcc2ad` (headless `claude -p`, Opus, throwaway clones); each verdict posts as a comment on #690.
