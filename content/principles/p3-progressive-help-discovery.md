@@ -6,6 +6,8 @@ Help text MUST be layered so agents (and humans) can drill from a short summary 
 reading the entire manual. The critical layer is the one that appears **after** the flags list, because that is where
 readers look for invocation patterns.
 
+Step 3 of the [CLI guide](/guides/cli): layer the help.
+
 ## Why Agents Need It
 
 Agents discover how to use a tool by calling `--help` and scanning the output. They skip past flag definitions (which

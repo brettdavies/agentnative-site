@@ -14,6 +14,8 @@ a grader that detects destructive operations by name applies that declaration as
 is the author's published statement. A declaration cannot cover `delete`, `destroy`, `purge`, or `wipe`: those names
 always read as destructive, so a subcommand with one of them requires the confirmation flag.
 
+Step 5 of the [CLI guide](/guides/cli): separate reads from writes.
+
 ## Why Agents Need It
 
 Agent harnesses commonly retry failed operations. If a write operation is not idempotent, a retry creates duplicates,
