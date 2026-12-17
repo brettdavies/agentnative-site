@@ -15,7 +15,7 @@ import {
   loadGuides,
   normalizeGuides,
 } from '../src/build/16-guides.mjs';
-import { breadcrumbTrail } from '../src/shared/breadcrumb';
+import { breadcrumbTrail, CLI_GUIDE_CRUMB } from '../src/shared/breadcrumb';
 import { QUESTION_MAX } from '../src/shared/search-head';
 import { sitemapEntries } from './helpers/head-record';
 
@@ -225,6 +225,17 @@ describe('the emitted guides', () => {
     const types = jsonLdTypes(html);
     expect(types.filter((type) => type === 'TechArticle')).toHaveLength(1);
     expect(types.filter((type) => type === 'BreadcrumbList')).toHaveLength(1);
+  });
+
+  test('a principle page trails through the CLI guide under the name the guide gives itself', () => {
+    const cli = GUIDES.find((guide) => guide.slug === 'cli');
+    expect(CLI_GUIDE_CRUMB).toEqual({ name: String(cli?.label), path: '/guides/cli' });
+    expect(breadcrumbTrail('/p4', 'Principle 4')).toEqual([
+      { name: 'Home', path: '/' },
+      { name: 'Guides', path: '/guides' },
+      CLI_GUIDE_CRUMB,
+      { name: 'Principle 4', path: '/p4' },
+    ]);
   });
 
   test('/guides names itself once in its own trail', () => {

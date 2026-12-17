@@ -36,6 +36,14 @@ export const BREADCRUMB_JSONLD_TOKEN = '{{BREADCRUMB_JSONLD}}';
 /** The guides index, parent of every `/guides/<slug>` page. */
 export const GUIDES_PATH = '/guides';
 
+/** The CLI guide, the home of the principles and the parent of every principle page. */
+export const CLI_GUIDE_PATH = `${GUIDES_PATH}/cli`;
+
+/** The crumb a principle page trails through; it names the guide the way the guide names itself. */
+export const CLI_GUIDE_CRUMB: Crumb = { name: 'CLI tools', path: CLI_GUIDE_PATH };
+
+const PRINCIPLE_SEGMENT = /^p\d+$/;
+
 const segmentOf = (prefix: string) => prefix.replaceAll('/', '');
 
 /** The page a namespace's targets belong under, or null when it has none. */
@@ -73,6 +81,11 @@ export function breadcrumbTrail(path: string, label?: string | null): Crumb[] {
     // branch-scoped result is `owner/repo@branch`, one identifier with a slash.
     const target = decodeURIComponentSafe(segments.slice(1).join('/'));
     trail.push({ name: label ?? target, path });
+    return trail;
+  }
+
+  if (segments.length === 1 && PRINCIPLE_SEGMENT.test(segments[0])) {
+    trail.push({ name: 'Guides', path: GUIDES_PATH }, CLI_GUIDE_CRUMB, { name: label ?? segments[0], path });
     return trail;
   }
 

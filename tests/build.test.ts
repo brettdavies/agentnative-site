@@ -610,6 +610,48 @@ describe('emitShell — one Leaderboards anchor + surface script', () => {
   });
 });
 
+describe('emitShell — Guides and CLI standard entries', () => {
+  const shell = (path: string) =>
+    emitShell({
+      title: 'About',
+      description: 'About anc.dev',
+      canonicalPath: path,
+      breadcrumb: 'About',
+      bodyHtml: '<article>body</article>',
+      themeInitJs: '/* theme init */',
+      baseUrl: undefined,
+    });
+  const currentEntries = (html: string): string[] => {
+    const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+    return [...nav.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g)].map(([, label]) => label);
+  };
+
+  test('the header names both entries, with one destination each', () => {
+    const html = shell('/about');
+    expect(html).toContain('<a href="/guides">Guides</a>');
+    expect(html).toContain('<a href="/guides/cli">CLI standard</a>');
+  });
+
+  test.each([
+    ['/guides', ['Guides']],
+    ['/guides/llms-txt', ['Guides']],
+    ['/guides/cli', ['CLI standard']],
+    ['/p1', ['CLI standard']],
+    ['/p8', ['CLI standard']],
+    ['/about', ['About']],
+  ])('on %s the current entry is %j', (path, expected) => {
+    expect(currentEntries(shell(path))).toEqual(expected);
+  });
+
+  test('every page leads the header with Audit your site, and carries no install pill', () => {
+    const html = shell('/about');
+    expect(html).toContain(
+      '<a class="btn btn--primary site-header__audit" href="/audit?lane=web">Audit your site&nbsp;▸</a>',
+    );
+    expect(html).not.toContain('data-install-cmd');
+  });
+});
+
 describe('emitShell — one Audit anchor', () => {
   function shell(path = '/about') {
     return emitShell({
@@ -3219,9 +3261,11 @@ describe('emitHomepage — index.md twin frontmatter', () => {
     expect(indexHtml).toContain('<meta property="article:modified_time" content="2026-05-01" />');
   });
 
-  test('twin body keeps the Principles section, the use-note, and homepage silence', async () => {
+  test('twin body keeps the CLI standard section, the use-note, and homepage silence', async () => {
     const indexMd = await readFile(join(distDir, 'index.md'), 'utf8');
-    expect(indexMd).toContain('## Principles');
+    expect(indexMd).toContain('## CLI standard');
+    expect(indexMd).toContain('](https://anc.dev/guides/cli)');
+    expect(indexMd.indexOf('## Web leaderboard')).toBeLessThan(indexMd.indexOf('## CLI leaderboard'));
     const useSource = await readFile(join(CONTENT_DIR, '_use.md'), 'utf8');
     expect(indexMd).toContain(absolutifyMarkdownLinks(useSource.trim()));
     for (const needle of ['live-score', 'turnstile', 'challenges.cloudflare.com', '/api/score']) {

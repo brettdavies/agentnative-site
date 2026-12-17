@@ -40,6 +40,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { principleAskAi } from '../shared/ask-ai.ts';
 import { API_SCORE_PATH, leaderboardPath, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
+import { CLI_GUIDE_PATH } from '../shared/breadcrumb';
 import { principleTier } from '../shared/scorecard-format.mjs';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // Pipeline-stage modules sort in execution order via numeric filename
@@ -259,7 +260,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     const prev =
       i > 0
         ? `<a class="prev" href="/p${principles[i - 1].n}"><span class="dir">◂ prev</span><span class="t">P${principles[i - 1].n} · ${shortTitle(principles[i - 1].title)}</span></a>`
-        : `<a class="prev" href="/#principles"><span class="dir">◂ prev</span><span class="t">The standard</span></a>`;
+        : `<a class="prev" href="${CLI_GUIDE_PATH}"><span class="dir">◂ prev</span><span class="t">CLI standard</span></a>`;
     const next =
       i < principles.length - 1
         ? `<a class="next" href="/p${principles[i + 1].n}"><span class="dir">next ▸</span><span class="t">P${principles[i + 1].n} · ${shortTitle(principles[i + 1].title)}</span></a>`

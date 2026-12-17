@@ -175,8 +175,8 @@ describe('headTitle', () => {
     expect(title).toContain(BRAND);
   });
 
-  test('names the brand and the standard on the home page', () => {
-    expect(HOME_HEAD_TITLE).toBe('agentnative: the agent-native CLI standard');
+  test('names the brand and what the site does on the home page', () => {
+    expect(HOME_HEAD_TITLE).toBe('agentnative: make your website work for AI agents');
   });
 
   test('the scoring page title is its own part; the client adds the brand', () => {

@@ -4,7 +4,6 @@
 // no dead controls (docs/DESIGN.md §4.8 C6).
 
 import { findingRowsFromElements, selectAssemblePrompts } from './assemble-prompt';
-import { attachInstallCmd } from './install-cmd';
 
 const COPIED_MS = 1500;
 
@@ -238,7 +237,6 @@ function init() {
   attachPromptButtons();
   attachDataButtons();
   attachAssemblePrompt();
-  attachInstallCmd();
 }
 
 if (document.readyState === 'loading') {
