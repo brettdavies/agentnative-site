@@ -1,6 +1,7 @@
-# Using anc.dev's MCP server
+# How do I use the anc.dev MCP server?
 
-anc.dev exposes the agent-native CLI standard catalog over a Model Context Protocol server at `https://anc.dev/mcp`.
+anc.dev exposes website audits, scorecards, and the agent-native CLI standard over a Model Context Protocol server at
+`https://anc.dev/mcp`.
 Thirteen tools cover five surfaces (registry, principles, spec, scorecards, web audits) plus five resources for direct
 lookup. The catalog is public: no authentication, no API key.
 

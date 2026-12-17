@@ -15,6 +15,7 @@ import {
 } from '../src/build/11a-discovery-emit.mjs';
 import { normalizeWebAuditRegistry, projectWebRemediation } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
+import { loadGuides } from '../src/build/16-guides.mjs';
 import { WEB_AUDIT_STALE_AFTER_MS } from '../src/shared/audit-envelope';
 import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
 import { DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN } from '../src/shared/search-head';
@@ -25,6 +26,13 @@ import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml');
 const REMEDIATION_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml');
+const GUIDES_PATH = join(REPO_ROOT, 'src', 'data', 'guides.yaml');
+const { guideByCheck } = await loadGuides({
+  guidesPath: GUIDES_PATH,
+  registryPath: REGISTRY_PATH,
+  contentDir: join(REPO_ROOT, 'content'),
+});
+const GUIDE_ARGS = { guidesPath: GUIDES_PATH, guideByCheck };
 const FILE_DATE = () => '2026-01-02';
 
 const tmpDirs: string[] = [];
@@ -77,6 +85,7 @@ async function emitToTmp(pageDate = inputDayOnly, sources = REAL_SOURCES, ancWeb
   const emitted = await emitWebAuditSkillPages({
     distDir,
     ...sources,
+    ...GUIDE_ARGS,
     themeInit: '',
     fileDate: FILE_DATE,
     pageDate,
@@ -198,6 +207,7 @@ describe('emitWebAuditSkillPages', () => {
       distDir,
       registryPath: REGISTRY_PATH,
       remediationPath: REMEDIATION_PATH,
+      ...GUIDE_ARGS,
       themeInit: '',
       fileDate: FILE_DATE,
       pageDate: inputDayOnly,
@@ -342,6 +352,7 @@ describe('emitWebAuditSkillPages', () => {
       distDir,
       registryPath: REGISTRY_PATH,
       remediationPath: REMEDIATION_PATH,
+      ...GUIDE_ARGS,
       themeInit: '',
       fileDate: FILE_DATE,
       pageDate: inputDayOnly,

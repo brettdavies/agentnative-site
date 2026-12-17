@@ -4,16 +4,27 @@
 //   # <Title>
 //   > <one-paragraph summary>
 //
-//   ## Principles
+//   ## Programmatic access
+//   - [MCP server (streamable HTTP)](/mcp-docs.md): `POST /mcp`
+//
+//   ## Guides
+//   - [What should be in an llms.txt file?](/guides/llms-txt.md)
+//   ...
+//
+//   ## Data
+//   - [<figure page>](/<page>.md)
+//
+//   ## Website scorecards
+//   - [example.com](/score/example.com/md)
+//
+//   ## CLI standard
+//   - [How do I build agent-friendly CLI tools?](/guides/cli.md)
 //   - [P1 — Non-Interactive by Default](/p1.md)
 //   ...
 //
 //   ## Pages
 //   - [Audit your CLI](/audit.md)
 //   - [About this standard](/about.md)
-//
-//   ## Website scorecards
-//   - [example.com](/score/example.com/md)
 //
 //   ## CLI scorecards
 //   - [CLI leaderboard](/scorecards.md)
@@ -28,7 +39,8 @@
 //
 //   ---
 //
-// Sections shipped in llms-full: _intro, p1..p8, audit, about.
+// Sections shipped in llms-full, in order: _intro, the web guides, the CLI
+// guide, p1..p8, the sub-pages, the CLI leaderboard, coverage, the skill.
 
 import { resolveBaseUrl } from './util.mjs';
 
@@ -36,9 +48,12 @@ import { resolveBaseUrl } from './util.mjs';
  * Build the short llms.txt index.
  *
  * @param {object} args
- * @param {string} args.introTitle Title for the H1 (taken from _intro.md).
+ * @param {string} args.introTitle Title for the H1: the name of the site.
  * @param {string} args.summary Short paragraph summary (from _intro.md).
  * @param {Array<{ n: number, slug: string, title: string }>} args.principles
+ * @param {Array<{ title: string, path: string }>=} args.guideLinks Website guides; each link text is the page's question.
+ * @param {Array<{ title: string, path: string }>=} args.dataLinks Pages of measured figures.
+ * @param {Array<{ title: string, path: string }>=} args.cliGuideLinks Listed ahead of the principles.
  * @param {Array<{ name: string, title: string }>=} args.subPages
  * @param {Array<{ name: string, path: string }>=} args.scorecardLinks
  * @param {Array<{ name: string, path: string }>=} args.websiteScorecardLinks
@@ -46,13 +61,16 @@ import { resolveBaseUrl } from './util.mjs';
  * @param {Array<{ label: string, path: string, postEndpoint?: string }>=} args.programmaticAccess
  *        Optional Programmatic access section. An entry with `postEndpoint`
  *        links the document at `path` and names that endpoint in its notes.
- *        When provided, renders between the summary and Principles.
+ *        When provided, renders between the summary and the guides.
  * @param {string=} args.baseUrl
  */
 export function buildLlmsIndex({
   introTitle,
   summary,
   principles,
+  guideLinks = [],
+  dataLinks = [],
+  cliGuideLinks = [],
   subPages = [],
   scorecardLinks = [],
   websiteScorecardLinks = [],
@@ -85,44 +103,39 @@ export function buildLlmsIndex({
     );
     lines.push('');
   }
-  lines.push('## Principles');
-  lines.push('');
-  for (const p of principles) {
-    lines.push(`- [${p.title}](${base}/p${p.n}.md)`);
-  }
-  if (subPages.length > 0) {
-    lines.push('');
-    lines.push('## Pages');
-    lines.push('');
-    for (const s of subPages) {
-      lines.push(`- [${s.title}](${base}/${s.name}.md)`);
-    }
-  }
-  if (skillLinks.length > 0) {
-    lines.push('');
-    lines.push('## Skill');
-    lines.push('');
-    for (const s of skillLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})${s.note ? `: ${s.note}` : ''}`);
-    }
-  }
-  if (websiteScorecardLinks.length > 0) {
-    lines.push('');
-    lines.push('## Website scorecards');
-    lines.push('');
-    for (const s of websiteScorecardLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
-    }
-  }
-  if (scorecardLinks.length > 0) {
-    lines.push('');
-    lines.push('## CLI scorecards');
-    lines.push('');
-    for (const s of scorecardLinks) {
-      lines.push(`- [${s.name}](${base}${s.path})`);
-    }
-  }
-  lines.push('');
+  const section = (heading, items) => {
+    if (items.length === 0) return;
+    lines.push(`## ${heading}`, '', ...items, '');
+  };
+  const link = (text, path, note) => `- [${text}](${base}${path})${note ? `: ${note}` : ''}`;
+  section(
+    'Guides',
+    guideLinks.map((g) => link(g.title, g.path)),
+  );
+  section(
+    'Data',
+    dataLinks.map((d) => link(d.title, d.path)),
+  );
+  section(
+    'Website scorecards',
+    websiteScorecardLinks.map((s) => link(s.name, s.path)),
+  );
+  section('CLI standard', [
+    ...cliGuideLinks.map((g) => link(g.title, g.path)),
+    ...principles.map((p) => link(p.title, `/p${p.n}.md`)),
+  ]);
+  section(
+    'Pages',
+    subPages.map((s) => link(s.title, `/${s.name}.md`)),
+  );
+  section(
+    'Skill',
+    skillLinks.map((s) => link(s.name, s.path, s.note)),
+  );
+  section(
+    'CLI scorecards',
+    scorecardLinks.map((s) => link(s.name, s.path)),
+  );
   return lines.join('\n');
 }
 

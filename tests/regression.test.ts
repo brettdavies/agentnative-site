@@ -33,7 +33,7 @@
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { minifyJson } from '../src/build/12-minify-dist.mjs';
 import { CONTRACT_BUILD_DIR, CONTRACT_FINGERPRINT_PATH } from '../src/build/web-audit-contract-paths.mjs';
@@ -92,7 +92,7 @@ describe('regression #1 — anchor slug snapshot (docs/DESIGN.md §3.5 locked li
 });
 
 describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
-  test('has H1, blockquote summary, ## Principles with 8 .md bullets, ## Pages, and both scorecard sections', async () => {
+  test('has H1, blockquote summary, ## Guides, ## CLI standard with 8 principle bullets, ## Pages, and both scorecard sections', async () => {
     const llms = await readFile(join(DIST, 'llms.txt'), 'utf8');
     const lines = llms.split('\n');
 
@@ -103,8 +103,17 @@ describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
     // Contains a `> ` blockquote summary line.
     expect(llms).toMatch(/^> /m);
 
-    // Contains the literal `## Principles` H2.
-    expect(llms).toContain('## Principles');
+    // Sections run web-first: guides, website scorecards, then the CLI track.
+    const headings = [...llms.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+    expect(headings).toEqual([
+      'Programmatic access',
+      'Guides',
+      'Website scorecards',
+      'CLI standard',
+      'Pages',
+      'Skill',
+      'CLI scorecards',
+    ]);
 
     // Contains exactly eight `- [...](.../p<n>.md)` bullets.
     const principleLinks = llms.match(/^- \[[^\]]+\]\([^)]*\/p\d+\.md\)$/gm) ?? [];
@@ -120,10 +129,7 @@ describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/install\.md\)$/m);
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/about\.md\)$/m);
 
-    // Website scorecards come first, then CLI scorecards with at least the leaderboard link.
-    expect(llms).toContain('## CLI scorecards');
-    expect(llms.indexOf('## Website scorecards')).toBeGreaterThan(-1);
-    expect(llms.indexOf('## Website scorecards')).toBeLessThan(llms.indexOf('## CLI scorecards'));
+    // CLI scorecards carry at least the leaderboard link.
     expect(llms).toMatch(/^- \[CLI leaderboard\]\([^)]*\/scorecards\.md\)$/m);
     const scorecardLinks = llms.match(/^- \[[^\]]+\]\([^)]*\/scorecards\.md\)$/gm) ?? [];
     expect(scorecardLinks.length).toBeGreaterThanOrEqual(1);
@@ -320,7 +326,7 @@ describe('regression #5 — /skill.json (skill-distribution canonical surface)',
 
   test('llms-full.txt contains the skill section', async () => {
     const full = await readFile(join(DIST, 'llms-full.txt'), 'utf8');
-    expect(full).toContain('# Install agent-native-cli');
+    expect(full).toContain('# How do I install the agent-native-cli skill?');
     expect(full).toContain('Source: https://anc.dev/skill');
     expect(full).toContain('Canonical-Markdown: https://anc.dev/skill.md');
   });
@@ -332,7 +338,7 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
     const md = await readFile(join(DIST, 'install.md'), 'utf8');
     expect(html).toContain('<h1');
     // The twin opens with its YAML frontmatter block; the H1 follows it.
-    expect(md).toMatch(/^#\s+Install anc/m);
+    expect(md).toMatch(/^#\s+How do I install anc\?/m);
     await expect(readFile(join(DIST, 'install.json'), 'utf8')).rejects.toThrow(/ENOENT/);
   });
 
@@ -360,13 +366,67 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
     }
   });
 
-  test('header ships install-cmd data attrs sourced from content/install.md', async () => {
+  test('every built header leads with Audit your site and keeps Install in the nav', async () => {
+    for (const page of ['index.html', 'p3.html', 'guides.html', 'guides/cli.html', 'install.html', 'scorecards.html']) {
+      const html = await readFile(join(DIST, page), 'utf8');
+      expect(html, page).toContain(
+        '<a class="btn btn--primary site-header__audit" href="/audit?lane=web">Audit your site&nbsp;▸</a>',
+      );
+      expect(html, page).not.toContain('data-install-cmd');
+    }
+  });
+
+  test('the homepage links the guides and the CLI guide outside the lane panes', async () => {
     const html = await readFile(join(DIST, 'index.html'), 'utf8');
-    expect(html).toContain('data-install-cmd');
-    expect(html).toContain('data-brew="brew install brettdavies/tap/agentnative"');
-    expect(html).toContain('data-cargo="cargo install agentnative"');
-    expect(html).toContain('data-binstall="cargo binstall agentnative"');
-    expect(html).toContain('data-install-fallback');
+    const section = html.slice(
+      html.indexOf('id="principles"'),
+      html.indexOf('</section>', html.indexOf('id="principles"')),
+    );
+    const more = section.match(/<p class="spec-section__more">[\s\S]*?<\/p>/)?.[0] ?? '';
+    expect(more).toContain('href="/guides"');
+    expect(more).toContain('href="/guides/cli"');
+    expect(html).toContain('<a class="btn btn--primary" href="/audit?lane=web">Audit your site&nbsp;▸</a>');
+  });
+
+  test('the CLI guide link in #principles sits outside every lane pane', async () => {
+    const html = await readFile(join(DIST, 'index.html'), 'utf8');
+    const counts = { shown: 0, inPane: 0 };
+    await new HTMLRewriter()
+      .on('#principles .spec-section__more a[href="/guides/cli"]', {
+        element() {
+          counts.shown += 1;
+        },
+      })
+      .on('[data-s] a[href="/guides/cli"]', {
+        element() {
+          counts.inPane += 1;
+        },
+      })
+      .transform(new Response(html))
+      .text();
+    expect(counts).toEqual({ shown: 1, inPane: 0 });
+  });
+
+  test('no built page title is cut short with an ellipsis', async () => {
+    const pages = (await readdir(DIST, { recursive: true })).filter(
+      (file) => file.endsWith('.html') && !file.startsWith('score/'),
+    );
+    const cut: string[] = [];
+    for (const file of pages) {
+      const title = (await readFile(join(DIST, file), 'utf8')).match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      if (title.includes('…')) cut.push(`${file}: ${title}`);
+    }
+    expect(cut).toEqual([]);
+  });
+
+  test('P1 and every principle page trail through the CLI guide', async () => {
+    const p1 = await readFile(join(DIST, 'p1.html'), 'utf8');
+    expect(p1).toContain('<a class="prev" href="/guides/cli">');
+    for (const n of [1, 4, 8]) {
+      const html = await readFile(join(DIST, `p${n}.html`), 'utf8');
+      const crumbs = html.match(/<nav class="crumb"[\s\S]*?<\/nav>/)?.[0] ?? '';
+      expect(crumbs, `p${n}`).toContain('<a href="/guides/cli">CLI tools</a>');
+    }
   });
 
   test('homepage bakes dual hero proof cards (CLI + web snapshot); no WEB_HERO placeholder', async () => {
@@ -805,6 +865,9 @@ describe('regression #10 — one content date per page', () => {
       lastCommitDay('registry.yaml'),
     ];
     const principleFiles = LOCKED_SLUGS.map((slug) => `content/principles/${slug}.md`);
+    const GUIDE_FILES = (await readdir(join(CONTENT, 'guides')))
+      .filter((name) => name !== 'index.md')
+      .map((name) => `content/guides/${name}`);
     const { SUB_PAGES } = await import('../src/build/07-subpages.mjs');
     const inputMap: Array<{ path: string; files: string[]; board?: boolean }> = [
       {
@@ -851,9 +914,24 @@ describe('regression #10 — one content date per page', () => {
         files: [
           'src/data/web-audit/registry.yaml',
           'src/data/web-audit/remediation.yaml',
+          'src/data/guides.yaml',
           'src/build/15-web-audit-skills.mjs',
         ],
       })),
+      {
+        path: '/guides/llms-txt',
+        files: [
+          'src/data/guides.yaml',
+          'content/guides/llms-txt.md',
+          'src/data/web-audit/remediation.yaml',
+          'src/build/16-guides.mjs',
+        ],
+      },
+      { path: '/guides/cli', files: ['src/data/guides.yaml', 'content/guides/cli.md', 'src/build/16-guides.mjs'] },
+      {
+        path: '/guides',
+        files: ['src/data/guides.yaml', 'content/guides/index.md', ...GUIDE_FILES, 'src/build/16-guides.mjs'],
+      },
     ];
     for (const { path, files, board: ranksBoard } of inputMap) {
       const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : []), await headDayOf(path)];

@@ -359,10 +359,9 @@ main .anchor-icon {
   top: 0;
 }
 
-/* Header — sticky instrument nav: brand (left) + grouped links + install
- * pill + theme + hamburger (right). Below 1024px the links drop into a
- * panel toggled by the hamburger's checkbox. Keeps full nav through
- * typical laptop widths once the install pill is present. */
+/* Header — sticky instrument nav: brand (left) + grouped links + the
+ * "Audit your site" action + theme + hamburger (right). Below 1024px the
+ * links drop into a panel toggled by the hamburger's checkbox. */
 .site-header {
   position: sticky;
   top: 0;
@@ -433,126 +432,30 @@ main .anchor-icon {
   flex: 0 0 auto;
   margin-left: var(--space-4);
 }
-.site-header__install {
+.site-header__cta .site-header__audit {
   font-size: var(--text-secondary);
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .site-header__row {
+    gap: var(--space-3);
+  }
+  .site-header__cta .site-header__audit {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding-inline: 0.8em;
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 359px) {
+  .site-header__row {
+    padding-inline: var(--space-3);
+  }
+  .site-header__cta {
+    margin-left: auto;
+  }
 }
 
-/* Header install pill — JS-only (C6). Right-anchored in the CTA cluster;
- * command + copy icon pack left inside a fixed-width shell so brew/cargo/
- * binstall never shift the header. Below 640px the pill hides and the
- * Install link returns. */
-.site-header__install-cmd {
-  display: none;
-  align-items: center;
-  flex: 0 0 20rem;
-  width: 20rem;
-  min-width: 20rem;
-}
-:root.js .site-header__install-cmd:not([hidden]) {
-  display: flex;
-}
-/* Hide the Install ▸ fallback only once the pill is live, so a deferred
- * clipboard.js load does not leave a gap with neither affordance visible. */
-:root.js .site-header__install-cmd:not([hidden]) ~ .site-header__install[data-install-fallback] {
-  display: none;
-}
-.install-cmd {
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-start;
-  box-sizing: border-box;
-  width: 100%;
-  height: 2.25rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-raised);
-  overflow: hidden;
-}
-.install-cmd__pm {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.2rem;
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 0 0.45rem;
-  border: 0;
-  border-right: 1px solid var(--border-subtle);
-  background: transparent;
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  line-height: 1;
-  text-align: center;
-  cursor: pointer;
-  transition:
-    color 0.15s var(--ease),
-    background 0.15s var(--ease);
-}
-.install-cmd__cycle {
-  font-size: 0.85em;
-  opacity: 0.75;
-}
-.install-cmd__pm:hover {
-  color: var(--fg-heading);
-  background: var(--bg);
-}
-.install-cmd__pm:hover .install-cmd__cycle {
-  opacity: 1;
-}
-.install-cmd__copy {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.35rem;
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  padding: 0 0.5rem 0 0.4rem;
-  border: 0;
-  background: transparent;
-  color: var(--fg-body);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s var(--ease);
-}
-.install-cmd__copy:hover {
-  background: var(--bg);
-}
-.install-cmd__copy:focus-visible,
-.install-cmd__pm:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.install-cmd__prompt {
-  flex: 0 0 auto;
-  color: var(--fg-muted);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-}
-.install-cmd__text {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 450;
-  color: var(--fg-heading);
-  background: none;
-  padding: 0;
-  border: 0;
-}
-.install-cmd__icon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  color: var(--fg-muted);
-}
-.install-cmd__copy[data-copy-state="copied"] .install-cmd__icon {
-  color: var(--accent);
-}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -565,17 +468,8 @@ main .anchor-icon {
   border: 0;
 }
 
-@media (max-width: 640px) {
-  :root.js .site-header__install-cmd:not([hidden]) {
-    display: none;
-  }
-  :root.js .site-header__install-cmd:not([hidden]) ~ .site-header__install[data-install-fallback] {
-    display: inline-flex;
-  }
-}
-
 /* Theme button — cycles light / dark / system (theme.ts); hidden when JS
- * is off (C6). Sits to the right of the install pill. */
+ * is off (C6). Sits to the right of the audit action. */
 .theme-cycle {
   display: none;
   color: var(--fg-muted);
@@ -591,8 +485,8 @@ main .anchor-icon {
   justify-content: center;
 }
 
-/* Hamburger — hidden on desktop. Breakpoint sits under the install-pill
- * + full-nav comfort range (~1100+). The checkbox is visually hidden but
+/* Hamburger — hidden on desktop. Breakpoint sits under the full-nav
+ * comfort range (~1100+). The checkbox is visually hidden but
  * focusable across the full 44px target, so pointer taps and keyboard
  * Space both toggle the panel with zero JS; the client enhancement adds
  * Escape-to-close. */
@@ -656,8 +550,8 @@ main .anchor-icon {
 
 /* Copy buttons — hidden when JS is off (C6).
  *
- * Code-block variant: icon glyph inset inside the pre chrome (same
- * clipboard SVG as the header install pill). Prompt-copy stays text.
+ * Code-block variant: icon glyph inset inside the pre chrome. Prompt-copy
+ * stays text.
  *
  * Elevation: in light mode `--bg` (lightest gray, page bg) sits above the
  * pre's `--bg-code`, so the button reads as a raised pill. In dark mode the
@@ -1125,6 +1019,13 @@ main .anchor-icon {
   margin: var(--space-3) 0 0;
   max-width: 60ch;
 }
+.spec-section__more {
+  color: var(--fg-secondary);
+  margin: var(--space-6) 0 0;
+}
+.spec-section__more a {
+  color: var(--accent);
+}
 .spec {
   list-style: none;
   margin: var(--space-7) 0 0;
@@ -1374,8 +1275,9 @@ body:has(#s-cli:checked) .ai-summary__lane[data-ask-lane="web"] {
 }
 @media (max-width: 560px) {
   .hero__cta .btn {
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: center;
+    white-space: nowrap;
   }
 }
 
