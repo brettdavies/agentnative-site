@@ -1,8 +1,8 @@
 {
   "mcp-initialize": {
     "title": "initialize handshake returns serverInfo + protocolVersion",
-    "goal": "Answer JSON-RPC initialize with serverInfo and protocolVersion so clients can begin a session",
-    "fix": "Answer the JSON-RPC `initialize` method on your MCP endpoint with a `result` that carries\n`serverInfo` (an object with `name` and `version`) and `protocolVersion`. Accept `POST` with\n`Content-Type: application/json` and `Accept: application/json, text/event-stream`, and echo\nthe negotiated `protocolVersion` (the current pinned value is `2025-06-18`).\n",
+    "goal": "Answer the JSON-RPC initialize request with server identity and protocol revision so clients can begin a session",
+    "fix": "Answer the JSON-RPC `initialize` method on your MCP endpoint with a `result` that carries\n`serverInfo` (an object with `name` and `version`) and `protocolVersion`. Accept `POST` with\n`Content-Type: application/json` and `Accept: application/json, text/event-stream`, and echo\nthe negotiated `protocolVersion` (the audit sends `2025-06-18`).\n",
     "resources": [
       {
         "label": "MCP lifecycle",
@@ -13,7 +13,7 @@
   "mcp-capabilities": {
     "title": "initialize advertises capabilities",
     "goal": "Advertise the capability groups your MCP server implements in the initialize result",
-    "fix": "Populate the `capabilities` object in your `initialize` result. Clients gate feature use on\nit: an empty or missing `capabilities` tells a client nothing is available, so it will not\ncall `tools/list`, `resources/list`, or `prompts/list`. Advertise the groups your server\nactually implements (for example `{ \"tools\": {} }`).\n",
+    "fix": "Populate the `capabilities` object in your `initialize` result with the groups your server\nimplements (for example `{ \"tools\": {} }`). An empty or missing `capabilities` tells a client\nnothing is available.\n",
     "resources": [
       {
         "label": "MCP lifecycle",
@@ -23,7 +23,7 @@
   },
   "mcp-tools-list": {
     "title": "tools/list returns a tools array with input schemas",
-    "goal": "Return tools/list entries with name, description, and a JSON inputSchema",
+    "goal": "Return tools/list entries with a name, a description, and a JSON Schema for the input",
     "fix": "Return `result.tools` as an array from the `tools/list` method. Each tool needs a `name`, a\n`description`, and a JSON Schema `inputSchema` so an agent can validate arguments before\ncalling. A tool without an `inputSchema` forces the agent to guess argument shapes.\n",
     "resources": [
       {
@@ -35,7 +35,7 @@
   "mcp-resources-list": {
     "title": "resources/list returns at least one resource when advertised",
     "goal": "Honor capabilities.resources with a non-empty resources/list result",
-    "fix": "If `initialize` advertises `capabilities.resources`, implement `resources/list` and return a\n`result.resources` array with at least one entry (`uri` plus a name or description). An empty\nlist or a transport failure means the capability was advertised but is not actually there.\nOmit `capabilities.resources` entirely if the server has no resources.\n",
+    "fix": "If `initialize` advertises `capabilities.resources`, implement `resources/list` and return a\n`result.resources` array with at least one entry (`uri` plus a name or description). An empty\nlist or a transport failure means the capability was advertised but is not there. Omit\n`capabilities.resources` if the server has no resources.\n",
     "resources": [
       {
         "label": "MCP resources",
@@ -46,7 +46,7 @@
   "mcp-modern-tools-list": {
     "title": "header-routed tools/list (2026-07-28) returns tools without initialize",
     "goal": "Answer a modern header-routed tools/list without requiring an initialize handshake",
-    "fix": "Serve the modern MCP era (protocol revision `2026-07-28`): answer a `POST` whose headers\ncarry `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method: tools/list` with a `result.tools`\narray, with no prior `initialize` or `notifications/initialized`. Modern requests are\nper-request enveloped: `params._meta` carries `io.modelcontextprotocol/protocolVersion`,\n`io.modelcontextprotocol/clientInfo`, and `io.modelcontextprotocol/clientCapabilities`.\nThe `clientCapabilities` key is mandatory on every modern request; reject a request that\nomits it with a well-formed `-32602`. `Mcp-Name` rides only `tools/call` (the tool name)\nand `resources/read` (the resource URI), never `tools/list`.\n",
+    "fix": "Serve protocol revision `2026-07-28`: answer a `POST` whose headers carry\n`MCP-Protocol-Version: 2026-07-28` and `Mcp-Method: tools/list` with a `result.tools` array,\nwith no prior `initialize` or `notifications/initialized`. `params._meta` carries\n`io.modelcontextprotocol/protocolVersion`, `io.modelcontextprotocol/clientInfo`, and the\nmandatory `io.modelcontextprotocol/clientCapabilities`; reject a request that omits the last\nwith `-32602`. `Mcp-Name` rides only `tools/call` and `resources/read`, never `tools/list`.\n",
     "resources": [
       {
         "label": "MCP lifecycle (2026-07-28)",
@@ -61,7 +61,7 @@
   "mcp-server-discover": {
     "title": "server/discover answers with server identity on the modern lane",
     "goal": "Answer server/discover with supported versions, capabilities, and server identity",
-    "fix": "Implement `server/discover` (protocol revision `2026-07-28`): return a result carrying\n`supportedVersions` (the modern revisions you serve) and your advertised `capabilities`,\nand identify the server in the result's `_meta` under\n`io.modelcontextprotocol/serverInfo` (`name` plus `version`). The request arrives\nheader-routed (`MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: server/discover`) with the\n`params._meta` envelope, whose `io.modelcontextprotocol/clientCapabilities` key is\nmandatory. No `initialize` precedes it: `server/discover` is how a modern client learns\nwhat the server offers before any session state exists. Answering it is also what brings\nthe rest of the modern-lane checks into scoring, so serve the `2026-07-28` revision behind\nit rather than this one method on its own.\n",
+    "fix": "Implement `server/discover` on revision `2026-07-28`: return `supportedVersions` (the modern\nrevisions you serve) and your `capabilities`, and name the server in the result's `_meta` under\n`io.modelcontextprotocol/serverInfo` (`name` and `version`). The request is header-routed\n(`MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: server/discover`), and its `params._meta` must\ncarry `io.modelcontextprotocol/clientCapabilities`. Serve the whole revision, not this method\nalone.\n",
     "resources": [
       {
         "label": "MCP lifecycle (2026-07-28)",
@@ -72,7 +72,7 @@
   "mcp-unknown-method": {
     "title": "unknown JSON-RPC method returns -32601",
     "goal": "Reject unknown JSON-RPC methods with error -32601 instead of a hang or 500",
-    "fix": "Reject an unknown JSON-RPC method with the standard error code `-32601` (Method not found),\nnot a hang, a 500, or a silent empty body. Agents rely on `-32601` to distinguish\n\"unsupported\" from \"failed\"; anything else looks like an outage.\n",
+    "fix": "Reject an unknown JSON-RPC method with the standard error code `-32601` (Method not found), not\na hang, a `500`, or a silent empty body.\n",
     "resources": [
       {
         "label": "JSON-RPC 2.0",
@@ -83,7 +83,7 @@
   "mcp-malformed-body": {
     "title": "a non-JSON body draws -32700 (or a typed HTTP 400/415 refusal)",
     "goal": "Refuse an unparseable request body with a parse-error envelope or a typed HTTP refusal",
-    "fix": "Answer a `POST` whose body is not valid JSON with the JSON-RPC parse-error envelope\n(`error.code: -32700`, `id: null`); delivering it at HTTP `400` is fine. A bare HTTP `400`\nor `415` with no envelope also conforms as a typed refusal. What fails the check: a `200`\nwith garbage, a hang, or any other bare status (a bare `404` reads as a dead endpoint, not\na refusal).\n",
+    "fix": "Answer a `POST` whose body is not valid JSON with the JSON-RPC parse-error envelope\n(`error.code: -32700`, `id: null`); delivering it at HTTP `400` is fine. A bare HTTP `400` or\n`415` with no envelope also conforms. A `200` with garbage, a hang, or any other bare status\nfails: a bare `404` reads as a dead endpoint, not a refusal.\n",
     "resources": [
       {
         "label": "JSON-RPC 2.0",
@@ -94,7 +94,7 @@
   "mcp-batch-reject": {
     "title": "a batch carrying a modern-envelope request is rejected -32600",
     "goal": "Refuse JSON array batches that carry modern-era envelopes with -32600",
-    "fix": "Reject a JSON array batch whose element carries the modern `params._meta` envelope\n(protocol revision `2026-07-28`) with `error.code: -32600` (Invalid Request) and `id: null`.\nModern-era requests are single-request only: an envelope-bearing element inside an array is\nnever valid, so serving it (or answering anything other than `-32600`) is non-conforming.\n",
+    "fix": "Reject a JSON array batch whose element carries the modern `params._meta` envelope (protocol\nrevision `2026-07-28`) with `error.code: -32600` (Invalid Request) and `id: null`. Serving the\nelement, or answering any other code, fails the check.\n",
     "resources": [
       {
         "label": "JSON-RPC 2.0",
@@ -109,7 +109,7 @@
   "mcp-unknown-tool": {
     "title": "tools/call with an unknown tool name returns -32602",
     "goal": "Reject an unknown tool name with -32602 instead of a hang, a 500, or a fake result",
-    "fix": "Answer a `tools/call` whose `params.name` matches no registered tool with\n`error.code: -32602` (Invalid params). Agents rely on the code to distinguish \"no such\ntool\" from a transport failure; a hang, a `500`, or a `200` result for a tool that does\nnot exist all read as a broken server.\n",
+    "fix": "Answer a `tools/call` whose `params.name` matches no registered tool with `error.code: -32602`\n(Invalid params). A hang, a `500`, or a `200` result for a tool that does not exist all read as\na broken server.\n",
     "resources": [
       {
         "label": "MCP tools",
@@ -124,7 +124,7 @@
   "mcp-modern-unknown-method": {
     "title": "an unknown method on the modern lane returns -32601",
     "goal": "Reject unknown header-routed methods with -32601 on the 2026-07-28 lane",
-    "fix": "Reject a modern request (`MCP-Protocol-Version: 2026-07-28`, `Mcp-Method` naming a method\nyou do not implement) with `error.code: -32601` (Method not found). Delivering the envelope\nat HTTP `404` conforms; a bare `404` with no envelope does not (it is indistinguishable\nfrom a dead endpoint).\n",
+    "fix": "Reject a modern request (`MCP-Protocol-Version: 2026-07-28`, `Mcp-Method` naming a method you do\nnot implement) with `error.code: -32601` (Method not found). The envelope at HTTP `404`\nconforms; a bare `404` with no envelope does not, because it looks like a dead endpoint.\n",
     "resources": [
       {
         "label": "JSON-RPC 2.0",
@@ -138,8 +138,8 @@
   },
   "mcp-modern-clientcaps": {
     "title": "_meta missing clientCapabilities is rejected (-32602 or -32600)",
-    "goal": "Enforce the mandatory clientCapabilities key on every modern request",
-    "fix": "Reject a modern request whose `params._meta` omits\n`io.modelcontextprotocol/clientCapabilities` with a well-formed error envelope. The check\naccepts two codes: `-32602` (Invalid params, the SDK-typed refusal) as the primary, and\n`-32600` (Invalid Request family) from conforming non-SDK servers. The key is mandatory on\nevery `2026-07-28` request even when the client has no capabilities to declare; an empty\nobject is valid.\n",
+    "goal": "Require the client capabilities key on every modern request",
+    "fix": "Reject a modern request whose `params._meta` omits\n`io.modelcontextprotocol/clientCapabilities` with a well-formed error envelope: `-32602`\n(Invalid params) as the primary code, with `-32600` also accepted from non-SDK servers. The key\nis mandatory on every `2026-07-28` request, and an empty object is valid.\n",
     "resources": [
       {
         "label": "MCP lifecycle (2026-07-28)",
@@ -150,7 +150,7 @@
   "mcp-modern-header-mismatch": {
     "title": "an Mcp-Method header disagreeing with the body method draws -32020",
     "goal": "Validate the SEP-2243 header mirror between Mcp-Method and the body method",
-    "fix": "Reject a request whose `Mcp-Method` header names a different method than the JSON-RPC body\nwith `error.code: -32020` (header mismatch). The SEP-2243 headers exist so infrastructure\ncan route without parsing bodies; a disagreeing pair means the routing layer and the\nhandler would act on different methods, so it must be refused rather than silently\nresolved in either direction.\n",
+    "fix": "Reject a request whose `Mcp-Method` header names a different method than the JSON-RPC body with\n`error.code: -32020` (header mismatch), rather than resolving it in either direction.\n",
     "resources": [
       {
         "label": "MCP lifecycle (2026-07-28)",
@@ -161,7 +161,7 @@
   "mcp-modern-version-reject": {
     "title": "an unsupported protocol version is rejected -32022 with data.supported",
     "goal": "Refuse unsupported protocol version claims with -32022 and advertise the served revisions",
-    "fix": "Reject a request claiming an unsupported `MCP-Protocol-Version` with\n`error.code: -32022` (UnsupportedProtocolVersion) and populate `error.data.supported` with\nthe revisions you serve (for example `[\"2026-07-28\"]`); echoing the claim in\n`error.data.requested` helps debugging. The `data.supported` array is what lets a typed\nclient fall back to a revision you both speak, so an envelope without it fails the check.\n",
+    "fix": "Reject a request claiming an unsupported `MCP-Protocol-Version` with `error.code: -32022`\n(UnsupportedProtocolVersion) and list the revisions you serve in `error.data.supported` (for\nexample `[\"2026-07-28\"]`); echoing the claim in `error.data.requested` helps debugging. An\nenvelope without `data.supported` fails the check.\n",
     "resources": [
       {
         "label": "MCP lifecycle (2026-07-28)",
@@ -172,7 +172,7 @@
   "mcp-modern-resources-miss": {
     "title": "modern resources/read with an unknown URI returns -32602",
     "goal": "Answer an unknown resource URI with the typed miss code, not a hang or a fake result",
-    "fix": "Answer a modern `resources/read` (with `Mcp-Name` mirroring `params.uri`) for a URI that\nmatches no resource with `error.code: -32602`. That is the code current SDK lines put on\nthe wire for a resource miss; `-32002` (the legacy resource-not-found code) is also\ntolerated from non-SDK servers. A hang, a `500`, or a fabricated `200` result fails. This\ncheck only runs when the server advertises resources on either era lane.\n",
+    "fix": "Answer a modern `resources/read` (with `Mcp-Name` mirroring `params.uri`) for a URI that matches\nno resource with `error.code: -32602`, the code current SDKs send; `-32002` from a non-SDK\nserver is also accepted. A hang, a `500`, or a fabricated `200` result fails. This check runs\nonly when the server advertises resources.\n",
     "resources": [
       {
         "label": "MCP resources (2026-07-28)",
@@ -187,7 +187,7 @@
   "mcp-accept-json": {
     "title": "a JSON-only Accept is answered without SSE framing",
     "goal": "Serve a single application/json response to a client whose Accept names only application/json",
-    "fix": "Read the request `Accept` header and answer within it. Streamable HTTP lets the server reply\neither with one `application/json` body or with a `text/event-stream`, and the choice is the\nclient's to constrain: a caller that sends `Accept: application/json` alone is telling you its\nHTTP client cannot read a stream. Answering that caller with `text/event-stream` returns a\n`200` over a body it cannot parse, and no status code tells it what went wrong.\nParse the header with q-value semantics rather than a substring match, buffer the response,\nand emit `Content-Type: application/json`. Reserve the stream for callers that accept it. If\nyour server genuinely cannot produce a single JSON body, refuse with `406 Not Acceptable`\ninstead: that at least fails the caller immediately and in the open.\n",
+    "fix": "When `Accept` names only `application/json`, reply with one buffered body and\n`Content-Type: application/json`, never `text/event-stream`. Parse the header with q-value\nsemantics, not a substring match, and keep the stream for callers that accept it. A server that\ncannot produce a single JSON body does better to refuse with `406 Not Acceptable`, which the\naudit still scores noncompliant.\n",
     "resources": [
       {
         "label": "MCP transports",
@@ -202,7 +202,7 @@
   "mcp-accept-unsatisfiable": {
     "title": "an unsatisfiable Accept draws a 406 rather than an unasked-for type",
     "goal": "Refuse an Accept you cannot satisfy with 406, never a 200 carrying a type the client did not request",
-    "fix": "When the request `Accept` allows neither `application/json` nor `text/event-stream`, refuse\nwith `406 Not Acceptable` before any JSON-RPC parsing runs. Those two media types are the\nwhole of what the streamable-HTTP transport is defined over, so an `Accept` naming neither\ncannot be served.\nThe failure this check looks for is a server that ignores `Accept` and answers with its one\nrepresentation under a success status, leaving the caller to sniff the body to find out the\nnegotiation never happened. Worse is a `200` that echoes the requested type back in\n`Content-Type` while carrying a JSON-RPC body: the caller routes on your label and the parse\nfails downstream.\nDo the check at the transport edge and keep the body plain text, so no client mistakes the\nrefusal for a JSON-RPC error envelope.\n",
+    "fix": "When the request `Accept` allows neither `application/json` nor `text/event-stream`, answer\n`406 Not Acceptable` before any JSON-RPC parsing runs, with a plain-text body so no client\nmistakes it for a JSON-RPC error. Never answer `200` with a type the client did not ask for.\n",
     "resources": [
       {
         "label": "RFC 9110 section 15.5.7 (406 Not Acceptable)",
@@ -217,7 +217,7 @@
   "mcp-get-fast-fail": {
     "title": "GET on the MCP endpoint answers fast",
     "goal": "Answer GET with 405 or an SSE stream, never a document and never a held-open hang",
-    "fix": "Answer a `GET` on the MCP endpoint promptly, and answer it as streamable HTTP defines.\nThe probe sends `Accept: text/event-stream`. A `200` whose `Content-Type` is `text/html`,\n`text/markdown`, or any other non-SSE type fails: a catalog client treats that document as a\ntransport error. Return one of two answers. Fast-fail at the router with `405 Method Not\nAllowed`, `Allow: POST`, and `Cache-Control: no-store`. Or return `200` with\n`Content-Type: text/event-stream` and an SSE body. Put the human-readable description on a\ndifferent path. A held-open connection and a `5xx` also fail. A `408` or `429` asks to be\nretried and is not scored.\n",
+    "fix": "Answer `GET` on the MCP endpoint at once. Either fail fast with `405 Method Not Allowed`,\n`Allow: POST`, and `Cache-Control: no-store`, or return `200` with\n`Content-Type: text/event-stream` and an SSE body. A `200` serving HTML, markdown, or another\ntype fails, and so do a held-open connection and a `5xx`. A `408` or `429` asks to be retried\nand is not scored. Put a human-readable description on another path.\n",
     "resources": [
       {
         "label": "MCP transports",
@@ -228,7 +228,7 @@
   "mcp-cors-preflight": {
     "title": "CORS preflight succeeds with Access-Control-Allow-* headers",
     "goal": "Serve one consistent CORS posture on the MCP endpoint, full preflight support or none",
-    "fix": "The audit scores CORS posture, not presence. Omitting `Access-Control-Allow-Origin` from\nboth the `OPTIONS` preflight and the `POST` response is a consistent no-CORS posture (a\nserver-to-agent-only endpoint) and scores `n_a` with no penalty. This check fails only when\nthe posture is partial or misconfigured: the preflight carries `Access-Control-Allow-Origin`\non a non-2xx response, or the `POST` carries it while the preflight does not. To support\nbrowser-origin agents, answer the preflight with `204` (or `200`) plus\n`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, and\n`Access-Control-Allow-Headers`, and mirror `Access-Control-Allow-Origin` on the `POST`\nresponse. To stay no-CORS, strip the headers from both surfaces.\n",
+    "fix": "The audit scores CORS posture, not presence. Sending no `Access-Control-Allow-Origin` on the\npreflight or the `POST` is a consistent server-to-agent posture and reads `n_a` with no penalty.\nThe check fails when the preflight carries the header on a non-2xx, or the `POST` carries it and\nthe preflight does not. For browser agents, answer `OPTIONS` with `204` or `200` plus\n`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, and\n`Access-Control-Allow-Headers`, and send `Access-Control-Allow-Origin` on the `POST`.\n",
     "resources": [
       {
         "label": "MDN CORS preflight",
@@ -239,7 +239,7 @@
   "mcp-cors-actual": {
     "title": "POST response carries Access-Control-Allow-Origin",
     "goal": "Mirror the declared CORS posture on the actual MCP POST response",
-    "fix": "Echo `Access-Control-Allow-Origin` on the actual `POST` response whenever the preflight\ndeclares CORS: a browser blocks the response body when the header is absent even though the\npreflight passed. Omitting the header from both the preflight and the `POST` is a consistent\nno-CORS posture and scores `n_a` with no penalty; this check fails when the preflight\ndeclares CORS but the `POST` omits the header.\n",
+    "fix": "Send `Access-Control-Allow-Origin` on the actual `POST` response whenever the preflight declares\nCORS. Omitting it from both is a consistent no-CORS posture and reads `n_a` with no penalty; the\ncheck fails when the preflight declares CORS and the `POST` omits the header.\n",
     "resources": [
       {
         "label": "MDN CORS",
@@ -250,15 +250,11 @@
   "mcp-server-card": {
     "title": "An MCP server card is published",
     "goal": "Publish a SEP-2127 server card for your MCP server and list it in your ARD manifest",
-    "fix": "Serve a SEP-2127 server card at `<endpoint>/server-card` (`/mcp/server-card` for an endpoint at\n`/mcp`) as `application/mcp-server-card+json`. It carries `$schema`\n(`https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json`), `name` in reverse-DNS\nform (`com.example/server`), `version`, `description`, and `remotes`, one entry per endpoint with\n`type` (`streamable-http`) and `url`. List it in `/.well-known/ard.json` as an entry of type\n`application/mcp-server-card+json` with the card's `url`. A card at `/.well-known/mcp/server-card.json`\nis the legacy SEP-1649 shape: it still passes, and SEP-2127 is the shape to publish.\n",
+    "fix": "Serve a SEP-2127 card at `<endpoint>/server-card` (`/mcp/server-card` for `/mcp`) as\n`application/mcp-server-card+json`, with `$schema`\n(`https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json`), `name` in\nreverse-DNS form (`com.example/server`), `version`, `description`, and `remotes`, each with\n`type` (`streamable-http`) and `url`. List it in `/.well-known/ard.json` as an entry of type\n`application/mcp-server-card+json`. A SEP-1649 card at `/.well-known/mcp/server-card.json` still\npasses; publish the SEP-2127 shape.\n",
     "resources": [
       {
         "label": "SEP-2127",
         "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2127"
-      },
-      {
-        "label": "Server card discovery",
-        "url": "https://github.com/modelcontextprotocol/experimental-ext-server-card/blob/main/docs/discovery.md"
       },
       {
         "label": "ARD v0.91",
@@ -269,18 +265,18 @@
   "mcp-card-legacy-aliases": {
     "title": "Legacy MCP card paths redirect to the canonical card",
     "goal": "Point every legacy MCP card path at the canonical card instead of serving its own copy",
-    "fix": "Serve whichever legacy pointer paths you publish (`/.well-known/mcp`, `/.well-known/mcp.json`,\n`/mcp.json`) as `301` redirects to `/.well-known/mcp/server-card.json`. A legacy path that\nanswers with its own JSON body is a second source of truth that may drift from the canonical\ncard, and a `302`/`307` or a redirect to any other location sends agents somewhere else.\nPaths you never published need no redirect.\n",
+    "fix": "Serve whichever legacy paths you publish (`/.well-known/mcp`, `/.well-known/mcp.json`,\n`/mcp.json`) as `301` or `308` redirects to `/.well-known/mcp/server-card.json`. A path that\nanswers with its own JSON is a second copy, and a `302`, a `307`, or a redirect elsewhere sends\nagents somewhere else. Paths you never published need no redirect.\n",
     "resources": [
       {
         "label": "SEP-1649",
-        "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2127"
+        "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/issues/1649"
       }
     ]
   },
   "mcp-usage-doc": {
     "title": "A human/agent usage doc for the server resolves",
     "goal": "Publish a one-fetch markdown usage doc for your MCP server",
-    "fix": "Link a short markdown usage doc for your MCP server (curl examples, the tool list, auth, and\nrate limits) at a stable path such as `/mcp-skill.md`, `/mcp.md`, or `/.well-known/mcp/usage.md`,\nand reference it from the server card and `llms.txt`. It gives an agent a one-fetch orientation.\n",
+    "fix": "Serve a short markdown usage doc for your MCP server (curl examples, the tool list, auth, and\nrate limits) at `/mcp-skill.md`, `/mcp.md`, or `/.well-known/mcp/usage.md`, and reference it\nfrom the server card and `llms.txt`.\n",
     "resources": [
       {
         "label": "anc.dev example",
@@ -291,7 +287,7 @@
   "mcp-auth-challenge": {
     "title": "a 401 names the RFC 9728 metadata in its WWW-Authenticate challenge",
     "goal": "Name your protected-resource metadata in the WWW-Authenticate challenge of every 401",
-    "fix": "When the MCP endpoint refuses a request that carries no access token, answer `401` with\n`WWW-Authenticate: Bearer resource_metadata=\"https://<host>/.well-known/oauth-protected-resource\"`,\nnaming the URL of your RFC 9728 metadata. A client reads the challenge to find the authorization\nserver; without `resource_metadata` it falls back to guessing well-known locations. The MCP\nauthorization specification requires the header on every `401`.\n",
+    "fix": "When the MCP endpoint refuses a request that carries no access token, answer `401` with\n`WWW-Authenticate: Bearer resource_metadata=\"https://<host>/.well-known/oauth-protected-resource\"`,\nnaming the URL of your RFC 9728 metadata. The MCP authorization specification requires the\nheader on every `401`.\n",
     "resources": [
       {
         "label": "MCP authorization",
@@ -306,7 +302,7 @@
   "mcp-auth-servers": {
     "title": "protected-resource metadata lists public https authorization_servers",
     "goal": "List the authorization servers that issue tokens for your MCP server in its RFC 9728 metadata",
-    "fix": "Publish `authorization_servers` in your protected-resource metadata as an array of at least one\nissuer URL. Each entry must be an absolute `https` URL on a public host, because a client fetches\nthat authorization server's own metadata to begin the OAuth flow. A private, loopback, or `http`\nURL leaves every client outside your network unable to sign in.\n",
+    "fix": "Publish `authorization_servers` in your protected-resource metadata as an array of at least one\nissuer URL. Each entry must be an absolute `https` URL on a public host.\n",
     "resources": [
       {
         "label": "RFC 9728 section 2",
@@ -321,7 +317,7 @@
   "mcp-auth-enforced": {
     "title": "a tools/list without an access token is refused with 401",
     "goal": "Refuse every MCP request that carries no access token with 401",
-    "fix": "Check the access token before dispatching any JSON-RPC method, `tools/list` included, and answer a\nrequest without one with `401` and the same `WWW-Authenticate` challenge `initialize` receives. A\nserver that challenges some methods but serves `tools/list` to anyone exposes its tool catalog to\ncallers that never signed in, and leaves a client unable to tell which calls need a token.\n",
+    "fix": "Check the access token before dispatching any JSON-RPC method, `tools/list` included, and answer\na request without one with `401` and the same `WWW-Authenticate` challenge `initialize`\nreceives.\n",
     "resources": [
       {
         "label": "MCP authorization",
