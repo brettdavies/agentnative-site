@@ -5,13 +5,13 @@ firewall.
 
 AI companies send different agents for different jobs, and one rule for all of them blocks more than you meant.
 
-| Job                               | Example agents                   | Blocking it means                      |
-| --------------------------------- | -------------------------------- | -------------------------------------- |
-| Collecting text to train models   | `GPTBot`, `CCBot`                | Your pages stay out of that training   |
-| Indexing pages to cite in answers | `OAI-SearchBot`, `PerplexityBot` | Answers stop citing you                |
-| Fetching a page a person asked for | `ChatGPT-User`, `Claude-User`   | The assistant cannot read you for them |
+| Job                                | Example agents                   | Blocking it means                      |
+| ---------------------------------- | -------------------------------- | -------------------------------------- |
+| Collecting text to train models    | `GPTBot`, `CCBot`                | Your pages stay out of that training   |
+| Indexing pages to cite in answers  | `OAI-SearchBot`, `PerplexityBot` | Those crawlers cannot index your pages |
+| Fetching a page a person asked for | `ChatGPT-User`, `Claude-User`    | The assistant cannot read you for them |
 
-To opt out of training and still be cited, disallow the training agents and leave the other two allowed.
+To opt out of training and stay open to answer engines, disallow the training agents and leave the other two allowed.
 
 ```txt
 User-agent: GPTBot

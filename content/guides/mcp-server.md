@@ -15,11 +15,28 @@ handshake and names the method in a header. One endpoint serves both, and the au
    unsupported revision.
 4. Settle the transport: how you answer `Accept`, what a `GET` returns, and which browser origins may call you.
 
+## What a session answers
+
+The first answer the audit reads is the reply to `initialize`:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": { "tools": {} },
+    "serverInfo": { "name": "example-server", "version": "1.0.0" }
+  }
+}
+```
+
 ## What the audit sends
 
-The audit finds your server from a server card, an ARD manifest, or an API catalog, and otherwise tries the common
-paths. It reads the status and the error code of each answer. It runs none of your tools, so a passing server still
-needs tool names and descriptions an agent can choose between.
+The audit finds your server from a server card, published at a well-known path or at your endpoint's path plus
+`/server-card`, or from an ARD manifest, and otherwise tries the common paths. It reads the status and the error code of
+each answer. It runs none of your tools, so a passing server still needs tool names and descriptions an agent can choose
+between.
 
 A server that requires sign-in answers these probes with `401`, and the audit does not score the checks it cannot reach.
 It scores the sign-in surfaces in [agent sign-in](/guides/agent-auth) instead.

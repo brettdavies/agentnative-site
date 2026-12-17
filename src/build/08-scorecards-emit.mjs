@@ -31,7 +31,13 @@ import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script';
 import { renderBadgeSvg } from './badge.mjs';
 import { newestDate, scorecardDate } from './content-dates.mjs';
-import { buildCoverageBody, buildCoverageMarkdown, COVERAGE_TITLE, loadCoverageMatrix } from './coverage.mjs';
+import {
+  buildCoverageBody,
+  buildCoverageMarkdown,
+  COVERAGE_TITLE,
+  coverageAnswer,
+  loadCoverageMatrix,
+} from './coverage.mjs';
 import { emitBuildIndexes } from './registry-index.mjs';
 import {
   computeLeaderboard,
@@ -359,7 +365,7 @@ export async function emitScorecardSurface({
   const coverageMeta = dated(
     {
       title: COVERAGE_TITLE,
-      description: 'Which agent-native CLI requirements have automated audits and which remain uncovered.',
+      description: coverageAnswer(coverageMatrix.summary),
       canonicalPath: '/coverage',
     },
     fileDate(coverageMatrixPath, moduleSource('./coverage.mjs'), THIS_MODULE),

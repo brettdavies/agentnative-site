@@ -48,7 +48,7 @@ import { resolveBaseUrl } from './util.mjs';
  * Build the short llms.txt index.
  *
  * @param {object} args
- * @param {string} args.introTitle Title for the H1 (taken from _intro.md).
+ * @param {string} args.introTitle Title for the H1: the name of the site.
  * @param {string} args.summary Short paragraph summary (from _intro.md).
  * @param {Array<{ n: number, slug: string, title: string }>} args.principles
  * @param {Array<{ title: string, path: string }>=} args.guideLinks Website guides; each link text is the page's question.

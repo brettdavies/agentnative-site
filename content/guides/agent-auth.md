@@ -24,9 +24,10 @@ describe no API keys, so this file is where an agent learns how to get one.
 ## Check your server
 
 The audit scores the challenge and the enforcement checks only on a server that asks agents to sign in, so a public
-server reads them as not applicable. [Audit your site](/audit?lane=web) to see each result. Scorecards that showed every
-check that applied to them passing on 2026-12-17: [document360.com](/score/document360.com),
-[intercom.com](/score/intercom.com), and [supabase.com](/score/supabase.com).
+server, or one that answers `401` with no metadata naming its endpoint, reads them as not applicable.
+[Audit your site](/audit?lane=web) to see each result. Scorecards that showed every check that applied to them passing
+on 2026-12-17: [document360.com](/score/document360.com), [intercom.com](/score/intercom.com), and
+[supabase.com](/score/supabase.com).
 
 ## The checks
 

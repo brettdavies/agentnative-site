@@ -99,7 +99,7 @@ async function renderLanes(source, widget, contentDir) {
   const [lead, cli] = chunks;
   const web = await readFile(join(contentDir, widget.lanes.web), 'utf8');
   const html = `<div class="scope">${await renderMarkdown(lead)}${widget.html}<div data-s="cli">${await renderMarkdown(cli)}</div><div data-s="web">${await renderMarkdown(web)}</div></div>`;
-  return { html, twinSource: `${lead}${widget.md}${web.trimEnd()}\n\n${cli}` };
+  return { html, twinSource: `${lead}${widget.md}\n\n${web.trim()}\n\n${cli.trimStart()}` };
 }
 
 /**

@@ -1,7 +1,8 @@
 # What does anc.dev collect from a visit?
 
-This page states what the site derives from a visit, what it never stores, and how long it keeps each kind of record.
-It is the upper bound of what the site collects.
+anc.dev derives a closed set of fields from each request, such as the path and a client class, and stores no IP address
+or raw User-Agent string. This page states what the site derives from a visit, what it never stores, and how long it
+keeps each kind of record. It is the upper bound of what the site collects.
 
 ## What the site derives from a visit
 

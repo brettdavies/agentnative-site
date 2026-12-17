@@ -7,10 +7,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
-import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
+import { normalizeWebAuditRegistry, normalizeWebFixPages } from '../src/build/13-web-audit-registry.mjs';
 import {
   checkGuideSource,
+  checkQuestionsDistinct,
   GUIDE_CHECKS_PLACEHOLDER,
+  GuideRegistryError,
   guidePath,
   loadGuides,
   normalizeGuides,
@@ -27,7 +29,13 @@ const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml
 const SITE = 'https://anc.dev';
 
 const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
+const REMEDIATION_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml');
 const CHECK_IDS = (registry.checks as Array<{ id: string }>).map((check) => check.id);
+const remediation = normalizeWebFixPages(
+  yaml.load(await readFile(REMEDIATION_PATH, 'utf8')) as object,
+  CHECK_IDS,
+  Object.keys(registry.retired ?? {}),
+) as Record<string, { question: string }>;
 const { guides: GUIDES, guideByCheck } = await loadGuides({
   guidesPath: GUIDES_PATH,
   registryPath: REGISTRY_PATH,
@@ -72,8 +80,33 @@ describe('the guide registry', () => {
 
   test.each([
     ['a live check in no guide', [web('one', ['a'])], 'live check "b" in no guide'],
-    ['an id the registry lacks', [web('one', ['a', 'b', 'c'])], '"c" in guide "one" is not a check in registry.yaml'],
-    ['a retired id', [web('one', ['a', 'b', 'old'])], '"old" in guide "one" is a retired check; use its successor "a"'],
+    [
+      'an id the registry lacks',
+      [web('one', ['a', 'b', 'c'])],
+      '"c" in guide "one" is not a check in src/data/web-audit/registry.yaml',
+    ],
+    [
+      'a retired id whose successor is unlisted',
+      [web('one', ['b', 'old'])],
+      '"old" in guide "one" is a retired check; use its successor "a"',
+    ],
+    [
+      'a retired id beside its listed successor',
+      [web('one', ['a', 'b', 'old'])],
+      'is a retired check and its successor "a" is listed too; remove "old"',
+    ],
+    [
+      'two guides on one question',
+      [web('one', ['a']), { ...web('two', ['b']), question: 'WHAT IS ONE?' }],
+      'guides "one" and "two" share one question',
+    ],
+    ['no lane', [{ ...web('one', ['a', 'b']), lane: undefined }], 'guide "one" needs a lane; use web or cli'],
+    ['a label that is no text', [{ ...web('one', ['a', 'b']), label: 404 }], 'needs a label, not 404'],
+    [
+      'a question with trailing space',
+      [{ ...web('one', ['a', 'b']), question: 'What is one? ' }],
+      'is "What is one? ", which must end in "?"',
+    ],
     [
       'a check in two guides',
       [web('one', ['a', 'b']), web('two', ['b'])],
@@ -93,10 +126,27 @@ describe('the guide registry', () => {
       `over ${QUESTION_MAX}`,
     ],
     ['a web guide with no checks', [web('one', [])], 'lists no checks'],
-    ['a CLI guide with checks', [{ ...web('cli', ['a', 'b']), lane: 'cli' }], 'has lane cli and lists checks'],
+    [
+      'a CLI guide with checks',
+      [{ ...web('cli', ['a', 'b']), lane: 'cli' }],
+      'has lane cli and lists checks; remove them, since it walks the principles, or set the lane to web',
+    ],
   ])('refuses %s, naming the file', (_name, guides, message) => {
-    expect(() => normalizeGuides({ guides }, REGISTRY)).toThrow(`guides.yaml: `);
+    expect(() => normalizeGuides({ guides }, REGISTRY)).toThrow(`src/data/guides.yaml: `);
     expect(() => normalizeGuides({ guides }, REGISTRY)).toThrow(message);
+  });
+
+  test('raises an error the build prints as one line', () => {
+    expect(() => normalize(web('one', ['a']))).toThrow(GuideRegistryError);
+  });
+
+  test('refuses a guide whose question is a fix page question, because the two pages would share a title', () => {
+    const remediation = { a: { question: 'How do I do a?' }, b: { question: 'How do I do b?' } };
+    const guides = [{ slug: 'one', question: 'how do i do A?' }];
+    expect(() => checkQuestionsDistinct(guides, remediation)).toThrow(
+      'guide "one".question matches the question of the fix page for "a"',
+    );
+    expect(() => checkQuestionsDistinct([{ slug: 'one', question: 'What is one?' }], remediation)).not.toThrow();
   });
 
   test('refuses a file with no guides list', () => {
@@ -121,6 +171,24 @@ describe("a guide's prose", () => {
   test.each([
     ['its own H1', webGuide, `# Own\n\n${ANSWER}\n\n${GUIDE_CHECKS_PLACEHOLDER}\n`, 'carries its own H1'],
     ['no check list', webGuide, `${ANSWER}\n`, 'holds {{GUIDE_CHECKS}} 0 times'],
+    [
+      'a check list inside a sentence',
+      webGuide,
+      `${ANSWER}\n\nRun these: ${GUIDE_CHECKS_PLACEHOLDER} and then stop.\n`,
+      'inside a sentence, an indent or a code fence',
+    ],
+    [
+      'an indented check list',
+      webGuide,
+      `${ANSWER}\n\n  ${GUIDE_CHECKS_PLACEHOLDER}\n`,
+      'inside a sentence, an indent or a code fence',
+    ],
+    [
+      'a check list in a code fence',
+      webGuide,
+      `${ANSWER}\n\n\`\`\`\n${GUIDE_CHECKS_PLACEHOLDER}\n\`\`\`\n`,
+      'holds {{GUIDE_CHECKS}} inside a sentence, an indent or a code fence',
+    ],
     [
       'two check lists',
       webGuide,
@@ -174,7 +242,19 @@ describe('the guide files', () => {
 
   test('a file with no registry slug is refused, so no page is silently left out', async () => {
     const files = { ...(await everyGuide()), 'orphan.md': ANSWER };
-    expect(fixture(files)).rejects.toThrow('no guide in guides.yaml has the slug "orphan"');
+    expect(fixture(files)).rejects.toThrow('no guide in src/data/guides.yaml has the slug "orphan"');
+  });
+
+  test('a YAML syntax error names the registry and the line, and prints no registry dump', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'guides-'));
+    tmpDirs.push(dir);
+    const guidesPath = join(dir, 'guides.yaml');
+    await writeFile(guidesPath, 'guides:\n  - slug: one\n    question: WebMCP: what is it?\n');
+    const err = await loadGuides({ guidesPath, registryPath: REGISTRY_PATH, contentDir: dir }).catch((e) => e);
+    expect(err).toBeInstanceOf(GuideRegistryError);
+    expect(err.message.startsWith('src/data/guides.yaml: ')).toBe(true);
+    expect(err.message).toContain('(3:');
+    expect(err.message.length).toBeLessThan(600);
   });
 });
 
@@ -194,6 +274,12 @@ describe('the emitted guides', () => {
       expect(checkLinks(twin)).toEqual(guide.checks);
       expect(htmlCheckLinks(html)).toEqual(guide.checks);
       for (const id of guide.checks) expect(twin).toContain(`(\`${id}\`)`);
+      const decoded = html.replace(/&(quot|#39|lt|gt|amp);/g, (entity) => ENTITIES[entity] ?? entity);
+      for (const id of guide.checks) {
+        const { question } = remediation[id];
+        expect(twin, `${slug} twin: ${id}`).toContain(question);
+        expect(decoded, `${slug} page: ${id}`).toContain(question);
+      }
     },
   );
 
@@ -272,6 +358,10 @@ describe('the emitted guides', () => {
 });
 
 describe('the guides in the llms surfaces', () => {
+  test('llms.txt names the site in its H1', async () => {
+    expect((await dist('llms.txt')).split('\n')[0]).toBe('# anc.dev');
+  });
+
   test('llms.txt links every guide twin with its question, and no fix page', async () => {
     const llms = await dist('llms.txt');
     for (const guide of GUIDES) {
@@ -287,6 +377,13 @@ describe('the guides in the llms surfaces', () => {
       expect(full).toContain(`Canonical-Markdown: https://anc.dev/guides/${guide.slug}.md`);
       expect(full).toContain(`\n# ${guide.question}\n`);
       for (const check of guide.checks) expect(full).toContain(`](https://anc.dev/fix/${check})`);
+      const relative = full.replaceAll('](https://anc.dev/', '](/');
+      const paragraphs = guide.source
+        .split(/\n{2,}/)
+        .map((block: string) => block.trim())
+        .filter((block: string) => block !== '' && block !== GUIDE_CHECKS_PLACEHOLDER);
+      for (const paragraph of paragraphs)
+        expect(relative, `${guide.slug}: ${paragraph.slice(0, 40)}`).toContain(paragraph);
     }
   });
 });

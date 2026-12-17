@@ -1,4 +1,4 @@
-Publish a server card beside your MCP endpoint at `/server-card`, and list it in an ARD manifest at
+Publish a server card at your MCP endpoint's path plus `/server-card`, such as `/mcp/server-card`, and list it in
 `/.well-known/ard.json`.
 
 ## Which document does which job
@@ -9,6 +9,20 @@ Publish a server card beside your MCP endpoint at `/server-card`, and list it in
 - **Skills index**, at `/.well-known/agent-skills/index.json`: the skills an agent can install for your product.
 
 A usage doc sits beside them: a short markdown page that says how to call the server.
+
+## A server card
+
+A minimal card for an MCP server at `https://example.com/mcp`:
+
+```json
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.example/orders",
+  "version": "1.0.0",
+  "description": "Track and search orders.",
+  "remotes": [{ "type": "streamable-http", "url": "https://example.com/mcp" }]
+}
+```
 
 ## Publish in this order
 
