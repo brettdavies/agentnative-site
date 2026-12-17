@@ -244,6 +244,12 @@ alerts through the same email path with key `telemetry-lake-check-failed`; off p
 A staging run reads `stale: false` only when the sink delivered inside the previous 24 hours, so the proof that the rule
 finds files in the real layout needs staging traffic on the day before the 06:00 UTC run.
 
+A new production lake reads stale until its sink delivers, so a run that comes before the job's first sink roll emails
+once. Production's first run on this code, on 2026-12-17 at 06:01 UTC, read an empty lake: the release had deployed at
+05:57 UTC and the job was enabled at 06:13 UTC, so it logged `stale: true` with `notify: sent` and the operator
+received one `telemetry lake stale (production)` email. At 07:23 UTC the production lake held 12 sink data files, the
+first from 06:21 UTC.
+
 ## Views digest
 
 `src/worker/telemetry/views-digest.ts`, run from the same daily `0 6 * * *` tick as the lake freshness check; a
