@@ -176,10 +176,10 @@ ORDER BY 1, 2, 3, 4, 5, 6
 A scan that returns no flagged line proves nothing until it has flagged a known one. The control is a staging-only
 build whose `page.request` records carry three added fields: `throwaway_probe`, `probe_addr` (`192.0.2.1`, an RFC 5737
 documentation address), and `probe_ua` (a `Mozilla/5.0` string). The build was deployed to staging by dispatch from a
-scratch branch on 2026-12-15 from 14:32 to 14:46 UTC, then staging went back to `dev`. Seven control lines reached the
-lake and appear in `Logs` with no change to the pipeline or the Logpush job, so a field added to an emitted record
-passes the allowlist unfiltered. The scan flags exactly those seven (IPv4, browser text, and product token) and none
-of the 63 other lines then in the table. The control build never ships, and the control lines stay in the table, so a
+scratch branch on 2026-12-15 from 14:32 to 14:46 UTC, then staging went back to `dev`. Fifteen control lines reached
+the lake and appear in `Logs` with no change to the pipeline or the Logpush job, so a field added to an emitted
+record passes the allowlist unfiltered. The scan flags exactly those fifteen (IPv4, browser text, and product token)
+and none of the other lines in the table. The control build never ships, and the control lines stay in the table, so a
 flagged group without `control` is a finding and a run with no `control` group means the scan is broken.
 
 `Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
@@ -188,7 +188,14 @@ positive control: the control field is a log line, and an exception cannot be fo
 On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
 objects, then disable the job and delete its pipeline and sink.
 
-Staging day-one result: not yet recorded. Production first-day result: not yet recorded.
+Staging result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 2026-12-15 through 2026-12-17: the only
+flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 1,114 lines of that day, the 610 lines of
+2026-12-16, and the 626 lines of 2026-12-17 carry no IPv4, IPv6, browser-text, or product-token match. `Exceptions`
+holds no element.
+
+Production result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 06:13 UTC, when the job was enabled:
+1,144 `Logs` lines and no flagged group. `Exceptions` holds no element. Production's first-full-day result: not yet
+recorded.
 
 ## Sink layout
 
@@ -210,10 +217,11 @@ Staging and production both hold data files and all three metadata kinds under t
 roll landed on 2026-12-17 at 06:21 UTC. Both buckets hold nothing outside `__r2_data_catalog/`, and each root has the
 same shape under its own catalog identifier, so `__r2_data_catalog/` is the longest prefix they share.
 
-Basin Catalog table maintenance writes compaction output into `data/` under a `compacted-` file-name prefix. No
-`compacted-` file exists in staging yet, so that name is documented behavior, not an observed one. Metadata files change
-on every commit and every snapshot expiration. The freshness rule counts a key only when its parent directory is `data/`
-and its file name does not start with `compacted-`.
+Basin Catalog table maintenance writes compaction output under `data/<__ingest_ts_day=day>/` with a `compacted-`
+file-name prefix; staging holds two such files for each of 2026-12-15 and 2026-12-16. Sink-written files stay directly
+under `data/`. Metadata files change on every commit and every snapshot expiration. The freshness rule counts a key
+only when its parent directory is `data/` and its file name does not start with `compacted-`, so a compacted file is
+excluded by its directory and again by its name.
 
 ## Lake freshness check
 
