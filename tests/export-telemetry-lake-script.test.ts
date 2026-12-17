@@ -141,21 +141,57 @@ function exported(r: Run): Record<string, string> {
 }
 
 describe('export-telemetry-lake writes only named fields', () => {
-  test('writes the five files from the matching resources', () => {
+  test('writes each of the five files whole, from the matching resources', () => {
     const r = run();
     expect(r.status).toBe(0);
-    expect(Object.keys(exported(r)).sort()).toEqual(EXPORT_FILES);
     const files = exported(r);
-    expect(JSON.parse(files['stream.json'] ?? '').name).toBe('anc_telemetry_staging_stream');
-    expect(JSON.parse(files['sink.json'] ?? '').config.bucket).toBe('anc-telemetry-lake-staging');
+    expect(Object.keys(files).sort()).toEqual(EXPORT_FILES);
+    expect(JSON.parse(files['stream.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging_stream',
+      format: { type: 'json', timestamp_format: 'rfc3339' },
+      http: { enabled: true, authentication: true, cors: {} },
+      worker_binding: { enabled: true },
+      schema: {
+        fields: [
+          { name: 'EventType', type: 'string', required: false },
+          { name: 'Logs', type: 'list', required: false, items: { type: 'json', required: false } },
+        ],
+      },
+    });
+    expect(JSON.parse(files['sink.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging_sink',
+      type: 'r2_data_catalog',
+      format: { type: 'parquet', compression: 'zstd' },
+      config: {
+        bucket: 'anc-telemetry-lake-staging',
+        namespace: 'telemetry',
+        table_name: 'trace_events',
+        rolling_policy: { file_size_bytes: 104857600, interval_seconds: 300 },
+      },
+    });
     expect(files['pipeline.sql']).toBe(`${SQL}\n`);
-    expect(JSON.parse(files['logpush-job.json'] ?? '').output_options.field_names).toEqual([
-      'EventTimestampMs',
-      'EventType',
-    ]);
-    expect(JSON.parse(files['catalog.json'] ?? '').maintenance_config.compaction).toEqual({
-      state: 'enabled',
-      target_size_mb: '128',
+    expect(JSON.parse(files['logpush-job.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging',
+      dataset: 'workers_trace_events',
+      enabled: false,
+      kind: '',
+      frequency: 'high',
+      max_upload_bytes: 5000000,
+      max_upload_records: null,
+      max_upload_interval_seconds: null,
+      output_options: { field_names: ['EventTimestampMs', 'EventType'], timestamp_format: 'unixnano' },
+      filter: '{"where":{"key":"ScriptName","operator":"eq","value":"agentnative-site-staging"}}',
+      destination_conf:
+        'https://<stream ingest host>?header_Authorization=<secret: stream token>&header_X-Extra=<redacted>&pipeline_id=<pipeline id>',
+    });
+    expect(JSON.parse(files['catalog.json'] ?? '')).toEqual({
+      bucket: 'anc-telemetry-lake-staging',
+      credential_status: 'present',
+      maintenance_config: {
+        interval: '1h',
+        compaction: { state: 'enabled', target_size_mb: '128' },
+        snapshot_expiration: { state: 'enabled', min_snapshots_to_keep: 10, max_snapshot_age: '7d' },
+      },
     });
   });
 
@@ -246,6 +282,21 @@ describe('export-telemetry-lake refuses before writing', () => {
       expect(existsSync(r.outDir)).toBe(false);
     },
   );
+
+  test('a refusal that echoes the token, the account id, or a 32-hex id prints each redacted', () => {
+    const fx = fixtures();
+    fx.streams = {
+      success: false,
+      errors: [{ code: 10000, message: `denied for ${TOKEN} in account ${ACCOUNT} on ${HEX}` }],
+      result: null,
+    };
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('denied for <token> in account <account> on <id>');
+    expect(r.stderr).not.toContain(TOKEN);
+    expect(r.stderr).not.toContain(ACCOUNT);
+    expect(r.stderr).not.toContain(HEX);
+  });
 
   test('a stream without the schema the export names stops with a reason, not a raw jq error', () => {
     const fx = fixtures();
