@@ -73,8 +73,24 @@ jobs:
       - name: Typecheck (client + worker)
         run: bun run typecheck
 
+      # `shell: bash` is load-bearing: the default `bash -e {0}` has no
+      # `pipefail`, so `bun run build | tee` would exit with tee's status
+      # and a build that stopped would report success.
       - name: Build
+        shell: bash
         run: bun run build | tee /tmp/build.log
+
+      # The build rewrites the committed generated modules, so the drift tests
+      # below read fresh copies. This diff is what fails a stale committed one.
+      - name: Generated modules match their sources
+        run: |
+          if ! git diff --exit-code -- \
+            src/worker/spec-version.gen.ts \
+            src/shared/principle-names.gen.mjs \
+            src/shared/og-image.gen.ts; then
+            echo "::error::a committed generated module is stale; run \`bun run build\` and commit the result"
+            exit 1
+          fi
 
       - name: Capture build warnings
         id: warnings
