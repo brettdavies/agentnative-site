@@ -902,3 +902,5 @@ served responses and Worker-path reads — built output and CLI object reads are
   that text a visitor types as an audit target reaches the lake (the production job stays enabled, the existing lines
   stay, and the fix waits for the operator's choice), the purge-path and token-scope findings, and the findings
   queued for a stacked fix PR.
+- 2026-12-17: `/compound-engineering:ce-code-review` started on the fix PR (#728, stacked on #721) at `68c0e27`
+  (headless `claude -p`, Opus, throwaway clone), one round; its verdict posts as a comment on #728.
