@@ -34,8 +34,10 @@ export function registerPrincipleTools(server: McpServer, catalog: Catalog): voi
     {
       title: 'List agent-native principles',
       description:
-        'Return summaries of every agent-native CLI principle. Each entry carries n (1-based), slug, title, and a ' +
-        'level_summary object with counts of MUST / SHOULD / MAY requirements at the principle level.',
+        "List the agent-native principles that anc.dev's standard sets for CLI tools. get_principle returns one " +
+        'principle in full; get_spec_section reads the spec documents by slug. Returns all principles in one response. Each entry carries n ' +
+        '(1-based), slug, title, and a level_summary object with counts of MUST / SHOULD / MAY requirements at the ' +
+        'principle level.',
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -47,9 +49,11 @@ export function registerPrincipleTools(server: McpServer, catalog: Catalog): voi
     {
       title: 'Get an agent-native principle',
       description:
-        'Return the full record for a single principle by ordinal number. Fields: n, slug, title, body_markdown, and ' +
-        'requirements (each carrying id, level: must/should/may, summary, and audit_ids — the verifier identifiers ' +
-        'the anc CLI emits when auditing a binary).',
+        'Return one agent-native principle in full, by ordinal number n. list_principles summarizes every principle; ' +
+        "get_spec_section reads the spec's own text for a principle, the scoring rules, or the changelog by slug. " +
+        'Fields: n, slug, title, body_markdown, and requirements (each carrying id, level: must/should/may, summary, ' +
+        'and audit_ids, the verifier identifiers the anc CLI emits when it audits a binary). An n above 8 ' +
+        'returns isError: false with { found: false, message }; an n below 1 is refused as an input error.',
       inputSchema: z.strictObject({ n: z.number().int().min(1).describe('Principle ordinal, 1-based.') }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

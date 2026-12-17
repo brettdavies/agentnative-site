@@ -84,7 +84,9 @@ import {
 import { flushHitMinPurge, runWithHitMinPurge } from '../audit-web/hit-min-purge';
 import { localTargetRefusal, refusalForUrl } from '../audit-web/local-target';
 import type { WebSiteType } from '../audit-web/registry';
+import { isCurated } from '../audit-web/seed';
 import { resolveWebTarget, type WebResolution } from '../audit-web/web-target';
+import { hmacClientIp } from '../client-key';
 import { CliCacheUnavailableError } from '../score/cache';
 import {
   branchResultTarget,
@@ -146,7 +148,7 @@ export function isAuditApiPath(pathname: string): boolean {
 // can tell it from any other rejection.
 const RELAY_DEADLINE = Symbol('relay_deadline');
 
-const CTA_INPUT = 'Enter a CLI tool, a GitHub repository, or a website.';
+const CTA_INPUT = 'Enter a website, a CLI tool, or a GitHub repository.';
 // Kept equal by hand to the result route's Retry-After and the MCP tools'
 // "Retry ... in 30 seconds" for an unreadable record; no constant ties them.
 const CACHE_UNAVAILABLE_RETRY_AFTER_SECONDS = 30;
@@ -445,7 +447,7 @@ async function mayAttach(common: Common, lane: Lane): Promise<boolean> {
   const limiter = lane === 'cli' ? common.env.SCORE_LIMITER_IP : common.env.WEB_AUDIT_LIMITER_IP;
   if (!ip || !limiter) return false;
   try {
-    return (await limiter.limit({ key: ip })).success;
+    return (await limiter.limit({ key: await hmacClientIp(common.env, ip) })).success;
   } catch {
     return false;
   }
@@ -576,7 +578,9 @@ async function handleTransientWeb(common: Common, input: string, resolution: Web
   const { env, row, parsed, origin } = common;
   const { target } = resolution;
   const listing = await readStandingListing(env, target, resolution.stored);
-  if (parsed.publicListing !== undefined && parsed.publicListing !== listing) {
+  const asksToChange = parsed.publicListing !== undefined && parsed.publicListing !== listing;
+  // A curated site is always listed, so no choice about it asks for a change.
+  if (asksToChange && !(await isCurated(env, target.host))) {
     row.outcome = 'error_listing_requires_follow';
     return errorResponse(
       400,

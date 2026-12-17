@@ -20,6 +20,11 @@ import { fakeTallyNamespace } from './helpers/view-tally-state';
 const NOW = Date.parse('2026-09-02T06:00:00Z');
 const HOUR_MS = 3_600_000;
 
+const TABLE_ROOT = `${LAKE_INGEST_PREFIX}c0000000-0000-4000-8000-000000000001/t0000000-0000-4000-8000-000000000002`;
+const dataKey = (name: string) => `${TABLE_ROOT}/data/${name}.parquet`;
+const compactedKey = (name: string) => `${TABLE_ROOT}/data/compacted-${name}.parquet`;
+const metadataKey = (name: string) => `${TABLE_ROOT}/metadata/${name}.avro`;
+
 type LakeObject = { key: string; uploaded: Date };
 type ListCall = { prefix?: string; cursor?: string };
 
@@ -61,11 +66,11 @@ describe('runLakeFreshnessCheck', () => {
     try {
       const sent: SentMessage[] = [];
       const env: LakeFreshnessEnv = {
-        TELEMETRY_LAKE: lakeBucket([[{ key: 'ingest/a', uploaded: new Date(NOW - HOUR_MS) }]]),
+        TELEMETRY_LAKE: lakeBucket([[{ key: dataKey('a'), uploaded: new Date(NOW - HOUR_MS) }]]),
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toEqual([]);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
@@ -86,11 +91,11 @@ describe('runLakeFreshnessCheck', () => {
     try {
       const sent: SentMessage[] = [];
       const env: LakeFreshnessEnv = {
-        TELEMETRY_LAKE: lakeBucket([[{ key: 'ingest/a', uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
+        TELEMETRY_LAKE: lakeBucket([[{ key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toHaveLength(1);
       expect(sent[0].subject).toContain('production');
       expect(sent[0].text).toContain('production');
@@ -118,10 +123,10 @@ describe('runLakeFreshnessCheck', () => {
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toHaveLength(1);
       expect(sent[0].subject).toContain('production');
-      expect(sent[0].text).toContain('no objects');
+      expect(sent[0].text).toContain('no sink data files');
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toEqual({
@@ -140,10 +145,10 @@ describe('runLakeFreshnessCheck', () => {
     const logSpy = captureLogs();
     try {
       const env: LakeFreshnessEnv = {
-        TELEMETRY_LAKE: lakeBucket([[{ key: 'ingest/a', uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
+        TELEMETRY_LAKE: lakeBucket([[{ key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
         TELEMETRY_ENVIRONMENT: 'production',
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toEqual({
@@ -163,11 +168,11 @@ describe('runLakeFreshnessCheck', () => {
     try {
       const sent: SentMessage[] = [];
       const env: LakeFreshnessEnv = {
-        TELEMETRY_LAKE: lakeBucket([[{ key: 'ingest/a', uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
+        TELEMETRY_LAKE: lakeBucket([[{ key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) }]]),
         TELEMETRY_ENVIRONMENT: 'staging',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toEqual([]);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
@@ -183,10 +188,11 @@ describe('runLakeFreshnessCheck', () => {
     }
   });
 
+  test('the deployed ingest prefix is the catalog root both lake buckets share', () => {
+    expect(LAKE_INGEST_PREFIX).toBe('__r2_data_catalog/');
+  });
+
   test('an unscoped ingest prefix renders no verdict and never alerts (fail closed)', async () => {
-    // The deployed default is the unscoped state until the runbook's Sink
-    // layout record pins the ingest-write prefix.
-    expect(LAKE_INGEST_PREFIX).toBe('');
     const logSpy = captureLogs();
     try {
       const sent: SentMessage[] = [];
@@ -196,7 +202,7 @@ describe('runLakeFreshnessCheck', () => {
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW);
+      await runLakeFreshnessCheck(env, NOW, '');
       expect(sent).toEqual([]);
       expect(listCalls).toEqual([]);
       const lines = statusLines(logSpy);
@@ -222,7 +228,7 @@ describe('runLakeFreshnessCheck', () => {
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toEqual([]);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
@@ -252,7 +258,7 @@ describe('runLakeFreshnessCheck', () => {
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toHaveLength(1);
       expect(sent[0].subject).toContain('production');
       expect(sent[0].text).toContain('r2 unavailable');
@@ -284,7 +290,7 @@ describe('runLakeFreshnessCheck', () => {
         TELEMETRY_ENVIRONMENT: 'staging',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toEqual([]);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
@@ -301,6 +307,84 @@ describe('runLakeFreshnessCheck', () => {
     }
   });
 
+  test('a compacted file newer than every sink data file cannot mask a stall', async () => {
+    const logSpy = captureLogs();
+    try {
+      const sent: SentMessage[] = [];
+      const env: LakeFreshnessEnv = {
+        TELEMETRY_LAKE: lakeBucket([
+          [
+            { key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) },
+            { key: compactedKey('a'), uploaded: new Date(NOW - HOUR_MS) },
+          ],
+        ]),
+        TELEMETRY_ENVIRONMENT: 'production',
+        ...alertEnv(sent),
+      };
+      await runLakeFreshnessCheck(env, NOW);
+      expect(sent).toHaveLength(1);
+      const lines = statusLines(logSpy);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ newest_age_ms: 30 * HOUR_MS, stale: true, notify: 'sent' });
+    } finally {
+      logSpy.restore();
+    }
+  });
+
+  test('metadata files newer than every data file are ignored', async () => {
+    const logSpy = captureLogs();
+    try {
+      const sent: SentMessage[] = [];
+      const env: LakeFreshnessEnv = {
+        TELEMETRY_LAKE: lakeBucket([
+          [
+            { key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) },
+            { key: metadataKey('snap-1'), uploaded: new Date(NOW - HOUR_MS) },
+          ],
+        ]),
+        TELEMETRY_ENVIRONMENT: 'production',
+        ...alertEnv(sent),
+      };
+      await runLakeFreshnessCheck(env, NOW);
+      expect(sent).toHaveLength(1);
+      const lines = statusLines(logSpy);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ newest_age_ms: 30 * HOUR_MS, stale: true, notify: 'sent' });
+    } finally {
+      logSpy.restore();
+    }
+  });
+
+  test('a lake holding only compacted and metadata files is a stall, and staging only logs it', async () => {
+    for (const environment of ['production', 'staging']) {
+      const logSpy = captureLogs();
+      try {
+        const sent: SentMessage[] = [];
+        const env: LakeFreshnessEnv = {
+          TELEMETRY_LAKE: lakeBucket([
+            [
+              { key: compactedKey('a'), uploaded: new Date(NOW - HOUR_MS) },
+              { key: metadataKey('snap-1'), uploaded: new Date(NOW - HOUR_MS) },
+            ],
+          ]),
+          TELEMETRY_ENVIRONMENT: environment,
+          ...alertEnv(sent),
+        };
+        await runLakeFreshnessCheck(env, NOW);
+        expect(sent).toHaveLength(environment === 'production' ? 1 : 0);
+        const lines = statusLines(logSpy);
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatchObject({
+          newest_age_ms: null,
+          stale: true,
+          notify: environment === 'production' ? 'sent' : 'log-only',
+        });
+      } finally {
+        logSpy.restore();
+      }
+    }
+  });
+
   test('a truncated listing pages through and picks the true newest across pages', async () => {
     const logSpy = captureLogs();
     try {
@@ -309,20 +393,20 @@ describe('runLakeFreshnessCheck', () => {
       const env: LakeFreshnessEnv = {
         TELEMETRY_LAKE: lakeBucket(
           [
-            [{ key: 'ingest/old', uploaded: new Date(NOW - 40 * HOUR_MS) }],
-            [{ key: 'ingest/new', uploaded: new Date(NOW - 2 * HOUR_MS) }],
+            [{ key: dataKey('old'), uploaded: new Date(NOW - 40 * HOUR_MS) }],
+            [{ key: dataKey('new'), uploaded: new Date(NOW - 2 * HOUR_MS) }],
           ],
           listCalls,
         ),
         TELEMETRY_ENVIRONMENT: 'production',
         ...alertEnv(sent),
       };
-      await runLakeFreshnessCheck(env, NOW, 'ingest/');
+      await runLakeFreshnessCheck(env, NOW);
       expect(sent).toEqual([]);
       expect(listCalls).toHaveLength(2);
       expect(listCalls[1].cursor).toBe('1');
       for (const call of listCalls) {
-        expect(call.prefix).toBe('ingest/');
+        expect(call.prefix).toBe(LAKE_INGEST_PREFIX);
       }
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
@@ -351,7 +435,7 @@ describe('scheduled() cron dispatch', () => {
     try {
       const listCalls: ListCall[] = [];
       const env = {
-        TELEMETRY_LAKE: lakeBucket([[{ key: 'ingest/a', uploaded: new Date(Date.now() - HOUR_MS) }]], listCalls),
+        TELEMETRY_LAKE: lakeBucket([[{ key: dataKey('a'), uploaded: new Date(Date.now() - HOUR_MS) }]], listCalls),
         TELEMETRY_ENVIRONMENT: 'staging',
       } as unknown as Env;
       await worker.scheduled?.(
@@ -359,13 +443,11 @@ describe('scheduled() cron dispatch', () => {
         env,
         {} as ExecutionContext,
       );
-      // The deployed call site uses the module default prefix, which stays
-      // unscoped until the sink layout is recorded — so the routed check
-      // emits its fail-closed line without listing.
-      expect(listCalls).toHaveLength(0);
+      expect(listCalls).toHaveLength(1);
+      expect(listCalls[0].prefix).toBe(LAKE_INGEST_PREFIX);
       const lines = statusLines(logSpy);
       expect(lines).toHaveLength(1);
-      expect(lines[0].error).toBe('ingest_prefix_unrecorded');
+      expect(lines[0].stale).toBe(false);
     } finally {
       logSpy.restore();
     }

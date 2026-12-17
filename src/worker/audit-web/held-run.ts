@@ -9,8 +9,9 @@ import { domainBudgetHold } from './domain-budget-hold';
 import type { DomainRefusal } from './follow-requests';
 import { queueHitMinPurge, webTag } from './hit-min-purge';
 import { hourWindowEndsAt } from './limiter';
-import { standingPublicListing } from './public-listing';
+import { listingChoiceFor, standingPublicListing } from './public-listing';
 import type { WebScorecard } from './scorecard';
+import { isCurated, type WebSeedEnv } from './seed';
 import type { TransientReason } from './summary-transient';
 
 interface HeldRun {
@@ -45,7 +46,7 @@ async function applyListing(
  * follow slice could not reserve, which says when trying again can help.
  */
 export async function heldRun(
-  env: WebCacheEnv,
+  env: WebCacheEnv & WebSeedEnv,
   target: { host: string; canonical: string },
   scorecard: WebScorecard,
   explicit: boolean | undefined,
@@ -64,6 +65,6 @@ export async function heldRun(
           ? { after: 'hour', at: hourWindowEndsAt(Date.now()) }
           : { after: 'minute' },
     },
-    listing: await applyListing(env, hold.saved, explicit),
+    listing: await applyListing(env, hold.saved, listingChoiceFor(await isCurated(env, target.host), explicit)),
   };
 }

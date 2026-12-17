@@ -70,6 +70,7 @@ type Fold = {
   tracker?: ReturnType<typeof newTracker>;
   kvSeed?: Record<string, string>;
   followSwitch?: string;
+  curated?: string[];
 };
 
 /** Both roots redirect nowhere and answer 200. */
@@ -85,6 +86,7 @@ async function harness(fold: Fold) {
     tracker: fold.tracker,
     kvSeed: fold.kvSeed,
     followSwitch: fold.followSwitch,
+    curated: fold.curated,
     deps: { probeFetch: router(fold.routes, seen) },
   });
   const deleted: string[] = [];
@@ -144,6 +146,19 @@ describe('POST /api/score: a folded pair is stored as one site', () => {
     expect(record?.scorecard.site_hosts).toEqual(['stripe.com', 'www.stripe.com']);
     expect(await h.storedRecord('www.stripe.com')).toBeNull();
     expect(purged).toEqual(expect.arrayContaining(['web', 'web:stripe.com', 'web:www.stripe.com']));
+  });
+
+  test('a www request that folds onto a curated site saves it listed, whatever the request asked', async () => {
+    const h = await harness({
+      routes: {
+        'GET https://www.a.test/': () => redirect('https://a.test/', 301),
+        'GET https://a.test/': () => html(),
+      },
+      curated: ['a.test'],
+    });
+    const { res } = await h.audit({ target: 'www.a.test', public_listing: false });
+    expect(res.status).toBe(200);
+    expect((await h.storedRecord('a.test'))?.scorecard.public_listing).toBe(true);
   });
 
   test('a bare host whose root redirects to www is audited at www, and the envelope says where', async () => {
@@ -449,11 +464,12 @@ describe('planSiteRecord: the listing a save with no explicit choice carries', (
         return value ? { json: async () => JSON.parse(value) } : null;
       },
     } as unknown as R2Bucket;
-    return { SCORE_CACHE };
+    const ASSETS = { fetch: async () => Response.json([]) } as unknown as Fetcher;
+    return { ASSETS, SCORE_CACHE };
   }
 
   function plan(
-    env: { SCORE_CACHE: R2Bucket },
+    env: { ASSETS: Fetcher; SCORE_CACHE: R2Bucket },
     input: { pair: PairReport | null; explicit?: boolean; listing: boolean; target?: string; requested?: string },
   ) {
     const requested = targetOfHost(input.requested ?? 'a.test');

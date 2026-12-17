@@ -92,6 +92,8 @@ The site's footer reads `SITE_SPEC_VERSION` from [`VERSION`](VERSION) here — t
 prose has been reconciled to. The spec's own [`src/data/spec/VERSION`](../../src/data/spec/VERSION) is independent: it is
 the frozen spec version, it keys stored scorecards, and it **never displays on any user-visible surface**. The OG card
 (`public/og-image.png`) renders the footer's value, so it is regenerated with `bun run og` after a bump.
+Run `bun run build` next: its first run rewrites `src/shared/og-image.gen.ts` and stops, so run it again and commit
+that module with the PNG.
 
 Full documentation of the three-source version model lives in
 [`scripts/SYNCS.md`](../../scripts/SYNCS.md). The split is enforced in

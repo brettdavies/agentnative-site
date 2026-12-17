@@ -47,13 +47,13 @@ async function runLaneInit(opts: { search: string; stored: string | null; throws
 }
 
 describe('lane-init: what the pre-paint script writes', () => {
-  test('a stored website surface opens the website pane before the radios exist', async () => {
-    const doc = await runLaneInit({ search: '', stored: 'web' });
-    expect(doc.documentElement.dataset.surface).toBe('web');
+  test('a stored CLI surface opens the CLI pane before the radios exist', async () => {
+    const doc = await runLaneInit({ search: '', stored: 'cli' });
+    expect(doc.documentElement.dataset.surface).toBe('cli');
   });
 
-  test('a stored CLI surface writes nothing: CLI is the markup default', async () => {
-    const doc = await runLaneInit({ search: '', stored: 'cli' });
+  test('a stored website surface writes nothing: website is the markup default', async () => {
+    const doc = await runLaneInit({ search: '', stored: 'web' });
     expect(doc.documentElement.dataset.surface).toBeUndefined();
   });
 
@@ -65,15 +65,15 @@ describe('lane-init: what the pre-paint script writes', () => {
   test('an explicit lane in the URL wins over the stored surface', async () => {
     // The Worker has already checked the radio the link names, and an
     // explicit link beats a remembered preference.
-    const doc = await runLaneInit({ search: '?lane=cli', stored: 'web' });
+    const doc = await runLaneInit({ search: '?lane=web', stored: 'cli' });
     expect(doc.documentElement.dataset.surface).toBeUndefined();
 
-    const alsoWeb = await runLaneInit({ search: '?lane=web', stored: 'web' });
-    expect(alsoWeb.documentElement.dataset.surface).toBeUndefined();
+    const alsoCli = await runLaneInit({ search: '?lane=cli', stored: 'cli' });
+    expect(alsoCli.documentElement.dataset.surface).toBeUndefined();
   });
 
-  test('blocked storage leaves the CLI default standing rather than throwing', async () => {
-    const doc = await runLaneInit({ search: '', stored: 'web', throws: true });
+  test('blocked storage leaves the website default standing rather than throwing', async () => {
+    const doc = await runLaneInit({ search: '', stored: 'cli', throws: true });
     expect(doc.documentElement.dataset.surface).toBeUndefined();
   });
 });

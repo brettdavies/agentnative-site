@@ -1,7 +1,7 @@
 // The result pages for a target with no result: the shell they share, and the
 // page for a target the public audit refuses for good.
 
-import type { Lane, Representation } from '../../shared/audit-routes';
+import type { Representation } from '../../shared/audit-routes';
 import {
   type LocalTargetError,
   localTargetBodyHtml,
@@ -34,7 +34,6 @@ export async function refusedTarget(
     breadcrumb: error.value,
     markdownTwinPath: legacy ? undefined : `${pathname}/md`,
     body: localTargetBodyHtml(error),
-    lane: 'web',
     status: 400,
   });
 }
@@ -49,7 +48,6 @@ export async function missingPage(
     breadcrumb: string;
     markdownTwinPath: string | undefined;
     body: string;
-    lane: Lane | null;
     status: 400 | 404;
   },
 ): Promise<Response> {

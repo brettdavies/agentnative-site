@@ -5,24 +5,23 @@
 // cannot drift on cache semantics, DO dispatch, or the envelope they hand
 // back. Every scorecard-bearing answer here is that one envelope. The flow:
 //
-//   1. Kill switches: MCP_LIVE_SCORING_ENABLED, then SCORE_KV
-//      `scoring_disabled`, the switch that stops every live CLI audit.
-//      Either one off returns isError: false with content
-//      { audited: false, message: "...disabled by the operator...",
-//      next_tool: "get_scorecard" }.
-//      The read tier stays alive on get_scorecard so the cached
-//      scorecards remain available.
-//   2. validateInput on the raw input. Rejection returns isError: true
+//   1. validateInput on the raw input. Rejection returns isError: true
 //      with the validator's typed error envelope (security gate).
-//   3. readCliTier first. Curated and cached hits return isError: false
+//   2. readCliTier. Curated and cached hits return isError: false
 //      with audited: false + next_tool: get_scorecard beside the envelope
-//      — cache state is data, not failure. Miss continues to the audit path.
+//      — cache state is data, not failure. Miss continues to step 3.
 //      A stored record R2 could not read returns isError: true with
 //      cache_unavailable and runs nothing, since the record still exists.
+//   3. A miss that may start no audit: MCP_LIVE_SCORING_ENABLED off, SCORE_KV
+//      `scoring_disabled` (the switch that stops every live CLI audit), or a
+//      request from a listed browser origin. Returns isError: false with
+//      { audited: false, message } and no next_tool, because no tool can
+//      produce the scorecard for this caller.
 //   4. cf-connecting-ip presence check. Missing IP returns isError: true
 //      with the -32099 envelope. No anon fallback at the audit tier:
 //      container-run cost is non-trivial and a shared anon bucket would
-//      be a DoS vector.
+//      be a DoS vector. The gates below count the address under its client
+//      key; a Worker that cannot derive one answers service_misconfigured.
 //   5. MCP_AUDIT_LIMITER burst gate. The CF binding enforces 5 per
 //      60-second window (the longest period CF supports). Breach
 //      returns isError: true with the -32099 envelope.
@@ -30,8 +29,8 @@
 //      audits per 60 minutes per IP" but the CF binding's max period is
 //      60 seconds, so this layer enforces the hourly ceiling explicitly,
 //      on the shared counter in audit-web/limiter.ts. Key shape:
-//      `mcp_audit:<ip>:<hour_bucket>` where hour_bucket =
-//      floor(now / 3,600,000). TTL 7200 seconds so the bucket survives
+//      `mcp_audit:<hmac>:<hour_bucket>` where `<hmac>` is the caller's client
+//      key (client-key.ts) and hour_bucket = floor(now / 3,600,000). TTL 7200 seconds so the bucket survives
 //      the window plus a one-hour grace. There's a small TOCTOU window
 //      between read and write but it's bounded by the burst gate above;
 //      worst-case overshoot is a handful of audits per hour, not orders
@@ -61,6 +60,7 @@ import {
 } from '../../audit/inflight';
 import { type AuditNoticeEnv, queueAuditNotice } from '../../audit/notice';
 import { consumeHourlyBucketBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
+import type { ClientKeyEnv } from '../../client-key';
 import { CliCacheUnavailableError } from '../../score/cache';
 import {
   branchResultTarget,
@@ -82,13 +82,15 @@ import {
 import { validateInput } from '../../score/validate';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer } from '../../telemetry/view-tally';
+import { browserAuditRefusal } from '../browser-origins';
 import type { Catalog } from '../catalog';
+import { CLI_HOURLY_AUDIT_CEILING } from '../rate-limit';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
-import { unreadableRecord } from './web-tool-results';
+import { sourceKey, unreadableRecord } from './web-tool-results';
 
-export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv {
+export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv, ClientKeyEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
   MCP_AUDIT_LIMITER?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   SCORE_KV?: KVNamespace;
@@ -100,8 +102,6 @@ export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightE
   // SCORE_KV hourly ceiling) still apply, so the bypass cannot multiply audit cost.
   MCP_CACHE_BYPASS_ALLOWED?: string;
 }
-
-const HOURLY_AUDIT_CEILING = 5;
 
 function textContent(value: unknown) {
   return {
@@ -163,23 +163,26 @@ function attachedResult(terminal: TerminalEvent) {
   };
 }
 
-export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog, env: ScorecardAuditEnv): void {
+export function registerScorecardAuditTool(
+  server: McpServer,
+  _catalog: Catalog,
+  env: ScorecardAuditEnv,
+  browser = false,
+): void {
   server.registerTool(
     'score_cli',
     {
       title: 'Run a live CLI audit',
       description:
-        'Run a fresh container audit for a CLI when no cached scorecard exists. Provide ONE of: slug, binary, install, ' +
-        'github_url (same validator as get_scorecard). On registry or R2-cache hit, returns isError: false with ' +
-        'next_tool: get_scorecard — cache state is data, not failure. A stored scorecard that cannot be read right ' +
-        'now returns isError: true with cache_unavailable and runs no audit; retry in 30 seconds. On cache miss, ' +
-        'runs a metered container audit ' +
-        'gated by MCP_AUDIT_LIMITER (5 per 60-second burst) AND a KV-backed per-hour window (5 audits per 60 minutes ' +
-        'per IP — the plan ceiling that the CF binding alone cannot express). No anon fallback at the audit tier: a ' +
-        'request without cf-connecting-ip returns -32099 immediately. Disabled when MCP_LIVE_SCORING_ENABLED is not ' +
-        '"true" or the operator sets scoring_disabled: the answer is then isError: false with audited: false and ' +
-        'next_tool: get_scorecard, and the read tier on get_scorecard stays alive serving cached scorecards. A fresh ' +
-        'audit whose ' +
+        'Run a fresh audit of a CLI that has no stored scorecard, and store the result. It spends one of 5 fresh ' +
+        'audits per 60 minutes per IP, so check get_scorecard before it: a registry or cache hit here returns ' +
+        'isError: false with audited: false and next_tool: get_scorecard, and spends nothing. Provide exactly one of: slug, ' +
+        'binary, install, github_url, as get_scorecard takes them. A miss runs the audit and returns the scorecard ' +
+        'envelope. A refused audit, from the quota or a request with no source IP, returns isError: true with a ' +
+        'JSON-RPC -32099 error in the text. A stored scorecard that cannot be read right now returns isError: true ' +
+        'with cache_unavailable and runs no audit; retry in 30 seconds. While live scoring is off, a stored ' +
+        'scorecard is answered as above and any other input gets isError: false with audited: false, a message ' +
+        'and no next_tool; calling again returns the same answer while scoring stays off. A fresh audit whose ' +
         'scorecard reports summary.error above 0 is returned but not saved: its URLs and freshness.refresh_after ' +
         'are null, and the next call runs a fresh audit.',
       inputSchema: z.strictObject({
@@ -191,30 +194,18 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
           .boolean()
           .optional()
           .describe(
-            'Release-smoke escape hatch: when true AND the operator has bound MCP_CACHE_BYPASS_ALLOWED="true" ' +
-              '(staging env only), skip the R2 read tier so the live container DO path is always exercised. ' +
-              'Silently ignored when the env binding is absent (prod). Rate limiters still apply.',
+            'Has no effect on anc.dev: the server ignores it, and a CLI with a stored scorecard is never re-audited.',
           ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     async (args, extra) => {
       const siteUrl = siteOrigin();
-      // Step 1: kill switches.
-      if (
+      const liveOff =
         env.MCP_LIVE_SCORING_ENABLED !== 'true' ||
-        (env.SCORE_KV !== undefined && (await isScoringDisabled({ SCORE_KV: env.SCORE_KV })))
-      ) {
-        return textContent({
-          audited: false,
-          message:
-            'live scoring is currently disabled by the operator; cached scorecards remain available via ' +
-            'get_scorecard.',
-          next_tool: 'get_scorecard',
-        });
-      }
+        (env.SCORE_KV !== undefined && (await isScoringDisabled({ SCORE_KV: env.SCORE_KV })));
 
-      // Step 2: validateInput security gate (HTTPS-only, github.com
+      // Step 1: validateInput security gate (HTTPS-only, github.com
       // exact match, homoglyph guard, branch-name regex, shell-
       // metacharacter exclusion, unsupported-PM rejection).
       const choice = rawFromInput(args);
@@ -246,7 +237,7 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
         };
       }
 
-      // Step 3: lookupOnly — registry tier + R2 cache tier. A hit
+      // Step 2: lookupOnly — registry tier + R2 cache tier. A hit
       // short-circuits the entire audit path; cache state is data.
       //
       // Cache bypass: when the caller asks for bypass_cache and the env binding
@@ -255,7 +246,9 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       // entries always win regardless; the bypass only affects the R2 cache tier.
       // Without the env binding, bypass_cache is silently ignored, so prod
       // behavior is unchanged even if the arg is forged in the request.
-      const bypassCache = args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
+      // With live scoring off nothing can replace a skipped record, so the
+      // bypass is ignored too and a stored scorecard is never reported missing.
+      const bypassCache = !liveOff && args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
       // An answer that starts no run sends no notice; the daily digest counts it.
       const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'cli', 'mcp');
       const joined = (terminal: TerminalEvent) => {
@@ -293,6 +286,20 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
         });
       }
 
+      // Step 3: a miss that may start no audit. A request from a listed browser origin reads what
+      // is stored and starts nothing, so the visitor's audit budget is out of reach of any page on
+      // that origin. With live scoring off the origin refusal would be false, since no client can
+      // run the audit, so that message comes first.
+      if (liveOff || browser) {
+        return textContent({
+          audited: false,
+          message: liveOff
+            ? 'no stored scorecard exists for this input, and live scoring is currently disabled by the operator, ' +
+              'so no audit can run now.'
+            : browserAuditRefusal(requestHeader(extra, 'origin')),
+        });
+      }
+
       // Step 4: cf-connecting-ip presence check (no anon fallback).
       const ipString = requestHeader(extra, 'cf-connecting-ip');
       if (!ipString) {
@@ -300,10 +307,12 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
           'fresh audits require a source IP; missing cf-connecting-ip is not rate-limit-keyable on the audit tier.',
         );
       }
+      const source = await sourceKey(env, ipString);
+      if (source.refusal) return source.refusal;
 
       // Step 5: MCP_AUDIT_LIMITER burst gate.
       if (env.MCP_AUDIT_LIMITER) {
-        const { success } = await env.MCP_AUDIT_LIMITER.limit({ key: ipString });
+        const { success } = await env.MCP_AUDIT_LIMITER.limit({ key: source.key });
         if (!success) {
           return jsonRpcError32099('audit rate limit exceeded — burst window (5 per 60 seconds per source).');
         }
@@ -329,9 +338,11 @@ export function registerScorecardAuditTool(server: McpServer, _catalog: Catalog,
       // is 60 seconds; this layer enforces the plan's "5 per 60 minutes"
       // ceiling.
       if (env.SCORE_KV) {
-        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', ipString, HOURLY_AUDIT_CEILING);
+        const hourly = await consumeHourlyBucketBudget(env.SCORE_KV, 'mcp_audit', source.key, CLI_HOURLY_AUDIT_CEILING);
         if (hourly === 'full') {
-          return jsonRpcError32099('audit rate limit exceeded — fresh audits limited to 5 per hour per source.');
+          return jsonRpcError32099(
+            `audit rate limit exceeded — fresh audits limited to ${CLI_HOURLY_AUDIT_CEILING} per hour per source.`,
+          );
         }
         if (hourly === 'contended') return jsonRpcError32099(HOURLY_CONTENTION_MESSAGE);
       }

@@ -32,6 +32,7 @@ import {
   mcpServerMetadata,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
+import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_RE } from '../shared/og-card';
 import type { OgRenderedMessage } from '../shared/og-render';
 import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
@@ -64,8 +65,10 @@ import {
 import type { WebRescoreWorkflowBinding } from './audit-web/rescore-workflow';
 import { handleWebAuditVersion } from './audit-web/version-signal';
 import { canonicalHostRedirect } from './canonical-host';
+import { ClientKeyConfigError, hmacClientIp } from './client-key';
 import { DISCOVERY_CORS_HEADERS } from './discovery-cors';
 import { applyHeaders, isRepresentationPinned, withTransportSecurity } from './headers';
+import { browserPreflightResponse, listedBrowserOrigin, withBrowserCors } from './mcp/browser-origins';
 import { getWarmCatalog, loadCatalog } from './mcp/catalog';
 import { coerceMcpJsonResponse, stripCorsHeaders } from './mcp/coerce-json-response';
 import { MCP_DESCRIPTOR_ALIAS_PATHS, MCP_DESCRIPTOR_CANONICAL_PATH } from './mcp/descriptor-paths';
@@ -79,6 +82,7 @@ import {
   extractTransportErrorCode,
   logMcpRequest,
   type McpEra,
+  type McpRequestLogInput,
   type McpRequestOutcome,
   servedResponseFormat,
 } from './mcp/telemetry';
@@ -196,6 +200,9 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   TURNSTILE_SITEKEY?: string;
   SESSION_HMAC_SECRET?: string;
+  // Secret under which a client address is HMACed before it keys a rate limit
+  // or an hourly window (client-key.ts). Unset, those paths refuse.
+  CLIENT_IP_HMAC_SECRET?: string;
   // MCP endpoint bindings (added in U4 of docs/plans/2026-06-05-001-
   // feat-mcp-endpoint-plan.md). MCP_LIMITER gates every POST /mcp;
   // MCP_AUDIT_LIMITER gates only score_cli cache-miss audits (used
@@ -213,8 +220,8 @@ export interface Env {
   // Web-audit bindings. WEB_AUDIT_LIMITER is the session-keyed burst
   // limiter (`<sid>:<sha256(target)>`, 10/60s) on the fresh /api/audit-web
   // path; WEB_AUDIT_LIMITER_IP is the coarse per-IP fallback (30/60s) and
-  // also the per-IP burst limiter the audit_website and
-  // set_website_public_listing MCP tools key directly.
+  // also the per-IP burst limiter the audit_website MCP
+  // tool keys directly.
   // WEB_AUDIT_ENABLED is the secret-backed kill switch covering the webapp
   // route, the MCP fresh path, and listing changes. WEB_AUDIT_FOLLOW_ENABLED switches
   // off only the following of declared hosts; audits keep running.
@@ -604,11 +611,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // gateway also skips the cached entrypoint for this path, so a HIT
   // from the previous document cannot be replayed.
   //
-  // OPTIONS deliberately falls through to the asset-first dispatch
-  // below. There is no asset here, so the answer is 404 with no
-  // Access-Control-Allow-Origin. That is the browser-blocked posture
-  // for cross-origin preflights (KTD-10 / R15). MCP clients are agent
-  // runtimes that never issue OPTIONS.
+  // OPTIONS answers a preflight from a listed browser origin (the
+  // allow-list in mcp/browser-origins.ts) and otherwise falls through
+  // to the asset-first dispatch below. There is no asset here, so the
+  // answer is 404 with no Access-Control-Allow-Origin. That is the
+  // browser-blocked posture for every other cross-origin preflight
+  // (KTD-10 / R15). MCP clients are agent runtimes that never issue
+  // OPTIONS.
   //
   // POST dispatch enforces, in order:
   //
@@ -634,9 +643,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   //      applying static-asset Cache-Control). All Access-Control-*
   //      headers are stripped (corsOptions:false at createMcpHandler
   //      plus stripCorsHeaders): the endpoint is server-to-agent
-  //      JSON-RPC, not browser-to-server (KTD-10 / R15). When the
-  //      client negotiated JSON, SSE bodies from the legacy transport
-  //      are coerced to application/json (coerceMcpJsonResponse).
+  //      JSON-RPC, not browser-to-server (KTD-10 / R15). A request from
+  //      a listed browser origin is the one exception: every answer the
+  //      branch returns to it, from any step, gets that origin's CORS
+  //      headers last (`answer`), and it runs on the browser handler,
+  //      whose audit tools start no audit. When the client negotiated
+  //      JSON, SSE bodies from the legacy transport are coerced to
+  //      application/json (coerceMcpJsonResponse).
   // The trailing-slash form names the same endpoint. 308 keeps a POST and its
   // body, so a client configured with `/mcp/` still reaches the server.
   if (pathname === MCP_SLASH_ALIAS && request.method !== 'OPTIONS') {
@@ -645,11 +658,24 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return new Response(null, { status: 308, headers: { Location: target.toString(), 'cache-control': 'no-store' } });
   }
 
+  if (pathname === '/mcp' && request.method === 'OPTIONS') {
+    const preflight = browserPreflightResponse(request);
+    if (preflight) return preflight;
+  }
+
   if (pathname === '/mcp' && request.method !== 'OPTIONS') {
+    // The whole Origin must equal a listed one: the SDK's own check compares
+    // hostnames only, so it would pass `http://` and a port the list never named.
+    const browserOrigin = listedBrowserOrigin(request.headers.get('origin'));
+    const answer = (response: Response): Response =>
+      browserOrigin === null ? response : withBrowserCors(response, browserOrigin);
+    const logCall = (input: McpRequestLogInput): void =>
+      logMcpRequest(browserOrigin === null ? input : { ...input, browser_origin: true });
+
     // GET/HEAD are 405 even when the kill switch is off, so a disabled
     // surface cannot fall through to a cached document.
     if (request.method === 'GET' || request.method === 'HEAD') {
-      return mcpProtocolMethodNotAllowed(request);
+      return answer(mcpProtocolMethodNotAllowed(request));
     }
 
     if (env.MCP_ENABLED !== 'true') {
@@ -662,7 +688,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
           'cache-control': 'no-store',
         },
       });
-      logMcpRequest({
+      logCall({
         era: 'legacy',
         method: null,
         name: null,
@@ -674,13 +700,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
         error_code: null,
         duration_ms: 0,
       });
-      return disabled;
+      return answer(disabled);
     }
 
     // Step 2: method check. GET and HEAD returned above. POST falls
     // through to the JSON-RPC pipeline. PUT/DELETE/PATCH land here.
     if (request.method !== 'POST') {
-      return mcpProtocolMethodNotAllowed(request);
+      return answer(mcpProtocolMethodNotAllowed(request));
     }
 
     // Step 3: Accept-header check.
@@ -699,7 +725,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
           },
         },
       );
-      logMcpRequest({
+      logCall({
         era: 'legacy',
         method: null,
         name: null,
@@ -711,7 +737,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
         error_code: null,
         duration_ms: 0,
       });
-      return rejected;
+      return answer(rejected);
     }
 
     const started = Date.now();
@@ -739,7 +765,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
           supported: [SPEC_REVISION],
         },
       );
-      logMcpRequest({
+      logCall({
         era,
         method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
         name: headerMcpName(request) ?? classifyToolName(parsedBody),
@@ -751,14 +777,39 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
         error_code: -32022,
         duration_ms: Date.now() - started,
       });
-      return rejected;
+      return answer(rejected);
     }
 
     // Step 5: MCP_LIMITER gate (era-aware read tier).
     let gateResult: 'passed' | 'rate_limited' = 'passed';
     if (env.MCP_LIMITER) {
+      let ip: string;
+      try {
+        ip = (await hmacClientIp(env, request.headers.get('cf-connecting-ip'))) ?? 'anon';
+      } catch (err) {
+        if (!(err instanceof ClientKeyConfigError)) throw err;
+        const misconfigured = new Response('mcp is misconfigured on the server\n', {
+          status: 500,
+          headers: {
+            'content-type': 'text/plain; charset=utf-8',
+            'cache-control': 'no-store',
+          },
+        });
+        logCall({
+          era,
+          method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
+          name: headerMcpName(request) ?? classifyToolName(parsedBody),
+          client_name: extractClientNameFromBody(parsedBody),
+          protocol_version: extractProtocolVersion(parsedBody, request),
+          host,
+          response_format: servedResponseFormat(misconfigured),
+          outcome: 'error',
+          error_code: null,
+          duration_ms: Date.now() - started,
+        });
+        return answer(misconfigured);
+      }
       const catalog = await loadCatalog(env as McpEnv);
-      const ip = request.headers.get('cf-connecting-ip') ?? 'anon';
       const key = buildMcpRateLimitKey({
         era,
         ip,
@@ -770,7 +821,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     }
     if (gateResult === 'rate_limited') {
       const limited = jsonRpcError(-32099, 'rate limit exceeded', jsonRpcId(parsedBody));
-      logMcpRequest({
+      logCall({
         era,
         method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
         name: headerMcpName(request) ?? classifyToolName(parsedBody),
@@ -782,7 +833,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
         error_code: -32099,
         duration_ms: Date.now() - started,
       });
-      return limited;
+      return answer(limited);
     }
 
     // Step 6: SDK Accept-rewrite shim.
@@ -793,7 +844,11 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     // Step 7: warmed catalog + module-scoped handler.
     await loadCatalog(env as McpEnv);
     getWarmCatalog(); // assert warmed before sync factory read
-    const handler = getMcpHandler({ jsonResponse: format === 'json', legacy: legacyMode });
+    const handler = getMcpHandler({
+      jsonResponse: format === 'json',
+      legacy: legacyMode,
+      browser: browserOrigin !== null,
+    });
     const caller = {
       client: { derived: classifyClient(request.headers), declared: extractClientNameFromBody(parsedBody) },
       waitUntil: (task: Promise<unknown>) => ctx.waitUntil(task),
@@ -831,7 +886,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
       headers,
     });
 
-    logMcpRequest({
+    logCall({
       era,
       method: headerMcpMethod(request) ?? classifyRpcMethod(parsedBody),
       name: headerMcpName(request) ?? classifyToolName(parsedBody),
@@ -849,7 +904,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     // 200, return before this line.
     if (outgoing.ok) countAgentRequest(env, ctx, request.headers, 'mcp');
 
-    return outgoing;
+    return answer(outgoing);
   }
 
   if (isScoreOgPath(pathname)) {
@@ -982,7 +1037,8 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     !pathIsJson &&
     !pathname.endsWith('.svg') &&
     !pathname.startsWith('/fonts/') &&
-    pathname !== '/og-image.png'
+    pathname !== SITE_OG_IMAGE_PATH &&
+    !SITE_OG_IMAGE_VERSIONED_RE.test(pathname)
   ) {
     const origin = url.origin;
     const body = servedMarkdown ? notFoundMarkdown(origin) : notFoundHtml(origin);
@@ -1056,23 +1112,24 @@ async function injectLeaderboardBoard(
       : buildFrontpageBoardEmptyState();
   // The view switch is HTML-only: the twin's own view line belongs to the
   // document that hosts it, and a second one here would contradict it.
-  // It carries the lane because it renders inside the website pane: dropped,
-  // the switch serves the CLI pane back and hides the list it just filtered.
+  // It carries the lane because it renders inside the website pane: dropped, a
+  // visitor whose stored preference is the CLI lane gets that pane back and
+  // loses the list it just filtered.
   const viewNav = opts.markdown
     ? ''
     : buildBoardViewNav({ view, curatedCount: resolved.curatedCount, userCount: resolved.userCount }, SCORECARDS_PATH, [
         'lane=web',
       ]);
-  // `?lane=web` opens on the website pane. A website result page links back
-  // here that way, so without this every visitor arriving from one lands on
-  // the CLI board and has to switch by hand.
+  // `?lane=cli` opens on the CLI pane. The page ships with the website radio
+  // checked and the CLI board links here that way, so without this a visitor
+  // following one lands on the website board and has to switch by hand.
   // The minifier writes the boolean out as `checked="checked"`, so the match
   // has to take the value with it: dropping only the bare word leaves an
   // orphaned `="checked"` behind and the tag stops parsing as intended.
   const dated = datedBoardPage(body, opts.markdown, resolved.entries);
   const withLane =
-    !opts.markdown && opts.url.searchParams.get('lane') === 'web'
-      ? dated.replace(/id="s-cli"\s+checked(?:="checked")?/, 'id="s-cli"').replace('id="s-web"', 'id="s-web" checked')
+    !opts.markdown && opts.url.searchParams.get('lane') === 'cli'
+      ? dated.replace(/id="s-web"\s+checked(?:="checked")?/, 'id="s-web"').replace('id="s-cli"', 'id="s-cli" checked')
       : dated;
   const headers = new Headers(upstream.headers);
   headers.delete('etag');

@@ -6,7 +6,8 @@ The agentnative spec site. This file is for any agent (Claude Code or otherwise)
 
 A site that publishes the agent-native CLI standard (the 8 principles for CLI tools operated by AI agents). The site is
 the primary launch surface for agentnative. The standard is what launches; the tool (`brettdavies/agentnative-cli`) is
-how you use it.
+how you use it. Wherever a surface names both websites and CLIs, websites come first; page copy and markdown twins follow
+the content-overhaul plan.
 
 ## Authoritative scope
 
@@ -98,6 +99,9 @@ This section is the agent-onboarding summary: enough to know what the surface is
 [`docs/runbooks/mcp-wire-protocol.md`](docs/runbooks/mcp-wire-protocol.md) is the wire-level reference behind it: the
 per-lane error-code table with the producing layer and delivery for each code, the SEP-2243 header mirror, the `_meta`
 envelope, cache-hint scope, and the GET posture. Read it before changing anything on the wire or bumping the revision.
+[`docs/runbooks/mcp-listings.md`](docs/runbooks/mcp-listings.md) covers listing the server in the official registry and
+the directories that copy it: `server.json`, the registry's apex TXT, the support address's mail forward, and the
+submission ledger.
 
 **Discovery siblings.** `/mcp/server-card` (SEP-2127 server card, the card of record, served as
 `application/mcp-server-card+json`), `/.well-known/ard.json` (ARD v0.91 manifest, served as
@@ -126,45 +130,52 @@ every page the shell renders, the `<noscript>` entry list, `/llms.txt`, the `/.w
 `rel="service-desc"`, since neither card spec defines a relation; the manifest carries `rel="ard"`, the relation ARD
 v0.91 §5.1 defines. A new discovery document goes into that list, not into each surface.
 
-**Fourteen tools, five resources.** Tools cover five surfaces:
+**Thirteen tools, five resources.** Tools cover five surfaces:
 
 - Registry: `list_tools`, `get_tool`, `search_tools`
 - Principles: `list_principles`, `get_principle`
 - Spec: `list_spec_sections`, `get_spec_section`
 - Scorecards: `get_scorecard` (cache read), `score_cli` (cache-miss audit)
 - Web audits: `get_website_audit` (cache read), `audit_website` (fresh audit, never changes a listing),
-  `list_website_audits` (curated web board), `set_website_public_listing` (the one listing write, no audit),
-  `get_web_remediation` (per-check fix)
+  `list_website_audits` (curated web board), `get_web_remediation` (per-check fix)
+
+No tool writes a listing. The leaderboard listing is set on the audit page (`/audit?lane=web&target=<domain>`), whose
+form carries a Turnstile gate, and `audit_website` refuses a `public_listing` argument with that URL.
 
 Resources: `anc://registry` (concrete) plus four templates `anc://tool/{slug}`, `anc://principle/{n}`,
 `anc://spec/{section}`, `anc://scorecard/{binary}`.
 
 **One contract for every tool.** `tests/mcp-tool-contract.test.ts` reads the served `tools/list` in the PR gate and
-holds each tool to the same rules, so a new tool is covered without touching it: all four behavior hints as booleans, a
-strict input (`additionalProperties: false`, with an undeclared argument refused as `isError: true` before the handler
-runs), a description on every input property, a name the 2026-07-28 spec allows, a byte budget on the `tools` array, a
-mention in `content/mcp-skill.md`, and an `outputSchema` unless the tool is on the test's pending list. A new tool
-registers its input with `z.strictObject` and records its hints in `EXPECTED_TOOL_ANNOTATIONS`
-(`tests/helpers/mcp-tools.ts`).
+holds each tool to the same rules: all four behavior hints as booleans, a strict input (`additionalProperties: false`,
+with an undeclared argument refused as `isError: true` before the handler runs), a description on every input property,
+a name the 2026-07-28 spec allows, a byte budget on the `tools` array, a mention in `content/mcp-skill.md`, an
+`outputSchema` unless the tool is on the test's pending list, a description that names each sibling tool its record
+lists, no description, instruction or tool-result message that names a tool the server does not list (a retired name
+included), no emphasis or steering words in a description, and a description of at most 2,048 UTF-8 bytes. A new tool
+registers its input with `z.strictObject` and records its hints in `EXPECTED_TOOL_ANNOTATIONS` and its siblings in
+`EXPECTED_TOOL_SIBLINGS` (`tests/helpers/mcp-tools.ts`); the rest of the rules cover it without an edit to the test.
 
 **Five rate limits, two cost profiles.** `MCP_LIMITER` gates every `POST /mcp` at 60 requests per 60 seconds per IP and
 falls back to a shared `anon` bucket on missing `cf-connecting-ip`. `MCP_AUDIT_LIMITER` gates `score_cli` cache-miss
 audits only, at 5 fresh audits per 60 minutes per IP, with **no anon fallback**. `audit_website` fresh audits key
 `WEB_AUDIT_LIMITER_IP` (30 per 60 seconds per IP burst, no anon fallback) plus a shared 30-per-hour-per-IP ceiling;
 missing IP returns `-32099` rather than consuming a shared bucket, because the audit cost is non-trivial. A listing
-change through `set_website_public_listing` draws the same burst and hourly units, then one unit of the per-domain flip
-budget (5 per hour per domain across all callers); a value already stored, a curated site, and a miss take none. The
-browser path reaches the same hourly counter through `POST /api/score`, gated on a session rather than an IP: a
-Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10 audits per session per 60 seconds keyed
-`<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP fallback. The hourly window is enforced in two
-layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so the binding holds the per-60-seconds burst floor
-and an application-side KV-backed per-hour window in `SCORE_KV` (`mcp_audit:<ip>:<hour_bucket>` /
-`web_audit:<ip>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling. `WEB_AUDIT_DOMAIN_LIMITER` protects third
-parties rather than anc's own capacity: every audit that follows a site's declarations, on any surface, draws one unit
-per declared registrable domain before its first request there, keyed on `sha256(registrable domain)`. The binding is
-the burst floor at 10 audits per 60 seconds, applied per Cloudflare location, and a KV-backed window in `SCORE_KV`
-(`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the hourly ceiling at 30 audits. Both layers are
-approximate, and a refused domain's hosts receive nothing for that audit.
+change through the browser form spends one unit of the per-domain flip budget (5 per hour per domain across all
+callers); a value already stored takes none. A curated website (one on the web seed) is always listed: a request to
+unlist it stores it listed and takes no unit. The browser path reaches the same hourly counter through `POST /api/score`,
+gated on a session rather than an IP: a Turnstile solve mints a `__Host-anc-session` cookie, `WEB_AUDIT_LIMITER` caps 10
+audits per session per 60 seconds keyed `<sid>:<sha256(target)>`, and `WEB_AUDIT_LIMITER_IP` is the coarse per-IP
+fallback. The hourly window is enforced in two layers: the CF Rate Limiting binding only accepts `period: 10 | 60`, so
+the binding holds the per-60-seconds burst floor and an application-side KV-backed per-hour window in `SCORE_KV`
+(`mcp_audit:<hmac>:<hour_bucket>` / `audit:web:<hmac>:<hour_bucket>`, 2-hour TTL) enforces the 30-per-hour ceiling.
+`<hmac>` is the HMAC-SHA-256 of the client address under the `CLIENT_IP_HMAC_SECRET` Worker secret
+(`src/worker/client-key.ts`): every key built from an address holds that, never the address, and with the secret unset
+`POST /mcp` answers 500 and each fresh-audit path refuses with `service_misconfigured`. `WEB_AUDIT_DOMAIN_LIMITER`
+protects third parties rather than anc's own capacity: every audit that follows a site's declarations, on any surface,
+draws one unit per declared registrable domain before its first request there, keyed on `sha256(registrable domain)`.
+The binding is the burst floor at 10 audits per 60 seconds, applied per Cloudflare location, and a KV-backed window in
+`SCORE_KV` (`web_audit_follow:<sha256(domain)>:<hour_bucket>`, 2-hour TTL) is the hourly ceiling at 30 audits. Both
+layers are approximate, and a refused domain's hosts receive nothing for that audit.
 
 **Cost gate: `score_cli` never bypasses the cache.** No `force_refresh` flag and no path through the surface that forces
 a fresh audit on an already-cached binary. `get_scorecard` is the cheap signal; `score_cli` is the metered one. The two
@@ -183,13 +194,14 @@ config and there is no `env.production` block. Per-flag shapes, flip verbs, and 
 
 - `MCP_ENABLED`: gates the whole `/mcp` branch. Falsy returns `503 Service Unavailable` with `Retry-After: 3600` and a
   one-line plain-text body. No JSON-RPC envelope, because the surface is off, not in-error.
-- `MCP_LIVE_SCORING_ENABLED`: gates only `score_cli`. Falsy returns `isError: false` with `audited: false` and a typed
-  `next_tool: get_scorecard` redirect; the read tier stays alive.
+- `MCP_LIVE_SCORING_ENABLED`: gates only `score_cli`, which then starts no audit. A registry or cache hit keeps its
+  normal answer, and any other input returns `isError: false` with `audited: false`, a message and no `next_tool`; the
+  read tier stays alive.
 - `MCP_LEGACY_ENABLED`: gates the legacy lane only. Falsy returns JSON-RPC `-32022` (`data.supported: ["2026-07-28"]`)
   at the shell before the SDK handles legacy `initialize` / stateless legacy calls; modern SEP-2243 requests stay live.
-- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane) and listing changes
-  (`set_website_public_listing`). Falsy returns `audited: false` with a disabled message, or `changed: false` with
-  `disabled: true` for a listing change; `get_website_audit` still serves cached web scorecards.
+- `WEB_AUDIT_ENABLED`: gates the website audit (`audit_website` and the endpoint's web lane, whose listing-only change
+  it gates too). Falsy returns `audited: false` with a disabled message; `get_website_audit` still serves cached web
+  scorecards.
 - `WEB_AUDIT_FOLLOW_ENABLED`: gates following the hosts a site declares (its MCP server, its API host) on every web
   audit: the endpoint's web lane, `audit_website`, and the rescore. Falsy keeps audits running on the site's own origin;
   the stored scorecard records `follow_declarations: false` and rows that need a declared host read `n_a` with reason
@@ -203,20 +215,33 @@ the JSON-RPC envelope itself is successful. Transport-level failures return JSON
 (`-32099` for rate-limit breach at either limiter; `-32022` with `data.supported: ["2026-07-28"]` when the disabled
 legacy lane rejects a request) or at HTTP 400 (`-32700` for malformed JSON with `id: null`; `-32600` for an invalid
 batch; `-32020` for a header mismatch; `-32022` with `data.requested` for an unsupported version claim) or at HTTP 403
-(`-32000` with `id: null` for a non-localhost `Origin` header or a `Host` outside the allowlist). The
+(`-32000` with `id: null` for an `Origin` header that is neither localhost nor a listed browser origin, or a `Host`
+outside the allowlist). The
 `405 Method Not Allowed` for any method but POST and the `406 Not Acceptable` Accept-header rejection are the transport
 errors that bypass the JSON-RPC envelope. **Cache state is data, not failure**: a `get_scorecard` miss is
 `isError: false` with `found: false, next_tool`, and a `score_cli` hit is `isError: false` with
 `audited: false, next_tool`.
 
-**Origin posture: server-to-agent, no CORS.** `POST /mcp` returns no `Access-Control-Allow-Origin` header. MCP clients
-are agent runtimes (Claude Code, Codex, Cursor, custom CLIs) that do not issue CORS preflights and send no `Origin`. A
-POST carrying any non-localhost `Origin`, the site's own included, is rejected server-side with HTTP 403 and `-32000` on
-every deployment, which also refuses a CORS-simple cross-site POST that skips preflight. The allowlist is
-`localhostAllowedOrigins()`, passed explicitly in `src/worker/mcp/server.ts`. This is the deliberate posture, because a
-browser-reachable `/mcp` would let any malicious web page trigger `score_cli` runs charged against the visitor's
-`cf-connecting-ip`. A future use case needing browser access gets its own KTD revision, an explicit allow-list, and a
-rate-limit policy designed for browser traffic.
+**Origin posture: server-to-agent, one listed browser origin.** An MCP client is an agent runtime (Claude Code, Codex,
+Cursor, custom CLIs) that issues no CORS preflight and sends no `Origin`, so `POST /mcp` returns it no
+`Access-Control-Allow-Origin` header. A POST carrying a non-localhost `Origin`, the site's own included, is rejected
+server-side with HTTP 403 and `-32000` on every deployment, which also refuses a CORS-simple cross-site POST that skips
+preflight. The allowlist is `localhostAllowedOrigins()`, passed explicitly in `src/worker/mcp/server.ts`. A
+browser-reachable `/mcp` would let any web page trigger `score_cli` runs charged against the visitor's
+`cf-connecting-ip`, so one case is revised by an explicit allow-list: `MCP_BROWSER_ORIGINS` in
+`src/worker/mcp/browser-origins.ts` lists `https://glama.ai`, whose in-browser Inspector calls the server from a
+visitor's browser, with the evidence beside the entry. The Worker shell matches an `Origin` byte for byte, because the
+SDK's check compares hostnames only; `http://glama.ai`, a port, a subdomain, a suffix host, `null` and every other
+origin keep the 403. A listed origin's request runs on a second cached handler whose audit tools, `score_cli` and
+`audit_website`, answer `audited: false` naming the origin and draw nothing from `MCP_AUDIT_LIMITER`,
+`WEB_AUDIT_LIMITER_IP`, the hourly KV windows or the per-domain budget, so a page on a listed origin cannot spend a
+visitor's audit budget. The request still passes `MCP_LIMITER`. `OPTIONS /mcp` from a listed origin asking for `POST` or
+`GET` answers 204 with `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Methods: POST, GET`, the headers
+the SDK client sends, `Access-Control-Max-Age: 600` and `Vary: Origin`; every other `OPTIONS` keeps the 404 with no
+`Access-Control-*` header. Every response the `/mcp` branch returns to a listed origin carries
+`Access-Control-Allow-Origin` and `Vary: Origin`, never a credentials header, and its `mcp.request` line carries
+`browser_origin: true`. A new origin joins the list only with its evidence in the entry and a revision of this
+paragraph; its budget policy is the read-only one described here.
 
 **Request log: one structured line per call, AFTER the gate decision.** Every `POST /mcp` request emits one
 `event: mcp.request` JSON log line carrying era, method, client name, protocol version, host, response format, outcome,
@@ -387,6 +412,10 @@ staging Worker and bypass the local build.
 `.dev.vars.staging`, the per-environment local-secret file `wrangler dev --env staging` reads. `.dev.vars*` is
 gitignored, so the file is yours alone and never reaches a deploy. Same shape for `MCP_LIVE_SCORING_ENABLED` when
 exercising `score_cli`.
+
+**`CLIENT_IP_HMAC_SECRET` is a secret too, and rate-limited requests refuse without it.** `bun run dev` binds the rate
+limiters, so `POST /mcp` answers `500` and each fresh audit answers `service_misconfigured` until `.dev.vars.staging`
+holds `CLIENT_IP_HMAC_SECRET="<any string>"`. Restart `bun run dev` after adding it.
 
 **Local CLI audits need `CAP_SYS_ADMIN`.** `anc --version` and the audit run under `unshare --net`, which Docker's
 default capabilities refuse, so an audit through `bun run dev` fails closed with `anc_version_unreadable` naming the

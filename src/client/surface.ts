@@ -1,4 +1,4 @@
-// Visitor surface preference (CLI | Website) — drives header Leaderboards/Audit
+// Visitor surface preference (Website | CLI) — drives header Leaderboards/Audit
 // and homepage segment restore. Mirrors theme.ts storage guards.
 
 import { dropScoreQuery } from './score-address';
@@ -10,11 +10,11 @@ const STORAGE_KEY = 'anc-surface';
 export function getSurface(): Surface {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'web') return 'web';
+    if (saved === 'cli') return 'cli';
   } catch {
-    // localStorage unavailable — default cli.
+    // localStorage unavailable — default web.
   }
-  return 'cli';
+  return 'web';
 }
 
 export function setSurface(surface: Surface): void {

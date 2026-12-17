@@ -1,8 +1,9 @@
 // Orchestrator — turn content/ into dist/.
 //
 // Pipeline:
-//   0. Regenerate src/worker/spec-version.gen.ts from VERSION files and
-//      src/shared/principle-names.gen.mjs from the principle page titles.
+//   0. Regenerate src/worker/spec-version.gen.ts from VERSION files,
+//      src/shared/principle-names.gen.mjs from the principle page titles, and
+//      src/shared/og-image.gen.ts from the social card's bytes.
 //   1. Copy static assets + bundle client JS (→ css/, fonts/, js/,
 //      og-image.png, robots.txt).
 //   2. sortedGlob principle files in numeric order.
@@ -37,7 +38,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { API_SCORE_PATH, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
+import { principleAskAi } from '../shared/ask-ai.ts';
+import { API_SCORE_PATH, leaderboardPath, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
 import { principleTier } from '../shared/scorecard-format.mjs';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // Pipeline-stage modules sort in execution order via numeric filename
@@ -47,6 +49,7 @@ import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // a single pipeline stage.
 import { generateSpecVersionModule } from './00-spec-version-gen.mjs';
 import { generatePrincipleNamesModule } from './00a-principle-names-gen.mjs';
+import { generateOgImageModule } from './00b-og-image-gen.mjs';
 import { copyAssets } from './01-assets.mjs';
 import { emitHomepage } from './06-homepage.mjs';
 import { emitSubPages } from './07-subpages.mjs';
@@ -186,6 +189,9 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
   // The renderers imported principle-names.gen.mjs before this line, so a stale
   // copy stops the build here instead of rendering the old names.
   await generatePrincipleNamesModule();
+  // The page shell imported og-image.gen.ts before this line, so a redrawn card
+  // stops the build here for the same reason.
+  await generateOgImageModule();
 
   // 1. Copy static assets + bundle client JS. themeInit inlined into every shell.
   // bundleClient also emits /js/live-score.js used by the homepage form.
@@ -249,7 +255,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     const next =
       i < principles.length - 1
         ? `<a class="next" href="/p${principles[i + 1].n}"><span class="dir">next ▸</span><span class="t">P${principles[i + 1].n} · ${shortTitle(principles[i + 1].title)}</span></a>`
-        : `<a class="next" href="${SCORECARDS_PATH}"><span class="dir">next ▸</span><span class="t">The ANC 100</span></a>`;
+        : `<a class="next" href="${leaderboardPath({ lane: 'cli' })}"><span class="dir">next ▸</span><span class="t">The ANC 100</span></a>`;
     const pager = `<nav class="pager" aria-label="Principle pages">${prev}${next}</nav>`;
 
     // The audit-note sits ahead of the Requirements section when present,
@@ -266,6 +272,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
       description,
       canonicalPath: `/p${n}`,
       breadcrumb: `Principle ${n}`,
+      askAi: principleAskAi(n),
       bodyHtml: `<article class="container doc">${head}${body}${pager}</article>`,
       themeInitJs: themeInit,
       extraScripts: [WEBMCP_SCRIPT],

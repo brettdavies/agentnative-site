@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { type AdmitEnv, admitTransact, clientIpKey } from '../src/worker/audit/admit';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { type VerifyResult, verifyTurnstile } from '../src/worker/score/turnstile';
+import { clientIpHmac, TEST_CLIENT_IP_HMAC_SECRET } from './helpers/client-key';
 import { memoryKv } from './helpers/domain-budget-fakes';
 
 type Calls = string[];
@@ -71,6 +72,7 @@ function makeEnv(calls: Calls, over: Partial<AdmitEnv> = {}): AdmitEnv {
     WEB_AUDIT_ENABLED: 'true',
     TURNSTILE_SECRET: 's',
     SESSION_HMAC_SECRET: 'h',
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     ...over,
   };
 }
@@ -234,7 +236,7 @@ describe('admitTransact', () => {
     if (!web.ok) return;
     expect(web.setCookie).toContain('__Host-anc-session=');
     expect(calls).toEqual(['web', 'web-ip']);
-    expect([...store.keys()].some((k) => k.startsWith('audit:web:203.0.113.9:'))).toBe(true);
+    expect([...store.keys()].some((k) => k.startsWith(`audit:web:${clientIpHmac('203.0.113.9')}:`))).toBe(true);
     const cli = await admitTransact({
       lane: 'cli',
       request: req(),
@@ -245,7 +247,7 @@ describe('admitTransact', () => {
     });
     expect(cli.ok).toBe(true);
     expect(calls).toEqual(['web', 'web-ip', 'cli', 'cli-ip']);
-    expect([...store.keys()].some((k) => k.startsWith('audit:cli:203.0.113.9:'))).toBe(true);
+    expect([...store.keys()].some((k) => k.startsWith(`audit:cli:${clientIpHmac('203.0.113.9')}:`))).toBe(true);
   });
 
   test('a denied session limiter, IP limiter, or hourly window is 429 with retry_after', async () => {
@@ -261,7 +263,7 @@ describe('admitTransact', () => {
     });
     expect(r).toMatchObject({ ok: false, status: 429, error: { code: 'rate_limited', retry_after: 60 } });
     const bucket = Math.floor(Date.now() / 3_600_000);
-    const { kv } = makeKv({ [`audit:cli:203.0.113.9:${bucket}`]: '30' });
+    const { kv } = makeKv({ [`audit:cli:${clientIpHmac('203.0.113.9')}:${bucket}`]: '30' });
     const hourly = await admitTransact({
       lane: 'cli',
       request: req(),
@@ -350,12 +352,66 @@ describe('admitTransact: review pins', () => {
     expect(calls).toEqual([]);
   });
 
+  test('the IP limiter and the hourly window hold the HMAC of the /48, never the address', async () => {
+    const keys: string[] = [];
+    const keyed = {
+      async limit({ key }: { key: string }) {
+        keys.push(key);
+        return { success: true };
+      },
+    };
+    const { kv, store } = makeKv();
+    const env = makeEnv([], { SCORE_LIMITER_IP: keyed, SCORE_KV: kv });
+    for (const address of ['2001:db8:abcd:0012::1', '2001:db8:abcd:ffff::2']) {
+      const r = await admitTransact({
+        lane: 'cli',
+        request: req({ 'cf-connecting-ip': address }),
+        token: 'x',
+        target: 'ouch',
+        env,
+        deps: { turnstileFetch: siteverify('pass') },
+      });
+      expect(r.ok).toBe(true);
+    }
+    const expected = clientIpHmac('2001:db8:abcd::/48');
+    expect(keys).toEqual([expected, expected]);
+    expect([...store.keys()]).toEqual([`audit:cli:${expected}:${Math.floor(Date.now() / 3_600_000)}`]);
+  });
+
+  test('a missing CLIENT_IP_HMAC_SECRET is service_misconfigured before the token is spent or a unit drawn', async () => {
+    const calls: Calls = [];
+    const { kv, store } = makeKv();
+    let verifies = 0;
+    const pass = siteverify('pass');
+    const r = await admitTransact({
+      lane: 'web',
+      request: req(),
+      token: 'x',
+      target: 'anc.dev',
+      env: makeEnv(calls, { CLIENT_IP_HMAC_SECRET: undefined, SCORE_KV: kv }),
+      deps: {
+        turnstileFetch: ((...args: Parameters<typeof fetch>) => {
+          verifies += 1;
+          return pass(...args);
+        }) as typeof fetch,
+      },
+    });
+    expect(r).toMatchObject({
+      ok: false,
+      status: 500,
+      error: { code: 'service_misconfigured' },
+      detail: 'CLIENT_IP_HMAC_SECRET missing',
+    });
+    expect({ verifies, calls, kvKeys: [...store.keys()] }).toEqual({ verifies: 0, calls: [], kvKeys: [] });
+  });
+
   test('denial bodies never carry the verifier reason or a binding name; the detail stays server-side', async () => {
     const calls: Calls = [];
     const runs: Array<[Partial<AdmitEnv>, Record<string, string>, 'pass' | 'hang']> = [
       [{ TURNSTILE_SECRET: undefined }, { 'cf-connecting-ip': '203.0.113.9' }, 'pass'],
       [{}, { 'cf-connecting-ip': '203.0.113.9' }, 'hang'],
       [{}, {}, 'pass'],
+      [{ CLIENT_IP_HMAC_SECRET: undefined }, { 'cf-connecting-ip': '203.0.113.9' }, 'pass'],
       [{ SCORE_LIMITER: undefined }, { 'cf-connecting-ip': '203.0.113.9' }, 'pass'],
       [{ SCORE_LIMITER: limiter('cli', calls, true, true) }, { 'cf-connecting-ip': '203.0.113.9' }, 'pass'],
     ];
@@ -371,7 +427,7 @@ describe('admitTransact: review pins', () => {
       expect(r.ok).toBe(false);
       if (r.ok) return;
       expect(JSON.stringify(r.error)).not.toMatch(
-        /TURNSTILE_SECRET|binding missing|limiter failed|no client address|"timeout"|transport_error|malformed/,
+        /TURNSTILE_SECRET|CLIENT_IP_HMAC_SECRET|binding missing|limiter failed|no client address|"timeout"|transport_error|malformed/,
       );
       expect(typeof r.detail).toBe('string');
     }

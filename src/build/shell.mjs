@@ -7,6 +7,7 @@
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AI_SUMMARY_HEADINGS, AI_SUMMARY_PROMPTS } from '../shared/ask-ai.ts';
 import { AUDIT_PATH, FIX_PREFIX, SCORE_PREFIX, SCORECARDS_PATH } from '../shared/audit-routes.ts';
 import {
   BREADCRUMB_JSONLD_TOKEN,
@@ -15,9 +16,15 @@ import {
   breadcrumbTrail,
   renderBreadcrumbNav,
 } from '../shared/breadcrumb.ts';
-import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../shared/mcp-discovery';
-import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
-import { OPERATOR_CONTACT_EMAIL } from '../shared/operator-contact';
+import {
+  MCP_DISCOVERY_DOCUMENTS,
+  MCP_SERVER_DESCRIPTION,
+  MCP_SERVER_TITLE,
+  MCP_SERVER_VERSION,
+  SEP_1649_CARD_PATH,
+} from '../shared/mcp-discovery';
+import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
+import { SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
 import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
@@ -69,19 +76,6 @@ const renderNavLink = (entry, path) => {
   return `          <a href="${entry.href}"${attr}${current}>${entry.label}</a>`;
 };
 
-// Handed to a third-party LLM (ChatGPT/Claude/Perplexity), which can only
-// fetch a publicly reachable URL. Staging sits behind Cloudflare Access,
-// so these stay pinned to the canonical host on every build.
-const AI_SUMMARY_PROMPTS = {
-  cli: `Summarize the agent-native CLI standard from ${CANONICAL_SITE_URL}/llms-full.txt — what are the eight principles and why do they matter for AI agents using CLI tools?`,
-  web: `Summarize the agent-readiness website audit from ${CANONICAL_SITE_URL}/llms-full.txt: what does it check and why does it matter for AI agents using websites?`,
-};
-
-const AI_SUMMARY_HEADINGS = {
-  cli: 'Ask an AI about this standard',
-  web: 'Ask an AI about this audit',
-};
-
 export const AI_PROVIDERS = [
   {
     name: 'ChatGPT',
@@ -115,30 +109,32 @@ export const AI_PROVIDERS = [
   },
 ];
 
-function aiSummaryBlock(lane, attr = '') {
-  const prompt = encodeURIComponent(AI_SUMMARY_PROMPTS[lane]);
+function aiSummaryBlock(heading, query, attr = '') {
   const links = AI_PROVIDERS.map(
     (p) =>
-      `              <a href="${p.url(prompt)}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
+      `              <a href="${escHtml(p.url(query))}" target="_blank" rel="noopener nofollow" class="ai-summary__link" aria-label="Ask ${p.name}">${p.svg}</a>`,
   );
   return `          <div class="ai-summary__lane"${attr}>
-            <p class="ai-summary__heading">${AI_SUMMARY_HEADINGS[lane]}</p>
+            <p class="ai-summary__heading">${heading}</p>
             <div class="ai-summary__icons">
 ${links.join('\n')}
             </div>
           </div>`;
 }
 
+const askAiBlock = ({ heading, prompt }, attr) => aiSummaryBlock(heading, encodeURIComponent(prompt), attr);
+const laneAskAi = (lane) => ({ heading: AI_SUMMARY_HEADINGS[lane], prompt: AI_SUMMARY_PROMPTS[lane] });
+
 // `both` ships a block per lane, and the `data-ask-lane` marker is what the
-// CSS swaps on, so a one-lane block carries none. `deferred` is the Worker's
-// template: it ships a block per lane between tokens, and `substituteShell`
-// keeps the request's.
-function aiSummaryBlocks(lane) {
-  if (lane === 'both') return ['cli', 'web'].map((l) => aiSummaryBlock(l, ` data-ask-lane="${l}"`)).join('\n');
-  if (lane === 'deferred') {
-    return ['cli', 'web'].map((l) => `{{ASK_AI_${l.toUpperCase()}}}\n${aiSummaryBlock(l)}\n{{ASK_AI_END}}`).join('\n');
+// CSS swaps on, so a one-lane block carries none. A page's own question takes
+// the lane's place, and a `both` page gives one per lane. `deferred` is the
+// Worker's template, whose heading and query `substituteShell` fills.
+function aiSummaryBlocks(lane, pageAskAi) {
+  if (lane === 'deferred') return aiSummaryBlock('{{ASK_AI_HEADING}}', '{{ASK_AI_PROMPT}}');
+  if (lane === 'both') {
+    return ['cli', 'web'].map((l) => askAiBlock(pageAskAi?.[l] ?? laneAskAi(l), ` data-ask-lane="${l}"`)).join('\n');
   }
-  return aiSummaryBlock(lane);
+  return askAiBlock(pageAskAi ?? laneAskAi(lane));
 }
 
 // Official GitHub mark (Simple Icons). currentColor + aria-hidden so the
@@ -263,7 +259,9 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  * @param {string} args.bodyHtml             — rendered principle / page HTML.
  * @param {string} args.themeInitJs          — inline head script source.
  * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
- *     and links ask about (default `cli`). `both` is for a page with the CLI | Website segment.
+ *     and links ask about (default `web`). `both` is for a page with the Website | CLI segment.
+ * @param {import('../shared/ask-ai.ts').AskAi | Record<'cli' | 'web', import('../shared/ask-ai.ts').AskAi> | null=}
+ *     args.askAi — the page's own question, asked in place of the lane's; a `both` page keys it by lane.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
  * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
@@ -309,7 +307,8 @@ export function emitShell({
   ogVideo = '',
   dateModified = null,
   datePublished = null,
-  lane = 'cli',
+  lane = 'web',
+  askAi = null,
   review = null,
 }) {
   if (lane !== 'both' && !Object.hasOwn(AI_SUMMARY_PROMPTS, lane)) {
@@ -377,15 +376,15 @@ export function emitShell({
         '@id': orgId,
         name: BRAND,
         description:
-          'Publishes the agent-native CLI standard, eight principles for command-line tools that AI agents operate, with a linter that audits a CLI against it and an audit of a website for agent readiness.',
+          'Audits websites and the MCP servers they declare for agent readiness, and publishes the agent-native standard: eight principles for software that AI agents operate, with a linter that audits a CLI against it.',
         url: base,
         logo: `${base}/apple-touch-icon-180.png`,
         sameAs: SOURCE_REPOS.map((r) => r.url),
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'technical support',
-          email: OPERATOR_CONTACT_EMAIL,
-          url: `${base}/.well-known/security.txt`,
+          email: SUPPORT_CONTACT_EMAIL,
+          url: `${base}/support`,
         },
       },
       {
@@ -421,6 +420,30 @@ export function emitShell({
       ...(reviewNode ? [reviewNode] : []),
       {
         '@type': 'SoftwareApplication',
+        '@id': `${base}/#mcp-server`,
+        name: MCP_SERVER_TITLE,
+        applicationCategory: 'WebApplication',
+        operatingSystem: 'Any',
+        description: MCP_SERVER_DESCRIPTION,
+        url: `${base}/mcp`,
+        documentation: `${base}/mcp-skill`,
+        softwareVersion: MCP_SERVER_VERSION,
+        offers: FREE_OFFER,
+        potentialAction: {
+          '@type': 'ConsumeAction',
+          name: 'Invoke MCP',
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${base}/mcp`,
+            httpMethod: 'POST',
+            contentType: 'application/json, text/event-stream',
+            encodingType: 'application/json',
+          },
+        },
+        publisher: { '@id': orgId },
+      },
+      {
+        '@type': 'SoftwareApplication',
         '@id': `${base}/#anc-cli`,
         name: 'anc',
         applicationCategory: 'DeveloperApplication',
@@ -437,31 +460,6 @@ export function emitShell({
         softwareVersion: ANC_VERSION,
         url: `${base}${AUDIT_PATH}`,
         offers: FREE_OFFER,
-        publisher: { '@id': orgId },
-      },
-      {
-        '@type': 'SoftwareApplication',
-        '@id': `${base}/#mcp-server`,
-        name: 'anc.dev MCP server',
-        applicationCategory: 'WebApplication',
-        operatingSystem: 'Any',
-        description:
-          'Streamable-HTTP MCP server exposing the agent-native CLI standard: scorecards, principles, vendored spec.',
-        url: `${base}/mcp`,
-        documentation: `${base}/mcp-skill`,
-        softwareVersion: SITE_SPEC_VERSION,
-        offers: FREE_OFFER,
-        potentialAction: {
-          '@type': 'ConsumeAction',
-          name: 'Invoke MCP',
-          target: {
-            '@type': 'EntryPoint',
-            urlTemplate: `${base}/mcp`,
-            httpMethod: 'POST',
-            contentType: 'application/json, text/event-stream',
-            encodingType: 'application/json',
-          },
-        },
         publisher: { '@id': orgId },
       },
       {
@@ -585,7 +583,7 @@ ${bodyHtml}
     <footer class="site-footer">
       <div class="container">
         <div class="ai-summary">
-${aiSummaryBlocks(deferred ? 'deferred' : lane)}
+${aiSummaryBlocks(deferred ? 'deferred' : lane, askAi)}
         </div>
         <p class="site-footer__source">
           <span class="site-footer__source-icon" aria-hidden="true">${GITHUB_SVG}</span>
@@ -602,6 +600,8 @@ ${SOURCE_REPOS.map(
           <a href="/coverage">Coverage</a>
           <a href="/contribute">Contribute</a>
           <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
+          <a href="/support">Support</a>
           <a href="/scorecard-schema">Scorecard schema</a>
           <a href="/web-scorecard-schema">Web scorecard schema</a>
           <a href="/llms.txt">llms.txt</a>
@@ -624,7 +624,7 @@ ${extraScripts.map((s) => `    <script src="${s}" defer></script>`).join('\n')}
 
 /** Absolute card URL. A placeholder or an absolute URL passes through; a site path gets the canonical base. */
 function resolveOgImage(base, ogImage) {
-  if (!ogImage) return `${base}${SITE_OG_IMAGE_PATH}`;
+  if (!ogImage) return `${base}${SITE_OG_IMAGE_VERSIONED_PATH}`;
   if (ogImage.startsWith('{{') || ogImage.startsWith('https://') || ogImage.startsWith('http://')) return ogImage;
   if (ogImage.startsWith('/')) return `${base}${ogImage}`;
   return ogImage;

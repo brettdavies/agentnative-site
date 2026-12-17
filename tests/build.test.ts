@@ -44,6 +44,7 @@ import {
   sortedGlob,
 } from '../src/build/util.mjs';
 import { scoreJsonPath, scoreMarkdownPath, scorePath } from '../src/shared/audit-routes';
+import { SITE_OG_IMAGE_VERSIONED_PATH } from '../src/shared/og-card';
 import { markdownAlternateLink, resultAlternateLinks } from '../src/shared/result-head';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
 import { renderFrontmatter } from '../src/shared/twin-frontmatter';
@@ -491,7 +492,7 @@ describe('emitShell — OG image alt text', () => {
     const html = shell();
     expect(html).toContain('property="og:image:alt"');
     expect(html).toContain(
-      'content="anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces."',
+      'content="anc.dev, the agent-native standard: MUST publish a machine-readable surface, SHOULD declare how agents connect, MAY decorate for a human reader. One bar for agent-readiness, on two surfaces."',
     );
   });
 
@@ -508,9 +509,9 @@ describe('emitShell — OG image alt text', () => {
     });
     expect(custom).toContain('content="https://anc.dev/og/score/ripgrep/s92-v0.6.0-t15.2.0-r1.png"');
     expect(custom).toContain('ripgrep scored 92%');
-    expect(custom).not.toContain('/og-image.png');
+    expect(custom).not.toContain('/og-image');
     const plain = shell();
-    expect(plain).toContain('https://anc.dev/og-image.png');
+    expect(plain).toContain(`https://anc.dev${SITE_OG_IMAGE_VERSIONED_PATH}`);
     expect(plain).not.toContain('/og/score/');
   });
 
@@ -2141,7 +2142,7 @@ describe('buildLeaderboardBody — audience filter wiring', () => {
     expect(html).toContain('data-surface-board-seg');
     // The page-scope ids, so the segment drives the shared [data-s] pane rules
     // in place rather than navigating to a second board.
-    expect(html).toContain('id="s-cli" checked');
+    expect(html).toContain('id="s-web" checked');
     expect(html).toContain('3 audited tools in the corpus');
     // All button no longer carries the redundant "(N)" count — the new
     // subhead owns the headcount.
@@ -3289,7 +3290,7 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(auditHtml).not.toContain('---\ntitle:');
     expect(auditHtml).not.toMatch(/^url: /m);
     expect(auditHtml).toContain('data-audit-form');
-    expect(auditHtml).toContain('id="s-cli" checked');
+    expect(auditHtml).toContain('id="s-web" checked');
     expect(auditHtml).toContain('<div data-s="web">');
     expect(auditMd).not.toContain('data-audit-form');
     expect(auditMd).toContain('## Audit a CLI tool');
@@ -3453,7 +3454,7 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
         '',
         '- [Audit your CLI](https://anc.dev/audit.md)',
         '',
-        '## Scorecards',
+        '## CLI scorecards',
         '',
         '- [Leaderboard](https://anc.dev/scorecards.md)',
         '',
@@ -3517,7 +3518,7 @@ describe('llms.txt scorecard links', () => {
     ]);
   });
 
-  test('the website section follows the CLI Scorecards section and is absent without links', () => {
+  test('the website section precedes the CLI scorecards section and is absent without links', () => {
     const base = {
       introTitle: 'The agent-native standard',
       summary: 'One bar for agent-readiness.',
@@ -3529,13 +3530,13 @@ describe('llms.txt scorecard links', () => {
     expect(
       out.endsWith(
         [
-          '## Scorecards',
-          '',
-          '- [Leaderboard](https://anc.dev/scorecards.md)',
-          '',
           '## Website scorecards',
           '',
           '- [Zeta](https://anc.dev/score/zeta.dev/md)',
+          '',
+          '## CLI scorecards',
+          '',
+          '- [Leaderboard](https://anc.dev/scorecards.md)',
           '',
         ].join('\n'),
       ),

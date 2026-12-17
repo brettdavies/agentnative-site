@@ -297,6 +297,22 @@ describe('POST /api/score: attach to a run in flight', () => {
     await settle(first.ctx);
   });
 
+  test('a tokenless stream POST with CLIENT_IP_HMAC_SECRET unset gets the 202 and draws no limiter unit', async () => {
+    const tracker = newTracker();
+    const sandbox = gatedSandbox();
+    const env = makeEnv({ tracker, doFetch: sandbox.doFetch });
+    const first = await call(post({ target: CLI, turnstile_token: 'x' }, STREAM), env);
+    const initiator = lineReader(first.res);
+    await initiator.until(isInstalling);
+    const limitsBefore = tracker.limiterCalls.length;
+    const second = await call(post({ target: CLI }, STREAM), { ...env, CLIENT_IP_HMAC_SECRET: undefined });
+    expect(second.res.status).toBe(202);
+    expect(tracker.limiterCalls.length).toBe(limitsBefore);
+    sandbox.release();
+    await initiator.rest();
+    await settle(first.ctx);
+  });
+
   test('an attached stream that ends without a terminal line is closed with a typed error line', async () => {
     const truncated = {
       idFromName: (name: string) => ({ name }),

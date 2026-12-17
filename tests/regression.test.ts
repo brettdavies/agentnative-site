@@ -92,7 +92,7 @@ describe('regression #1 — anchor slug snapshot (docs/DESIGN.md §3.5 locked li
 });
 
 describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
-  test('has H1, blockquote summary, ## Principles with 8 .md bullets, ## Pages, and ## Scorecards', async () => {
+  test('has H1, blockquote summary, ## Principles with 8 .md bullets, ## Pages, and both scorecard sections', async () => {
     const llms = await readFile(join(DIST, 'llms.txt'), 'utf8');
     const lines = llms.split('\n');
 
@@ -120,8 +120,11 @@ describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/install\.md\)$/m);
     expect(llms).toMatch(/^- \[[^\]]+\]\([^)]*\/about\.md\)$/m);
 
-    // Contains ## Scorecards with at least the leaderboard link.
-    expect(llms).toContain('## Scorecards');
+    // Website scorecards come first, then CLI scorecards with at least the leaderboard link.
+    expect(llms).toContain('## CLI scorecards');
+    expect(llms.indexOf('## Website scorecards')).toBeGreaterThan(-1);
+    expect(llms.indexOf('## Website scorecards')).toBeLessThan(llms.indexOf('## CLI scorecards'));
+    expect(llms).toMatch(/^- \[CLI leaderboard\]\([^)]*\/scorecards\.md\)$/m);
     const scorecardLinks = llms.match(/^- \[[^\]]+\]\([^)]*\/scorecards\.md\)$/gm) ?? [];
     expect(scorecardLinks.length).toBeGreaterThanOrEqual(1);
   });
@@ -403,6 +406,20 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
 });
 
 describe('regression #4 — scorecard pages', () => {
+  test('the last principle page sends its "The ANC 100" link to the CLI lane', async () => {
+    const html = await readFile(join(DIST, `p${LOCKED_SLUGS.length}.html`), 'utf8');
+    expect(html).toContain('<a class="next" href="/scorecards?lane=cli">');
+  });
+
+  test.each(['index', 'audit', 'scorecards'])(
+    'dist/%s.html lists Website before CLI in its lane toggle',
+    async (page) => {
+      const html = await readFile(join(DIST, `${page}.html`), 'utf8');
+      expect(html.indexOf('id="s-web"')).toBeGreaterThan(-1);
+      expect(html.indexOf('id="s-web"')).toBeLessThan(html.indexOf('id="s-cli"'));
+    },
+  );
+
   test('dist/scorecards.html renders both boards as compact rows behind one segment', async () => {
     const html = await readFile(join(DIST, 'scorecards.html'), 'utf8');
     expect(html).toContain('data-surface-board-seg');
@@ -411,6 +428,25 @@ describe('regression #4 — scorecard pages', () => {
     expect(html).toContain('class="lrow');
     // The columns live in the twin now; the page trades them for one row shape.
     expect(html).not.toContain('class="leaderboard-table"');
+  });
+
+  test('dist/scorecards.html heads each lane with its own heading and lede, under a title naming both', async () => {
+    const html = await readFile(join(DIST, 'scorecards.html'), 'utf8');
+    const headings = html.match(/<h1[\s\S]*?<\/h1>/g) ?? [];
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toMatch(
+      /<span data-s="web">Website Agent-Readiness Leaderboard<\/span>\s*<span data-s="cli">ANC 100 — Agent-Native CLI Leaderboard<\/span>/,
+    );
+    const ledes = [...html.matchAll(/<p class="leaderboard-hero__lede" data-s="(web|cli)">([\s\S]*?)<\/p>/g)];
+    expect(ledes.map(([, lane]) => lane)).toEqual(['web', 'cli']);
+    expect(ledes[0]?.[2]).toBe(
+      'Automated agent-readiness scores for public websites, scored on the web audit checks that apply to each site. See the <a href="/methodology">methodology</a> for how scores work.',
+    );
+    expect(ledes[1]?.[2]).toContain('real CLI tools');
+    expect(html).toContain('<title>Agent-Readiness Leaderboards: Websites and CLI Tools · agentnative</title>');
+    expect(html).toContain(
+      '<meta name="description" content="Automated agent-readiness scores for public websites and real CLI tools, scored against the agent-native standard.">',
+    );
   });
 
   test('both boards name themselves and every built row carries an accessible name', async () => {

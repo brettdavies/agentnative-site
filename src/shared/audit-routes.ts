@@ -155,11 +155,11 @@ export type ClassifiedTarget =
   | { ok: false; reason: TargetRejection; message: string };
 
 export const REJECTION_MESSAGES: Readonly<Record<TargetRejection, string>> = {
-  target_empty: 'Enter a CLI tool or a website.',
+  target_empty: 'Enter a website or a CLI tool.',
   target_too_long: `Targets are limited to ${TARGET_MAX_LENGTH} characters.`,
   target_reserved: 'That name is reserved.',
   reserved_branch_segment: `A branch name cannot end in ${RESERVED_REPRESENTATION_SEGMENTS.join(', ')}.`,
-  invalid_target: 'That does not look like a CLI tool, a GitHub repository, or a website.',
+  invalid_target: 'That does not look like a website, a CLI tool, or a GitHub repository.',
 };
 
 // GitHub owner and repo shapes mirror GitHub's own rules so the classifier

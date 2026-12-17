@@ -10,6 +10,7 @@ import type { AuditJob } from '../../src/worker/audit/job';
 import type { Sandbox } from '../../src/worker/score/do';
 import { ANC_VERSION, SPEC_VERSION } from '../../src/worker/spec-version.gen';
 import { fakeJobNamespace } from './audit-job-state';
+import { TEST_CLIENT_IP_HMAC_SECRET } from './client-key';
 
 // POST /api/score accepts both lanes with one gate stack and one response
 // contract. These tests post a website target and a CLI target through the
@@ -84,6 +85,8 @@ export type Overrides = Partial<{
   jobs: DurableObjectNamespace<AuditJob>;
   /** The WEB_AUDIT_FOLLOW_ENABLED value; absent leaves the binding unset. */
   followSwitch: string;
+  /** Domains the web seed names; the seed is empty by default. */
+  curated: string[];
 }>;
 
 export function makeKv(seed: Record<string, string>, tracker?: Tracker): KVNamespace {
@@ -155,7 +158,10 @@ export function makeEnv(overrides: Overrides = {}): AuditApiEnv & { _kv: Map<str
         if (path === '/discovery-hints-index.json') return new Response(JSON.stringify(HINTS_INDEX), { status: 200 });
         if (path === '/_internal/web-audit-registry.json')
           return new Response(await webRegistryJson(), { status: 200 });
-        if (path === '/_internal/web-seed.json') return new Response('[]', { status: 200 });
+        if (path === '/_internal/web-seed.json')
+          return Response.json(
+            (overrides.curated ?? []).map((domain) => ({ domain, url: `https://${domain}/`, name: domain })),
+          );
         return new Response('not found', { status: 404 });
       },
     } as Fetcher,
@@ -188,6 +194,7 @@ export function makeEnv(overrides: Overrides = {}): AuditApiEnv & { _kv: Map<str
     ...(overrides.followSwitch !== undefined ? { WEB_AUDIT_FOLLOW_ENABLED: overrides.followSwitch } : {}),
     TURNSTILE_SECRET: overrides.turnstile === 'no-secret' ? undefined : 'test-turnstile-secret',
     SESSION_HMAC_SECRET: 'test-hmac-secret-please',
+    CLIENT_IP_HMAC_SECRET: TEST_CLIENT_IP_HMAC_SECRET,
     SCORE_TELEMETRY: { writeDataPoint() {} },
     _kv: (kv as unknown as { _store: Map<string, string> })._store,
   } as unknown as AuditApiEnv & { _kv: Map<string, string> };

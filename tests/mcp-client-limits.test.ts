@@ -276,7 +276,7 @@ describe.each(ORIGINS)('served metadata at %s', (origin) => {
       orderFailures(
         'the server instructions',
         served.initializeInstructions,
-        [`${origin}/mcp-skill.md`, 'get_scorecard', 'score_cli'],
+        [`${origin}/mcp-skill.md`, 'get_website_audit', 'get_scorecard', 'audit_website', 'score_cli'],
         origin,
       ),
     );
@@ -307,7 +307,7 @@ describe.each(ORIGINS)('served metadata at %s', (origin) => {
       orderFailures(
         'the server instructions',
         served.initializeInstructions,
-        ['score_cli', 'audit_website', 'Every call shares', FOLLOW_DISCLOSURE_SHORT],
+        ['audit_website', 'score_cli', 'Every call shares', FOLLOW_DISCLOSURE_SHORT],
         origin,
       ),
     );
