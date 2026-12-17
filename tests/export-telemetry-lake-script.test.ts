@@ -252,16 +252,30 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(existsSync(r.outDir)).toBe(false);
   });
 
-  test('a 32-hex string in a projected field stops the export', () => {
+  test.each([
+    ['a stream field name', 'stream.json'],
+    ['the sink table name', 'sink.json'],
+    ['the pipeline SQL', 'pipeline.sql'],
+    ['the Logpush filter', 'logpush-job.json'],
+    ['the catalog credential status', 'catalog.json'],
+  ] as const)('a 32-hex string in %s stops the export and names its file', (_name, file) => {
     const fx = fixtures();
-    const pipelines = fx.pipelines as { result: Array<{ sql: string }> };
-    const pipeline = pipelines.result[0];
-    if (!pipeline) throw new Error('fixture shape');
-    pipeline.sql = `${SQL}\n-- ${HEX}`;
+    const stream = (fx.streams as { result: Array<{ name: string; schema: { fields: Array<{ name: string }> } }> })
+      .result[0];
+    const sink = (fx.sinks as { result: Array<{ config: { table_name: string } }> }).result[0];
+    const pipeline = (fx.pipelines as { result: Array<{ sql: string }> }).result[0];
+    const job = (fx.jobs as { result: Array<{ filter: string }> }).result[1];
+    const catalog = fx.catalog as { result: { credential_status: string } };
+    if (!stream?.schema.fields[0] || !sink || !pipeline || !job) throw new Error('fixture shape');
+    if (file === 'stream.json') stream.schema.fields[0].name = HEX;
+    else if (file === 'sink.json') sink.config.table_name = HEX;
+    else if (file === 'pipeline.sql') pipeline.sql = `${SQL}\n-- ${HEX}`;
+    else if (file === 'logpush-job.json') job.filter = `${job.filter} ${HEX}`;
+    else catalog.result.credential_status = HEX;
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('identifier-in-output');
-    expect(r.stderr).toContain('pipeline.sql');
+    expect(r.stderr).toContain(file);
     expect(r.stderr).not.toContain(HEX);
     expect(existsSync(r.outDir)).toBe(false);
   });
@@ -403,7 +417,8 @@ describe('export-telemetry-lake refuses before writing', () => {
   test('--help prints the exit codes and writes nothing', () => {
     const r = run({ args: ['--help'] });
     expect(r.status).toBe(0);
-    expect(r.stdout).toContain('Exit: 0 written, 3 usage or prerequisite missing, 4 export refused');
+    expect(r.stdout.trimEnd().endsWith('4 export refused or Cloudflare error.')).toBe(true);
+    expect(r.stdout).not.toContain('set -euo');
     expect(existsSync(r.outDir)).toBe(false);
   });
 

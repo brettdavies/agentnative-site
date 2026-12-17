@@ -19,9 +19,10 @@ done
 cfg="$(cat "$cfgfile")"
 printf '%s\\n' "$cfg" >>"$STUB_DIR/config.log"
 url="$(printf '%s\\n' "$cfg" | sed -n 's/^url = "\\(.*\\)"$/\\1/p')"
-reply() { # file status: the body, then the status line a write-out config asks for
+reply() { # file status: the body, then the write-out text the config asks for with the status filled in
   cat "$STUB_DIR/$1"
-  if printf '%s\\n' "$cfg" | grep -q '^write-out'; then printf '\\n%s' "$2"; fi
+  writeout="$(printf '%s\\n' "$cfg" | sed -n 's/^write-out = "\\(.*\\)"$/\\1/p')"
+  [ -z "$writeout" ] || printf '%b' "$(printf '%s' "$writeout" | sed "s/%{http_code}/$2/")"
 }
 while IFS=$'\\t' read -r pattern file status; do
   [ -n "$pattern" ] || continue
