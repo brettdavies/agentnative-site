@@ -55,14 +55,13 @@ copy, the floor in `src/data/spec/principles/scoring.md`, and the constant to on
 
 ### Visitor surface preference
 
-The visitor's chosen CLI vs Website leaderboard surface (`cli` | `web`), stored in `localStorage` under `anc-surface`.
-Web is the default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript.
-Writers are the homepage Website|CLI segment, the board Probe A segment, and the audit landing Probe A segment; readers
-are the dual header Leaderboards and Audit anchors (CSS visibility flip via homepage `:has` or off-home
-`html[data-surface]`). Preference drives where Leaderboards and Audit point next even when it differs from the board or
-audit page currently displayed; visiting a board or audit URL alone does not write preference. On the homepage, no-JS
-`:has` keeps Leaderboards, Audit, Full board, and segment in sync; board and audit Probe A require JavaScript to
-navigate between peer landing pages.
+The visitor's chosen lane, Website or CLI (`web` | `cli`), stored in `localStorage` under `anc-surface`. Web is the
+default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript. The one
+writer is the Website|CLI segment on the homepage, the leaderboard, and the audit page: changing it records the choice
+and swaps the panes in place, and visiting a page writes nothing. The WebMCP `set_surface` tool drives that segment on
+the homepage and the audit page. All three pages open on the stored lane, except when the URL names a `?lane=`. The
+header's Leaderboards and Audit links each have one destination, whatever is stored. With JavaScript off the segment
+still swaps panes through `:has()`, and nothing is stored.
 
 ## Content surface
 
