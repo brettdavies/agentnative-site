@@ -21,7 +21,7 @@ import * as yaml from 'js-yaml';
 import { WEB_AUDIT_STALE_AFTER_MS } from '../shared/audit-envelope';
 import { AUDIT_PATH, fixPath, REDIRECTED_FIX_IDS } from '../shared/audit-routes';
 import { escHtml } from '../shared/scorecard-format.mjs';
-import { headTitle } from '../shared/search-head';
+import { endSentence, headTitle } from '../shared/search-head';
 import { ANC_WEB_RELEASED } from '../worker/audit-web/provenance-copy';
 import { normalizeWebAuditRegistry, normalizeWebFixPages } from './13-web-audit-registry.mjs';
 import { renderMarkdown } from './render.mjs';
@@ -98,7 +98,7 @@ function assembleSkill(check, entry, categories, baseUrl, ancWebReleased) {
     '',
     '## The fix',
     '',
-    `${entry.goal}.`,
+    endSentence(entry.goal),
     '',
     entry.fix.trim(),
     '',
@@ -164,7 +164,7 @@ export function buildRetiredSkillMarkdown(
     '',
     '## Goal',
     '',
-    `${remediation.goal}.`,
+    endSentence(remediation.goal),
     '',
     '## Fix',
     '',

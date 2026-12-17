@@ -547,6 +547,9 @@ const ENTRY_KEYS = ['title', 'goal', 'fix', 'resources'];
 /** The keys only the fix-page build reads; a live check needs every one. */
 const PAGE_KEYS = ['question', 'description', 'what', 'why', 'example'];
 
+/** An opening code fence and its closing fence, each on its own line. */
+const FENCED_BLOCK = /^```[^\n]*\n[\s\S]*?^```[ \t]*$/m;
+
 /**
  * Stop the build when a live entry cannot make its /fix/ page: a page key
  * missing, or a question or description outside what a `<head>` carries.
@@ -554,11 +557,23 @@ const PAGE_KEYS = ['question', 'description', 'what', 'why', 'example'];
 function assertPageKeys(id, entry) {
   const at = (key) => `remediation.yaml: ${id}.${key}`;
   for (const key of PAGE_KEYS) {
-    if (typeof entry[key] !== 'string' || entry[key].trim() === '') {
+    const value = entry[key] ?? '';
+    if (typeof value !== 'string') {
+      throw new Error(`${at(key)} is ${JSON.stringify(value)}, which is not a string; write it as text`);
+    }
+    if (value.trim() === '') {
       throw new Error(`${at(key)} is missing; a live check needs it for its fix page, so add it`);
     }
   }
-  const { question, description } = entry;
+  const { question, description, example } = entry;
+  for (const key of ['question', 'description']) {
+    if (entry[key].includes('\n')) {
+      throw new Error(`${at(key)} holds a line break; write it on one line, without "|" or ">"`);
+    }
+  }
+  if (!FENCED_BLOCK.test(example)) {
+    throw new Error(`${at('example')} holds no fenced code block; put the sample between \`\`\` lines`);
+  }
   if (!question.endsWith('?')) {
     throw new Error(`${at('question')} is "${question}", which does not end in "?"; write it as a question`);
   }

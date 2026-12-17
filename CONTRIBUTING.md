@@ -113,7 +113,8 @@ before pushing.
   twin renders. Worker routes ship unit tests under `tests/`; e2e tests live under `tests/e2e/`.
 - **Voice:** copy follows [`docs/research/VOICE.md`](docs/research/VOICE.md). Before each push the pre-push hook runs
   Vale (the brand and site rule packs) and LanguageTool over changed markdown; run `vale sync` once, then
-  `scripts/prose-check.sh --changed-only` while writing.
+  `scripts/prose-check.sh --changed-only` while writing. Fix-page text lives in `remediation.yaml`, so lint its built
+  twins with `bun run build && vale --minAlertLevel=error dist/fix/*.md`.
 
 ## Releases
 

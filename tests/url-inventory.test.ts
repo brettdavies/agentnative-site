@@ -40,7 +40,8 @@ describe('production URL inventory', () => {
   test('every captured URL answers 200, or one 301 that lands on a 200', async () => {
     requireDistBuild(DIST_DIR);
     expect(INVENTORY.urls.length).toBeGreaterThan(300);
-    expect(await failures(sendToBuiltSite(DIST_DIR), INVENTORY.urls)).toEqual([]);
+    const hint = 'Give each moved path a 301 in RETIRED_REDIRECTS (src/shared/audit-routes.ts).';
+    expect(await failures(sendToBuiltSite(DIST_DIR), INVENTORY.urls), hint).toEqual([]);
   }, 120_000);
 
   test('extensionless paths resolve to the built page, as the asset binding serves them', async () => {

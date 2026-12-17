@@ -49,6 +49,10 @@ function isWorkerRecord(path: string): boolean {
 }
 
 async function main(): Promise<number> {
+  if (process.argv.length > 2) {
+    console.error(`url-inventory.ts takes no arguments: it captures production into ${FIXTURE}.`);
+    return 2;
+  }
   if (existsSync(FIXTURE)) {
     console.error(`${FIXTURE} exists. It records the site before a content change; remove it to capture again.`);
     return 1;
@@ -66,10 +70,15 @@ async function main(): Promise<number> {
 
   const listed = [...pages, ...linked, ...skills].filter((path): path is string => path !== null);
   const twins: string[] = [];
+  const dead: string[] = [];
   for (const path of pages.filter((p): p is string => p !== null)) {
     // A website result's twin is rendered from the same record as its page, so it needs no request.
-    if (!isWorkerRecord(path)) await get(twinOf(path), [200, 301]);
+    if (!isWorkerRecord(path)) await get(twinOf(path), [200, 301]).catch((error: Error) => dead.push(error.message));
     twins.push(twinOf(path));
+  }
+  if (dead.length > 0) {
+    console.error(`${dead.length} markdown twin(s) production does not serve:\n  ${dead.join('\n  ')}`);
+    return 1;
   }
 
   const urls: string[] = [];
