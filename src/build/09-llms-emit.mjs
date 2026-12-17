@@ -32,6 +32,7 @@ import { absolutifyMarkdownLinks } from './util.mjs';
  * @param {string} args.useSource            — content/_use.md body
  * @param {Array<{n: number, slug: string, title: string, source: string}>} args.principles
  * @param {Array<{name: string, source: string, title: string}>} args.subPageData
+ * @param {Awaited<ReturnType<typeof import('./16-guides.mjs').emitGuides>>} args.guides
  * @param {Array<object>} args.leaderboard         — per-tool entries; .tool.name is the canonical slug
  * @param {Array<{domain: string, name: string}>} args.webSeedEntries — the curated website seed
  * @param {string} args.coverageMarkdown            — pre-built coverage page body
@@ -60,6 +61,9 @@ export function websiteScorecardLinks(entries) {
   return entries.map((e) => ({ name: e.domain, path: scoreMarkdownPath(e.domain) }));
 }
 
+// Pages of measured figures, listed under `## Data` in llms.txt.
+const DATA_LINKS = [];
+
 export async function emitLlmsSurface({
   distDir,
   introTitle,
@@ -69,16 +73,24 @@ export async function emitLlmsSurface({
   useSource,
   principles,
   subPageData,
+  guides,
   leaderboard,
   webSeedEntries,
   coverageMarkdown,
   skillRecord,
   skillMarkdown,
 }) {
+  const webGuides = guides.pages.filter((page) => page.lane === 'web');
+  const cliGuides = guides.pages.filter((page) => page.lane === 'cli');
+  const guideLink = (page) => ({ title: page.question, path: `${page.path}.md` });
+
   const llmsIndex = buildLlmsIndex({
     introTitle,
     summary: introSummary,
     principles: principles.map((p) => ({ n: p.n, slug: p.slug, title: p.title })),
+    guideLinks: [{ title: guides.index.title, path: `${guides.index.path}.md` }, ...webGuides.map(guideLink)],
+    dataLinks: DATA_LINKS,
+    cliGuideLinks: cliGuides.map(guideLink),
     subPages: subPageData.map((s) => ({ name: s.name, title: s.title })),
     // Surface the MCP wire entry points ahead of the human index so agents
     // reading llms.txt find the programmatic catalog before the prose pages.
@@ -119,6 +131,12 @@ export async function emitLlmsSurface({
   const llmsFull = buildLlmsFull({
     sections: [
       { title: introTitle, body: absolutifyMarkdownLinks(introFullSource), htmlPath: '/', mdPath: '/index.md' },
+      ...[...webGuides, ...cliGuides].map((page) => ({
+        title: page.question,
+        body: absolutifyMarkdownLinks(page.markdown),
+        htmlPath: page.path,
+        mdPath: `${page.path}.md`,
+      })),
       ...principles.map((p) => ({
         title: p.title,
         body: absolutifyMarkdownLinks(p.source),

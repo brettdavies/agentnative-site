@@ -135,13 +135,14 @@ test.describe('llms.txt + llms-full.txt — live', () => {
     expect(body).not.toMatch(/^# Not found/m);
   });
 
-  test('/llms.txt is the llmstxt.org shape with principles and pages', async ({ request }) => {
+  test('/llms.txt is the llmstxt.org shape with guides, the CLI standard and pages', async ({ request }) => {
     const res = await request.get(`${BASE}/llms.txt`);
     expect(res.status()).toBe(200);
     const body = await res.text();
     expect(body).toMatch(/^#\s+/m);
     expect(body).toMatch(/^>\s+/m);
-    expect(body).toContain('## Principles');
+    expect(body).toContain('## Guides');
+    expect(body).toContain('## CLI standard');
     const bullets = body.match(/^-\s+\[[^\]]+\]\([^)]*\/p\d+\.md\)$/gm) ?? [];
     expect(bullets.length).toBe(PRINCIPLE_COUNT);
     expect(body).toContain('## Pages');

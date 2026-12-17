@@ -3446,7 +3446,7 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
         '',
         '> One bar for agent-readiness.',
         '',
-        '## Principles',
+        '## CLI standard',
         '',
         '- [P1 — Non-Interactive by Default](https://anc.dev/p1.md)',
         '',
@@ -3497,6 +3497,30 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
   });
 });
 
+describe('llms.txt section order', () => {
+  test('guides, data, website scorecards, then the CLI guide ahead of the principles', () => {
+    const out = buildLlmsIndex({
+      introTitle: 'The agent-native standard',
+      summary: 'One bar for agent-readiness.',
+      principles: [{ n: 1, slug: 'p1-non-interactive-by-default', title: 'P1' }],
+      guideLinks: [{ title: 'What should be in an llms.txt file?', path: '/guides/llms-txt.md' }],
+      dataLinks: [{ title: 'Who reads this site?', path: '/agent-traffic.md' }],
+      cliGuideLinks: [{ title: 'How do I build agent-friendly CLI tools?', path: '/guides/cli.md' }],
+      subPages: [{ name: 'audit', title: 'Audit your CLI' }],
+      websiteScorecardLinks: [{ name: 'zeta.dev', path: '/score/zeta.dev/md' }],
+    });
+    expect([...out.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual([
+      'Guides',
+      'Data',
+      'Website scorecards',
+      'CLI standard',
+      'Pages',
+    ]);
+    expect(out).toContain('- [What should be in an llms.txt file?](https://anc.dev/guides/llms-txt.md)\n');
+    expect(out.indexOf('/guides/cli.md')).toBeLessThan(out.indexOf('/p1.md'));
+  });
+});
+
 describe('llms.txt scorecard links', () => {
   test('each curated tool links its markdown twin at the /md segment, alphabetical by name', () => {
     const links = scorecardTwinLinks([{ tool: { name: 'ripgrep' } }, { tool: { name: 'bat' } }]);
@@ -3518,7 +3542,7 @@ describe('llms.txt scorecard links', () => {
     ]);
   });
 
-  test('the website section precedes the CLI scorecards section and is absent without links', () => {
+  test('the website section precedes the CLI track and is absent without links', () => {
     const base = {
       introTitle: 'The agent-native standard',
       summary: 'One bar for agent-readiness.',
@@ -3533,6 +3557,10 @@ describe('llms.txt scorecard links', () => {
           '## Website scorecards',
           '',
           '- [Zeta](https://anc.dev/score/zeta.dev/md)',
+          '',
+          '## CLI standard',
+          '',
+          '- [P1 — Non-Interactive by Default](https://anc.dev/p1.md)',
           '',
           '## CLI scorecards',
           '',

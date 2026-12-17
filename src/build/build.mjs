@@ -387,6 +387,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     useSource,
     principles,
     subPageData,
+    guides: guideStats,
     leaderboard,
     webSeedEntries: webSeed.entries,
     coverageMarkdown,

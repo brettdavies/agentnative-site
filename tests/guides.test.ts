@@ -259,3 +259,23 @@ describe('the emitted guides', () => {
     }
   });
 });
+
+describe('the guides in the llms surfaces', () => {
+  test('llms.txt links every guide twin with its question, and no fix page', async () => {
+    const llms = await dist('llms.txt');
+    for (const guide of GUIDES) {
+      expect(llms).toContain(`- [${guide.question}](https://anc.dev/guides/${guide.slug}.md)`);
+    }
+    expect(llms).toContain('](https://anc.dev/guides.md)');
+    expect(llms).not.toContain('/fix/');
+  });
+
+  test('llms-full.txt carries every guide body with its check list', async () => {
+    const full = await dist('llms-full.txt');
+    for (const guide of GUIDES) {
+      expect(full).toContain(`Canonical-Markdown: https://anc.dev/guides/${guide.slug}.md`);
+      expect(full).toContain(`\n# ${guide.question}\n`);
+      for (const check of guide.checks) expect(full).toContain(`](https://anc.dev/fix/${check})`);
+    }
+  });
+});

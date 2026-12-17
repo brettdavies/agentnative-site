@@ -346,5 +346,10 @@ export async function emitGuides({ distDir, loaded, remediationPath, themeInit, 
     inputs: [guidesPath, index.contentPath, ...guides.map((guide) => guide.contentPath)],
   });
 
-  return { pages, paths: [GUIDES_PATH, ...pages.map((page) => page.path)], pageDates };
+  return {
+    pages,
+    index: { title: extractTitle(indexMarkdown), path: GUIDES_PATH },
+    paths: [GUIDES_PATH, ...pages.map((page) => page.path)],
+    pageDates,
+  };
 }
