@@ -388,6 +388,37 @@ describe('regression #6 — /install (CLI install page) — HTML+MD only, no JSO
     expect(html).toContain('<a class="btn btn--primary" href="/audit?lane=web">Audit your site&nbsp;▸</a>');
   });
 
+  test('the CLI guide link in #principles sits outside every lane pane', async () => {
+    const html = await readFile(join(DIST, 'index.html'), 'utf8');
+    const counts = { shown: 0, inPane: 0 };
+    await new HTMLRewriter()
+      .on('#principles .spec-section__more a[href="/guides/cli"]', {
+        element() {
+          counts.shown += 1;
+        },
+      })
+      .on('[data-s] a[href="/guides/cli"]', {
+        element() {
+          counts.inPane += 1;
+        },
+      })
+      .transform(new Response(html))
+      .text();
+    expect(counts).toEqual({ shown: 1, inPane: 0 });
+  });
+
+  test('no built page title is cut short with an ellipsis', async () => {
+    const pages = (await readdir(DIST, { recursive: true })).filter(
+      (file) => file.endsWith('.html') && !file.startsWith('score/'),
+    );
+    const cut: string[] = [];
+    for (const file of pages) {
+      const title = (await readFile(join(DIST, file), 'utf8')).match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      if (title.includes('…')) cut.push(`${file}: ${title}`);
+    }
+    expect(cut).toEqual([]);
+  });
+
   test('P1 and every principle page trail through the CLI guide', async () => {
     const p1 = await readFile(join(DIST, 'p1.html'), 'utf8');
     expect(p1).toContain('<a class="prev" href="/guides/cli">');

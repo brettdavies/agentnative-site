@@ -10,6 +10,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCORECARDS_PATH, scoreMarkdownPath } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { skillArchivePath } from '../shared/skill-package-routes';
 import { COVERAGE_TITLE } from './coverage.mjs';
 import { buildLlmsFull, buildLlmsIndex } from './llms.mjs';
@@ -63,6 +64,9 @@ export function websiteScorecardLinks(entries) {
   return entries.map((e) => ({ name: e.domain, path: scoreMarkdownPath(e.domain) }));
 }
 
+// llmstxt.org's H1 names the site; the homepage headline is not a name.
+const LLMS_TITLE = new URL(CANONICAL_SITE_URL).hostname;
+
 // Pages of measured figures, listed under `## Data` in llms.txt.
 const DATA_LINKS = [];
 
@@ -87,7 +91,7 @@ export async function emitLlmsSurface({
   const guideLink = (page) => ({ title: page.question, path: `${page.path}.md` });
 
   const llmsIndex = buildLlmsIndex({
-    introTitle,
+    introTitle: LLMS_TITLE,
     summary: introSummary,
     principles: principles.map((p) => ({ n: p.n, slug: p.slug, title: p.title })),
     guideLinks: [{ title: guides.index.title, path: `${guides.index.path}.md` }, ...webGuides.map(guideLink)],

@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
-import { normalizeWebAuditRegistry } from '../src/build/13-web-audit-registry.mjs';
+import { normalizeWebAuditRegistry, normalizeWebFixPages } from '../src/build/13-web-audit-registry.mjs';
 import {
   checkGuideSource,
   checkQuestionsDistinct,
@@ -29,7 +29,13 @@ const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml
 const SITE = 'https://anc.dev';
 
 const registry = normalizeWebAuditRegistry(yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as object);
+const REMEDIATION_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml');
 const CHECK_IDS = (registry.checks as Array<{ id: string }>).map((check) => check.id);
+const remediation = normalizeWebFixPages(
+  yaml.load(await readFile(REMEDIATION_PATH, 'utf8')) as object,
+  CHECK_IDS,
+  Object.keys(registry.retired ?? {}),
+) as Record<string, { question: string }>;
 const { guides: GUIDES, guideByCheck } = await loadGuides({
   guidesPath: GUIDES_PATH,
   registryPath: REGISTRY_PATH,
@@ -268,6 +274,12 @@ describe('the emitted guides', () => {
       expect(checkLinks(twin)).toEqual(guide.checks);
       expect(htmlCheckLinks(html)).toEqual(guide.checks);
       for (const id of guide.checks) expect(twin).toContain(`(\`${id}\`)`);
+      const decoded = html.replace(/&(quot|#39|lt|gt|amp);/g, (entity) => ENTITIES[entity] ?? entity);
+      for (const id of guide.checks) {
+        const { question } = remediation[id];
+        expect(twin, `${slug} twin: ${id}`).toContain(question);
+        expect(decoded, `${slug} page: ${id}`).toContain(question);
+      }
     },
   );
 
@@ -346,6 +358,10 @@ describe('the emitted guides', () => {
 });
 
 describe('the guides in the llms surfaces', () => {
+  test('llms.txt names the site in its H1', async () => {
+    expect((await dist('llms.txt')).split('\n')[0]).toBe('# anc.dev');
+  });
+
   test('llms.txt links every guide twin with its question, and no fix page', async () => {
     const llms = await dist('llms.txt');
     for (const guide of GUIDES) {
@@ -361,6 +377,13 @@ describe('the guides in the llms surfaces', () => {
       expect(full).toContain(`Canonical-Markdown: https://anc.dev/guides/${guide.slug}.md`);
       expect(full).toContain(`\n# ${guide.question}\n`);
       for (const check of guide.checks) expect(full).toContain(`](https://anc.dev/fix/${check})`);
+      const relative = full.replaceAll('](https://anc.dev/', '](/');
+      const paragraphs = guide.source
+        .split(/\n{2,}/)
+        .map((block: string) => block.trim())
+        .filter((block: string) => block !== '' && block !== GUIDE_CHECKS_PLACEHOLDER);
+      for (const paragraph of paragraphs)
+        expect(relative, `${guide.slug}: ${paragraph.slice(0, 40)}`).toContain(paragraph);
     }
   });
 });

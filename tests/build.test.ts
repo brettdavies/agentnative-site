@@ -3330,6 +3330,9 @@ describe('emitSubPages — twin frontmatter', () => {
       dateModified: STUB_FILE_DAY,
     });
     expect(auditMd.startsWith(expectedFm)).toBe(true);
+    expect(auditMd).toMatch(/^## Audit a website$/m);
+    expect(auditMd).toMatch(/^## Audit a CLI tool$/m);
+    expect(auditMd.indexOf('## Audit a website')).toBeLessThan(auditMd.indexOf('## Audit a CLI tool'));
     const auditHtml = await readFile(join(distDir, 'audit.html'), 'utf8');
     expect(auditHtml).not.toContain('---\ntitle:');
     expect(auditHtml).not.toMatch(/^url: /m);

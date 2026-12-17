@@ -447,6 +447,14 @@ main .anchor-icon {
     font-size: 0.8125rem;
   }
 }
+@media (max-width: 359px) {
+  .site-header__row {
+    padding-inline: var(--space-3);
+  }
+  .site-header__cta {
+    margin-left: auto;
+  }
+}
 
 .visually-hidden {
   position: absolute;
