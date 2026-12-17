@@ -7,10 +7,10 @@
 import { describe, expect, test } from 'bun:test';
 import { listWorkflows, type RunStep, runSteps, workflowText } from './helpers/workflows';
 
-// A real pipe, never the `||` operator, into tee.
-const PIPE_INTO_TEE = /(?<!\|)\|(?!\|)&?[ \t]*(?:sudo[ \t]+)?tee(?![\w-])/;
+// A real pipe, never the `||` operator, into tee, whether named bare, by path or behind sudo.
+const PIPE_INTO_TEE = /(?<!\|)\|(?!\|)&?[ \t]*(?:sudo(?:[ \t]+-\S+)*[ \t]+)?(?:\S*\/)?tee(?![\w-])/;
 const SETS_PIPEFAIL = /^[ \t]*set[ \t]+(?:[^\n;&|]*[ \t])?-[a-zA-Z]*o[ \t]+pipefail\b/m;
-const READS_PIPESTATUS = /\$\{PIPESTATUS\b/;
+const READS_PIPESTATUS = /\$\{?PIPESTATUS\b/;
 
 /** True when a failure on the left of a `| tee` in this step cannot fail the step. */
 function losesStatus({ run, shell }: Pick<RunStep, 'run' | 'shell'>): boolean {
@@ -36,6 +36,8 @@ describe('losesStatus', () => {
     ['producer |\n  tee log', undefined],
     ['producer |& tee -a log', undefined],
     ['producer | sudo tee log', undefined],
+    ['producer | sudo -E tee log', undefined],
+    ['producer | /usr/bin/tee log', undefined],
     ['producer | tee log', 'sh'],
     ['producer | tee log\nset -o pipefail', undefined],
     ['# set -o pipefail\nproducer | tee log', undefined],
@@ -49,6 +51,7 @@ describe('losesStatus', () => {
     ['set -o pipefail\nproducer | tee log', undefined],
     ['set -euo pipefail\nproducer | tee log', undefined],
     [`producer | tee log\ncode=\${PIPESTATUS[0]}`, undefined],
+    ['producer | tee log\nexit $PIPESTATUS', undefined],
     ['producer || tee log', undefined],
     ['# producer | tee log', undefined],
     ['producer | tee-report', undefined],
