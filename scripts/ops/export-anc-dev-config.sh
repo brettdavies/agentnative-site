@@ -105,7 +105,8 @@ turnstile_json="$(printf '%s' "$widgets" | "$JQ" --arg n "$WIDGET_NAME" '
 [ -n "$turnstile_json" ] || die resource-not-found 4 "no single Turnstile widget named $WIDGET_NAME" \
   "check the widget's name in the dashboard, then in this script"
 
-refuse_identifiers "$dns_json$settings_json$bot_json$turnstile_json"
+refuse_identifiers dns.json "$dns_json" zone-settings.json "$settings_json" bot-management.json "$bot_json" \
+  turnstile.json "$turnstile_json"
 
 mkdir -p "$DEST"
 printf '%s\n' "$dns_json" >"$DEST/dns.json"
