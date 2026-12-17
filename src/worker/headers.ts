@@ -10,6 +10,7 @@ import {
   splitRepresentation,
 } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import { SITE_OG_IMAGE_VERSIONED_RE } from '../shared/og-card';
 import {
   isSkillArchivePath,
   isSkillVersionPointerPath,
@@ -89,7 +90,7 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //                                         No Vary. No Cloudflare-CDN-Cache-Control.
 //
 //   Hashed assets                         Cache-Control: public, max-age=31536000,
-//   (/fonts/*, /og-image.png)             immutable
+//   (/fonts/*, /og-image-<hash>.png)      immutable
 //
 //   JSON responses         Content-Type: application/json; charset=utf-8
 //   (.json, /score/<t>/json, Access-Control-Allow-Origin: *
@@ -271,7 +272,7 @@ function isPinnedResultRepresentation(pathname: string): boolean {
 }
 
 function isHashedAsset(pathname: string): boolean {
-  return pathname.startsWith('/fonts/') || pathname === '/og-image.png';
+  return pathname.startsWith('/fonts/') || SITE_OG_IMAGE_VERSIONED_RE.test(pathname);
 }
 
 function isJson(pathname: string): boolean {

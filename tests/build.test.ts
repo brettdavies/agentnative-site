@@ -44,6 +44,7 @@ import {
   sortedGlob,
 } from '../src/build/util.mjs';
 import { scoreJsonPath, scoreMarkdownPath, scorePath } from '../src/shared/audit-routes';
+import { SITE_OG_IMAGE_VERSIONED_PATH } from '../src/shared/og-card';
 import { markdownAlternateLink, resultAlternateLinks } from '../src/shared/result-head';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
 import { renderFrontmatter } from '../src/shared/twin-frontmatter';
@@ -491,7 +492,7 @@ describe('emitShell — OG image alt text', () => {
     const html = shell();
     expect(html).toContain('property="og:image:alt"');
     expect(html).toContain(
-      'content="anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces."',
+      'content="anc.dev, the agent-native standard: MUST publish a machine-readable surface, SHOULD declare how agents connect, MAY decorate for a human reader. One bar for agent-readiness, on two surfaces."',
     );
   });
 
@@ -508,9 +509,9 @@ describe('emitShell — OG image alt text', () => {
     });
     expect(custom).toContain('content="https://anc.dev/og/score/ripgrep/s92-v0.6.0-t15.2.0-r1.png"');
     expect(custom).toContain('ripgrep scored 92%');
-    expect(custom).not.toContain('/og-image.png');
+    expect(custom).not.toContain('/og-image');
     const plain = shell();
-    expect(plain).toContain('https://anc.dev/og-image.png');
+    expect(plain).toContain(`https://anc.dev${SITE_OG_IMAGE_VERSIONED_PATH}`);
     expect(plain).not.toContain('/og/score/');
   });
 

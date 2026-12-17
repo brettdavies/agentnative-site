@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { SITE_OG_IMAGE_VERSIONED_PATH } from '../../src/shared/og-card';
 import { PRINCIPLE_COUNT, SUB_PAGE_NAMES } from '../helpers/site-facts';
 
 const BASE = 'http://localhost:8787';
@@ -180,10 +181,17 @@ test.describe('assets', () => {
     expect(res.headers()['cache-control']).toContain('immutable');
   });
 
-  test('GET /og-image.png serves as immutable', async ({ request }) => {
+  test('GET the content-hashed social card serves as immutable', async ({ request }) => {
+    const res = await request.get(`${BASE}${SITE_OG_IMAGE_VERSIONED_PATH}`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+
+  test('GET /og-image.png serves on the short cache', async ({ request }) => {
     const res = await request.get(`${BASE}/og-image.png`);
     expect(res.status()).toBe(200);
-    expect(res.headers()['cache-control']).toContain('immutable');
+    expect(res.headers()['cache-control']).toContain('max-age=300');
+    expect(res.headers()['cache-control']).not.toContain('immutable');
   });
 
   test('GET /robots.txt is served', async ({ request }) => {

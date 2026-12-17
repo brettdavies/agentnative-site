@@ -23,7 +23,7 @@ import {
   MCP_SERVER_VERSION,
   SEP_1649_CARD_PATH,
 } from '../shared/mcp-discovery';
-import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_PATH } from '../shared/og-card.ts';
+import { SITE_OG_IMAGE_ALT, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
 import { SUPPORT_CONTACT_EMAIL } from '../shared/operator-contact';
 import { DATE_MODIFIED_TOKEN, isDay, MODIFIED_TIME_META_TOKEN, modifiedTimeMeta } from '../shared/page-date';
 import { markdownAlternateLink } from '../shared/result-head';
@@ -624,7 +624,7 @@ ${extraScripts.map((s) => `    <script src="${s}" defer></script>`).join('\n')}
 
 /** Absolute card URL. A placeholder or an absolute URL passes through; a site path gets the canonical base. */
 function resolveOgImage(base, ogImage) {
-  if (!ogImage) return `${base}${SITE_OG_IMAGE_PATH}`;
+  if (!ogImage) return `${base}${SITE_OG_IMAGE_VERSIONED_PATH}`;
   if (ogImage.startsWith('{{') || ogImage.startsWith('https://') || ogImage.startsWith('http://')) return ogImage;
   if (ogImage.startsWith('/')) return `${base}${ogImage}`;
   return ogImage;
