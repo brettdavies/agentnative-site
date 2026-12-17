@@ -27,7 +27,7 @@ Write actions don't carry threshold semantics, so there's no `warn` / `alarm` st
 the would-run command, the wrangler exit code, and stdout / stderr so a consumer can attach the receipt to an incident
 log or retro doc.
 
-The wrappers are write actions. The read counterpart lives at [`scripts/monitoring/`](../monitoring/) (see
+The wrappers run write actions. The read counterpart lives at [`scripts/monitoring/`](../monitoring/) (see
 [`scripts/monitoring/README.md`](../monitoring/README.md) for the four `check-*.sh` wrappers + JSON envelope + exit-code
 contract that this README mirrors).
 
