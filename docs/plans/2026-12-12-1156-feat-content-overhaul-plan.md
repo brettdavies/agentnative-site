@@ -900,3 +900,5 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - 2026-12-17: PR3 (#730): /devex-review round 1 started on c0d0ea1b.
 - 2026-12-17: PR3 (#730): /devex-review round 1 ended on c0d0ea1b: approve, no P0 or P1, 5 P2 and 6 P3; fixed in 491e5218, except one P3 kept (the registry validator reports the first defect it finds) and one dead-link check across the guides that needs a site-wide check and is out of scope (Opus, `claude -p` from a clone).
 - 2026-12-17: PR3 (#730): /compound-engineering:ce-code-review round 1 ended on c0d0ea1b: ready with fixes, no P0 or P1, 11 P2 and 10 P3; fixed in 904178de and 836f3f8b, except the `DESIGN.md` items (outside this PR's scope, a scope grant is requested), a `/methodology#audit-profiles` link and three `AGENTS.md` lines that predate the branch; no second round (Opus, `claude -p` from a clone).
+- 2026-12-17: PR4 (#734): /compound-engineering:ce-code-review round 1 started on 2454c800.
+- 2026-12-17: PR4 (#734): /devex-review round 1 started on 2454c800.
