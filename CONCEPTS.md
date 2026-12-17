@@ -56,7 +56,8 @@ copy, the floor in `src/data/spec/principles/scoring.md`, and the constant to on
 ### Visitor surface preference
 
 The visitor's chosen CLI vs Website leaderboard surface (`cli` | `web`), stored in `localStorage` under `anc-surface`.
-Writers are the homepage CLI|Website segment, the board Probe A segment, and the audit landing Probe A segment; readers
+Web is the default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript.
+Writers are the homepage Website|CLI segment, the board Probe A segment, and the audit landing Probe A segment; readers
 are the dual header Leaderboards and Audit anchors (CSS visibility flip via homepage `:has` or off-home
 `html[data-surface]`). Preference drives where Leaderboards and Audit point next even when it differs from the board or
 audit page currently displayed; visiting a board or audit URL alone does not write preference. On the homepage, no-JS

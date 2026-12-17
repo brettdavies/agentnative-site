@@ -38,7 +38,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { principleAskAi } from '../shared/ask-ai.ts';
-import { API_SCORE_PATH, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
+import { API_SCORE_PATH, leaderboardPath, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
 import { principleTier } from '../shared/scorecard-format.mjs';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // Pipeline-stage modules sort in execution order via numeric filename
@@ -250,7 +250,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     const next =
       i < principles.length - 1
         ? `<a class="next" href="/p${principles[i + 1].n}"><span class="dir">next ▸</span><span class="t">P${principles[i + 1].n} · ${shortTitle(principles[i + 1].title)}</span></a>`
-        : `<a class="next" href="${SCORECARDS_PATH}"><span class="dir">next ▸</span><span class="t">The ANC 100</span></a>`;
+        : `<a class="next" href="${leaderboardPath({ lane: 'cli' })}"><span class="dir">next ▸</span><span class="t">The ANC 100</span></a>`;
     const pager = `<nav class="pager" aria-label="Principle pages">${prev}${next}</nav>`;
 
     // The audit-note sits ahead of the Requirements section when present,

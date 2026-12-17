@@ -21,30 +21,30 @@ function mockStorage() {
 }
 
 describe('getSurface', () => {
-  test('defaults to cli when storage is empty', () => {
+  test('defaults to web when storage is empty', () => {
     const ls = mockStorage();
     try {
-      expect(getSurface()).toBe('cli');
-    } finally {
-      ls.restore();
-    }
-  });
-
-  test('returns web when stored', () => {
-    const ls = mockStorage();
-    try {
-      ls.store.set('anc-surface', 'web');
       expect(getSurface()).toBe('web');
     } finally {
       ls.restore();
     }
   });
 
-  test('invalid values fall back to cli', () => {
+  test('returns cli when stored', () => {
+    const ls = mockStorage();
+    try {
+      ls.store.set('anc-surface', 'cli');
+      expect(getSurface()).toBe('cli');
+    } finally {
+      ls.restore();
+    }
+  });
+
+  test('invalid values fall back to web', () => {
     const ls = mockStorage();
     try {
       ls.store.set('anc-surface', 'nonsense');
-      expect(getSurface()).toBe('cli');
+      expect(getSurface()).toBe('web');
     } finally {
       ls.restore();
     }

@@ -2141,7 +2141,7 @@ describe('buildLeaderboardBody — audience filter wiring', () => {
     expect(html).toContain('data-surface-board-seg');
     // The page-scope ids, so the segment drives the shared [data-s] pane rules
     // in place rather than navigating to a second board.
-    expect(html).toContain('id="s-cli" checked');
+    expect(html).toContain('id="s-web" checked');
     expect(html).toContain('3 audited tools in the corpus');
     // All button no longer carries the redundant "(N)" count — the new
     // subhead owns the headcount.
@@ -3289,7 +3289,7 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(auditHtml).not.toContain('---\ntitle:');
     expect(auditHtml).not.toMatch(/^url: /m);
     expect(auditHtml).toContain('data-audit-form');
-    expect(auditHtml).toContain('id="s-cli" checked');
+    expect(auditHtml).toContain('id="s-web" checked');
     expect(auditHtml).toContain('<div data-s="web">');
     expect(auditMd).not.toContain('data-audit-form');
     expect(auditMd).toContain('## Audit a CLI tool');

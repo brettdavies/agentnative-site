@@ -259,7 +259,7 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  * @param {string} args.bodyHtml             — rendered principle / page HTML.
  * @param {string} args.themeInitJs          — inline head script source.
  * @param {'cli'|'web'|'both'=} args.lane    — which lane the footer's ask-an-AI heading
- *     and links ask about (default `web`). `both` is for a page with the CLI | Website segment.
+ *     and links ask about (default `web`). `both` is for a page with the Website | CLI segment.
  * @param {import('../shared/ask-ai.ts').AskAi | Record<'cli' | 'web', import('../shared/ask-ai.ts').AskAi> | null=}
  *     args.askAi — the page's own question, asked in place of the lane's; a `both` page keys it by lane.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
