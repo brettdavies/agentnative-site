@@ -4,10 +4,10 @@ The agentnative spec site. This file is for any agent (Claude Code or otherwise)
 
 ## Project
 
-A site that publishes the agent-native CLI standard (the 8 principles for CLI tools operated by AI agents). The site is
-the primary launch surface for agentnative. The standard is what launches; the tool (`brettdavies/agentnative-cli`) is
-how you use it. Wherever a surface names both websites and CLIs, websites come first; page copy and markdown twins follow
-the content-overhaul plan.
+anc.dev helps a web or API developer make a site work for agents: it audits the site, explains each check, and gives the
+fix. The CLI standard, the 8 principles for CLI tools that agents operate, is a second track, and
+`brettdavies/agentnative-cli` (`anc`) measures it. Wherever a surface names both websites and CLIs, websites come first.
+[`docs/research/VOICE.md`](docs/research/VOICE.md) assigns each page its register.
 
 ## Authoritative scope
 
@@ -47,7 +47,13 @@ anchors, and semantic HTML. Keep this framing in every decision.
 
 ## Structure
 
-- `index.html`: single-page surface for the 8 principles, anchor-linked (`#p1-...` through `#p8-...`)
+- `index.html`: the homepage, with the CLI principles in its `#principles` section
+- `/fix/<id>`: one page per web-audit check (HTML + `.md` twin), built from `src/data/web-audit/remediation.yaml`: the
+  check's question, the answer, the fix, an example, how to verify, and a copy-paste prompt. The `goal`, `fix`, and
+  `resources` of the same entry reach `get_web_remediation`, `audit_website` rows, the result page, and WebMCP
+- `/guides`, `/guides/<slug>`: topic guides over the web-audit checks, each check in exactly one guide; `/guides/cli` is
+  the CLI standard's home
+- `/agent-traffic`, `/pass-rates`: figures measured from anc.dev and from the curated web leaderboard
 - `/audit`: usage for the `anc` CLI (flags, output shapes, audit-ID conventions)
 - `/install`: human-facing install page for the `agentnative` CLI itself (HTML + markdown twin only, no JSON manifest;
   `brew`, `cargo`, and platform archives, sourced from `content/install.md`)
@@ -304,7 +310,10 @@ through Cloudflare Access.
 
 ## Voice
 
-The site speaks as a **standard**, not a person. Think RFC, not blog post.
+[`docs/research/VOICE.md`](docs/research/VOICE.md) is the voice and the register of every page. In short: every page
+answers a question and gives the fix; the site speaks as a **standard**, not a person, with no "we"; answer and task
+pages address the reader as "you"; figures carry the set and date they were measured over; and a page claims no more
+than the audit measures.
 
 <!-- vale brand.MarketingRegister = NO -->
 <!-- The Bad lines quote the register this rule bans, which is the point of
@@ -319,8 +328,8 @@ The site speaks as a **standard**, not a person. Think RFC, not blog post.
 
 <!-- vale brand.MarketingRegister = YES -->
 
-Use RFC 2119 language (MUST, SHOULD, MAY) for requirements. Concrete examples, not abstractions. Show the failure mode,
-then show the fix.
+Principle pages use RFC 2119 language (MUST, SHOULD, MAY) for requirements; other pages use plain imperatives. Concrete
+examples, not abstractions. Show the failure mode, then show the fix.
 
 The brand voice anchor is the xAI cover letter in the obsidian vault. Brand doc (see cross-repo table) carries
 positioning context. Treat its tactical design specifics as placeholders, not settled. The strategic framing (phases,

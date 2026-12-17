@@ -1,255 +1,186 @@
-# VOICE.md — agentnative spec site
+# VOICE.md: agentnative site
 
-You are writing for **the agent-native CLI standard**, a specification published at `anc.dev`. The site has two
-first-class audiences: developers evaluating the standard (often arriving from a Show HN post) and AI agents consuming
-the spec programmatically. Copy runs on the principle-page index, `/audit`, `/about`, the header wordmark, the footer
-colophon, the OG social card, and any future surface. Voice is third-person — the site speaks as a standard, not a
-person. There is no "we," no "our team," no first-person singular. When a requirement has an actor, the actor is "tools"
-or "the CLI," not "you." Second-person is allowed only on `/audit`, where the reader IS the actor.
-
-Structure adapted from
-[Anh-Tho Chuong / Lago's voice-skill template](https://github.com/getlago/inside-lago-voice-skill).
+You are writing for **anc.dev**. Its primary reader is a web or API developer who asks a search or answer engine how to
+make a site work for agents, leaves with the fix for their own site, and re-audits to see it worked. A CLI maintainer
+follows a second track, the CLI standard. Coding agents read the same pages as markdown, through `/llms.txt`, and over
+MCP. Every page gives detail, context, and the fix, in prose a person and an agent both read.
 
 Pair with:
 
-- [`PRODUCT.md`](../../PRODUCT.md) — users, brand personality, anti-references (channel delta on top of
+- [`PRODUCT.md`](../../PRODUCT.md): users, brand personality, anti-references (the channel delta on top of
   [`BRAND.md`](../../BRAND.md)).
-- [`DESIGN.md`](../../DESIGN.md) — typography, palette, layout.
+- [`DESIGN.md`](../../DESIGN.md): typography, palette, layout.
 - Voice anchor: `~/obsidian-vault/Projects/brettdavies-Brand-System/seed-material/xAI-Cover-Letter-VOICE-ANCHOR.md`. The
-  letter is first-person; the spec site is third-person. Everything else — concrete-before-abstract, numbers-not-
-  adjectives, "the code speaks for itself" close — transfers.
+  letter is first-person and the site is not. Concrete before abstract, numbers instead of adjectives, and "the code
+  speaks for itself" carry over.
 
 ## Voice
 
 Opinionated, precise, inviting.
 
-- **Opinionated.** The standard has a point of view. It does not enumerate tradeoffs and shrug; it issues verdicts
-  ("MUST do X, here is the failure mode, here is the canonical fix"). The opinion shows up in the keyword tiering, the
-  anchor-link design, and the absence of hedging in every single sentence.
-- **Precise.** RFC 2119 language throughout. Exit codes beat "helpful errors," 30-second timeouts beat "reasonable
-  timeouts." If a sentence doesn't have a number or a concrete artifact in it, ask why. Contrast ratios are measured;
-  anchor slugs are locked; tokens and identifiers on the page match exactly what the `agentnative` linter reports.
-- **Inviting.** This is the word that keeps the voice from sliding into dry-RFC failure mode. A reader should *want* to
-  keep reading at page three — not because the site performs warmth, but because the details reward slow reading
-  (tabular-numeral version stamps, small-caps labels, `:target` landings that actually land, Monaspace Xenon operator
-  shapes that render clean). Inviting is not friendly and it is not marketing. It is "rewards engagement."
+- **Opinionated.** A page issues a verdict: publish this, here is what breaks without it, here is the fix. No tradeoff
+  survey that ends in a shrug.
+- **Precise.** Exact paths, status codes, header names, field names, and check ids. "Return `404` with `text/html`" beats
+  "return a helpful error". A sentence with no number or artifact in it needs a reason to exist.
+- **Inviting.** The reader keeps reading because the details reward it, not because the site performs warmth.
 
-Sentence rhythm: short on average; fragments fine when they carry weight. Transitions are earned by content, not by
-words like "furthermore" or "in addition." One-sentence paragraphs are allowed when the sentence deserves a frame.
+The site speaks as a standard, not a person: no "we", no "our", no first-person singular. Address the reader as "you" on
+answer and task pages, where the reader does the work. Elsewhere the actor is the site, the check, or the tool.
 
-## Core Rules
+Sentences are short on average. A fragment is fine when it carries weight. Transitions come from the content, not from
+bridge words. A one-sentence paragraph is fine when the sentence deserves the frame.
 
-1. **Concrete before abstract.** Every principle page opens with the *failure mode* before the requirement. "The agent
-   hangs. The user sees nothing. The operation times out silently." — then the MUST.
-2. **Show the shape, then prescribe.** Broken code or broken behavior in a fenced block, canonical fix second. A
-   six-line code example beats a three-paragraph description, every time.
-3. **Exit codes, not adjectives.** Numbers and identifiers everywhere they exist. "Exit code 77 (auth/permission)" beats
-   "helpful error." "30-second timeout" beats "sensible default."
-4. **One MUST per bullet.** If a bullet contains two requirements, it's two bullets. Conditions go in a nested
-   sub-bullet, never buried in a long sentence.
-5. **The code speaks for itself.** End-of-section links carry the path or command as their link text — not "learn more,"
-   not "read more." A reader who wants the proof clicks; a reader who doesn't has already gotten the requirement.
-6. **No first-person singular on spec surfaces.** The site has no `I`. Third-person descriptions of requirements and
-   tools. Second-person only on `/audit`, where it maps to a real action the reader is taking.
-7. **Cite audit IDs as the permanent citation primitive.** When copy refers to a specific check, it names the ID
-   (`p4-process-exit`, `p1-non-interactive`). IDs survive reformatting; adjectival descriptions do not.
+## Registers
 
-## Anti-Filler Checklist
+Every page takes exactly one register. A markdown twin takes its page's register. JSON documents (`skill.json`, the
+`/score/<target>/json` payload) are data and take none.
 
-AI drafts reliably ship with these patterns. Delete them on sight.
+| Page                                                                                                                                                              | Register             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `/fix/<id>`, `/guides`, `/guides/<slug>` including `/guides/cli`                                                                                                  | Answer               |
+| `/`, `/about`                                                                                                                                                     | Front door           |
+| `/p1` through `/p8`                                                                                                                                               | Principle            |
+| `/audit`, `/install`, `/badge`, `/contribute`, `/skill`, `/mcp-skill`                                                                                             | Task                 |
+| `/methodology`, `/scorecard-schema`, `/web-scorecard-schema`, `/mcp-docs`, `/changelog`, `/privacy`, `/terms`, `/support`, `/llms.txt`, `/llms-full.txt`          | Reference            |
+| `/scorecards`, `/coverage`, `/score/<target>`, `/scoring`, `/agent-traffic`, `/pass-rates`, error pages                                                           | Results and data     |
 
-- **The preamble.** Any sentence that announces the insight before delivering it. ("Here's why this matters…", "One key
-  thing to understand…") Strip and start at the insight.
-- **The softener.** "Might," "somewhat," "often," "typically," "in general." If a requirement is a MUST, say MUST. If
-  it's a SHOULD, say SHOULD. There is no "sometimes" tier.
-- **"Simply," "just," "easy," "simple."** These words add zero signal and insult readers who are still working it out.
-  Cut every instance.
-- **The recap.** A closing paragraph that summarizes the section. The reader was there. Delete.
-- **The duplicate.** Two consecutive sentences saying the same thing in different words. Keep the sharper one.
-- **Appeal-to-authority adjectives.** "Industry-leading," "best-in-class," "modern," "robust." The code is the
-  authority. Let scorecards and audit IDs demonstrate it.
-- **Marketing interjections.** 🚀 ✅ 🎯 — not one of these ships. Ever. On any surface.
-- **Transition-by-bridge-word.** "Furthermore," "moreover," "in addition," "that said." If two paragraphs don't flow
-  without a bridge, rewrite them until they do.
-- **"Developer-loved," "developer-friendly," any variation.** Never describes a real property; always a tell.
-- **Em-dash overuse.** Em-dashes are fine; four on a page is a draft, not a final. Tighten sentences so some of them
-  become periods.
+### Answer
 
-## Audience Adaptation
+The reader has one question. The page answers it before it explains anything.
 
-### Register 1: Developers arriving cold
+- The title and H1 are the question in the reader's words. The description answers it in one sentence. The first
+  paragraph answers it before it explains.
+- A `/fix/` page runs: what it is, why it matters, the fix, an example, how to verify, the resources, the copy-paste
+  prompt. The check id stays visible.
+- Second person. Fix steps are imperative: "Publish", "Return", "Add".
+- Show a working example: a real file, header, or response, never pseudo-code.
+- **One question per page.** A `/fix/<id>` page owns its check's question; the guide owns the topic question. No two
+  pages answer the same question, because two anc.dev answers split the citations one would earn.
+- **Claim what the audit measures, and no more.** A passing check means the audit saw the surface. It does not mean
+  agents use it, a ranking moves, or every client accepts it.
+- RFC 2119 keywords appear only as a check's level label. Prose uses plain imperatives.
+- A sentence that travels off its page names its subject. A `/fix/` page's `goal` and `fix` also reach
+  `get_web_remediation`, `audit_website` rows, the result page, and WebMCP, so they carry no "this page", "above",
+  "below", or "here".
+- The `goal` and `fix` text stays inside the copy-paste prompt budget. Longer explanation goes in the what, why, and
+  example sections.
 
-Two sub-registers split by surface depth. Both are third-person, both confident, both ban marketing voice. The split
-exists because the homepage and a principle page are doing different jobs: the homepage earns the click into the
-technical content; the principle page IS the technical content. Conflating their voices either dries out the homepage
-into a dry-RFC failure mode (no reader makes it to a principle page) or softens the principle page into prose-vibes
-where a contract belongs.
+### Front door
 
-#### Register 1a: Site lede (`/`, `/about`, `/install` opener, `/audit` opener)
+The reader arrived from a link and decides, in seconds, whether the site is worth it. Lead with what they can do: make a
+website or API work for agents, and see the result. Websites come first wherever both surfaces are named; the CLI
+standard is the second track. Concrete sentences about things the reader operates, not definitions of the standard.
 
-The reader arrived from a link and is deciding, in seconds, whether the standard is serious. Lead with concrete reality
-that names what the reader already knows — git, the cloud, a TUI that hangs forever — before naming the thing the spec
-does about it. Accessible analogies are allowed; one-sentence concrete openings are encouraged (`_intro.md`'s
-"Compilers, databases, git, the cloud, the shell." is the calibration). Avoid opening with a `**MUST:**` block, a
-frontmatter dump, or RFC-keyword annotations. The lede page may pivot into RFC-flavored content lower on the page; what
-it MUST NOT do is open there. RFC 2119 is named, never explained — explain only on `/about`.
+`/about` states both surfaces (what is measured on a website and on a CLI, and how each is scored) and names no
+maintainer above the colophon.
 
-#### Register 1b: Principle page (`/p<n>`)
+### Principle
 
-The reader is no longer cold; they clicked from the homepage to a principle page because they want the contract for that
-principle. Open with the failure mode — what breaks for the agent when the requirement is unmet — in the first sentence
-of the Definition. RFC-keyword blocks (`**MUST:**`, `**SHOULD:**`, `**MAY:**`) appear immediately after the Why section.
-Code samples carry weight a paragraph cannot. The five-section shape is locked (see Surface-Specific Notes below). No
-narrative analogies in the Definition or Requirements — analogies belong on the lede that brought the reader here.
+The reader clicked through for the contract. Open with the failure mode: what breaks for the agent when the requirement
+is unmet, in the first sentence. RFC 2119 keyword blocks follow. The requirement lines are written by hand from
+`src/data/spec/principles/` and are never reworded to satisfy style. The framing around them takes the site's voice and
+points to the CLI guide. The page shape is Definition, Why Agents Need It, Requirements, Evidence, Anti-Patterns (Scope
+optional between Requirements and Evidence). Link text is the path or the flag (`--no-interactive`), never "this
+pattern". The page closes with the audit ids that measure the principle and an `anc audit --principle <n>` command.
 
-### Register 2: Developers running the tool (`/audit`)
+### Task
 
-Second-person, imperative, task-oriented. The reader is installing and running `agentnative` right now. Short
-paragraphs. Code fences do most of the work. No narration between the install block and the usage block.
+Second person, imperative, task-oriented. One sentence of framing, the command, the output, how to read it. Code fences
+do the work. Every fence holds a real, runnable command. No comparative claim about which install path is best. On
+`/skill`, the command sections are imperative and the trust paragraph is third person, failure mode first.
 
-### Register 3: Agents fetching markdown (`/llms.txt`, `/llms-full.txt`, `*.md`)
+### Reference
 
-The same copy a human sees, served verbatim as the markdown source. Do NOT write agent-specific copy as an alternate
-pass — the source-of-truth policy forbids drift. What this means for authoring: every sentence that works in prose also
-has to make sense to an agent scanning for keywords. Headings are structural, not decorative. Anchor slugs are stable.
-Code fences name the language.
+Third person, present tense, exact field names. The first paragraph says what the document covers and who reads it.
+Tables beat prose for fields. `/terms` is the operator's terms of use and is edited only for accuracy.
 
-### What stays the same across all three
+### Results and data
 
-- No first-person singular.
-- RFC 2119 keywords carry their contractual meaning.
-- Check IDs and anchor slugs appear verbatim.
-- No marketing intensifiers.
+Measured figures and what they were measured over. No claim beyond the measurement, and no advice the check did not
+produce. A row's evidence is the audited site's own and is shown as such.
 
-## Surface-Specific Notes
+## Measured figures
 
-### Homepage (`content/_intro.md`)
+A figure the site publishes is one it measured, stated as a percentage or a share with the set it was measured over and
+its date. No raw counts. A rate over fewer than 10 sites reads "too few sites to report". A claim of adoption with no
+set and date is not published.
 
-Register 1a. Opens with one or two short, concrete sentences naming things the reader already operates daily — the
-calibration is the current opener: "CLI tools are how AI agents touch everything else. Compilers, databases, git, the
-cloud, the shell." Pivots into RFC-flavored content within the first half-screen, but the lede earns the click. Cites
-the count of principles, the per-principle URL pattern (`/p1` through `/p<N>`), the markdown twin pattern (`/p<n>.md`),
-and the linter — in that order. The principle-count cross-reference is a maintenance touchpoint after every spec MINOR
-that adds a principle (see [`content/principles/README.md`](../../content/principles/README.md)).
+## Naming
 
-### Principle page (`content/principles/p<n>-...md`)
+- The command is `anc`. The package is `agentnative`: install with `brew install brettdavies/tap/agentnative`, and offer
+  `cargo install agentnative` and `cargo binstall agentnative` as alternatives.
+- Checks are named by id (`llms-txt`, `p4-process-exit`). Ids survive rewording; descriptions do not.
+- `anc web` is named where a released `anc` provides it, and built pages take that from the same flag the Worker reads.
+- The site says "the standard" or "the audit", never "my tool" or "our CLI".
 
-Register 1b. Five-section shape, locked by
-[`principles/AGENTS.md`](https://github.com/brettdavies/agentnative/blob/main/principles/AGENTS.md): Definition, Why
-Agents Need It, Requirements, Evidence, Anti-Patterns (Scope optional, between Requirements and Evidence, when the
-applicability boundary needs naming). No intro paragraph above the Definition — the anchor text is the summary. The
-Definition's first sentence names the failure mode, not the artifact ("A CLI tool that blocks on an interactive prompt
-is invisible to an agent — the agent hangs…" beats "A non-interactive CLI is one that…"). Link-text convention for
-templates: the path itself (`templates/output-format.rs`) or the flag (`--no-interactive`), never "this pattern" or "the
-reference." Closes with one line citing the audit IDs that measure this principle today and an `anc audit --principle
-<n>` invocation a reader can copy.
+## Anti-filler checklist
 
-### `/audit`
+AI drafts reliably ship with these. Delete them on sight.
 
-Second-person. One sentence framing → install block → first-run block → example output → one line on how to read the
-output. Every code fence uses a real, runnable invocation. No pseudo-code.
+- **The preamble.** A sentence that announces the point instead of making it ("Here's why this matters", "One key
+  thing").
+- **The softener.** "Might", "somewhat", "often", "typically", "in general". A requirement is MUST or SHOULD; a fix is
+  a step.
+- **The minimizer.** "Simply", "just", "easy", "simple". They add nothing and insult the reader who is still working it
+  out.
+- **The recap.** A closing paragraph that repeats the section.
+- **The duplicate.** Two sentences saying one thing. Keep the sharper one.
+- **The adjective that borrows authority.** "Industry-leading", "robust", "seamless". The check ids and scorecards show
+  it.
+- **The bridge word.** "Furthermore", "moreover", "in addition", "that said". Rewrite until the paragraphs connect
+  without it.
+- **"Developer-friendly"** in any form. It names no property.
+- **Emoji and exclamation marks.** None, on any surface.
+- **Em-dash pileups.** More than a few on a page is a draft. Use periods.
 
-### `/about`
+## Machine-checked rules
 
-Third-person. Short sections on standard / versioning / RFC 2119 / license / contributing / colophon. Attribution is a
-colophon line at the bottom, not a bio section. The site does not lead with Brett's name; davies.fyi owns the named
-surface.
+Vale runs these before every push over the content sources and the built fix and guide twins
+(`scripts/hooks/pre-push`). The token lists live in `styles/`. A rule that Vale cannot express is a build check.
 
-### `/skill` and `/skill.json`
+| Rule                                               | Rejects                                                                     | Runs on                        |
+| -------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------ |
+| `site.FirstPerson`                                 | "we", "our", "ours", "we're", "we've", "let's"                              | content, built twins           |
+| `site.Preamble`                                    | sentences that announce a point                                             | content, built twins           |
+| `site.Softeners`                                   | "might", "somewhat", "in general", "often" (not "how often")                | content, built twins           |
+| `site.Minimizers`                                  | "simply", "just", "easy", "easily", "simple"                                | content, built twins           |
+| `site.BridgeWords`                                 | "furthermore", "moreover", "in addition", "that said"                       | content, built twins           |
+| `site.AppealWords`                                 | borrowed-authority adjectives                                               | content, built twins           |
+| `site.LinkText`                                    | "click here", "learn more", "read more"                                     | content, built twins           |
+| `site.Exclamation`, `site.Emoji`                   | exclamation marks and emoji                                                 | content, built twins           |
+| `site.EmDash` (warning)                            | more than three em-dashes in a document                                     | content, built twins           |
+| `site.PageDeixis`                                  | "this page", "shown above", "see below", and the like                       | built fix and guide twins      |
+| `brand.HedgeWords`, `brand.MarketingRegister`, `brand.FillerAdjectives`, `site.BannedFonts`, `site.BannedAesthetics` | hedges, belief framing, filler, banned design names | every markdown file in scope   |
+| Build checks                                       | a question title over 56 characters or not ending in "?"; a description outside 25 to 160 characters or not ending a sentence; a title outside 15 to 70 | built fix and guide pages |
 
-Mixed register, page-internal split. Command sections (Choose your host, Update, Uninstall, Verify) are Register 2
-imperative — second person, runnable verbs ("Run …", "Update by …", "Remove with …"), every code fence a real command.
-The Trust-model paragraph is Register 1 — third-person, failure-mode first ("Piping a remote shell script into the local
-shell is the failure mode this install path rejects."), no first-person plural, no marketing voice. The Programmatic
-section is one terse sentence pointing agents at `/skill.json`.
+## Footer and social cards
 
-`/skill.json` is data-only. No prose, no voice register applies. Field semantics live in `docs/DESIGN.md` §3.9.
+The footer reads `{version} · {YYYY-MM-DD} · source on GitHub`, with U+00B7 middots and tabular numerals. No personal
+attribution. A social headline is two lines at most: the standard's name, then one clause naming the reader. No
+"introducing", no gerunds, no taglines.
 
-### `/install`
+## Calibration
 
-Register 2 imperative throughout. Section headings name the package manager (Homebrew, Cargo, GitHub Releases); each
-body is one paragraph plus a real command in a code fence. No "we", no marketing voice, no comparative claims about
-which install path is best. Closes with one short paragraph pointing to `/audit` for usage and to `/skill` for the
-companion skill bundle.
+The brand words are "opinionated, precise, inviting". "Austere" and "self-evident" read as permission to be boring:
+"opinionated" carries a point of view the reader can engage with, and "inviting" keeps the voice out of dry RFC prose.
+A voice that defaults to minimal reads as uncommitted, not confident.
 
-### Footer
+## What the site never says
 
-`v{version} · {YYYY-MM-DD} · source on GitHub` — exact form, every page, always. Middot is U+00B7.
-`font-variant-numeric: tabular-nums`. No personal attribution.
+- It does not compare itself to developer-experience frameworks, testing libraries, or other standards. The scorecards
+  do the comparing.
+- It does not promise search, citation, or traffic results.
+- It does not link to `davies.fyi` from the header or a principle page. The one mention is a maintainer line on
+  `/about`, once the site is live.
 
-### OG / social headline
+## Editing
 
-Two lines maximum. Line 1: the standard's name. Line 2: one clause naming the reader ("for CLIs," "for agents"). No
-"introducing," no gerunds, no taglines.
-
-## Drafted vs Sent: Calibration Examples
-
-This section captures the gap between what was drafted (usually by an AI) and what was actually sent. More examples =
-better calibration. Each entry names the surface, the draft, the send, and the lesson.
-
-### Example 1 — brand-voice words (session 2026-04-14)
-
-- **Drafted** (option 1 of 4): "precise, austere, self-evident."
-- **Sent**: "opinionated, precise, inviting."
-- **Delta**: "austere" and "self-evident" read as permission to be boring. "Opinionated" carries a POV the reader can
-  engage with; "inviting" prevents drift into dry-RFC. Same authority intent, different engagement vector.
-- **Lesson**: A spec voice that defaults to minimal reads as uncommitted, not confident. "Restraint is not austerity"
-  (Design Principle 3 in `PRODUCT.md`) is the tight formulation.
-
-### Example 2 — `/audit` install stanza framing (session 2026-04-14)
-
-- *(empty — populate the first time a draft of `/audit` content is edited)*
-
-### Example 3 — `/about` attribution line (session 2026-04-14)
-
-- *(empty — populate the first time a draft of `/about` content is edited)*
-
-Every time copy ships after an edit, add an entry. The site voice lives in these diffs.
-
-## Product Context
-
-### How to describe `agentnative` (the linter)
-
-- Call it "the reference linter for this standard" on the site, not "my tool" or "our CLI." The site speaks as the
-  standard; `agentnative` is one compliant artifact that happens to measure the others.
-- Use the full binary name `agentnative`. `anc` is a local tmux alias for Brett's workflow, not a public name — don't
-  publish it.
-- Install instructions lead with `brew install brettdavies/tap/agentnative`. Mention `cargo install agentnative` and
-  `cargo binstall agentnative` as alternatives.
-- Check output uses audit IDs (`p4-process-exit`). Copy that references specific checks names the ID.
-
-### How to describe the relationship to `davies.fyi`
-
-- The spec site does not link to `davies.fyi` from the header or principle pages. The only mention lives in `/about` as
-  a single-line maintainer colophon, and only once `davies.fyi` is live and linkable. Until then, attribution is "Source
-  on GitHub" with no name.
-
-### What the site never says
-
-- It does not promote the HN launch from within its own copy. The HN post links to the site, not the other way around.
-- It does not compare itself to dev-ex frameworks, testing libraries, or other "standards." The scorecard does the
-  comparing.
-- It does not claim adoption numbers. Adoption is visible in scorecard coverage; claiming it is performance.
-
-## Editing Process
-
-1. **Self-edit with this file open.** Delete anything that trips any of the Core Rules or matches the Anti-Filler
-   Checklist. Cut aggressively; every surviving word should carry weight.
-2. **`/clarify`** (impeccable skill) — treat as a lint pass for passive voice, buried verbs, jargon leaks. Not a rewrite
-   pass.
-3. **Read aloud once.** If any sentence trips the tongue, rewrite the sentence — not the tongue.
-4. **Diff against the upstream principle file** (for principle pages). Confirm every MUST / SHOULD / MAY in the upstream
-   appears on the site, possibly collapsed but never dropped silently. If a requirement is intentionally cut, note why
-   in a commit message.
-5. **If an edit surfaces a new pattern worth keeping, add it to the Anti-Filler Checklist or Core Rules above.** Don't
-   trust memory; capture on sight.
-
-## Future work
-
-If copy-drafting becomes frequent (third surface, blog cadence, v0.2 changelog copy), codify this file as a
-project-local `/draft-spec-voice` skill in `.claude/skills/spec-voice/SKILL.md`. The skill wraps `/clarify` with a
-prepended copy of the Core Rules, Anti-Filler Checklist, and the three most recent Drafted vs Sent examples. Until then,
-the file is enough.
+1. Draft with this file open. Delete whatever trips the checklist.
+2. Run `vale sync` once, then `scripts/prose-check.sh --changed-only` before pushing content.
+3. Read it aloud once. A sentence that trips the tongue gets rewritten.
+4. For a principle page, compare against its `src/data/spec/principles/` file: every MUST, SHOULD, and MAY is there,
+   possibly collapsed and never dropped silently.
+5. A new filler pattern goes into the checklist, and into a Vale rule if a machine can see it.
 
 ---
 

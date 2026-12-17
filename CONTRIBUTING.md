@@ -106,8 +106,9 @@ PRs that pass the hook locally also pass CI for stages 1-4; stages 5-8 are pre-p
   captures user-visible changes for the eventual release-PR `CHANGELOG.md` entry.
 - **Tests:** new pages ship a regression test that asserts the rendered HTML contains expected anchors and the markdown
   twin renders. Worker routes ship unit tests under `tests/`; e2e tests live under `tests/e2e/`.
-- **Voice:** site copy passes the prose-check stack: Vale custom rule packs (brand + spec channel) plus the `/unslop`
-  floor. Run `scripts/prose-check.sh --changed-only` during authoring.
+- **Voice:** copy follows [`docs/research/VOICE.md`](docs/research/VOICE.md). Before each push the pre-push hook runs
+  Vale (the brand and site rule packs) and LanguageTool over changed markdown; run `vale sync` once, then
+  `scripts/prose-check.sh --changed-only` while writing.
 
 ## Releases
 
