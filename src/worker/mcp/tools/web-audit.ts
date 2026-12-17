@@ -59,6 +59,7 @@ import type { NotifyEnv } from '../../notify';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer, type TallyEnv } from '../../telemetry/view-tally';
 import { browserAuditRefusal } from '../browser-origins';
+import { resultSizeMeta } from '../client-limits';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
@@ -66,7 +67,9 @@ import { hostWebAudit } from './web-audit-host';
 import {
   BURST_REFUSED,
   cacheUnavailable,
+  compactTextContent,
   HOURLY_FULL,
+  includeSummaryHtmlInput,
   isError,
   jsonRpcError32099,
   SOURCE_IP_REQUIRED,
@@ -107,14 +110,14 @@ const LOCAL_TARGET_DISCLOSURE = ANC_WEB_RELEASED
   : 'A localhost, private-address, *.internal, or single-label target returns isError:true with the reason it was refused.';
 
 /** The answer to a call that attached to another caller's run of the same site. */
-function attachedResult(terminal: TerminalEvent | null, signal: AbortSignal | undefined) {
+function attachedResult(terminal: TerminalEvent | null, signal: AbortSignal | undefined, includeSummaryHtml: boolean) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({
+    return compactTextContent({
       audited: true,
       source: 'fresh-audit',
       attached: true,
-      ...websiteResult(envelope, siteOrigin()),
+      ...websiteResult(envelope, siteOrigin(), includeSummaryHtml),
     });
   }
   if (terminal) {
@@ -136,10 +139,14 @@ function asSentence(text: string): string {
 }
 
 /** The answer to a call whose own run produced `terminal`. */
-function freshResult(terminal: TerminalEvent | null) {
+function freshResult(terminal: TerminalEvent | null, includeSummaryHtml: boolean) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', ...websiteResult(envelope, siteOrigin()) });
+    return compactTextContent({
+      audited: true,
+      source: 'fresh-audit',
+      ...websiteResult(envelope, siteOrigin(), includeSummaryHtml),
+    });
   }
   if (terminal?.type === 'incomplete') {
     return isError('the audit did not finish within the deadline; nothing was cached. Retry.');
@@ -153,7 +160,7 @@ function freshResult(terminal: TerminalEvent | null) {
 /** A refused target: the error object `POST /api/score` returns when it names a next step, else the gate's reason. */
 function refusedResult(site: WebTargetRefusal) {
   const refusal = localTargetRefusal(site, siteOrigin());
-  return refusal ? { ...textContent(refusal), isError: true } : isError(site.reason);
+  return refusal ? { ...compactTextContent(refusal), isError: true } : isError(site.reason);
 }
 
 /** The site's stored audit at its https key, which the resolution may already have read; null on a miss. */
@@ -211,6 +218,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
           ),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: resultSizeMeta('website'),
     },
     async ({ url }) => {
       const siteUrl = siteOrigin();
@@ -227,7 +235,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       const hit = await readCachedAudit(env, resolution);
       if (hit) {
         const envelope = await webEnvelope(env, { tier: 'cache', host: domain, record: hit, origin: siteUrl });
-        return textContent({
+        return compactTextContent({
           found: true,
           ...envelope,
           ...(envelope.next_step ? { next_tool: 'audit_website' } : {}),
@@ -235,14 +243,14 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       }
       const running = await readInFlight(env, 'web', domain);
       if (running) {
-        return textContent({
+        return compactTextContent({
           found: false,
           in_progress: true,
           started_at: running.started_at,
           message: `an audit for ${domain} is already running; poll this tool or read the result page shortly.`,
         });
       }
-      return textContent({
+      return compactTextContent({
         found: false,
         next_tool: 'audit_website',
         spec_version: SPEC_VERSION,
@@ -295,14 +303,17 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
               'Follow the hosts the site declares (its MCP server, its API host) and score them with the site. ' +
                 `${FOLLOW_DISCLOSURE} ` +
                 "With false the result is also never listed and never joined to another caller's run, and it carries " +
-                'no scorecard_url, markdown_url, or json_url, and a message that says why it was not saved.',
+                'no scorecard_url, markdown_url, or json_url, a null freshness.refresh_after, and a message that says ' +
+                'why it was not saved.',
             ),
+          include_summary_html: includeSummaryHtmlInput,
         },
         { error: refuseListingArgument },
       ),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      _meta: resultSizeMeta('website'),
     },
-    async ({ url, site_type, follow_declarations }, extra) => {
+    async ({ url, site_type, follow_declarations, include_summary_html }, extra) => {
       // URL validation + SSRF (the cache key needs the URL, so these precede
       // the cache read and the kill switch).
       const siteUrl = siteOrigin();
@@ -314,6 +325,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       // A run that does not follow declared hosts is never saved, so no
       // stored scorecard answers it and it joins no run.
       const optedOut = follow_declarations === false;
+      const includePage = include_summary_html === true;
       // An answer that starts no run sends no notice; the daily digest counts it.
       const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'web', 'mcp');
 
@@ -326,7 +338,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       if (!optedOut && cached && !isStale(cached.scored_at, WEB_AUDIT_STALE_AFTER_MS)) {
         countAnswer();
         // Calling again inside the reuse window returns this same answer.
-        return textContent({
+        return compactTextContent({
           audited: false,
           source: 'cache',
           ...withoutRerunStep(await webEnvelope(env, { tier: 'cache', host: domain, record: cached, origin: siteUrl })),
@@ -338,7 +350,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
       if (browser || env.MCP_ENABLED !== 'true' || env.WEB_AUDIT_ENABLED !== 'true') {
         if (cached && !optedOut) {
           countAnswer();
-          return textContent({
+          return compactTextContent({
             audited: false,
             source: 'cache',
             ...(await webEnvelope(env, { tier: 'cache', host: domain, record: cached, origin: siteUrl })),
@@ -349,7 +361,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
             'get_website_audit returns the stored scorecard for this site.'
           : 'no stored scorecard exists for this site, and the website audit is currently disabled by the operator, ' +
             'so no audit can run now.';
-        return textContent({
+        return compactTextContent({
           audited: false,
           message: browser ? browserAuditRefusal(requestHeader(extra, 'origin')) : disabled,
         });
@@ -374,7 +386,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         const attached = await awaitInFlightTerminal(env, 'web', domain, signal);
         // A null answer means nothing answered in flight; the audit runs below.
         if (attached) countAnswer();
-        if (attached || signal?.aborted) return attachedResult(attached, signal);
+        if (attached || signal?.aborted) return attachedResult(attached, signal, includePage);
       }
 
       // Hourly window (shared with the webapp route).
@@ -399,9 +411,9 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         signal,
         caller: getMcpCaller(),
       });
-      if (optedOut) return freshResult(run.terminal);
+      if (optedOut) return freshResult(run.terminal, includePage);
       if (run.attached) countAnswer();
-      return run.attached ? attachedResult(run.terminal, signal) : freshResult(run.terminal);
+      return run.attached ? attachedResult(run.terminal, signal, includePage) : freshResult(run.terminal, includePage);
     },
   );
 

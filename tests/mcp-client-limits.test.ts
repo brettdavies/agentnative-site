@@ -10,9 +10,12 @@ import {
   CLIENT_LIMITS,
   type ClientLimit,
   criticalLimits,
+  DECLARED_RESULT_CHARS,
   leadLimits,
   type MetadataSurface,
   measure,
+  RESULT_SIZE_META_KEY,
+  resultSizeMeta,
 } from '../src/worker/mcp/client-limits';
 import { MCP_ALLOWED_HOSTNAMES, type McpEnv } from '../src/worker/mcp/server';
 import { SPEC_VERSION } from '../src/worker/spec-version.gen';
@@ -119,6 +122,18 @@ describe('limit selectors', () => {
     ] as const) {
       expect(ids(budgetLimits(surface))).not.toContain('claude-code-tool-result-50000');
     }
+  });
+
+  test('the threshold a tool declares is held by its own record, which no other surface reads, and each declared value sits under it', () => {
+    const declared = budgetLimits('tool-result-declared');
+    expect(ids(declared)).toEqual(['claude-code-tool-result-declared-500000']);
+    expect(ids(budgetLimits('tool-result'))).not.toContain('claude-code-tool-result-declared-500000');
+    for (const value of Object.values(DECLARED_RESULT_CHARS)) {
+      expect(value).toBeGreaterThan(budgetLimits('tool-result')[0].value);
+      expect(value).toBeLessThanOrEqual(declared[0].value);
+    }
+    expect(resultSizeMeta('website')).toEqual({ [RESULT_SIZE_META_KEY]: DECLARED_RESULT_CHARS.website });
+    expect(resultSizeMeta('cli')).toEqual({ [RESULT_SIZE_META_KEY]: DECLARED_RESULT_CHARS.cli });
   });
 
   test('every surface has a budget and a critical window', () => {

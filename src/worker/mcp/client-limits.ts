@@ -8,7 +8,8 @@ export type MetadataSurface =
   | 'server-instructions'
   | 'tool-description-upfront'
   | 'tool-description-tool-search'
-  | 'tool-result';
+  | 'tool-result'
+  | 'tool-result-declared';
 
 export type LimitUnit = 'characters' | 'utf8-bytes';
 
@@ -191,6 +192,40 @@ export const CLIENT_LIMITS: readonly ClientLimit[] = [
       },
     ],
   },
+  // A tool raises its own threshold with `_meta["anthropic/maxResultSizeChars"]`, and Claude Code clamps the value to
+  // 500,000. From 2.1.91 the annotation raised the character threshold; until 2.1.98 a result past the 25,000-token
+  // limit was still saved to a file, so a tool that declares one is under the 50,000-character record above on those
+  // versions and on every client that ignores the annotation.
+  {
+    id: 'claude-code-tool-result-declared-500000',
+    client: 'Claude Code',
+    appliesTo: ['tool-result-declared'],
+    value: 500000,
+    unit: 'characters',
+    effect: 'cut',
+    fromVersion: '2.1.98',
+    untilVersion: null,
+    sources: [
+      {
+        url: CLAUDE_CODE_DOCS,
+        quote:
+          "Claude Code raises that tool's threshold to the annotated value, up to a hard ceiling of 500,000 characters.",
+        readOn: '2026-12-17',
+      },
+      {
+        url: CLAUDE_CODE_CHANGELOG,
+        quote:
+          'Added MCP tool result persistence override via `_meta["anthropic/maxResultSizeChars"]` annotation (up to 500K), allowing larger results like DB schemas to pass through without truncation',
+        readOn: '2026-12-17',
+      },
+      {
+        url: CLAUDE_CODE_CHANGELOG,
+        quote:
+          'Fixed MCP tools with `_meta["anthropic/maxResultSizeChars"]` not bypassing the token-based persist layer',
+        readOn: '2026-12-17',
+      },
+    ],
+  },
   {
     id: 'chatgpt-codex-lead-512',
     client: 'ChatGPT and Codex',
@@ -209,6 +244,29 @@ export const CLIENT_LIMITS: readonly ClientLimit[] = [
     ],
   },
 ];
+
+export const RESULT_SIZE_META_KEY = 'anthropic/maxResultSizeChars';
+
+/**
+ * The threshold the tools that answer with a scorecard declare, in characters of
+ * the compact JSON text, per lane. Each is the largest answer measured with
+ * `summary_html` carried, which only a call that asks for it returns, times
+ * about 1.8, and under the 500,000 of `claude-code-tool-result-declared-500000`:
+ *
+ * - website: 131,435, an unsaved run of a site that serves one page and fails
+ *   most checks, 31 percent. anc.dev's own is 102,369.
+ * - cli: 55,960, `cf-v1.1.0`, the largest of the 96 committed scorecards, as a
+ *   result with no page of its own.
+ *
+ * An answer without `summary_html` is under 50,000 on both lanes: the largest is
+ * 43,140. `tests/mcp-result-size.test.ts` measures both and holds each to its record.
+ */
+export const DECLARED_RESULT_CHARS = { website: 250_000, cli: 100_000 } as const;
+
+/** The `_meta` a scorecard tool declares in `tools/list`. */
+export function resultSizeMeta(lane: keyof typeof DECLARED_RESULT_CHARS): Record<string, number> {
+  return { [RESULT_SIZE_META_KEY]: DECLARED_RESULT_CHARS[lane] };
+}
 
 function inForce(limit: ClientLimit): boolean {
   return limit.untilVersion === null;

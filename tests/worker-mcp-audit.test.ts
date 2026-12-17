@@ -11,6 +11,8 @@
 // {fetch} chain so the dispatch resolves the same way it would in workerd.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
 import type { AuditNoticeCaller } from '../src/worker/audit/notice';
@@ -754,6 +756,52 @@ describe('score_cli: happy path fresh audit', () => {
     const parsed = JSON.parse(doSpy.calls[0].body) as { spec: { binary: string }; hash: string };
     expect(parsed.spec.binary).toBe('hashtest');
     expect(parsed.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('score_cli: a fresh audit that errored is returned and not saved', () => {
+  const erroredRun = () => {
+    const committed = JSON.parse(readFileSync(join(process.cwd(), 'scorecards', 'cf-v1.1.0.json'), 'utf8')) as {
+      tool: Record<string, unknown>;
+      summary: Record<string, unknown>;
+    };
+    const scorecard = {
+      ...committed,
+      tool: { ...committed.tool, name: 'erroredcli', binary: 'erroredcli' },
+      summary: { ...committed.summary, error: 1 },
+    };
+    return new Response(JSON.stringify({ scorecard, anc_version: SPEC_VERSION }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  const run = async (args: Record<string, unknown>) => {
+    const { env } = makeEnv({ auditLimiter: { calls: 0, shouldSucceed: true }, doResponse: erroredRun() });
+    const result = await callScoreCli(env, { install: 'npm install -g erroredcli', ...args }, '198.51.100.13');
+    expect(result.result?.isError).toBeFalsy();
+    return {
+      text: result.result?.content?.[0]?.text ?? '',
+      body: getJsonContent(result) as Record<string, unknown> & { freshness: { refresh_after: unknown } },
+    };
+  };
+
+  test('leaves the rendered page out and serves compact JSON', async () => {
+    const { text, body } = await run({});
+    expect(body).toMatchObject({ audited: true, source: 'fresh-audit', scorecard_url: null, json_url: null });
+    expect(body.freshness.refresh_after).toBeNull();
+    expect(body).not.toHaveProperty('summary_html');
+    expect(text).toBe(JSON.stringify(body));
+  });
+
+  test('carries the rendered page when include_summary_html is true, and not when it is false', async () => {
+    const asked = await run({ include_summary_html: true });
+    const refused = await run({ include_summary_html: false });
+    const plain = await run({});
+
+    expect(asked.body.summary_html).toEqual(expect.any(String));
+    expect(Object.keys(asked.body).filter((key) => !(key in plain.body))).toEqual(['summary_html']);
+    expect(refused.body).not.toHaveProperty('summary_html');
+    expect(asked.text).toBe(JSON.stringify(asked.body));
   });
 });
 

@@ -1400,7 +1400,12 @@ describe('audit_website never changes the listing', () => {
     }>;
     const tool = tools.find((t) => t.name === 'audit_website');
     expect(tool?.inputSchema.properties).not.toHaveProperty('public_listing');
-    expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['url', 'site_type', 'follow_declarations']);
+    expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual([
+      'url',
+      'site_type',
+      'follow_declarations',
+      'include_summary_html',
+    ]);
     expect(tool?.description).toContain(
       `${FOLLOW_DISCLOSURE_SHORT} An audit never changes the site's leaderboard listing: a first audit saves the site unlisted, and later audits keep the stored choice; the audit page at /audit?lane=web sets it.`,
     );
