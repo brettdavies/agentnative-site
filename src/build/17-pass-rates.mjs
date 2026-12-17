@@ -69,7 +69,8 @@ export async function passRatesWidget({ loaded, remediationPath, passRates }) {
   const markdown = [passRates.measured, ...tables].join('\n\n');
   return {
     placeholder: PASS_RATES_PLACEHOLDER,
-    html: markdown,
+    // Blank lines keep the markdown inside the wrapper rendering as markdown.
+    html: `<div class="pass-rates">\n\n${markdown}\n\n</div>`,
     md: markdown,
     sources: [...passRates.inputs, loaded.guidesPath, remediationPath],
   };

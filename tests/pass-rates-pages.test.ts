@@ -255,7 +255,7 @@ describe('the /pass-rates slot', () => {
       expect({ id, links: widget.md.split(`](/fix/${id})`).length - 1 }).toEqual({ id, links: 1 });
     }
     expect(widget.md.startsWith(MEASURED)).toBe(true);
-    expect(widget.html).toBe(widget.md);
+    expect(widget.html).toBe(`<div class="pass-rates">\n\n${widget.md}\n\n</div>`);
   });
 
   test('prints each check the way its guide does', async () => {
