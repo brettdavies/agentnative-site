@@ -896,3 +896,5 @@ A separate PR for the same reason as PR2: Brett's stacked-PR instruction and his
 - 2026-12-17: PR2 (#727): /devex-review round 1 started on 75430cad.
 - 2026-12-17: PR2 (#727): /devex-review round 1 ended on 75430cad: ship with fixes, no P0 or P1, 4 P2 and 9 P3; fixed in 5e2e8deb, except one P3 kept (the new error form is the plan's) and one that predates the branch (Opus, `claude -p` from a clone).
 - 2026-12-17: PR2 (#727): /compound-engineering:ce-code-review round 1 ended on 75430cad: ready with fixes, no P0 or P1, 3 P2 and 5 P3, all fixed in 8d08528d; no second round (Opus, `claude -p` from a clone).
+- 2026-12-17: PR3 (#730): /compound-engineering:ce-code-review round 1 started on c0d0ea1b.
+- 2026-12-17: PR3 (#730): /devex-review round 1 started on c0d0ea1b.
