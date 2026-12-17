@@ -5,8 +5,9 @@
 // last day, and tags the response for the daily purge.
 //
 // A share is published only as a whole percent, and a resource kind with fewer
-// requests in the window than the floor publishes none, so a small total cannot
-// be read back into a count.
+// requests in the window than the floor publishes none. The floor keeps the
+// smallest totals off the page; it does not stop a reader who knows some of the
+// requests from narrowing a larger total.
 
 import { escHtml } from '../shared/esc-html';
 import { raiseHtmlDate } from '../shared/page-date';

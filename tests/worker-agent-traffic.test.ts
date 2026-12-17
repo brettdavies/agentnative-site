@@ -45,12 +45,22 @@ function makeEnv(tally: FakeTallyNamespace | DurableObjectNamespace | undefined)
         if (path === '/agent-traffic.md') {
           return new Response(PAGE_TWIN, {
             status: 200,
-            headers: { 'content-type': 'text/markdown; charset=utf-8', 'content-length': String(PAGE_TWIN.length) },
+            headers: {
+              'content-type': 'text/markdown; charset=utf-8',
+              'content-length': String(PAGE_TWIN.length),
+              etag: '"built-twin"',
+              'last-modified': 'Wed, 10 Dec 2026 00:00:00 GMT',
+            },
           });
         }
         return new Response(PAGE_HTML, {
           status: 200,
-          headers: { 'content-type': 'text/html; charset=utf-8', 'content-length': String(PAGE_HTML.length) },
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-length': String(PAGE_HTML.length),
+            etag: '"built-html"',
+            'last-modified': 'Wed, 10 Dec 2026 00:00:00 GMT',
+          },
         });
       },
     } as unknown as Fetcher,
@@ -249,6 +259,7 @@ describe('the served representations', () => {
     expect(response.headers.get('cache-tag')).toBe('agent-traffic');
     expect(response.headers.get('cache-control')).not.toContain('no-store');
     expect(response.headers.get('etag')).toBeNull();
+    expect(response.headers.get('last-modified')).toBeNull();
     const html = await response.text();
     const twin = await (await page(env, 'markdown')).text();
     const shares = (text: string) => text.match(/\d+% of/g);
@@ -262,6 +273,30 @@ describe('the served representations', () => {
     expect(negotiated.headers.get('cache-tag')).toBe('agent-traffic');
     const suffixed = await worker.fetch(new Request('https://anc.dev/agent-traffic.md'), env, ctx());
     expect(await suffixed.text()).toBe(await negotiated.text());
+  });
+
+  test("the twin carries no validator of the unfilled build; its tag is the filled body's", async () => {
+    const twin = await page(await seeded(), 'markdown');
+    expect(twin.headers.get('etag')).toMatch(/^"[0-9a-f]{32}"$/);
+    expect(twin.headers.get('last-modified')).toBeNull();
+  });
+
+  test('a markdown client at the slash form is served the filled twin under the page tag', async () => {
+    const env = await seeded();
+    const clients: RequestInit[] = [
+      { headers: { accept: 'text/markdown' } },
+      { headers: { 'user-agent': 'curl/8.7.1' } },
+    ];
+    for (const init of clients) {
+      const response = await worker.fetch(new Request('https://anc.dev/agent-traffic/', init), env, ctx());
+      const body = await response.text();
+      expect({
+        status: response.status,
+        placeholder: body.includes(AGENT_TRAFFIC_PLACEHOLDER),
+        shares: /\d+% of/.test(body),
+        tag: response.headers.get('cache-tag'),
+      }).toEqual({ status: 200, placeholder: false, shares: true, tag: 'agent-traffic' });
+    }
   });
 
   test('a HEAD answers with the headers a GET gets, and no body', async () => {

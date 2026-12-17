@@ -1026,7 +1026,8 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
 
   // The agent-traffic page's figures are filled from the agent-resource counts
   // in the page and in its twin, so a cache HIT cannot contain the placeholder.
-  if (isAgentTrafficPath(pathname) && upstream.ok) {
+  // Matched on the path the asset binding answered, so a markdown client at /agent-traffic/ is filled too.
+  if (isAgentTrafficPath(new URL(assetRequest.url).pathname) && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
     const wantsMarkdown = servedMarkdown || contentType.includes('text/markdown');
     if (wantsMarkdown || contentType.includes('text/html')) {
