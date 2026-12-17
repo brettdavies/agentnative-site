@@ -32,11 +32,18 @@ case "${1:-}" in
     sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
+  '')
+    die invalid-environment 3 "no environment given: pass staging or production" \
+      "scripts/ops/export-telemetry-lake.sh staging"
+    ;;
   *)
-    die invalid-environment 3 "pass the environment: staging or production" \
+    die invalid-environment 3 "unknown environment '$1': pass staging or production" \
       "scripts/ops/export-telemetry-lake.sh staging"
     ;;
 esac
+[ "$#" -eq 1 ] \
+  || die invalid-environment 3 "expected one environment, got $# arguments" \
+    "scripts/ops/export-telemetry-lake.sh $1"
 ENVIRONMENT="$1"
 
 require_env
@@ -153,7 +160,8 @@ catalog_json="$(printf '%s' "$catalog" | "$JQ" --arg b "$BUCKET" '.result | {
   }
 }' 2>/dev/null)" || shape catalog.json
 
-refuse_identifiers "$stream_json$sink_json$pipeline_sql$job_json$catalog_json"
+refuse_identifiers stream.json "$stream_json" sink.json "$sink_json" pipeline.sql "$pipeline_sql" \
+  logpush-job.json "$job_json" catalog.json "$catalog_json"
 
 mkdir -p "$DEST"
 printf '%s\n' "$stream_json" >"$DEST/stream.json"
@@ -161,4 +169,4 @@ printf '%s\n' "$sink_json" >"$DEST/sink.json"
 printf '%s\n' "$pipeline_sql" >"$DEST/pipeline.sql"
 printf '%s\n' "$job_json" >"$DEST/logpush-job.json"
 printf '%s\n' "$catalog_json" >"$DEST/catalog.json"
-printf 'wrote %s\n' "${DEST#"$ROOT"/}"
+printf 'wrote %s\nreview: git diff -- %s\n' "${DEST#"$ROOT"/}" "${DEST#"$ROOT"/}"

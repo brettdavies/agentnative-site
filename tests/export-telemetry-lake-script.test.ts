@@ -6,7 +6,15 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACCOUNT, cleanupExportRuns, type ExportRun, runExportScript, TOKEN } from './helpers/export-script';
+import {
+  ACCOUNT,
+  cleanupExportRuns,
+  type ExportRun,
+  jsonResponse,
+  rawResponse,
+  runExportScript,
+  TOKEN,
+} from './helpers/export-script';
 
 const HEX = '0123456789abcdef0123456789abcdef';
 const EXPORT_FILES = ['catalog.json', 'logpush-job.json', 'pipeline.sql', 'sink.json', 'stream.json'];
@@ -214,6 +222,13 @@ describe('export-telemetry-lake writes only named fields', () => {
     );
   });
 
+  test('a successful run says how to review what it wrote', () => {
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('wrote .cloudflare/telemetry-lake/staging');
+    expect(r.stdout).toContain('git diff -- .cloudflare/telemetry-lake/staging');
+  });
+
   test('the token and account id travel in the curl config, never on argv', () => {
     const r = run();
     expect(r.argv).not.toContain(TOKEN);
@@ -246,6 +261,7 @@ describe('export-telemetry-lake refuses before writing', () => {
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('identifier-in-output');
+    expect(r.stderr).toContain('pipeline.sql');
     expect(r.stderr).not.toContain(HEX);
     expect(existsSync(r.outDir)).toBe(false);
   });
@@ -298,6 +314,64 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(r.stderr).not.toContain(HEX);
   });
 
+  test('a gateway page that is not JSON reports its HTTP status, not a token problem', () => {
+    const fx = fixtures();
+    fx.streams = rawResponse('<html><body>502 Bad Gateway</body></html>', 502);
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('api-error');
+    expect(r.stderr).toContain('HTTP 502');
+    expect(r.stderr).toContain('stream.json');
+    expect(r.stderr).not.toContain('permission groups');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
+  test("a refusal reports its HTTP status beside Cloudflare's code", () => {
+    const fx = fixtures();
+    fx.streams = jsonResponse(
+      { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null },
+      403,
+    );
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('code 10000');
+    expect(r.stderr).toContain('HTTP 403');
+  });
+
+  test.each([
+    ['a usage error', (): Run => run({ args: [] })],
+    [
+      'a refused read',
+      (): Run => {
+        const fx = fixtures();
+        fx.sinks = { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null };
+        return run({ fixtures: fx });
+      },
+    ],
+    [
+      'a response that lacks a named field',
+      (): Run => {
+        const fx = fixtures();
+        const streams = fx.streams as { result: Array<Record<string, unknown>> };
+        delete streams.result[0]?.schema;
+        return run({ fixtures: fx });
+      },
+    ],
+    [
+      'an identifier in the output',
+      (): Run => {
+        const fx = fixtures();
+        (fx.pipelines as { result: Array<{ sql: string }> }).result[0]!.sql = `${SQL}\n-- ${HEX}`;
+        return run({ fixtures: fx });
+      },
+    ],
+  ])('%s says that nothing was written', (_name, go) => {
+    const r = go();
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('nothing was written');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
   test('a stream without the schema the export names stops with a reason, not a raw jq error', () => {
     const fx = fixtures();
     const streams = fx.streams as { result: Array<Record<string, unknown>> };
@@ -310,6 +384,27 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(r.stderr).toContain('stream.json');
     expect(r.stderr).toContain('next:');
     expect(r.stderr).not.toContain('jq: error');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
+  test('an unknown environment is echoed back', () => {
+    const r = run({ args: ['prod'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('invalid-environment');
+    expect(r.stderr).toContain("'prod'");
+  });
+
+  test('an option the script does not take is named, not read as an environment', () => {
+    const r = run({ args: ['--version'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain("'--version'");
+  });
+
+  test('a second argument is refused, not ignored', () => {
+    const r = run({ args: ['staging', 'production'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('invalid-environment');
+    expect(r.stderr).toContain('one environment');
     expect(existsSync(r.outDir)).toBe(false);
   });
 
