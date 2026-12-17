@@ -10,7 +10,6 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- feat(ops): export the anc.dev zone and Turnstile configuration by @brettdavies in [#694](https://github.com/brettdavies/agentnative-site/pull/694)
 - Add square logo marks at `/logo-512.png`, `/logo-400.png` and `/logo.svg`. by @brettdavies in [#700](https://github.com/brettdavies/agentnative-site/pull/700)
 - Add `/terms` and `/support`, each with a markdown twin, and link both from the footer.
 - Add a section to `/privacy` on what an MCP tool call stores.
