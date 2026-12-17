@@ -73,7 +73,7 @@ export function entryTools(opts: ToolsForOpts): WebMcpTool[] {
     {
       name: 'set_surface',
       description:
-        'Switch the entry form and the page between CLI and Website. Checks the radio and dispatches change, which also stores the surface as this browser preference, so the site navigation follows it afterwards.',
+        "Switch the entry form and the page between Website and CLI. Website shows when nothing is stored. Checks the radio and dispatches change, which also stores the surface as this browser's preference, so the homepage, the leaderboard, and the audit page open on it next time.",
       inputSchema: {
         type: 'object',
         properties: { surface: { type: 'string', enum: ['cli', 'web'] } },
