@@ -1,7 +1,7 @@
 {
   "name": "anc_telemetry_production",
   "dataset": "workers_trace_events",
-  "enabled": false,
+  "enabled": true,
   "kind": "",
   "frequency": "high",
   "max_upload_bytes": 5000000,
