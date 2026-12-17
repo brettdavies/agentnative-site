@@ -53,7 +53,17 @@ anchors, and semantic HTML. Keep this framing in every decision.
   `resources` of the same entry reach `get_web_remediation`, `audit_website` rows, the result page, and WebMCP
 - `/guides`, `/guides/<slug>`: topic guides over the web-audit checks, each check in exactly one guide; `/guides/cli` is
   the CLI standard's home
-- `/agent-traffic`, `/pass-rates`: figures measured from anc.dev and from the curated web leaderboard
+- `/agent-traffic`: each client class's and agent's share of the requests for the agent-facing resources, over complete
+  UTC days (at most the latest 30, from the day after counting began; a resource kind under 15 requests reports none). A
+  built page whose one `{{AGENT_TRAFFIC}}` placeholder the Worker fills from the `agent-resource` counts
+  (`src/worker/agent-traffic.ts`), in the page and in its twin. A filled page is stored for a day under the
+  `agent-traffic` cache tag, which the 06:00 cron purges; a counter that cannot be read serves "Figures are unavailable
+  right now" with `no-store`
+- `/pass-rates`: each web-audit check's pass rate over the curated web leaderboard, from the committed snapshot
+  `src/data/web-audit/pass-rates.json`, which `bun scripts/web-audit/pass-rates.ts` rewrites in a
+  `fix/pass-rates-<date>` PR before each release (`RELEASES.md`). The guides' check lists and the fix pages print the
+  same rates, so the snapshot is one source and `src/shared/pass-rate.ts` the one formatter. Figures are percentages,
+  never counts
 - `/audit`: usage for the `anc` CLI (flags, output shapes, audit-ID conventions)
 - `/install`: human-facing install page for the `agentnative` CLI itself (HTML + markdown twin only, no JSON manifest;
   `brew`, `cargo`, and platform archives, sourced from `content/install.md`)

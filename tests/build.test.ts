@@ -3313,6 +3313,7 @@ describe('emitSubPages — twin frontmatter', () => {
         { published: () => STUB_FILE_DAY },
       ),
       pageDate: inputDayOnly,
+      widgets: { 'pass-rates': { placeholder: '{{PASS_RATES}}', html: 'rates', md: 'rates' } },
     });
   });
 

@@ -38,13 +38,16 @@ import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
 import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
 import { classifyGatewayRequest, detectMcpFormat, detectPreference, isGetOrHead } from './accept';
+import { serveAgentTraffic } from './agent-traffic';
+import { isAgentTrafficPath } from './agent-traffic-route';
 import { type AuditApiEnv, handleAuditApi, isAuditApiPath } from './audit/api';
 import type { AuditJob } from './audit/job';
 import { badgeAliasRedirect, handleResultRoute, type ResultEnv } from './audit/result';
 import { handleScoringPage, type ScoringPageEnv } from './audit/scoring-page';
 import { newestScoredDay, resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
 import { getAggregate, type WebAggregateEntry, type WebCacheEnv } from './audit-web/cache';
-import { flushHitMinPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
+import { flushHitMinPurge, invokeCachedPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
+import { agentTrafficTag } from './audit-web/hit-min-tags';
 import {
   buildBoardMarkdownRows,
   buildBoardRows,
@@ -1021,6 +1024,17 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     }
   }
 
+  // The agent-traffic page's figures are filled from the agent-resource counts
+  // in the page and in its twin, so a cache HIT cannot contain the placeholder.
+  // Matched on the path the asset binding answered, so a markdown client at /agent-traffic/ is filled too.
+  if (isAgentTrafficPath(new URL(assetRequest.url).pathname) && upstream.ok) {
+    const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+    const wantsMarkdown = servedMarkdown || contentType.includes('text/markdown');
+    if (wantsMarkdown || contentType.includes('text/html')) {
+      return serveAgentTraffic(upstream, env, { request, servedMarkdown, pathname, markdown: wantsMarkdown });
+    }
+  }
+
   // Entry-form pages: same sitekey placeholder as the homepage, no board
   // inject. Markdown twins and Accept: text/markdown skip this so the
   // token never reaches the agent surface.
@@ -1219,7 +1233,7 @@ export default {
 
   // Cron dispatch on the controller's cron string; each schedule is
   // declared per-env in wrangler.jsonc.
-  async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     switch (controller.cron) {
       // Weekly board rescore. The cron and the deploy hook coalesce
       // through the same single-flight helper, so a cron tick during an
@@ -1233,10 +1247,17 @@ export default {
         }
         return;
       case LAKE_FRESHNESS_CRON:
+        // A new complete UTC day has begun, so the agent-traffic page's cached
+        // figures are a day behind. The purge has its own block: a failing
+        // freshness check or digest must not leave the page stale.
         try {
-          await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+          try {
+            await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+          } finally {
+            await runViewsDigest(env as ViewsDigestEnv);
+          }
         } finally {
-          await runViewsDigest(env as ViewsDigestEnv);
+          await invokeCachedPurge(ctx, [agentTrafficTag()]);
         }
         return;
       default:

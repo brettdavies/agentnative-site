@@ -1316,6 +1316,39 @@ body:has(.doc) main {
   max-width: var(--measure);
 }
 
+/* /pass-rates: every guide's table shares one column split, so a rate sits in the same place in each. */
+.pass-rates table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.pass-rates th {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 2px solid var(--border);
+}
+.pass-rates td {
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pass-rates :where(th, td):last-child {
+  width: 7.5rem;
+}
+@media (min-width: 40em) {
+  .pass-rates :where(th, td):last-child {
+    width: 12rem;
+  }
+}
+
 .doc__head {
   display: flex;
   align-items: center;
