@@ -1,6 +1,7 @@
 {
   "/": { "head": "d3ffd779fbcc14d4", "day": "2026-12-17" },
   "/about": { "head": "af0a9e12dd08b9d6", "day": "2026-12-17" },
+  "/agent-traffic": { "head": "19b7859ded669350", "day": "2026-12-17" },
   "/audit": { "head": "1cf84313c64db621", "day": "2026-12-17" },
   "/badge": { "head": "b832e02013281c5c", "day": "2026-12-17" },
   "/changelog": { "head": "95e7f7220d239a6d", "day": "2026-12-17" },
@@ -97,6 +98,7 @@
   "/p6": { "head": "e25087979f08438c", "day": "2026-12-08" },
   "/p7": { "head": "90e3a6582a17fd41", "day": "2026-12-08" },
   "/p8": { "head": "00026b8b99b93e44", "day": "2026-12-08" },
+  "/pass-rates": { "head": "698a8c42b59cb16d", "day": "2026-12-17" },
   "/privacy": { "head": "1b787e95d18ba7e9", "day": "2026-12-17" },
   "/score/act": { "head": "555436a828985263", "day": "2026-12-08" },
   "/score/actionlint": { "head": "5a427ddab4b77545", "day": "2026-12-08" },

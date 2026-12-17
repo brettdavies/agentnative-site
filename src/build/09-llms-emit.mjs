@@ -67,8 +67,16 @@ export function websiteScorecardLinks(entries) {
 // llmstxt.org's H1 names the site; the homepage headline is not a name.
 const LLMS_TITLE = new URL(CANONICAL_SITE_URL).hostname;
 
-// Pages of measured figures, listed under `## Data` in llms.txt.
-const DATA_LINKS = [];
+// Pages of measured figures: llms.txt lists them under `## Data`, not under `## Pages`.
+const DATA_PAGES = ['pass-rates', 'agent-traffic'];
+
+function dataPageLinks(subPageData) {
+  return DATA_PAGES.map((name) => {
+    const page = subPageData.find((s) => s.name === name);
+    if (!page) throw new Error(`llms.txt: the data page "${name}" is not a built sub-page`);
+    return { title: page.title, path: `/${name}.md` };
+  });
+}
 
 export async function emitLlmsSurface({
   distDir,
@@ -95,9 +103,9 @@ export async function emitLlmsSurface({
     summary: introSummary,
     principles: principles.map((p) => ({ n: p.n, slug: p.slug, title: p.title })),
     guideLinks: [{ title: guides.index.title, path: `${guides.index.path}.md` }, ...webGuides.map(guideLink)],
-    dataLinks: DATA_LINKS,
+    dataLinks: dataPageLinks(subPageData),
     cliGuideLinks: cliGuides.map(guideLink),
-    subPages: subPageData.map((s) => ({ name: s.name, title: s.title })),
+    subPages: subPageData.filter((s) => !DATA_PAGES.includes(s.name)).map((s) => ({ name: s.name, title: s.title })),
     // Surface the MCP wire entry points ahead of the human index so agents
     // reading llms.txt find the programmatic catalog before the prose pages.
     // Section title matches the convention streamsgrp uses.

@@ -81,8 +81,9 @@ function verifySection(checkId, baseUrl, ancWebReleased) {
  * @param {string} baseUrl
  * @param {boolean} ancWebReleased
  * @param {{ slug: string, question: string }} [guide] — the guide that lists the check
+ * @param {string} [rateLine] — the check's pass-rate sentence
  */
-function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide) {
+function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine) {
   const docsLine = entry.resources.length > 0 ? [`Docs: ${entry.resources.map((r) => r.url).join(', ')}`] : [];
   const prose = [
     `# ${entry.question}`,
@@ -90,6 +91,7 @@ function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide)
     entry.description,
     '',
     `> Web-audit fix skill for the \`${check.id}\` check (${checkLabel(check, categories)}).${guide ? ` Guide: [${guide.question}](${guidePath(guide.slug)})` : ''}`,
+    ...(rateLine ? ['>', `> ${rateLine}`] : []),
     '',
     '## What it is',
     '',
@@ -133,8 +135,16 @@ function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide)
  * the served `.md` (and the digest source), so fetch-only agents keep the
  * full prompt.
  */
-export function buildSkillMarkdown(check, entry, categories, baseUrl, ancWebReleased = ANC_WEB_RELEASED, guide) {
-  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide);
+export function buildSkillMarkdown(
+  check,
+  entry,
+  categories,
+  baseUrl,
+  ancWebReleased = ANC_WEB_RELEASED,
+  guide,
+  rateLine,
+) {
+  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine);
   return [...a.prose, '## Copy-paste prompt', '', a.promptIntro, '', '```text', ...a.promptLines, '```', ''].join('\n');
 }
 
@@ -187,8 +197,8 @@ export function buildRetiredSkillMarkdown(
  *
  * @returns {Promise<string>} the assembled body HTML
  */
-async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebReleased, guide) {
-  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide);
+async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine) {
+  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine);
   const body = [...a.prose, '## Copy-paste prompt', '', a.promptIntro, ''].join('\n');
   const carrier = `<span class="skill-prompt" data-copy-text="${escHtml(a.promptLines.join('\n'))}" hidden></span>`;
   return `${await renderMarkdown(body)}\n${carrier}`;
@@ -199,9 +209,10 @@ async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebRelea
  * the agent-skills discovery index lists, plus the canonical path of every
  * page emitted, a retired check's included, and each page's content day. A
  * live page's inputs are the registry, the remediation catalog, the guide
- * registry, this module, and the two modules its Verify text takes values from.
+ * registry, the pass-rate snapshot and its text sources, this module, and the
+ * two modules its Verify text takes values from. A retired page shows no rate.
  *
- * @param {{ distDir: string, registryPath: string, remediationPath: string, guidesPath: string, guideByCheck: Map<string, { slug: string, question: string }>, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string, ancWebReleased?: boolean }} opts
+ * @param {{ distDir: string, registryPath: string, remediationPath: string, guidesPath: string, guideByCheck: Map<string, { slug: string, question: string }>, passRates: Awaited<ReturnType<typeof import('./17-pass-rates.mjs').loadPassRates>>, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string, ancWebReleased?: boolean }} opts
  * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], pageDates: Map<string, string> }>}
  */
 export async function emitWebAuditSkillPages({
@@ -210,6 +221,7 @@ export async function emitWebAuditSkillPages({
   remediationPath,
   guidesPath,
   guideByCheck,
+  passRates,
   themeInit,
   fileDate,
   pageDate,
@@ -225,14 +237,16 @@ export async function emitWebAuditSkillPages({
     Object.keys(retired),
   );
 
-  const inputDay = fileDate(
+  const pageInputs = [
     registryPath,
     remediationPath,
     guidesPath,
     THIS_MODULE,
     moduleSource('../shared/audit-envelope.ts'),
     moduleSource('../worker/audit-web/provenance-copy.ts'),
-  );
+  ];
+  const inputDay = fileDate(...pageInputs, ...passRates.inputs);
+  const retiredDay = fileDate(...pageInputs);
   const pageDates = new Map();
   const skillDir = join(distDir, 'fix');
   // dist/ survives between builds, and the Worker no longer claims the retired
@@ -247,7 +261,8 @@ export async function emitWebAuditSkillPages({
     const entry = remediation[check.id];
     const guide = guideByCheck.get(check.id);
     if (!guide) throw new Error(`web-audit fix pages: check "${check.id}" is in no guide of guides.yaml`);
-    const markdown = buildSkillMarkdown(check, entry, registry.categories, base, ancWebReleased, guide);
+    const rateLine = passRates.line(check.id);
+    const markdown = buildSkillMarkdown(check, entry, registry.categories, base, ancWebReleased, guide, rateLine);
     const head = {
       title: entry.question,
       headTitle: headTitle(entry.question, check.title),
@@ -263,7 +278,7 @@ export async function emitWebAuditSkillPages({
       emitShell({
         ...head,
         breadcrumb: check.breadcrumb,
-        bodyHtml: await buildSkillHtmlBody(check, entry, registry.categories, base, ancWebReleased, guide),
+        bodyHtml: await buildSkillHtmlBody(check, entry, registry.categories, base, ancWebReleased, guide, rateLine),
         themeInitJs: themeInit,
         lane: 'web',
         dateModified,
@@ -306,7 +321,7 @@ export async function emitWebAuditSkillPages({
     const title = `Fix: ${remediation[id].title}`;
     const description = `The retired "${id}" web-audit check, replaced by ${entry.successor}.`;
     const head = { title, description, canonicalPath: fixPath(id) };
-    const dateModified = pageDate(head, inputDay);
+    const dateModified = pageDate(head, retiredDay);
     pageDates.set(head.canonicalPath, dateModified);
     await writeFile(join(skillDir, `${id}.md`), composeTwin({ ...head, dateModified }, markdown, baseUrl));
     await writeFile(

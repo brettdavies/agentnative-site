@@ -64,6 +64,7 @@ import { emitWebAuditContractFingerprint, emitWebAuditRegistry, emitWebRemediati
 import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs';
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
 import { emitGuides, GuideRegistryError, loadGuides } from './16-guides.mjs';
+import { loadPassRates, passRatesWidget } from './17-pass-rates.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
 import { loadHeadDates } from './head-dates.mjs';
@@ -84,6 +85,7 @@ const SCORECARDS_DIR = join(REPO_ROOT, 'scorecards');
 const COVERAGE_MATRIX_PATH = join(REPO_ROOT, 'src', 'data', 'coverage-matrix.json');
 const SKILL_DATA_PATH = join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json');
 const GUIDES_REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'guides.yaml');
+const PASS_RATES_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'pass-rates.json');
 
 const LOCKED_SLUGS = [
   'p1-non-interactive-by-default',
@@ -201,6 +203,9 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     registryPath: WEB_AUDIT_REGISTRY_PATH,
     contentDir: CONTENT_DIR,
   });
+
+  const passRates = await loadPassRates({ path: PASS_RATES_PATH, checkIds: guideSources.checkIds });
+  for (const warning of passRates.warnings) console.warn(`warning: ${warning}`);
 
   // 1. Copy static assets + bundle client JS. themeInit inlined into every shell.
   // bundleClient also emits /js/live-score.js used by the homepage form.
@@ -365,6 +370,13 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     themeInit,
     fileDate,
     pageDate,
+    widgets: {
+      'pass-rates': await passRatesWidget({
+        loaded: guideSources,
+        remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+        passRates,
+      }),
+    },
   });
 
   // 8. Guides and the /guides index, before the llms stage that carries their
@@ -373,6 +385,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     distDir: DIST_DIR,
     loaded: guideSources,
     remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    passRates,
     themeInit,
     fileDate,
     pageDate,
@@ -417,6 +430,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     remediationPath: WEB_AUDIT_REMEDIATION_PATH,
     guidesPath: guideSources.guidesPath,
     guideByCheck: guideSources.guideByCheck,
+    passRates,
     themeInit,
     fileDate,
     pageDate,
@@ -449,6 +463,8 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
       '/skill',
       '/badge',
       '/web-scorecard-schema',
+      '/pass-rates',
+      '/agent-traffic',
       ...guideStats.paths,
       ...scorecardPaths,
       ...webSeed.entries.map((entry) => scorePath(entry.domain)),

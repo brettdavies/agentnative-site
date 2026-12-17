@@ -16,23 +16,29 @@ import {
 import { normalizeWebAuditRegistry, projectWebRemediation } from '../src/build/13-web-audit-registry.mjs';
 import { buildSkillMarkdown, emitWebAuditSkillPages } from '../src/build/15-web-audit-skills.mjs';
 import { loadGuides } from '../src/build/16-guides.mjs';
+import { loadPassRates } from '../src/build/17-pass-rates.mjs';
 import { WEB_AUDIT_STALE_AFTER_MS } from '../src/shared/audit-envelope';
 import { REDIRECTED_FIX_IDS } from '../src/shared/audit-routes';
 import { DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN } from '../src/shared/search-head';
 import { assembleRemediation } from '../src/worker/audit-web/remediation';
 import { inputDayOnly } from './helpers/head-record';
+import { PAGED_RETIRED_ID, writePagedRetiredSources } from './helpers/paged-retired-sources';
 import { FIXTURE_SKILL_DESCRIPTION, FIXTURE_SKILL_RECORD } from './helpers/skill-record';
 
 const REPO_ROOT = new URL('..', import.meta.url).pathname;
 const REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'registry.yaml');
 const REMEDIATION_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'remediation.yaml');
 const GUIDES_PATH = join(REPO_ROOT, 'src', 'data', 'guides.yaml');
-const { guideByCheck } = await loadGuides({
+const { guideByCheck, checkIds } = await loadGuides({
   guidesPath: GUIDES_PATH,
   registryPath: REGISTRY_PATH,
   contentDir: join(REPO_ROOT, 'content'),
 });
-const GUIDE_ARGS = { guidesPath: GUIDES_PATH, guideByCheck };
+const passRates = await loadPassRates({
+  path: join(REPO_ROOT, 'src', 'data', 'web-audit', 'pass-rates.json'),
+  checkIds,
+});
+const GUIDE_ARGS = { guidesPath: GUIDES_PATH, guideByCheck, passRates };
 const FILE_DATE = () => '2026-01-02';
 
 const tmpDirs: string[] = [];
@@ -41,20 +47,11 @@ afterAll(async () => {
 });
 
 const REAL_SOURCES = { registryPath: REGISTRY_PATH, remediationPath: REMEDIATION_PATH };
-const PAGED_RETIRED_ID = 'old-mcp-card';
-
 /** The real registry and catalog plus one retired id that keeps a page of its own, which a redirected id does not. */
 async function pagedRetiredSources(): Promise<typeof REAL_SOURCES> {
   const dir = await mkdtemp(join(tmpdir(), 'web-audit-sources-'));
   tmpDirs.push(dir);
-  const registry = yaml.load(await readFile(REGISTRY_PATH, 'utf8')) as { retired: Record<string, unknown> };
-  const catalog = yaml.load(await readFile(REMEDIATION_PATH, 'utf8')) as { remediation: Record<string, unknown> };
-  registry.retired[PAGED_RETIRED_ID] = { successor: 'mcp-server-card', reason: 'renamed' };
-  catalog.remediation[PAGED_RETIRED_ID] = { title: 'An old card is published', goal: 'g', fix: 'f' };
-  const sources = { registryPath: join(dir, 'registry.yaml'), remediationPath: join(dir, 'remediation.yaml') };
-  await writeFile(sources.registryPath, yaml.dump(registry));
-  await writeFile(sources.remediationPath, yaml.dump(catalog));
-  return sources;
+  return writePagedRetiredSources(dir);
 }
 
 /** A live check's catalog entry, with every key its fix page renders. */

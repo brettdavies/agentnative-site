@@ -328,11 +328,16 @@ export async function loadGuides({ guidesPath, registryPath, contentDir }) {
   };
 }
 
-/** A web guide's checks in walk order, each with its question, goal and fix page. */
-export function guideCheckList(guide, remediation) {
-  return guide.checks
-    .map((id, i) => `${i + 1}. [${remediation[id].question}](${fixPath(id)}) (\`${id}\`): ${remediation[id].goal}.`)
-    .join('\n');
+/**
+ * A web guide's checks in walk order, each with its question, goal, fix page and
+ * pass rate, then the sentence naming the set and the audit days the rates cover.
+ */
+export function guideCheckList(guide, remediation, passRates) {
+  const items = guide.checks.map((id, i) => {
+    const { question, goal } = remediation[id];
+    return `${i + 1}. [${question}](${fixPath(id)}) (\`${id}\`): ${goal}. Pass rate: ${passRates.rate(id)}.`;
+  });
+  return `${items.join('\n')}\n\n${passRates.measured}`;
 }
 
 function indexList(guides) {
@@ -346,17 +351,31 @@ function indexList(guides) {
     .join('\n\n');
 }
 
+/** The remediation catalog's entries, one per live check and per retired id. */
+export async function readRemediation(remediationPath, { checkIds, retiredIds }) {
+  return normalizeWebFixPages(yaml.load(await readFile(remediationPath, 'utf8')), checkIds, retiredIds);
+}
+
 /**
  * Emit `/guides` and every guide page with its twin.
  *
- * @param {{ distDir: string, loaded: Awaited<ReturnType<typeof loadGuides>>, remediationPath: string, themeInit: string, fileDate: ((...paths: string[]) => string) & { published: (...paths: string[]) => string }, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string }} opts
+ * @param {{ distDir: string, loaded: Awaited<ReturnType<typeof loadGuides>>, remediationPath: string, passRates: Awaited<ReturnType<typeof import('./17-pass-rates.mjs').loadPassRates>>, themeInit: string, fileDate: ((...paths: string[]) => string) & { published: (...paths: string[]) => string }, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string }} opts
  * @returns {Promise<{ pages: Array<{ slug: string, question: string, lane: 'web' | 'cli', path: string, markdown: string, dateModified: string }>, paths: string[], pageDates: Map<string, string> }>}
  *   `pages` lists the guides without the index, in registry order; `markdown`
  *   is the source the twin and /llms-full.txt carry.
  */
-export async function emitGuides({ distDir, loaded, remediationPath, themeInit, fileDate, pageDate, baseUrl }) {
-  const { guidesPath, guides, index, checkIds, retiredIds } = loaded;
-  const remediation = normalizeWebFixPages(yaml.load(await readFile(remediationPath, 'utf8')), checkIds, retiredIds);
+export async function emitGuides({
+  distDir,
+  loaded,
+  remediationPath,
+  passRates,
+  themeInit,
+  fileDate,
+  pageDate,
+  baseUrl,
+}) {
+  const { guidesPath, guides, index } = loaded;
+  const remediation = await readRemediation(remediationPath, loaded);
   checkQuestionsDistinct(guides, remediation);
   const outDir = join(distDir, 'guides');
   // dist/ survives between builds, and a renamed guide's page would keep answering its old URL.
@@ -386,7 +405,7 @@ export async function emitGuides({ distDir, loaded, remediationPath, themeInit, 
 
   const pages = [];
   for (const guide of guides) {
-    const body = guide.source.replace(GUIDE_CHECKS_PLACEHOLDER, () => guideCheckList(guide, remediation));
+    const body = guide.source.replace(GUIDE_CHECKS_PLACEHOLDER, () => guideCheckList(guide, remediation, passRates));
     const markdown = `# ${guide.question}\n\n${body.trim()}\n`;
     const path = guidePath(guide.slug);
     const dateModified = await emit({
@@ -398,7 +417,11 @@ export async function emitGuides({ distDir, loaded, remediationPath, themeInit, 
       lane: guide.lane,
       stem: path.slice(1),
       contentPath: guide.contentPath,
-      inputs: [guidesPath, guide.contentPath, ...(guide.checks.length > 0 ? [remediationPath] : [])],
+      inputs: [
+        guidesPath,
+        guide.contentPath,
+        ...(guide.checks.length > 0 ? [remediationPath, ...passRates.inputs] : []),
+      ],
     });
     pages.push({ slug: guide.slug, question: guide.question, lane: guide.lane, path, markdown, dateModified });
   }
