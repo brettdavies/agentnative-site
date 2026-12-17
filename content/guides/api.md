@@ -1,4 +1,5 @@
-Publish an OpenAPI description, return errors as JSON, and send rate-limit headers, so an agent calls your API unguided.
+Publish an OpenAPI description, return errors as JSON, and send rate-limit headers, so an agent can read what your API
+takes and why a call failed.
 
 ## Describe it first
 

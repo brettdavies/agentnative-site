@@ -18,7 +18,14 @@ sign-in.
 
 - [API](https://example.com/api): every endpoint, with examples
 - [Limits](https://example.com/limits): rate limits and order size
+
+## When to use
+
+Use this site for stock levels, order status, and tool care guides.
 ```
+
+The `llms-txt-when-to-use` check looks for a heading that contains "when to use" or "programmatic access", so name the
+section that way.
 
 ## Which file to publish first
 

@@ -1,7 +1,8 @@
 # What fields does a web scorecard contain?
 
-A web scorecard is the JSON a [website audit](/audit?lane=web) produces. This reference documents every field it
-carries, for anyone who reads scorecards programmatically.
+A web scorecard holds the target, two scores, the categories, and one result per check, with the vantage and hosts the
+audit used. It is the JSON a [website audit](/audit?lane=web) produces. This reference documents every field it carries,
+for anyone who reads scorecards programmatically.
 
 The audit scores a website and its MCP server across six visible categories with a fairness-driven two-score model: a
 check that does not apply to a site is excluded from its headline score rather than counted against it, a

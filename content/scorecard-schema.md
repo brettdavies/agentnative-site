@@ -1,10 +1,11 @@
 # What fields does a CLI scorecard contain?
 
-A CLI scorecard is the JSON that `anc audit <binary> --output json` prints. This reference documents every field in it,
-for anyone who reads scorecards programmatically. The site reads scorecards under
+A CLI scorecard holds the tool's identity, the run and its target, a summary of how the audits finished, a badge, and
+one result per audit. It is the JSON that `anc audit <binary> --output json` prints. This reference documents every
+field in it, for anyone who reads scorecards programmatically. The site reads scorecards under
 [`scorecards/`](https://github.com/brettdavies/agentnative-site/tree/main/scorecards) and renders them at
-[/scorecards](/scorecards) and at each tool's `/score/<name>` page. Each field's entry states what it means and where
-it comes from. The reference is intentionally exhaustive: anything in the JSON is explainable from it.
+[/scorecards](/scorecards) and at each tool's `/score/<name>` page. Each field's entry states what it means and where it
+comes from. The reference is intentionally exhaustive: anything in the JSON is explainable from it.
 
 ## Filename
 
