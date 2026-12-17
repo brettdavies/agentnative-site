@@ -79,6 +79,12 @@ function registryCheckCount(): number {
   return registry.checks.length;
 }
 
+function expectEveryRow(body: Record<string, unknown>): void {
+  expect((body.scorecard as { results: unknown[] }).results).toHaveLength(registryCheckCount());
+}
+
+// anc.dev's answer has about 9,000 characters of room under the limit. A site that fails more checks carries an
+// inline `remediation` object on each failing row and exceeds it on both web tools.
 function expectFitsItsClients(text: string): void {
   const limits = budgetLimits('tool-result');
   expect(limits.length).toBeGreaterThan(0);
@@ -124,7 +130,7 @@ describe('an audit_website answer on anc.dev fits its client', () => {
     const stored = await call(env, 'get_website_audit', { url: SITE });
 
     expect(fresh.body).toMatchObject({ audited: true, source: 'fresh-audit' });
-    expect((fresh.body.scorecard as { results: unknown[] }).results).toHaveLength(registryCheckCount());
+    expectEveryRow(fresh.body);
     expect(fresh.body).not.toHaveProperty('message');
     expectFitsItsClients(fresh.text);
     expectFitsItsClients(stored.text);
@@ -140,8 +146,11 @@ describe('an audit_website answer on anc.dev fits its client', () => {
     expectFitsItsClients(fresh.text);
     expect(fresh.body).toMatchObject({ audited: true, scorecard_url: null, markdown_url: null, json_url: null });
     expect(fresh.body.message).toBe('Not saved: declared hosts were not followed for this run.');
+    expectEveryRow(fresh.body);
     const added = Object.keys(fresh.body).filter((key) => !(key in stored.body));
     expect(added.sort()).toEqual(['audited', 'message', 'source']);
+    const missing = Object.keys(stored.body).filter((key) => !(key in fresh.body));
+    expect(missing).toEqual(['found']);
   });
 
   test('a call attached to a run a domain budget held back, which says when to try again', async () => {
@@ -188,10 +197,11 @@ describe('an audit_website answer on anc.dev fits its client', () => {
     const attached = await call(attaching, 'audit_website', { url: SITE });
 
     expectFitsItsClients(attached.text);
+    expectEveryRow(attached.body);
     expect(attached.body).toMatchObject({ audited: true, attached: true, scorecard_url: null, json_url: null });
     expect(attached.body.message).toBe(
-      "Not saved: example.net reached anc's hourly probe limit; the saved scorecard from 2026-12-16 is unchanged. " +
-        'Try again after 09:00 UTC.',
+      "Not saved: example.net reached anc's hourly probe limit; the saved scorecard from 2026-12-16T05:00:00.000Z " +
+        '(https://anc.dev/score/anc.dev) is unchanged. Try again after 2026-12-17T09:00:00.000Z.',
     );
   });
 });

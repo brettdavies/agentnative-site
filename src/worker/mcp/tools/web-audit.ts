@@ -110,7 +110,12 @@ const LOCAL_TARGET_DISCLOSURE = ANC_WEB_RELEASED
 function attachedResult(terminal: TerminalEvent | null, signal: AbortSignal | undefined) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', attached: true, ...websiteResult(envelope) });
+    return textContent({
+      audited: true,
+      source: 'fresh-audit',
+      attached: true,
+      ...websiteResult(envelope, siteOrigin()),
+    });
   }
   if (terminal) {
     const reason = terminal.type === 'incomplete' ? 'incomplete' : terminal.error.code;
@@ -134,7 +139,7 @@ function asSentence(text: string): string {
 function freshResult(terminal: TerminalEvent | null) {
   if (terminal?.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', ...websiteResult(envelope) });
+    return textContent({ audited: true, source: 'fresh-audit', ...websiteResult(envelope, siteOrigin()) });
   }
   if (terminal?.type === 'incomplete') {
     return isError('the audit did not finish within the deadline; nothing was cached. Retry.');
@@ -290,7 +295,7 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
               'Follow the hosts the site declares (its MCP server, its API host) and score them with the site. ' +
                 `${FOLLOW_DISCLOSURE} ` +
                 "With false the result is also never listed and never joined to another caller's run, and it carries " +
-                'no scorecard_url, markdown_url, or json_url.',
+                'no scorecard_url, markdown_url, or json_url, and a message that says why it was not saved.',
             ),
         },
         { error: refuseListingArgument },

@@ -27,11 +27,20 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
   '&amp;': '&',
 };
 
-/** The sentence an inline result page prints for why a run was not saved, as text; undefined when it prints none. */
-function notSavedMessage(html: string): string | undefined {
+/**
+ * The sentence an inline result page prints for why a run was not saved, as
+ * text, with the link to the saved scorecard written out after the words it
+ * wraps and each time as the full instant its element carries, since the
+ * page shows only a day or a clock hour; undefined when the page prints none.
+ */
+function notSavedMessage(html: string, origin: string): string | undefined {
   const inner = NOT_SAVED_REASON.exec(html)?.[1];
   if (inner === undefined) return undefined;
   return inner
+    .replace(/<a href="([^"]*)">(.*?)<\/a>/g, (_anchor, href: string, text: string) => {
+      return `${text} (${href.startsWith('/') ? origin : ''}${href})`;
+    })
+    .replace(/<time datetime="([^"]*)">.*?<\/time>/g, '$1')
     .replace(/<[^>]*>/g, '')
     .replace(/&(?:lt|gt|quot|#39|amp);/g, (entity) => HTML_ENTITIES[entity])
     .trim();
@@ -39,14 +48,16 @@ function notSavedMessage(html: string): string | undefined {
 
 /**
  * A website result as a tool answers it: the envelope without `summary_html`,
- * the rendered page of a run that was not saved, which is several times the
- * size of the scorecard it renders and holds nothing the scorecard does not.
- * The reason the run was not saved is kept as `message`.
+ * the rendered page of a run that was not saved, which is about twice the
+ * size of the scorecard it renders and puts the answer past the `tool-result`
+ * limit. What the page said about why the run was not saved, and where the
+ * saved scorecard is, stays in `message`, ahead of the scorecard so a read cut
+ * short keeps it.
  */
-export function websiteResult<T extends { summary_html?: string }>(envelope: T) {
+export function websiteResult<T extends { summary_html?: string }>(envelope: T, origin: string) {
   const { summary_html, ...rest } = envelope;
-  const message = summary_html === undefined ? undefined : notSavedMessage(summary_html);
-  return message === undefined ? rest : { ...rest, message };
+  const message = summary_html === undefined ? undefined : notSavedMessage(summary_html, origin);
+  return message === undefined ? rest : { message, ...rest };
 }
 
 export function jsonRpcError32099(message: string) {

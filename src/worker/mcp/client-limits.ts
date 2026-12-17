@@ -164,7 +164,8 @@ export const CLIENT_LIMITS: readonly ClientLimit[] = [
       },
     ],
   },
-  // The same page caps a result at 25,000 tokens ("the default maximum is 25,000 tokens"), which no code here counts.
+  // The same page (read 2026-12-17) caps a result at 25,000 tokens ("the default maximum is 25,000 tokens"), which no
+  // code here counts.
   // A proxy tokenizer (cl100k_base, not Claude's) puts this server's JSON answers at about 3.7 characters a token, so
   // 50,000 characters is about 13,500 tokens: the character limit binds first, and it is the one a test can measure.
   {
