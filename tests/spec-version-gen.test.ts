@@ -5,8 +5,11 @@
 // and `src/data/anc/VERSION`. The build itself runs the emitter, but the
 // .gen.ts file is committed so the worker bundle can be type-checked
 // without a build step. This test re-runs the emitter in memory and
-// asserts the on-disk file matches — so an out-of-date committed file
-// fails CI rather than silently shipping a stale triad.
+// asserts the on-disk file matches, which fails a stale copy in a checkout
+// tested without a build. CI builds before it tests, so there this test
+// reads a file the build has just rewritten: what fails a stale committed
+// copy in the PR gate is the `git diff` step after Build in
+// .github/workflows/ci.yml.
 
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
