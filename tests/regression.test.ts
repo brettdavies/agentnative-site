@@ -33,7 +33,7 @@
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { minifyJson } from '../src/build/12-minify-dist.mjs';
 import { CONTRACT_BUILD_DIR, CONTRACT_FINGERPRINT_PATH } from '../src/build/web-audit-contract-paths.mjs';
@@ -805,6 +805,9 @@ describe('regression #10 — one content date per page', () => {
       lastCommitDay('registry.yaml'),
     ];
     const principleFiles = LOCKED_SLUGS.map((slug) => `content/principles/${slug}.md`);
+    const GUIDE_FILES = (await readdir(join(CONTENT, 'guides')))
+      .filter((name) => name !== 'index.md')
+      .map((name) => `content/guides/${name}`);
     const { SUB_PAGES } = await import('../src/build/07-subpages.mjs');
     const inputMap: Array<{ path: string; files: string[]; board?: boolean }> = [
       {
@@ -851,9 +854,24 @@ describe('regression #10 — one content date per page', () => {
         files: [
           'src/data/web-audit/registry.yaml',
           'src/data/web-audit/remediation.yaml',
+          'src/data/guides.yaml',
           'src/build/15-web-audit-skills.mjs',
         ],
       })),
+      {
+        path: '/guides/llms-txt',
+        files: [
+          'src/data/guides.yaml',
+          'content/guides/llms-txt.md',
+          'src/data/web-audit/remediation.yaml',
+          'src/build/16-guides.mjs',
+        ],
+      },
+      { path: '/guides/cli', files: ['src/data/guides.yaml', 'content/guides/cli.md', 'src/build/16-guides.mjs'] },
+      {
+        path: '/guides',
+        files: ['src/data/guides.yaml', 'content/guides/index.md', ...GUIDE_FILES, 'src/build/16-guides.mjs'],
+      },
     ];
     for (const { path, files, board: ranksBoard } of inputMap) {
       const days = [...files.map(lastCommitDay), ...(ranksBoard ? board : []), await headDayOf(path)];

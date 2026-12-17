@@ -1,0 +1,142 @@
+# The guide registry, and the only source of which checks a guide covers. The
+# guide pages at /guides/<slug>, the /guides index, the sitemap, /llms.txt,
+# /llms-full.txt and every /fix/ page's link to its guide read it.
+#
+# Each guide's prose is content/guides/<slug>.md, and the build writes the H1
+# from `question`, so the file carries none. A web guide holds the line
+# {{GUIDE_CHECKS}} once, where its check list goes. The list states each
+# check's question and goal from src/data/web-audit/remediation.yaml. The
+# first paragraph answers the question in 25 to 160 characters, ending a
+# sentence: it is the page's meta description.
+#
+# Keys per guide. Every one is required, and any other key stops the build.
+#   slug      the page's path under /guides/ and its content file's name
+#   label     the page's name in its breadcrumb
+#   lane      web or cli: which surface the footer's Ask an AI block asks about
+#   question  the page's H1 and <title>: one line ending in "?", at most 56
+#             characters
+#   checks    ids from src/data/web-audit/registry.yaml, in the order the page
+#             walks them. A web guide lists at least one; the CLI guide, which
+#             walks the principles, has none and omits the key.
+#
+# Every live check is in exactly one guide, so a new check needs its id added to
+# one of them.
+
+guides:
+  - slug: llms-txt
+    label: llms.txt
+    lane: web
+    question: What should be in an llms.txt file?
+    checks:
+      - llms-txt
+      - llms-txt-format
+      - llms-txt-links
+      - llms-txt-when-to-use
+      - llms-full-txt
+      - llms-txt-scoped
+      - llms-full-txt-scoped
+  - slug: content-for-agents
+    label: Readable pages
+    lane: web
+    question: How do I make my pages readable to AI agents?
+    checks:
+      - accept-markdown
+      - markdown-cli-ua
+      - markdown-agent-ua
+      - markdown-accept-plain
+      - markdown-vary
+      - markdown-frontmatter
+      - root-meta-description
+      - schema-org-jsonld
+      - content-without-js
+      - semantic-html
+      - noscript-fallback
+  - slug: mcp-server
+    label: MCP server
+    lane: web
+    question: How do I build an MCP server that agents can use?
+    checks:
+      - mcp-initialize
+      - mcp-capabilities
+      - mcp-tools-list
+      - mcp-resources-list
+      - mcp-modern-tools-list
+      - mcp-server-discover
+      - mcp-unknown-method
+      - mcp-malformed-body
+      - mcp-batch-reject
+      - mcp-unknown-tool
+      - mcp-modern-unknown-method
+      - mcp-modern-clientcaps
+      - mcp-modern-header-mismatch
+      - mcp-modern-version-reject
+      - mcp-modern-resources-miss
+      - mcp-accept-json
+      - mcp-accept-unsatisfiable
+      - mcp-get-fast-fail
+      - mcp-cors-preflight
+      - mcp-cors-actual
+  - slug: agent-cards
+    label: Server cards
+    lane: web
+    question: Where do I publish an MCP server card?
+    checks:
+      - mcp-server-card
+      - mcp-card-legacy-aliases
+      - mcp-usage-doc
+      - ard
+      - a2a-agent-card
+      - agent-skills
+  - slug: webmcp
+    label: WebMCP
+    lane: web
+    question: What is WebMCP, and how do I add it to a site?
+    checks:
+      - webmcp
+  - slug: agent-auth
+    label: Agent sign-in
+    lane: web
+    question: How do agents authenticate to my MCP server?
+    checks:
+      - mcp-auth-challenge
+      - mcp-auth-servers
+      - mcp-auth-enforced
+      - oauth-discovery
+      - oauth-protected-resource
+      - auth-md
+  - slug: crawl-policy
+    label: AI crawlers
+    lane: web
+    question: How do I control which AI crawlers reach my site?
+    checks:
+      - agent-ua-reachable
+      - robots-ai-rules
+      - content-signals
+      - web-bot-auth
+  - slug: site-discovery
+    label: Discovery
+    lane: web
+    question: How do agents find what my site offers?
+    checks:
+      - robots
+      - sitemap
+      - agent-friendly-404
+      - agent-friendly-404-md
+      - link-headers
+      - root-link-rel
+      - dns-aid
+      - security-txt
+  - slug: api
+    label: APIs
+    lane: web
+    question: How do I make my API usable by AI agents?
+    checks:
+      - openapi
+      - json-schemas
+      - api-catalog
+      - json-errors
+      - rate-limit-headers
+  - slug: cli
+    label: CLI tools
+    lane: cli
+    question: How do I build a CLI that AI agents can operate?

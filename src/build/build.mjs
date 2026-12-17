@@ -62,6 +62,7 @@ import { minifyDist } from './12-minify-dist.mjs';
 import { emitWebAuditContractFingerprint, emitWebAuditRegistry, emitWebRemediation } from './13-web-audit-registry.mjs';
 import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs';
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
+import { emitGuides, loadGuides } from './16-guides.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
 import { loadHeadDates } from './head-dates.mjs';
@@ -81,6 +82,7 @@ const HINTS_PATH = join(REPO_ROOT, 'discovery-hints.yaml');
 const SCORECARDS_DIR = join(REPO_ROOT, 'scorecards');
 const COVERAGE_MATRIX_PATH = join(REPO_ROOT, 'src', 'data', 'coverage-matrix.json');
 const SKILL_DATA_PATH = join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json');
+const GUIDES_REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'guides.yaml');
 
 const LOCKED_SLUGS = [
   'p1-non-interactive-by-default',
@@ -192,6 +194,12 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
   // The page shell imported og-image.gen.ts before this line, so a redrawn card
   // stops the build here for the same reason.
   await generateOgImageModule();
+  // Read before any page is written, so a bad guide stops the build early.
+  const guideSources = await loadGuides({
+    guidesPath: GUIDES_REGISTRY_PATH,
+    registryPath: WEB_AUDIT_REGISTRY_PATH,
+    contentDir: CONTENT_DIR,
+  });
 
   // 1. Copy static assets + bundle client JS. themeInit inlined into every shell.
   // bundleClient also emits /js/live-score.js used by the homepage form.
@@ -358,6 +366,17 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     pageDate,
   });
 
+  // 8. Guides and the /guides index, before the llms stage that carries their
+  // bodies and before the sitemap that lists them.
+  const guideStats = await emitGuides({
+    distDir: DIST_DIR,
+    loaded: guideSources,
+    remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    themeInit,
+    fileDate,
+    pageDate,
+  });
+
   // 9. llms.txt + llms-full.txt (includes scorecard + skill sections).
   await emitLlmsSurface({
     distDir: DIST_DIR,
@@ -394,6 +413,8 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     distDir: DIST_DIR,
     registryPath: WEB_AUDIT_REGISTRY_PATH,
     remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    guidesPath: guideSources.guidesPath,
+    guideByCheck: guideSources.guideByCheck,
     themeInit,
     fileDate,
     pageDate,
@@ -414,6 +435,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     ...subPageData.map((page) => [`/${page.name}`, page.dateModified]),
     ...pageDates,
     ...webSeed.entries.map((entry) => [scorePath(entry.domain), null]),
+    ...guideStats.pageDates,
     ...webAuditSkillStats.pageDates,
   ]);
   const sitemap = buildSitemap({
@@ -425,6 +447,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
       '/skill',
       '/badge',
       '/web-scorecard-schema',
+      ...guideStats.paths,
       ...scorecardPaths,
       ...webSeed.entries.map((entry) => scorePath(entry.domain)),
       ...webAuditSkillStats.fixPaths,
