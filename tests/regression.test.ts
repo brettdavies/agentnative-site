@@ -103,11 +103,12 @@ describe('regression #2 — llms.txt shape (llmstxt.org + A5)', () => {
     // Contains a `> ` blockquote summary line.
     expect(llms).toMatch(/^> /m);
 
-    // Sections run web-first: guides, website scorecards, then the CLI track.
+    // Sections run web-first: guides, data, website scorecards, then the CLI track.
     const headings = [...llms.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
     expect(headings).toEqual([
       'Programmatic access',
       'Guides',
+      'Data',
       'Website scorecards',
       'CLI standard',
       'Pages',

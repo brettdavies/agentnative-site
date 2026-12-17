@@ -4,6 +4,8 @@
 // the clock is set so "today" and "complete" mean something fixed.
 
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { AGENT_TRAFFIC_PLACEHOLDER } from '../src/shared/agent-traffic';
 import worker, { type Env } from '../src/worker/index';
 import type { ResourceKind } from '../src/worker/telemetry/agent-resource';
@@ -386,5 +388,67 @@ describe('the 06:00 purge', () => {
     } finally {
       logs.restore();
     }
+  });
+});
+
+describe('the page the build emits', () => {
+  const DIST = join(import.meta.dir, '..', 'dist');
+
+  async function builtEnv(tally: FakeTallyNamespace): Promise<Env> {
+    const files = new Map<string, { body: string; type: string }>([
+      ['/agent-traffic.md', { body: await readFile(join(DIST, 'agent-traffic.md'), 'utf8'), type: 'text/markdown' }],
+      ['/agent-traffic', { body: await readFile(join(DIST, 'agent-traffic.html'), 'utf8'), type: 'text/html' }],
+    ]);
+    return {
+      VIEW_TALLY: tally,
+      ASSETS: {
+        async fetch(request: Request | string): Promise<Response> {
+          const path = new URL(typeof request === 'string' ? request : request.url).pathname;
+          const file = files.get(path) ?? files.get('/agent-traffic');
+          return new Response(file?.body, { status: 200, headers: { 'content-type': `${file?.type}; charset=utf-8` } });
+        },
+      } as unknown as Fetcher,
+    } as unknown as Env;
+  }
+
+  async function seededTally(): Promise<FakeTallyNamespace> {
+    const tally = fakeTallyNamespace();
+    await seed(tally, [{ clientClass: 'browser', n: 1, day: '2026-12-14' }]);
+    await seed(tally, [
+      { clientClass: 'ai-crawler', agent: 'GPTBot', n: 20, day: '2026-12-15' },
+      { clientClass: 'browser', n: 20, day: '2026-12-16' },
+    ]);
+    return tally;
+  }
+
+  test('carries one placeholder, alone in its own block, in the page and in the twin', async () => {
+    const html = await readFile(join(DIST, 'agent-traffic.html'), 'utf8');
+    const twin = await readFile(join(DIST, 'agent-traffic.md'), 'utf8');
+    expect(html.split(AGENT_TRAFFIC_PLACEHOLDER)).toHaveLength(2);
+    expect(html).toContain(`<div class="agent-traffic" data-agent-traffic>${AGENT_TRAFFIC_PLACEHOLDER}</div>`);
+    expect(twin.split(AGENT_TRAFFIC_PLACEHOLDER)).toHaveLength(2);
+    expect(twin).toContain(`\n\n${AGENT_TRAFFIC_PLACEHOLDER}\n\n`);
+  });
+
+  test('is filled in both representations, with the figures inside the block and no placeholder left', async () => {
+    const env = await builtEnv(await seededTally());
+    const html = await (await page(env)).text();
+    const twin = await (await page(env, 'markdown')).text();
+    expect(html).toMatch(/<div class="agent-traffic" data-agent-traffic><p>These shares cover requests to anc\.dev/);
+    expect(html).toContain('50% of <code>/llms.txt</code> requests in the 2 days to 2026-12-16 came from browsers.');
+    expect(twin).toContain('50% of `/llms.txt` requests in the 2 days to 2026-12-16 came from browsers.');
+    const built =
+      (await readFile(join(DIST, 'agent-traffic.md'), 'utf8')).match(/^dateModified: '([^']+)'/m)?.[1] ?? '';
+    expect(twin).toContain(`dateModified: '${built > '2026-12-16' ? built : '2026-12-16'}'`);
+    for (const body of [html, twin]) expect(body).not.toContain('{{');
+  });
+
+  test('a counter that cannot be read leaves the unavailable line in the built page, with no placeholder', async () => {
+    const env = await builtEnv(unreachableTallyNamespace() as unknown as FakeTallyNamespace);
+    const html = await (await page(env)).text();
+    expect(html).toContain(
+      '<div class="agent-traffic" data-agent-traffic><p>Figures are unavailable right now.</p></div>',
+    );
+    expect(html).not.toContain('{{');
   });
 });
