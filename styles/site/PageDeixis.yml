@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Page deixis: '%s'. This text also reaches MCP, audit rows and the result page; name the thing."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'this page'
+  - 'shown above'
+  - 'shown below'
+  - 'see above'
+  - 'see below'
+  - 'as above'
+  - 'as below'
+  - 'as described above'
+  - 'the example above'
+  - 'the example below'
+  - 'the table above'
+  - 'the table below'

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "First person: '%s'. The site speaks as a standard; name the site, the check, or the tool."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'we'
+  - 'our'
+  - 'ours'
+  - 'we''re'
+  - 'we''ve'
+  - 'let''s'

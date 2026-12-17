@@ -9,7 +9,7 @@
 #   git config core.hooksPath scripts/hooks
 #
 # Stages 1-5 and 9 mirror the CI workflow's gate job. CI does not run
-# stages 6-8 and 10, so pre-push is their only enforcement:
+# stages 6-8, 10 and 11, so pre-push is their only enforcement:
 #   1. lint           — biome check + markdownlint-cli2
 #   2. typecheck      — tsc --noEmit over the client + worker projects
 #   3. build          — bun src/build/build.mjs
@@ -32,12 +32,15 @@
 #  10. prose-check    — bash scripts/prose-check.sh
 #                       (Vale + LanguageTool over *.md in scope; LT skips
 #                       cleanly when LanguageTool is unreachable)
+#  11. twin prose     — vale over dist/fix/*.md and dist/guides/*.md, when
+#                       their sources (remediation.yaml, guides.yaml,
+#                       content/guides/) differ from $PROSE_CHECK_BASE
 #
 # A push that only deletes, a push with no ref to update, and a tag or new
 # branch at a commit the remote already has run nothing: none brings a commit
 # for a stage to read.
 #
-# Stages 6-10 each redirect child stdin to </dev/null. push_only_deletes in
+# Stages 6-11 each redirect child stdin to </dev/null. push_only_deletes in
 # scripts/hooks/_lib.sh consumes the hook-protocol ref lines from stdin; a
 # child that read stdin would either swallow protocol bytes or fight for them.
 #
@@ -158,6 +161,29 @@ else
   # or pre-existing prose drift outside the pushed branch's diff can't block the
   # push. Full-scope check remains available via `bash scripts/prose-check.sh`.
   bash scripts/prose-check.sh --changed-only </dev/null
+fi
+
+bold '==> prose-check over the built fix and guide twins (Vale)'
+# The fix and guide pages take their text from YAML and generated lists that
+# Vale never reads as source, so their built markdown is linted instead. Stage 3
+# built it, and prose-check.sh leaves dist/ out by design.
+if ! have_glob styles/site/*.yml || [ ! -f .vale.ini ]; then
+  echo "    WARN: prose-check stack absent; skipping (dev-only tooling)."
+elif [ -z "$(git diff --name-only "${PROSE_CHECK_BASE:-origin/dev}"...HEAD -- \
+  src/data/web-audit/remediation.yaml src/data/guides.yaml content/guides)" ]; then
+  echo "    no fix or guide source changed; skipping."
+else
+  shopt -s nullglob
+  twins=(dist/fix/*.md dist/guides/*.md)
+  shopt -u nullglob
+  if [ ${#twins[@]} -eq 0 ]; then
+    echo "pre-push: no built fix or guide twins under dist/; run bun run build" >&2
+    exit 1
+  fi
+  if ! vale --output=line --minAlertLevel=error "${twins[@]}" </dev/null; then
+    echo "A hit in dist/fix/<id>.md comes from remediation.yaml entry <id>; the section it falls in names the key." >&2
+    exit 1
+  fi
 fi
 
 bold '==> pre-push checks passed'
