@@ -400,6 +400,13 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(r.stderr).toContain("'--version'");
   });
 
+  test('--help prints the exit codes and writes nothing', () => {
+    const r = run({ args: ['--help'] });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('Exit: 0 written, 3 usage or prerequisite missing, 4 export refused');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
   test('a second argument is refused, not ignored', () => {
     const r = run({ args: ['staging', 'production'] });
     expect(r.status).toBe(3);
