@@ -223,9 +223,9 @@ export async function emitScorecardSurface({
   const leaderboardBody = buildLeaderboardBody(leaderboard, methodologyHtml);
   const leaderboardMeta = dated(
     {
-      title: 'ANC 100 — Agent-Native CLI Leaderboard',
+      title: 'Agent-Readiness Leaderboards: Websites and CLI Tools',
       description:
-        'Automated agent-readiness scores for real CLI tools, scored against the eight agent-native principles.',
+        'Automated agent-readiness scores for public websites and real CLI tools, scored against the agent-native standard.',
       canonicalPath: SCORECARDS_PATH,
     },
     newestDate([boardDate, fileDate(THIS_MODULE, moduleSource('./scorecards-render.mjs'))]),
