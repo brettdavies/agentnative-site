@@ -336,3 +336,8 @@ serverInfo
 triages
 unadmitted
 datatracker
+fetchable
+noscript
+GPTBot
+CCBot
+_agents

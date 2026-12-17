@@ -331,8 +331,8 @@
   },
   "llms-txt": {
     "title": "/llms.txt present with a summary and link index",
-    "goal": "Serve /llms.txt with a title, summary, and categorized link index",
-    "fix": "Serve `/llms.txt` (llmstxt.org): an H1 title, a one-line summary blockquote, and a categorized\nindex of links to your most important pages as markdown. It is the canonical entry point an\nagent fetches to understand what a site offers and where to look next.\n",
+    "goal": "Serve /llms.txt with a title, a summary, and a categorized link index",
+    "fix": "Serve `/llms.txt` with status 200, following llmstxt.org: an H1 title, a one-line summary\nblockquote, and a categorized list of markdown links to your most important pages. Write each link\nas an absolute `https` URL.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -343,7 +343,7 @@
   "llms-full-txt": {
     "title": "/llms-full.txt present",
     "goal": "Serve the whole docs corpus as markdown at /llms-full.txt for one-fetch ingestion",
-    "fix": "For a docs site, concatenate every page as markdown at `/llms-full.txt` so an agent can ingest\nthe whole corpus in one fetch instead of crawling. Keep it generated from source so it never\ndrifts from the live pages.\n",
+    "fix": "For a docs site, concatenate every page as markdown at `/llms-full.txt`, answering 200. Generate\nit from the same source as the pages so it never drifts from them.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -354,7 +354,7 @@
   "llms-txt-scoped": {
     "title": "Per-section llms.txt files resolve",
     "goal": "Serve a scoped llms.txt inside each major content section",
-    "fix": "Serve a scoped `llms.txt` inside each major content section linked from your root index (for\nexample `/docs/llms.txt`). A section-scoped index lets an agent working inside that section\norient itself without re-reading the whole site index.\n",
+    "fix": "Serve a scoped `llms.txt` inside each major content section your root index links to, for example\n`/docs/llms.txt`. Give it the shape of the root file: a title, a summary, and links to the pages\nof that section.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -365,7 +365,7 @@
   "llms-full-txt-scoped": {
     "title": "Per-section llms-full.txt files resolve",
     "goal": "Serve a scoped llms-full.txt corpus inside each major content section",
-    "fix": "Serve a scoped `llms-full.txt` inside each major content section (for example\n`/docs/llms-full.txt`): the section's pages concatenated as markdown. An agent can then ingest\none section in one fetch instead of crawling it.\n",
+    "fix": "Serve a scoped `llms-full.txt` inside each major content section, for example\n`/docs/llms-full.txt`: the pages of that section concatenated as markdown, generated from the\nsame source as the pages.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -376,7 +376,7 @@
   "openapi": {
     "title": "An OpenAPI description is published",
     "goal": "Publish an OpenAPI description so non-MCP agents can call your HTTP API",
-    "fix": "If your service exposes an HTTP/REST API (separate from any MCP endpoint), publish an OpenAPI\n3.1 description of it at `/openapi.json` (or `/openapi.yaml`, or `/.well-known/openapi.json`).\nWhen your `/.well-known/api-catalog` lists API anchors, the description scored is the one each\nanchor's `service-desc` links to, wherever it is hosted, not these paths: publish it at that URL.\nNon-MCP agents use it to discover endpoints, parameters, and response shapes, and to generate\ntyped clients. A service whose only machine surface is MCP has no REST API to describe here.\n",
+    "fix": "If your service exposes an HTTP API (separate from any MCP endpoint), publish an OpenAPI 3.1\ndescription of it at `/openapi.json` (or `/openapi.yaml`, or `/.well-known/openapi.json`). When\nyour `/.well-known/api-catalog` lists API anchors, the description scored is the one each\nanchor's `service-desc` links to, wherever it is hosted, not these paths: publish it at that\nURL. A service whose only machine surface is MCP has no REST API to describe.\n",
     "resources": [
       {
         "label": "OpenAPI 3.1",
@@ -387,7 +387,7 @@
   "json-schemas": {
     "title": "Referenced JSON Schemas resolve",
     "goal": "Serve the JSON Schemas your API references so agents can validate payloads pre-flight",
-    "fix": "Serve the input and output JSON Schemas your API references (for example\n`/api/schema/input.json`) as `application/schema+json`. Agents validate payloads against them\nbefore calling, which turns a class of runtime failures into pre-flight validation.\n",
+    "fix": "Serve the input and output JSON Schemas your API references as `application/schema+json`. The\naudit looks at `/api/schema/input.json`, `/api/schema/output.json`, and `/schema.json`.\n",
     "resources": [
       {
         "label": "JSON Schema",
@@ -398,7 +398,7 @@
   "accept-markdown": {
     "title": "Accept text/markdown returns markdown",
     "goal": "Honor Accept text/markdown on content URLs with raw markdown, not HTML chrome",
-    "fix": "Honor `Accept: text/markdown` on content URLs and return raw markdown rather than HTML chrome.\nAgents parse markdown far more reliably than a JS-rendered page. Serve the markdown twin at the\nsame URL via content negotiation, invisibly to crawlers.\n",
+    "fix": "When a request to a content URL sends `Accept: text/markdown`, answer with the markdown source\nand `Content-Type: text/markdown`. Keep serving HTML to everyone else at the same URL. The audit\ntests `/`.\n",
     "resources": [
       {
         "label": "RFC 7763 (text/markdown)",
@@ -409,7 +409,7 @@
   "markdown-cli-ua": {
     "title": "Bare CLI User-Agent receives the markdown twin",
     "goal": "Serve the markdown twin to shell HTTP clients that state no content-type preference",
-    "fix": "Sniff the request User-Agent and serve the markdown twin to bare shell clients (`curl`, `wget`,\nand language HTTP libraries) that send `Accept: */*` or no `Accept` at all. A scripted `curl\nhttps://your.site/` should get the raw markdown source, not the HTML shell, so pipelines parse\ncontent instead of scraping chrome. Return the same twin you already expose to\n`Accept: text/markdown`, keyed on the User-Agent this time.\n",
+    "fix": "Check the request `User-Agent` and serve the markdown twin to shell clients (`curl`, `wget`, and\nlanguage HTTP libraries) that send `Accept: */*` or no `Accept`. Return the same twin as for\n`Accept: text/markdown`, and add `User-Agent` to `Vary`.\n",
     "resources": [
       {
         "label": "RFC 7763 (text/markdown)",
@@ -424,7 +424,7 @@
   "markdown-agent-ua": {
     "title": "AI user-fetch User-Agent receives the markdown twin",
     "goal": "Serve the markdown twin to AI on-demand user-fetchers that state no content-type preference",
-    "fix": "Recognize the AI on-demand user-fetch User-Agents (`ChatGPT-User`, `Claude-User`,\n`Perplexity-User`) and serve them the markdown twin when they send `Accept: */*` or no `Accept`.\nThese fetchers retrieve a page on a person's behalf and parse markdown far more reliably than a\nJS-rendered page, so handing them source improves what the assistant reads back. Match the token\ncase-insensitively and fall through to HTML for everything you do not recognize.\n",
+    "fix": "Match `ChatGPT-User`, `Claude-User`, and `Perplexity-User` in the `User-Agent`,\ncase-insensitively, and serve the markdown twin when they send `Accept: */*` or no `Accept`.\nFall through to HTML for anything you do not recognize, and add `User-Agent` to `Vary`.\n",
     "resources": [
       {
         "label": "RFC 7763 (text/markdown)",
@@ -439,7 +439,7 @@
   "markdown-accept-plain": {
     "title": "Accept text/plain returns the markdown twin",
     "goal": "Treat Accept text/plain as a request for the raw markdown source",
-    "fix": "Treat `Accept: text/plain` as a markdown request and return the raw markdown source rather than\nthe HTML shell. Many clients and libraries default to `text/plain` when they want the bytes, not\na rendered document, so honoring it hands them the same twin you serve for `Accept:\ntext/markdown`. Set the response `Content-Type` to `text/markdown` (or `text/plain`) so the\nnegotiated content type is unambiguous.\n",
+    "fix": "When a request sends `Accept: text/plain`, return the same markdown twin you serve for\n`Accept: text/markdown`, with `Content-Type: text/markdown` or `text/plain`.\n",
     "resources": [
       {
         "label": "RFC 7763 (text/markdown)",
@@ -450,7 +450,7 @@
   "markdown-vary": {
     "title": "Negotiated responses carry Vary Accept",
     "goal": "Name every negotiated request header in Vary so shared caches never serve one client the wrong variant",
-    "fix": "When the same URL serves HTML or markdown depending on the request, emit a `Vary` header on\nevery response that names each request header the choice depends on: `Vary: Accept` when you\nnegotiate on `Accept` alone, and `Vary: Accept, User-Agent` when agent User-Agents also receive\nthe markdown twin. Without it a shared cache (a CDN or a corporate proxy) can store the markdown\ntwin under the bare URL and then hand it to a browser, or the reverse. If the CDN ignores or\nstrips Vary (Cloudflare's zone cache historically keeps only `Accept-Encoding`), do not give\nthat cache a long `s-maxage` on negotiated responses: HIT replies would then reach clients with\nno Vary, and the check still fails.\n",
+    "fix": "Send `Vary` on every response from a negotiated URL: `Vary: Accept` when the choice depends on\n`Accept` alone, and `Vary: Accept, User-Agent` when agent User-Agents also receive markdown. If a\nCDN ignores or strips `Vary` (Cloudflare's zone cache historically keeps only\n`Accept-Encoding`), give negotiated responses no long `s-maxage` there, or cached replies arrive\nwith no `Vary` and fail this check.\n",
     "resources": [
       {
         "label": "RFC 9110 (Vary)",
@@ -461,7 +461,7 @@
   "markdown-frontmatter": {
     "title": "Markdown twin carries YAML frontmatter",
     "goal": "Prefix the markdown twin with a YAML frontmatter block so agents read page metadata without parsing the body",
-    "fix": "Open each markdown twin with a YAML frontmatter block: a `---` fence line, `title`, `description`, and a\ncanonical `url` key, then a closing `---` fence, before the first heading. An agent then lifts the page's\ntitle, summary, and canonical URL from structured keys instead of inferring them from prose, which is both\ncheaper and less error-prone. Keep the block well-formed: an opened fence with no terminator, or a fence pair\nwith no keys, is worse than no frontmatter because it misleads a parser.\n",
+    "fix": "Open each markdown twin with a `---` line, the keys `title`, `description`, and a canonical\n`url`, and a closing `---` line, before the first heading. Keep the block well-formed: a fence\nwith no closing line, or a pair of fences with no keys, fails this check and misleads a parser.\n",
     "resources": [
       {
         "label": "YAML front matter (Jekyll)",
@@ -476,7 +476,7 @@
   "root-meta-description": {
     "title": "Root HTML has a descriptive meta description",
     "goal": "Add a meta description naming what the service does and its agent entry points",
-    "fix": "Add a `<meta name=\"description\">` to your root HTML that states what the service does and names\nits agent entry points (MCP endpoint, `llms.txt`, OpenAPI). It is the cheapest machine-readable\nsummary and it feeds link previews and search snippets too.\n",
+    "fix": "Add a `<meta name=\"description\">` to the head of `/` that states what the service does and names\nits agent entry points, such as an MCP endpoint, `llms.txt`, or an OpenAPI description.\n",
     "resources": [
       {
         "label": "MDN meta description",
@@ -487,7 +487,7 @@
   "root-link-rel": {
     "title": "Root HTML links to machine surfaces via link rel",
     "goal": "Point link rel elements at your machine surfaces from the root HTML head",
-    "fix": "Add `<link rel>` elements in your root HTML head pointing at your machine surfaces:\n`rel=\"service-desc\"` to the OpenAPI doc, `rel=\"service-doc\"` to human docs, and\n`rel=\"alternate\"` to `llms.txt` and the MCP card. An agent that lands on the HTML can then\ndiscover the structured surfaces without scraping.\n",
+    "fix": "In the head of `/`, add `<link rel=\"service-desc\">` for the OpenAPI description,\n`rel=\"service-doc\"` for the human docs, and `rel=\"alternate\"` for `llms.txt` and the MCP server\ncard. The audit needs at least one of the three relations.\n",
     "resources": [
       {
         "label": "RFC 8631 (service-desc/doc)",
@@ -498,7 +498,7 @@
   "noscript-fallback": {
     "title": "Root HTML has a noscript with machine entry points",
     "goal": "Give non-JS agents a noscript block listing your machine entry points",
-    "fix": "Add a `<noscript>` block to your root HTML that links your machine entry points: `llms.txt`,\nyour OpenAPI or MCP endpoint, and any `.well-known` cards. It hands a fetch-only crawler or a\nnon-JS agent a concrete, in-body list of where the structured surfaces live, so it never has to\nrun the client bundle or infer them from the visible page.\n",
+    "fix": "Add a `<noscript>` block to the HTML of `/` that links your machine entry points: `llms.txt`,\nyour OpenAPI or MCP endpoint, and any `.well-known` cards.\n",
     "resources": [
       {
         "label": "MDN noscript",
@@ -509,7 +509,7 @@
   "schema-org-jsonld": {
     "title": "Root HTML embeds Schema.org JSON-LD",
     "goal": "Embed Schema.org JSON-LD so agents get typed facts without inference",
-    "fix": "Embed Schema.org JSON-LD (for example `TechArticle`, `WebAPI`, or `SoftwareApplication`) in a\n`<script type=\"application/ld+json\">` in your head. Structured metadata gives agents and search\nengines typed facts about the page without inference.\n",
+    "fix": "Add a `<script type=\"application/ld+json\">` to your head with a Schema.org type that fits, such\nas `WebAPI`, `TechArticle`, or `SoftwareApplication`, and fill in its name, description, and\nURL.\n",
     "resources": [
       {
         "label": "Schema.org",
@@ -520,7 +520,7 @@
   "semantic-html": {
     "title": "Root HTML uses semantic landmarks",
     "goal": "Use semantic landmarks so the HTML path is parseable structure, not div soup",
-    "fix": "Use `<main>`, `<article>`, `<section>`, and `<nav>` landmarks so the HTML path is parseable.\nAn agent that has to fall back to reading the DOM should find structure, not a wall of\n`<div>`s.\n",
+    "fix": "Wrap the page content in `<main>`, each self-contained piece in `<article>`, its parts in\n`<section>`, and navigation in `<nav>`. The audit looks for at least one of the four in the HTML\nof `/`.\n",
     "resources": [
       {
         "label": "MDN content sectioning",
@@ -531,7 +531,7 @@
   "robots": {
     "title": "/robots.txt present",
     "goal": "Publish robots.txt and state your crawl policy explicitly",
-    "fix": "A missing or broken `robots.txt` leaves crawlers to follow the defaults in RFC 9309. A `404` lets a\ncrawler fetch every URL. A `500` or `503` means it MUST assume everything is disallowed, so one broken\nroute stops crawling of the whole site. An HTML app shell served with `200` looks present and states no\nrules.\n\nA site SHOULD publish the file, and RFC 9309 says it MUST be served at `/robots.txt` as UTF-8\n`text/plain`. Four lines make a working policy: `User-agent: *` opens a group for every crawler,\n`Disallow: /admin/` closes one path prefix, `Allow: /` permits the rest, and\n`Sitemap: https://example.com/sitemap.xml` names your sitemap. The file is a request, not access\ncontrol: put private content behind authentication.\n\nVerify with `curl -i https://example.com/robots.txt` and expect `200`, `text/plain`, and your rules.\nThe AI-crawler and content-signal checks read `n_a` until this one passes.\n",
+    "fix": "Serve `/robots.txt` with status 200 as UTF-8 `text/plain`. Four lines make a working policy:\n`User-agent: *`, `Disallow: /admin/`, `Allow: /`, and `Sitemap: https://example.com/sitemap.xml`.\nThe file is a request, not access control, so put private content behind authentication. The\nAI-crawler and content-signal checks read `n_a` until this one passes.\n\nCheck with `curl -i https://example.com/robots.txt`.\n",
     "resources": [
       {
         "label": "RFC 9309",
@@ -542,7 +542,7 @@
   "sitemap": {
     "title": "/sitemap.xml present",
     "goal": "Publish sitemap.xml so agents can enumerate your content URLs",
-    "fix": "Without a sitemap, an agent finds pages only by following links. It never reaches a page that nothing\nlinks to, or one linked only after JavaScript runs.\n\nA site MAY publish the full list at `/sitemap.xml` in the sitemaps.org XML format:\n`<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"><url><loc>https://example.com/docs</loc><lastmod>2026-01-15</lastmod></url></urlset>`.\nEach `<loc>` is an absolute URL on the same host, and `<lastmod>` is the day that page changed, not the\nday the file was built. One file holds at most 50,000 URLs and 50 MB; past that, serve a sitemap index\nat `/sitemap.xml` that lists the parts. Generate it on every deploy, and name it in `robots.txt` with a\n`Sitemap:` line.\n\nVerify with `curl -i https://example.com/sitemap.xml` and expect `200` and XML, not your app's HTML.\nThe audit requests that exact path, so a sitemap published only elsewhere does not count.\n",
+    "fix": "Serve XML at `/sitemap.xml`, the exact path the audit requests, with absolute `<loc>` URLs on the\nsame host and `<lastmod>` set to the day each page changed. Past 50,000 URLs or 50 MB, serve a\nsitemap index there. Regenerate it on every deploy and name it in `robots.txt` with a `Sitemap:`\nline.\n\nCheck with `curl -i https://example.com/sitemap.xml`.\n",
     "resources": [
       {
         "label": "sitemaps.org",
@@ -553,7 +553,7 @@
   "robots-ai-rules": {
     "title": "robots.txt declares AI-crawler rules",
     "goal": "State your AI-crawler policy in robots.txt with explicit User-agent rules",
-    "fix": "Add explicit `User-agent` rules for AI crawlers (GPTBot, ClaudeBot, Google-Extended,\nPerplexityBot, CCBot, and others) to `robots.txt`, or a wildcard policy. Stating your stance\n(RFC 9309) removes ambiguity about whether AI systems may fetch your content.\n",
+    "fix": "Add `User-agent` rules to `robots.txt` for the AI crawlers you care about (GPTBot, ClaudeBot,\nGoogle-Extended, PerplexityBot, CCBot, and others), or one wildcard group that states your\npolicy.\n",
     "resources": [
       {
         "label": "RFC 9309",
@@ -564,7 +564,7 @@
   "content-signals": {
     "title": "robots.txt declares Content-Signal preferences",
     "goal": "Declare Content-Signal AI-usage preferences in robots.txt",
-    "fix": "`Allow` and `Disallow` say whether a crawler may fetch a page, not what it may do with the page\nafterwards. A site that wants to appear in search but stay out of model training cannot say so with\nthem.\n\nA site SHOULD add a Content Signals line inside its `User-agent: *` group in `robots.txt`:\n`Content-Signal: search=yes, ai-input=yes, ai-train=no`. `search` covers indexing a page and showing\nlinks and short excerpts, without AI-written summaries. `ai-input` covers feeding it to a model, as in\nretrieval or a generated answer. `ai-train` covers training or fine-tuning. `yes` allows a use, `no`\nrefuses it, and an omitted signal says nothing either way. A crawler can ignore the line, so it does not\nreplace access control.\n\nVerify with `curl -s https://example.com/robots.txt` and look for the line. The audit needs `search`,\n`ai-input`, or `ai-train` after the colon, or after a path that limits the line to part of the site, as in\n`Content-Signal: /blog/ ai-train=no`.\n",
+    "fix": "Add this line inside your `User-agent: *` group: `Content-Signal: search=yes, ai-input=yes,\nai-train=no`. `yes` allows a use, `no` refuses it, and an omitted signal says nothing. A crawler\ncan ignore the line, so it does not replace access control. The audit needs `search`,\n`ai-input`, or `ai-train` after the colon, or after a path that limits the line to part of the\nsite, as in `Content-Signal: /blog/ ai-train=no`.\n",
     "resources": [
       {
         "label": "contentsignals.org",
@@ -575,7 +575,7 @@
   "security-txt": {
     "title": "/.well-known/security.txt present",
     "goal": "Publish security.txt with a Contact and Expires field",
-    "fix": "Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` and an `Expires` field so a\nresearcher or agent can find how to report a problem. It is a small, standard trust signal.\n",
+    "fix": "Publish `/.well-known/security.txt` (RFC 9116) with a `Contact` field and an `Expires` date in\nthe future.\n",
     "resources": [
       {
         "label": "RFC 9116",
@@ -586,7 +586,7 @@
   "web-bot-auth": {
     "title": "Web Bot Auth signature directory present",
     "goal": "Publish an HTTP Message Signatures directory if your site sends signed bot traffic",
-    "fix": "Informational only. If your site sends authenticated bot traffic, publish an HTTP Message\nSignatures JWKS directory at `/.well-known/http-message-signatures-directory` so recipients can\nverify your bot's signatures. Skip it if you do not send signed bot requests.\n",
+    "fix": "Informational only. If your site sends authenticated bot traffic, publish an HTTP Message\nSignatures JWKS directory at `/.well-known/http-message-signatures-directory` so recipients can\nverify your bot's signatures. Skip it if you send no signed bot requests.\n",
     "resources": [
       {
         "label": "Web Bot Auth draft",
@@ -597,7 +597,7 @@
   "link-headers": {
     "title": "Homepage sends RFC 8288 Link headers",
     "goal": "Advertise machine surfaces in a Link response header on / for header-only discovery",
-    "fix": "Send a `Link` response header on `/` (RFC 8288) whose `rel` points at your machine surfaces, so an\nagent reading only response headers finds them without parsing HTML or probing `/.well-known`. Use\nthe RFC 8631 service trio and the RFC 9727 catalog: `rel=\"service-desc\"` at a machine-readable\ndescription (OpenAPI, or an MCP server card), `rel=\"service-doc\"` at the human-readable doc,\n`rel=\"service-meta\"` at the service-context declaration, and `rel=\"api-catalog\"` at your\n`/.well-known/api-catalog` index. Example:\n`Link: </.well-known/api-catalog>; rel=\"api-catalog\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"`.\n",
+    "fix": "Send `Link` on `/` (RFC 8288) with relations that point at your machine surfaces: `service-desc`\nfor an OpenAPI description or MCP server card, `service-doc` for human docs, `service-meta` for\nthe service-context declaration, and `api-catalog` for `/.well-known/api-catalog`. The audit\npasses when `service-desc`, `describedby`, `api-catalog`, or `service-doc` is present.\n",
     "resources": [
       {
         "label": "RFC 8288 (Link)",
@@ -616,7 +616,7 @@
   "api-catalog": {
     "title": "/.well-known/api-catalog published",
     "goal": "Serve an RFC 9727 api-catalog linkset indexing your API descriptions",
-    "fix": "Serve `/.well-known/api-catalog` (RFC 9727) as `application/linkset+json` with a `linkset[]` of\nanchor plus `service-desc` entries. It is the standard index that points agents at every API\ndescription you publish.\n",
+    "fix": "Serve `/.well-known/api-catalog` (RFC 9727) as `application/linkset+json` with a `linkset[]` of\nentries, each with an `anchor` and a `service-desc` link.\n",
     "resources": [
       {
         "label": "RFC 9727",
@@ -627,7 +627,7 @@
   "json-errors": {
     "title": "API client errors return JSON, not HTML",
     "goal": "Return a JSON error body on client-error API responses so agents can parse the failure",
-    "fix": "On a client-error API response (4xx), return `Content-Type: application/json` and a JSON object\n(for example `{ \"error\": { \"code\": \"not_found\", \"message\": \"...\" } }`), not an HTML error page.\nAgents cannot recover from a soft-HTML 404. The audit probes a documented OpenAPI 4xx GET when\none exists, otherwise `GET /anc-web-audit-no-such-api`.\n",
+    "fix": "On a client-error API response (4xx), return `Content-Type: application/json` and a JSON object\n(for example `{ \"error\": { \"code\": \"not_found\", \"message\": \"...\" } }`), not an HTML error page.\nThe audit probes a documented OpenAPI 4xx GET when one exists, otherwise\n`GET /anc-web-audit-no-such-api`.\n",
     "resources": [
       {
         "label": "RFC 9457 (problem+json)",
@@ -638,7 +638,7 @@
   "rate-limit-headers": {
     "title": "API responses advertise rate-limit headers",
     "goal": "Advertise remaining quota on API responses so agents can back off instead of retrying blindly",
-    "fix": "Send IETF RateLimit headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) or\nthe common `X-RateLimit-*` aliases on API responses. A 429 should also carry `Retry-After`.\nWithout them an agent has no budget and will retry until it is locked out.\n",
+    "fix": "Send IETF RateLimit headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`) or\nthe common `X-RateLimit-*` aliases on API responses. A 429 should also carry `Retry-After`.\n",
     "resources": [
       {
         "label": "IETF RateLimit header draft",
@@ -649,7 +649,7 @@
   "a2a-agent-card": {
     "title": "A2A Agent Card published",
     "goal": "Publish an A2A Agent Card for agent-to-agent discovery",
-    "fix": "Serve an A2A Agent Card at `/.well-known/agent-card.json` (a2a-protocol.org) with `name`,\n`version`, and `supportedInterfaces`. It lets other agents discover and interoperate with yours\nover the agent-to-agent protocol.\n",
+    "fix": "Serve an A2A Agent Card at `/.well-known/agent-card.json` (a2a-protocol.org) with `name`,\n`version`, and `supportedInterfaces`.\n",
     "resources": [
       {
         "label": "A2A protocol",
@@ -660,7 +660,7 @@
   "ard": {
     "title": "/.well-known/ard.json published",
     "goal": "Publish an ARD manifest so agents and registries can find your agentic resources",
-    "fix": "Serve `/.well-known/ard.json` (ARD v0.91) as `application/ai-catalog+json`: a JSON object with an\n`entries` array. Each entry carries `identifier` (a URN of the form `urn:air:<publisher>:<name>`),\n`displayName`, `type` (the artifact's media type, such as `application/mcp-server-card+json`), and\nexactly one of `url` (an absolute URL of the artifact) or `data` (the artifact inline). Give each\nentry 2 to 5 `representativeQueries`, the requests a registry indexes it under, and emit\n`<link rel=\"ard\" href=\"/.well-known/ard.json\">`. A manifest at the legacy location,\n`/.well-known/ai-catalog.json`, still passes; move it to `/.well-known/ard.json`, where every ARD\nconsumer looks. Missing the file is fine (this check is MAY); a 200 that is not a valid manifest\nis worse than absence.\n",
+    "fix": "Serve `/.well-known/ard.json` (ARD v0.91) as `application/ai-catalog+json`: an object with an\n`entries` array. Each entry carries `identifier` (`urn:air:<publisher>:<name>`), `displayName`,\n`type` (the artifact's media type, such as `application/mcp-server-card+json`), and exactly one\nof `url` (absolute) or `data` (inline). Give each entry 2 to 5 `representativeQueries`, and add\n`<link rel=\"ard\" href=\"/.well-known/ard.json\">`. Move a manifest at the legacy\n`/.well-known/ai-catalog.json` there.\n",
     "resources": [
       {
         "label": "ARD v0.91",
@@ -675,7 +675,7 @@
   "agent-skills": {
     "title": "Agent-skills discovery index published",
     "goal": "Publish an agent-skills discovery index so agents can enumerate your skills",
-    "fix": "Publish an agent-skills discovery index at `/.well-known/agent-skills/index.json` (the\nCloudflare agent-skills-discovery draft) with a `skills[]` array, so agents can enumerate the\nskills your site exposes.\n",
+    "fix": "Publish an agent-skills discovery index at `/.well-known/agent-skills/index.json` (the\nCloudflare agent-skills-discovery draft) with a `skills[]` array.\n",
     "resources": [
       {
         "label": "Agent Skills Discovery",
@@ -686,7 +686,7 @@
   "dns-aid": {
     "title": "DNS-AID records under _agents",
     "goal": "Publish DNSSEC-signed SVCB records under _agents for DNS-level agent discovery",
-    "fix": "Publish SVCB/HTTPS records under the `_agents` namespace (for example\n`_index._agents.<domain>`, `_mcp._agents.<domain>`), DNSSEC-signed\n(draft-mozleywilliams-dnsop-dnsaid). DNS-level discovery lets an agent find your endpoints\nbefore any HTTP request.\n",
+    "fix": "Publish SVCB records, the type the audit queries, under the `_agents` namespace (for example\n`_index._agents.<domain>` and `_mcp._agents.<domain>`), and sign the zone with DNSSEC\n(draft-mozleywilliams-dnsop-dnsaid).\n",
     "resources": [
       {
         "label": "DNS-AID draft",
@@ -697,7 +697,7 @@
   "oauth-discovery": {
     "title": "OAuth/OIDC discovery metadata published",
     "goal": "Publish OAuth/OIDC discovery metadata if agents authenticate to your service",
-    "fix": "If agents authenticate to your service, publish OAuth/OIDC discovery metadata at\n`/.well-known/openid-configuration` or `/.well-known/oauth-authorization-server` (RFC 8414 /\nOIDC Discovery). Absent metadata is expected for an open server; present metadata is required\nfor an authenticated one.\n",
+    "fix": "If agents authenticate to your service, publish OAuth/OIDC discovery metadata at\n`/.well-known/openid-configuration` or `/.well-known/oauth-authorization-server` (RFC 8414 /\nOIDC Discovery). An open server has none to publish; an authenticated one needs it.\n",
     "resources": [
       {
         "label": "RFC 8414",
@@ -708,7 +708,7 @@
   "oauth-protected-resource": {
     "title": "OAuth Protected Resource Metadata published",
     "goal": "Publish RFC 9728 protected-resource metadata for your authenticated MCP server",
-    "fix": "For an authenticated MCP server, publish `/.well-known/oauth-protected-resource` (RFC 9728) so\na client can discover which authorization servers issue tokens for your resource. Expected\nabsent for an open, no-auth server.\n",
+    "fix": "For an authenticated MCP server, publish `/.well-known/oauth-protected-resource` (RFC 9728) on\nthe endpoint's host, naming the `resource` and its `authorization_servers`. An open server has\nnone to publish.\n",
     "resources": [
       {
         "label": "RFC 9728",
@@ -719,7 +719,7 @@
   "auth-md": {
     "title": "Agent auth/registration metadata doc published",
     "goal": "Publish an auth.md telling agents how to obtain credentials",
-    "fix": "Publish an `auth.md` at `/.well-known/auth.md` (or `/auth.md`): a short markdown guide that\ntells an agent how to obtain credentials, including where to register, which OAuth flows are\nsupported, token endpoints, and scopes. It turns \"figure out our auth\" into a one-fetch\norientation.\n",
+    "fix": "Publish an `auth.md` at `/.well-known/auth.md` (or `/auth.md`): a short markdown guide to where\nto register, which OAuth flows you support, the token endpoints, and the scopes.\n",
     "resources": [
       {
         "label": "anc.dev example",
@@ -730,7 +730,7 @@
   "webmcp": {
     "title": "Root HTML exposes WebMCP browser tools",
     "goal": "Expose page tools to browser agents via WebMCP",
-    "fix": "Expose page functionality to browser agents via WebMCP: register a `navigator.modelContext`\nprovider or declare tools in a `<script type=\"application/webmcp+json\">` block. In-page tools\nlet a browser-hosted agent act on the page without scraping the DOM.\n",
+    "fix": "Expose page functionality to browser agents via WebMCP: register a `navigator.modelContext`\nprovider or declare tools in a `<script type=\"application/webmcp+json\">` block.\n",
     "resources": [
       {
         "label": "WebMCP spec",
@@ -741,7 +741,7 @@
   "agent-friendly-404": {
     "title": "Unknown paths return HTTP 404 or 410",
     "goal": "Return a real HTTP 404 or 410 for unknown paths instead of a 200 SPA shell",
-    "fix": "Configure the origin so a nonsense path under the site returns HTTP 404 or 410, not 200 with\nthe application shell. A soft-404 hides recovery from agents: they treat the page as content\nand never look for a sitemap or `llms.txt`. Verify with\n`curl -sS -o /dev/null -w \"%{http_code}\" https://example.com/this-path-does-not-exist` — it\nMUST print `404` (or `410`).\n",
+    "fix": "Configure the server or host so a path that does not exist answers 404 or 410, never 200 with the\napplication shell. Check with\n`curl -sS -o /dev/null -w \"%{http_code}\" https://example.com/no-such-page`, which prints `404` or\n`410`.\n",
     "resources": [
       {
         "label": "RFC 9110 status codes",
@@ -752,7 +752,7 @@
   "agent-friendly-404-md": {
     "title": "404 body is markdown with a recovery link",
     "goal": "Serve a short markdown 404 that links at least one agent recovery surface",
-    "fix": "When `Accept: text/markdown` hits an unknown path, return 404 or 410 with a short markdown\nbody that includes at least one recovery link: sitemap, `llms.txt`, a docs index, or an\nequivalent same-origin href. Linking both sitemap and `llms.txt` as absolute URLs is the\nstronger pattern. Zero links is a miss even when the status is correct.\n",
+    "fix": "When `Accept: text/markdown` hits an unknown path, answer 404 or 410 with a short markdown body\nthat links your sitemap, `llms.txt`, or docs index on the same origin. Linking both the sitemap\nand `llms.txt` as absolute URLs is the stronger pattern. A body with no such link fails even when\nthe status is right.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -763,7 +763,7 @@
   "content-without-js": {
     "title": "Root HTML has an H1 and readable text without JavaScript",
     "goal": "Put an H1 and enough visible text in the raw root HTML that a non-JS agent can read the page",
-    "fix": "Render an `<h1>` and at least about 200 characters of visible text in the raw HTML of `/` so\na client that does not execute JavaScript still gets a page. A thin SPA shell is acceptable\nonly when `/llms.txt` is present and links resolvable same-origin content (the audit then\nmarks this check not applicable, not a pass). Dead `llms.txt` links do not soften the floor.\n",
+    "fix": "Render an `<h1>` and at least 200 characters of visible text in the raw HTML of `/`, through\nserver rendering or static generation. A thin app shell reads not applicable, never a pass, when\n`/llms.txt` links same-origin content that resolves; dead links there do not count.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -774,7 +774,7 @@
   "agent-ua-reachable": {
     "title": "AI user-fetch User-Agent can reach the homepage",
     "goal": "Let on-demand user-fetchers GET / with Accept */* and receive 2xx, not a challenge page",
-    "fix": "Allow AI user-fetch clients such as `ChatGPT-User` to `GET /` with `Accept: */*` and receive\na 2xx response whose body is not an obvious bot-challenge interstitial. This is reachability,\nnot content type: serving HTML is fine. Blocklists that 403 these UAs, or challenge pages that\nsay \"Just a moment\", fail the check.\n",
+    "fix": "Allow AI user-fetch clients such as `ChatGPT-User` to `GET /` with `Accept: */*` and receive a\n2xx response whose body is not a bot-challenge interstitial. A blocklist that answers these\nUser-Agents with 403, or a challenge page that says `Just a moment`, fails the check.\n",
     "resources": [
       {
         "label": "OpenAI user-fetchers",
@@ -785,7 +785,7 @@
   "llms-txt-format": {
     "title": "llms.txt has H1, summary, and a link index",
     "goal": "Structure /llms.txt with an H1, a blockquote summary, and a markdown link index",
-    "fix": "Follow the llmstxt.org shape: start with `# Title`, add a `>` summary blockquote, then a\ncategorized list of markdown links. A file that is present but is only a heading, or only a\nblob of prose, fails this row even when the presence check passes.\n",
+    "fix": "Start the file with `# Title`, add a `>` summary line, then group markdown links under `##`\nheadings. A file that lacks any of the three fails this check even when the presence check\npasses.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -796,7 +796,7 @@
   "llms-txt-links": {
     "title": "llms.txt links resolve",
     "goal": "Make every markdown href in /llms.txt https and fetchable",
-    "fix": "Probe the markdown links in `/llms.txt` and replace 404s. An agent that follows a dead index\nlink wastes a round-trip and may conclude the project has no docs. Write every link as an\n`https` URL that answers over https without redirecting to `http`: an `http` link, or one\nthat redirects to `http`, is never requested and reads noncompliant. Keep the list short\nand current; drop links you are not willing to keep alive.\n",
+    "fix": "Request each link in `/llms.txt` and fix or remove the ones that answer 404 or 410. Write every\nlink as an `https` URL that answers over `https` without redirecting to `http`: an `http` link,\nor one that redirects to `http`, is never requested and reads noncompliant. Keep the list short,\nand drop any page you will not keep alive.\n",
     "resources": [
       {
         "label": "llmstxt.org",
@@ -807,7 +807,7 @@
   "llms-txt-when-to-use": {
     "title": "llms.txt has a when-to-use or programmatic-access section",
     "goal": "Tell agents when to use the MCP or docs from a short llms.txt heading",
-    "fix": "Add a heading such as `## When to use` or `## Programmatic access` with a few lines on when\nan agent should connect (for example: \"Use the MCP when you need to search or score a CLI\").\nThe audit looks for that heading; it does not grade the prose with an LLM.\n",
+    "fix": "Add a heading such as `## When to use` or `## Programmatic access` with a few lines on when an\nagent should read your docs or connect (for example: \"Use the MCP server to search orders or\ncheck their status\"). The audit looks for the heading and does not grade the prose under it.\n",
     "resources": [
       {
         "label": "llmstxt.org",
