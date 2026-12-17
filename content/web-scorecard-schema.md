@@ -470,7 +470,7 @@ keeps those rows in its maximum, and the command for the ones a run of the audit
 "remediation": {
   "goal": "Publish an OpenAPI description so non-MCP agents can call your API",
   "fix": "Publish an OpenAPI 3.1 description at /openapi.json ...",
-  "skill_url": "https://anc.dev/web-audit/skill/openapi",
+  "skill_url": "https://anc.dev/fix/openapi",
   "resources": [{ "label": "OpenAPI 3.1", "url": "https://spec.openapis.org/oas/latest.html" }],
   "evidence": "https://example.com/openapi.json -> 404",
   "host": "example.com",
@@ -489,8 +489,8 @@ keeps those rows in its maximum, and the command for the ones a run of the audit
 | `prompt`    | string         | The assembled copy-paste prompt.                                                                                    |
 
 `evidence` and `host` are the only dynamic members. `goal`, `fix`, `skill_url`, and `resources` are site-owned catalog
-text, identical for every audit of a given check id, so a consumer can cache them by id and treat `evidence` and `host`
-as per-run data it did not write.
+text, so treat `evidence` and `host` as per-run data the site did not write. Cache the catalog members by check id and
+the `contract_fingerprint` from `GET /api/web-audit/version`: a new fingerprint invalidates them.
 
 Because the audited site chooses its own evidence strings (server names, response headers, error bodies), `prompt`
 carries them as a delimited data block rather than as prose a reader could mistake for its own instructions. The block

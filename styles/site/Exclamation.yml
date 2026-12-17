@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Exclamation mark: '%s'. State it flatly."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+nonword: true
+tokens:
+  - '!'

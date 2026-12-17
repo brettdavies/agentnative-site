@@ -11,6 +11,7 @@ import {
   fitDescription,
   HOME_HEAD_TITLE,
   headTitle,
+  QUESTION_MAX,
   TITLE_MAX,
   TITLE_MIN,
 } from '../src/shared/search-head';
@@ -159,6 +160,12 @@ describe('headTitle', () => {
     const own = 'x'.repeat(TITLE_MAX - ' · agentnative'.length);
     expect(headTitle(own)).toBe(`${own} · agentnative`);
     expect(headTitle(own)).toHaveLength(TITLE_MAX);
+  });
+
+  test('keeps the longest question whole, with the brand', () => {
+    const question = `${'q'.repeat(QUESTION_MAX - 1)}?`;
+    expect(headTitle(question)).toBe(`${question} · agentnative`);
+    expect(headTitle(question)).toHaveLength(TITLE_MAX);
   });
 
   test('cuts the last wording, never the brand, when none fits', () => {
