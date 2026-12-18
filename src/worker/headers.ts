@@ -61,7 +61,10 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //                                         Cloudflare-CDN-Cache-Control:
 //                                         public, max-age=86400
 //                                         Cache-Tag: cli:{slug} on a curated
-//                                         result page and its twin
+//                                         result page and its twin;
+//                                         agent-traffic on the traffic
+//                                         page, whose figures the 06:00 cron
+//                                         purges once a new day is complete
 //
 //   HIT-min (live boards and results)     Cache-Control: public, max-age=0,
 //                                         must-revalidate

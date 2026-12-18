@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Link text: '%s'. Use the path, the command, or the name of what the link opens."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'click here'
+  - 'learn more'
+  - 'read more'

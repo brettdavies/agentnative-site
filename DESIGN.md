@@ -1139,12 +1139,15 @@ Accessibility: the toggle is a `<button>` group with `aria-pressed`, keyboard-na
 
 ### 4.11 Layout
 
-- **Header**: sticky 62px instrument nav — brand `anc.dev` + tagline (the tagline hides under 640px), six grouped links
-  (Leaderboards, Audit, The standard, Install, Skill, About) with `aria-current` derived from the canonical path, a
-  single theme-cycle button, and an Install CTA. Below 900px the links drop into a panel toggled by a CSS-checkbox
-  hamburger: the checkbox is visually hidden but focusable across the full 44px target, so pointer taps and keyboard
-  Space toggle it with zero JS; the nav bundle adds Escape-to-close. Routes without a nav entry (methodology, coverage,
-  contribute, the web board) stay reachable from the footer meta row and in-page cross-links.
+- **Header**: sticky 62px instrument nav: brand `anc.dev` + tagline (the tagline shows only when the header row's
+  content box is at least 1150px wide, and narrower rows hide it rather than wrap it), seven grouped links
+  (Leaderboards, Audit, Guides, CLI standard, Install, Skill, About) with `aria-current` derived from the canonical
+  path, a single theme-cycle button, and the "Audit your site" primary action, which opens the website lane of `/audit`.
+  At 1024px and below the links drop into a panel toggled by a CSS-checkbox hamburger: the checkbox is visually hidden
+  but focusable across the full 44px target, so pointer taps and keyboard Space toggle it with zero JS; the nav bundle
+  adds Escape-to-close. At 480px and below the action takes a 44px minimum height at a smaller type size, and below
+  360px the row tightens its side padding so every control stays on screen at 320px. Routes without a nav entry
+  (methodology, coverage, contribute, the web board) stay reachable from the footer meta row and in-page cross-links.
 - **Footer**: three centered rows inside a `.container` — the "Ask an AI" provider icons in 42px circles (every inline
   SVG carries explicit width/height; iOS Safari renders viewBox-only inline SVG at 0×0), the mono
   `Source spec · cli · site · skill` row, and the version/doc/machine-surface meta row.
@@ -1322,7 +1325,14 @@ Each page also takes its search head's day. Its other inputs:
 | `/score/<tool>`         | the scorecard's audit day                                                                                                                               |
 | `/coverage`             | `coverage-matrix.json`, `coverage.mjs`, `08-scorecards-emit.mjs`                                                                                        |
 | `/skill`                | `skill.json`, `skill/agent-native-cli/VERSION`, `skill.mjs`, `skill-page.mjs`                                                                           |
-| `/fix/<id>`             | `web-audit/registry.yaml`, `web-audit/remediation.yaml`, `15-web-audit-skills.mjs`                                                                      |
+| `/fix/<id>`             | `web-audit/registry.yaml`, `web-audit/remediation.yaml`, `guides.yaml`, `15-web-audit-skills.mjs`, the pass-rate files, the Verify-text modules         |
+| `/guides`               | `guides.yaml`, `guides/index.md`, every guide's source, `16-guides.mjs`                                                                                 |
+| `/guides/<slug>`        | `guides.yaml`, `guides/<slug>.md`, `16-guides.mjs`, and for a guide that holds checks, `web-audit/remediation.yaml` and the pass-rate files             |
+
+The pass-rate files are `web-audit/pass-rates.json`, `17-pass-rates.mjs` and `shared/pass-rate.ts`; a retired check's
+page and a guide that holds no check show no rate and take none of them. The Verify-text modules are
+`shared/audit-envelope.ts` and `worker/audit-web/provenance-copy.ts`, which a `/fix/<id>` page takes its Verify values
+from.
 
 **Served dates.** The Worker dates what it fills from stored scorecards, in the same four places, with the same day
 format. A record or row whose date does not parse states no date; the Worker never invents one.

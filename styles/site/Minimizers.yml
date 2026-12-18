@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Minimizer: '%s'. It adds nothing and insults the reader still working it out."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'simply'
+  - 'just'
+  - 'easy'
+  - 'easily'
+  - '(?<!-)simple'

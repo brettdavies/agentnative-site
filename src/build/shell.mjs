@@ -5,15 +5,15 @@
 // Inputs are plain data (no filesystem). assets.mjs reads the inline
 // theme-init script from disk and passes it in.
 
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { AI_SUMMARY_HEADINGS, AI_SUMMARY_PROMPTS } from '../shared/ask-ai.ts';
-import { AUDIT_PATH, FIX_PREFIX, SCORE_PREFIX, SCORECARDS_PATH } from '../shared/audit-routes.ts';
+import { AUDIT_PATH, auditPath, FIX_PREFIX, SCORE_PREFIX, SCORECARDS_PATH } from '../shared/audit-routes.ts';
 import {
   BREADCRUMB_JSONLD_TOKEN,
   breadcrumbJsonLd,
   breadcrumbLabelRequired,
   breadcrumbTrail,
+  CLI_GUIDE_PATH,
+  GUIDES_PATH,
   renderBreadcrumbNav,
 } from '../shared/breadcrumb.ts';
 import {
@@ -30,7 +30,6 @@ import { markdownAlternateLink } from '../shared/result-head';
 import { REVIEW_JSONLD_TOKEN } from '../shared/scorecard-review';
 import { BRAND, headTitle as brandedTitle } from '../shared/search-head';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
-import { loadInstallCommands } from './install-commands.mjs';
 import { ANC_VERSION, canonicalBaseUrl, escHtml, SITE_SPEC_VERSION } from './util.mjs';
 
 // navCurrent appends the separator itself, so a namespace pattern is the
@@ -38,11 +37,8 @@ import { ANC_VERSION, canonicalBaseUrl, escHtml, SITE_SPEC_VERSION } from './uti
 const SCORE_ROOT = SCORE_PREFIX.replace(/\/$/, '');
 const FIX_ROOT = FIX_PREFIX.replace(/\/$/, '');
 
-const CONTENT_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../content');
-const INSTALL_COMMANDS = loadInstallCommands(CONTENT_DIR);
-
 const SITE_HOST = new URL(CANONICAL_SITE_URL).hostname;
-const SITE_TAGLINE = 'the agent-native standard';
+const SITE_TAGLINE = 'agent-readiness for sites and CLIs';
 
 // Grouped primary nav. Each entry covers a route group; `match` lists the
 // path prefixes (or regexes) that mark the entry current. Routes without a
@@ -58,7 +54,8 @@ export const NAV_LINKS = [
   // A fix skill is reached from an audit result, so Audit is the entry the
   // reader arrived through and the one that should read as current.
   { label: 'Audit', href: AUDIT_PATH, match: [AUDIT_PATH, FIX_ROOT], navAttr: 'data-audit-nav' },
-  { label: 'The standard', href: '/#principles', match: [/^\/p\d+$/] },
+  { label: 'Guides', href: GUIDES_PATH, match: [/^\/guides(?:\/(?!cli$)[^/]+)?$/] },
+  { label: 'CLI standard', href: CLI_GUIDE_PATH, match: [CLI_GUIDE_PATH, /^\/p\d+$/] },
   { label: 'Install', href: '/install', match: ['/install'] },
   { label: 'Skill', href: '/skill', match: ['/skill'] },
   { label: 'About', href: '/about', match: ['/about'] },
@@ -544,30 +541,7 @@ ${MACHINE_ENTRY_POINTS.map((e) => `          <li>${e.linked === false ? `<code>$
 ${NAV_LINKS.map((l) => renderNavLink(l, canonicalPath)).join('\n')}
         </nav>
         <div class="site-header__cta">
-          <div
-            class="site-header__install-cmd"
-            data-install-cmd
-            data-brew="${escHtml(INSTALL_COMMANDS.brew)}"
-            data-cargo="${escHtml(INSTALL_COMMANDS.cargo)}"
-            data-binstall="${escHtml(INSTALL_COMMANDS.binstall)}"
-            hidden
-          >
-            <div class="install-cmd" role="group" aria-label="Install anc">
-              <button type="button" class="install-cmd__pm" data-install-pm>
-                <span data-install-pm-label>brew</span>
-                <span class="install-cmd__cycle" aria-hidden="true">↻</span>
-              </button>
-              <button type="button" class="install-cmd__copy" data-install-copy>
-                <span class="install-cmd__prompt" aria-hidden="true">$</span>
-                <code class="install-cmd__text" data-install-text></code>
-                <span class="install-cmd__icon" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                </span>
-                <span class="visually-hidden" data-copy-label>Copy</span>
-              </button>
-            </div>
-          </div>
-          <a class="btn btn--primary site-header__install" href="/install" data-install-fallback>Install&nbsp;▸</a>
+          <a class="btn btn--primary site-header__audit" href="${auditPath({ lane: 'web' })}">Audit your site&nbsp;▸</a>
           <button type="button" class="theme-cycle" data-theme-cycle aria-label="Toggle theme">◐</button>
           <label class="nav-burger">
             <input type="checkbox" id="nav-open" class="nav-burger__cb" aria-label="Menu" />

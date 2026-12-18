@@ -348,6 +348,20 @@ describe('ViewTally: agent-resource rows', () => {
     expect(window.map((row) => row.day)).toEqual([utcDay(NOW - 2 * DAY_MS), utcDay(NOW - DAY_MS)]);
   });
 
+  test('the first recorded day is the earliest row, and null before any count', async () => {
+    const store = fakeViewTally();
+    expect(await store.firstResourceDay(NOW)).toBeNull();
+    for (const back of [2, 5, 3]) await count(store, NOW - back * DAY_MS);
+    expect(await store.firstResourceDay(NOW)).toBe(utcDay(NOW - 5 * DAY_MS));
+  });
+
+  test('the first recorded day ignores the rows a read prunes', async () => {
+    const store = fakeViewTally();
+    await count(store, NOW - 95 * DAY_MS);
+    await count(store, NOW - 40 * DAY_MS);
+    expect(await store.firstResourceDay(NOW)).toBe(utcDay(NOW - 40 * DAY_MS));
+  });
+
   test('a view count does not shorten how long resource rows are kept', async () => {
     const store = fakeViewTally();
     await count(store, NOW - 30 * DAY_MS);

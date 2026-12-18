@@ -156,7 +156,7 @@ describe('agent-readiness cross-surface drift (built dist/)', () => {
 
   test('llms.txt Programmatic access lists every discovery document, in list order', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
-    const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
+    const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Guides'));
     const lines = MCP_DISCOVERY_DOCUMENTS.map((d) => `- [${d.label}](https://anc.dev${d.path})`);
     const positions = lines.map((line) => section.indexOf(line));
     expect(positions.every((index) => index >= 0)).toBe(true);

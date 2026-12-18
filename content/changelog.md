@@ -1,4 +1,4 @@
-# Changelog
+# What changed on anc.dev?
 
 A record of what changed on anc.dev, newest first: the published standard, the scorecards and boards, the audits, the
 MCP server, and the files agents read.

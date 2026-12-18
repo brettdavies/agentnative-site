@@ -2,8 +2,10 @@
 // catalog (dist/_internal/web-remediation.json, projected from
 // remediation.yaml) carries title/goal/fix/resources per check; this
 // module assembles the copy-paste prompt (Goal / Fix / Skill / Docs), which
-// is site-owned catalog text and therefore identical for every run of a
-// given check, followed by the run's own observation.
+// is site-owned catalog text, followed by the run's own observation. The
+// catalog text for a check holds as long as the contract_fingerprint from
+// GET /api/web-audit/version does, so a consumer caches it by check id and
+// that fingerprint.
 
 import { fixPath } from '../../shared/audit-routes';
 import { isRemediableStatus } from '../../shared/web-audit-findings';
@@ -31,8 +33,8 @@ export interface AssembledRemediation {
   /**
    * This run's observation, verbatim: with `host`, the dynamic,
    * target-controlled members. Every other field is site-owned catalog text
-   * that is identical for every audit of a given check id, so a consumer can
-   * cache those by id and treat these alone as untrusted per-run data.
+   * that a consumer can cache by check id and contract_fingerprint, treating
+   * these alone as untrusted per-run data.
    * `prompt` embeds a length-bounded rendering of both for paste-ability;
    * these fields are the untruncated values.
    */

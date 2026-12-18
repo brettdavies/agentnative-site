@@ -995,28 +995,40 @@ describe('target-controlled evidence is delimited, bounded, and never instructio
 // The prompts are static per check id, so the whole catalog can be
 // proven to fit the direct and one-item batch envelopes before shipping.
 describe('catalog prompts fit the WebMCP output cap (R21, KTD4)', () => {
-  test('the largest built remediation prompt fits both prompt envelopes whole', async () => {
+  // Worst case is a catalog entry carrying a maximal evidence block and the
+  // longest host a DNS name can be, because that is what a real audited row
+  // assembles to. Proving the static text alone would leave the block's budget
+  // unaccounted for.
+  const worstHost = `${'h'.repeat(63)}.`.repeat(4).slice(0, 253);
+
+  async function worstPrompts(): Promise<Array<{ id: string; prompt: string }>> {
     const catalog = JSON.parse(
       await readFile(join(REPO_ROOT, 'dist', '_internal', 'web-remediation.json'), 'utf8'),
     ) as WebRemediationCatalog;
-    const ids = Object.keys(catalog);
-    expect(ids.length).toBeGreaterThan(0);
-    // Worst case is the biggest catalog entry carrying a maximal evidence
-    // block and the longest host a DNS name can be, because that is what a
-    // real audited row assembles to. Proving the static text alone would
-    // leave the block's budget unaccounted for.
-    const worstEvidence = 'e'.repeat(PROMPT_EVIDENCE_MAX * 2);
-    const worstHost = `${'h'.repeat(63)}.`.repeat(4).slice(0, 253);
-    let largest = { id: ids[0], prompt: '' };
-    for (const id of ids) {
-      const { prompt } = assembleRemediation(catalog[id], {
+    const prompts = Object.entries(catalog).map(([id, entry]) => ({
+      id,
+      prompt: assembleRemediation(entry, {
         checkId: id,
         origin: 'https://anc.dev',
-        evidence: worstEvidence,
+        evidence: 'e'.repeat(PROMPT_EVIDENCE_MAX * 2),
         host: worstHost,
-      });
-      if (prompt.length > largest.prompt.length) largest = { id, prompt };
-    }
+      }).prompt,
+    }));
+    expect(prompts.length).toBeGreaterThan(0);
+    return prompts;
+  }
+
+  test('every built remediation prompt is within the cap in its worst case', async () => {
+    const over = (await worstPrompts()).flatMap(({ id, prompt }) =>
+      prompt.length > WEBMCP_EXECUTE_MAX
+        ? [`${id}: ${prompt.length} characters, ${prompt.length - WEBMCP_EXECUTE_MAX} over ${WEBMCP_EXECUTE_MAX}`]
+        : [],
+    );
+    expect(over).toEqual([]);
+  });
+
+  test('the largest built remediation prompt fits both prompt envelopes whole', async () => {
+    const [largest] = (await worstPrompts()).sort((a, b) => b.prompt.length - a.prompt.length);
     expect(largest.prompt).toContain(`Host: ${worstHost}`);
     const doc = resultDoc([{ id: largest.id, keyword: 'must', status: 'absent', prompt: largest.prompt }]);
 

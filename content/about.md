@@ -1,14 +1,28 @@
-# About this standard
+# What is anc.dev?
 
-The agent-native CLI standard is a specification for command-line tools that behave predictably under agent control.
-Eight principles, enforced by RFC 2119 requirement tiers (MUST / SHOULD / MAY), and measured by a companion linter
-([`anc`](/audit)) that scores any CLI against them.
+anc.dev audits websites and CLI tools for agent-readiness and states the fix for each failing check. A website audit
+scores a public site's agent-facing surface. The CLI standard sets eight principles for command-line tools, and the
+`anc` linter scores a tool against them.
+
+## What the site measures
+
+**A website.** The [web audit](/audit?lane=web) sends network probes to a public site and reads `llms.txt`, markdown
+pages, an MCP server and its server card, discovery documents, crawl policy, and the API description. Each check
+carries a MUST, SHOULD, or MAY level. The headline score is the points earned over the most the site's applicable
+checks could earn, so a check that does not apply to a site never counts against it. The [guides](/guides) explain each
+topic and its fix.
+
+**A CLI tool.** [`anc`](/install) runs the eight principles of the [CLI standard](/guides/cli) against a binary:
+prompts, output format, help, errors, mutation boundaries, composability, output size, and a skill bundle. The headline
+score is the credit earned over the behavioral audits that apply to the tool.
+
+The [methodology](/methodology) states both scoring models in full.
 
 ## Provenance
 
-This spec is authored and maintained in the open by Brett Davies, with contributions accepted via the channels below. It
-is a proposal pressure-tested in public, not a ratified industry standard. The goal is to converge on something worth
-ratifying, by writing it down concretely first and inviting people to break it.
+The CLI standard is maintained in the open, with contributions accepted through the channels on the [contribute
+page](/contribute). It is a proposal pressure-tested in public, not a ratified industry standard. The goal is to
+converge on something worth ratifying, by writing it down concretely first and inviting people to break it.
 
 ## Prior art
 
@@ -33,7 +47,7 @@ The eight-principle structure draws on two distinct lineages.
   `--json` always, `--force` not `--skip-confirmations`).
 
 If a specific principle's framing seems to echo prior writing, it probably does. Credit accrues to the people whose
-public reasoning informed it; mistakes are mine.
+public reasoning informed it; mistakes belong to the maintainer.
 
 ## Versioning
 
@@ -90,5 +104,5 @@ dual-licensed under MIT and Apache-2.0; see [its LICENSE files](https://github.c
 
 ## Colophon
 
-Built with Cloudflare Workers. Typeset in Uncut Sans and Monaspace Xenon. Source:
+Maintained by Brett Davies. Built with Cloudflare Workers. Typeset in Uncut Sans and Monaspace Xenon. Source:
 [github.com/brettdavies/agentnative-site](https://github.com/brettdavies/agentnative-site).

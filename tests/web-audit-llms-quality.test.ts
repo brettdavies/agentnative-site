@@ -152,6 +152,41 @@ describe('llms.txt quality trio', () => {
     expect(absent.find((r) => r.id === 'llms-txt-when-to-use')?.status).toBe('absent');
   });
 
+  test('format and when-to-use evidence names the file read and what it held', async () => {
+    const rowsFor = async (llms: string) => {
+      const fetchImpl = stubFetch((url) => new Response(url.endsWith('/llms.txt') ? llms : '# Guide\n'));
+      const events = await collect(
+        runWebAudit({
+          url: 'https://example.com/',
+          registry: registryOf(CHECKS),
+          fetchOptions: { fetchImpl },
+          domainBudget: ALWAYS_ADMIT_BUDGET,
+        }),
+      );
+      return Object.fromEntries(resultsOf(events).map((r) => [r.id, [r.status, r.evidence]]));
+    };
+
+    const passing = await rowsFor(FORMATTED);
+    expect(passing['llms-txt-format']).toEqual([
+      'pass',
+      'https://example.com/llms.txt: h1 present; summary blockquote present; link index present',
+    ]);
+    expect(passing['llms-txt-when-to-use']).toEqual([
+      'pass',
+      'https://example.com/llms.txt: when-to-use or programmatic-access heading present',
+    ]);
+
+    const missing = await rowsFor('> Summary\n\n- [Guide](https://example.com/guide.md)\n');
+    expect(missing['llms-txt-format']).toEqual([
+      'absent',
+      'https://example.com/llms.txt: no h1; summary blockquote present; link index present',
+    ]);
+    expect(missing['llms-txt-when-to-use']).toEqual(['absent', 'https://example.com/llms.txt: no when-to-use heading']);
+
+    const linkless = await rowsFor('# Site\n\n> Summary\n');
+    expect(linkless['llms-txt-links']).toEqual(['absent', 'llms.txt has no followable links']);
+  });
+
   test('all three quality rows are n_a when root llms.txt is absent', async () => {
     const fetchImpl = stubFetch((url) => {
       if (url.endsWith('/llms.txt')) return new Response('nope', { status: 404 });
