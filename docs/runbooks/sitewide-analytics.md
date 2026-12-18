@@ -204,11 +204,25 @@ Staging table checks, on 2026-12-17: the only `ScriptName` is `agentnative-site-
 973 and the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker.
 
 Production result, scanned on 2026-12-17 at about 07:20 UTC over the rows from 06:13 UTC, when the job was enabled:
-1,144 `Logs` lines (longest array 6) and no flagged group. `Exceptions` holds no element. Production's first-full-day
-result: not yet recorded.
+1,144 `Logs` lines (longest array 6) and no flagged group. `Exceptions` holds no element.
+
+Production's first-full-day result, scanned on 2026-12-18 at about 06:23 UTC with the bound at 1000 over every row
+from 06:13 UTC on 2026-12-17 (the longest `Logs` array is 6, in 16,667 rows): 7,081 `Logs` lines, of which 7,079
+carry no IPv4, IPv6, browser-text, or product-token match, and none carries a `control` mark. The same statement over
+`Exceptions` returned 3 elements, all on 2026-12-17 (three `fetch` rows with outcome `ok`, one element each), and none
+matches any of the four patterns. A staging run of the same statement, in the same sitting at 06:23 UTC, flagged
+exactly the 15 `control` lines of 2026-12-15 and no other line, and returned no `Exceptions` element, so the scan
+that found the production lines clean was working.
+
+The other 2 production lines match the product-token pattern. Both are `mcp.request` records, and the match sits
+only in `client_name`, the capped self-declared MCP client name that record carries: with each line's `client_name`
+value removed, the pattern matches no line. Neither line carries an IP address nor browser User-Agent text. No flagged
+value was read; the lines were classified by scope and by field in counts.
 
 Production table checks, on 2026-12-17: the only `ScriptName` is `agentnative-site`, the longest `Logs` array is 6 and
-the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker.
+the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker. On 2026-12-18 at
+about 06:23 UTC the only `ScriptName` is still `agentnative-site` (16,701 rows), the longest `Logs` array is 6, the
+longest `Exceptions` array is 1, and no `Logs` element carries the truncation marker.
 
 ## Sink layout
 
@@ -262,6 +276,14 @@ once. Production's first run on this code, on 2026-12-17 at 06:01 UTC, read an e
 05:57 UTC and the job was enabled at 06:13 UTC, so it logged `stale: true` with `notify: sent` and the operator
 received one `telemetry lake stale (production)` email. At 07:23 UTC the production lake held 12 sink data files, the
 first from 06:21 UTC.
+
+The status lines of the daily runs, read from each lake's own `Logs`. Staging, 2026-12-16 at 06:00:51 UTC:
+`stale: false`, `newest_age_ms` 13,439,603, `notify: skipped`. Staging, 2026-12-17 at 06:00:51 UTC: `stale: false`,
+`newest_age_ms` 392,083, `notify: skipped`. Staging, 2026-12-18 at 06:00:51 UTC: `stale: false`, `newest_age_ms`
+40,689,777 (the newest sink data file from 2026-12-17 at 18:42 UTC), `notify: skipped`. Production, 2026-12-18 at
+06:00:59 UTC: `stale: false`, `newest_age_ms` 38,343 (the newest sink data file from 06:00:21 UTC), `notify:
+skipped`. The three staging lines show the rule finding sink files in the real layout, each inside the previous 24
+hours of staging traffic; production's line is its first run after the job delivered.
 
 ## Views digest
 
