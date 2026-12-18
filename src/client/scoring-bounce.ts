@@ -66,8 +66,8 @@ function installUnsupported(pm: string | undefined): BouncePanel {
       };
     case 'go':
       return {
-        headline: "Go modules aren't sandboxed yet.",
-        bodyHtml: `The scoring sandbox ships no Go toolchain, so it can't install a Go module. ${INSTALL_LOCALLY} to score it.`,
+        headline: "The sandbox can't install a Go module.",
+        bodyHtml: `The install path found for this tool is a Go module, and the scoring sandbox has no Go toolchain to build it. ${INSTALL_LOCALLY} to score it.`,
       };
     case 'go_no_binary':
       return {
