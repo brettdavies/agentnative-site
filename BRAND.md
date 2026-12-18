@@ -7,13 +7,18 @@ and artifacts in its own `PRODUCT.md`.
 > **Source of truth: this file.** `agentnative-site` holds the authoritative copy. No script syncs it into another repo;
 > a copy elsewhere follows by hand. File issues and PRs against this repo.
 
+## Positioning
+
+agentnative makes websites and APIs work for agents: an audit shows what a site lacks, and every check comes with the
+context and the fix, in prose a person and an agent both read. The CLI standard is a second track, for maintainers of
+command-line tools that agents operate. Wherever a surface names both, websites come first.
+
 ## Brand identity
 
 **Three words: opinionated, precise, inviting.**
 
-- **Opinionated.** The standard has a point of view. It does not enumerate tradeoffs and shrug; it states "MUST do X,
-  here is the failure mode if you don't, here is the canonical fix." The point of view is what makes the standard worth
-  citing.
+- **Opinionated.** The standard has a point of view. It does not enumerate tradeoffs and shrug; it states what to do,
+  what breaks without it, and the fix. The point of view is what makes the standard worth citing.
 - **Precise.** RFC 2119 language. Anchors stable and citable. Numbers measured, not asserted. Where a contract has a
   canonical realization (a flag spelling, an exit code, a path), it is named explicitly.
 - **Inviting.** The reader (or agent handler) keeps reading by design. That comes from details: typography that rewards
@@ -22,17 +27,18 @@ and artifacts in its own `PRODUCT.md`.
 
 ## Voice anchor
 
-Concrete before abstract. Show then tell. No filler adjectives. The standard speaks as a standard, not a person (
-first-person singular is out), but every channel inherits the same sequence: state the contract, show the failure mode,
-name the canonical fix.
+Concrete before abstract. Show then tell. No filler adjectives. The standard speaks as a standard, not a person
+(first-person singular is out), and a page that asks the reader to do something may address the reader as "you". Every
+channel inherits the same sequence: answer the question or state the contract, show the failure mode, name the canonical
+fix.
 
 ## Audiences
 
 Two first-class consumers across all channels:
 
-- **Humans** evaluating, adopting, implementing, or extending the standard. Spec-channel readers are technically deep
-  and arrive with skepticism; site-channel readers are time-pressured and decide in 60 seconds whether to take the
-  standard seriously; linter users invoke at the terminal. Each channel narrows further in its own `PRODUCT.md`.
+- **Humans** making a site or a tool work for agents. Web and API developers are the primary reader and arrive from a
+  search or answer engine with one question; CLI maintainers follow the standard; spec readers are technically deep and
+  skeptical; linter users invoke at the terminal. Each channel narrows further in its own `PRODUCT.md`.
 - **AI agents** consuming the standard programmatically: markdown via `Accept: text/markdown`, requirement IDs via
   frontmatter parsing, skill bundles via `SKILL.md`/`AGENTS.md` discovery, linter findings via JSON. Their UX is "do
   anchors stay stable, do IDs survive reorganizations, does the channel render cleanly across versions." This is not a
@@ -82,7 +88,7 @@ Each channel's repo carries its own narrow stack on top of this universal `BRAND
 | Channel      | `PRODUCT.md` location                 | Deep tier-3                          | Vale rule pack                | How `BRAND.md` arrives      |
 | ------------ | ------------------------------------- | ------------------------------------ | ----------------------------- | --------------------------- |
 | Spec         | `agentnative-spec-archive/PRODUCT.md` | `src/data/spec/principles/`          | `styles/spec/` (archive only) | (none; the spec is frozen)  |
-| Site         | `agentnative-site/PRODUCT.md`         | `DESIGN.md` (root)                   | (none yet)                    | (origin: this file)         |
+| Site         | `agentnative-site/PRODUCT.md`         | `DESIGN.md` (root)                   | `styles/site/`                | (origin: this file)         |
 | CLI (`anc`)  | `agentnative-cli/PRODUCT.md`          | `src/` (Rust source IS the artifact) | (planned)                     | a CLI-owned copy            |
 | Skill bundle | `agentnative-site/skill/PRODUCT.md`   | `skill/agent-native-cli/`            | (planned)                     | (the site's copy covers it) |
 

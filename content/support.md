@@ -1,11 +1,11 @@
-# Support
+# How do I get support for anc.dev?
 
-Where to write, where each kind of issue is filed, and where the MCP server's connection steps and limits are.
+Write to support@anc.dev about the service, a stored result, the terms, or the privacy page. File a bug in the issue
+tracker of the repository that matches it. The MCP server's connection steps and limits are on the MCP skill page.
 
 ## Contact
 
-Write to support@anc.dev about the service, a stored result, the terms or the privacy page. The operator of anc.dev is
-Brett Davies.
+The operator of anc.dev is Brett Davies.
 
 ## File an issue
 

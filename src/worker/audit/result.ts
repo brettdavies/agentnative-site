@@ -649,7 +649,7 @@ async function respond(ctx: RenderContext, rendered: Rendered): Promise<Response
   const verdict =
     lane === 'web'
       ? `${pct ?? 0}% for agent-readiness against the agentnative web audit (spec ${rendered.envelope.spec_version}).`
-      : `${pct ?? 0}% against the agent-native CLI standard (spec ${rendered.envelope.spec_version}).`;
+      : `${pct ?? 0}% against the eight principles of the agent-native CLI standard (spec ${rendered.envelope.spec_version}).`;
   const description = fitDescription(`${target} scored ${verdict}`, `Scored ${verdict}`);
   // Everything the page shows comes from this one scoring, so its day dates the page.
   const dateModified = shortDate(rendered.envelope.freshness.scored_at);

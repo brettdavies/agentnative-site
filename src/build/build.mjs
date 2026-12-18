@@ -40,6 +40,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { principleAskAi } from '../shared/ask-ai.ts';
 import { API_SCORE_PATH, leaderboardPath, SCORECARDS_PATH, scorePath } from '../shared/audit-routes';
+import { CLI_GUIDE_PATH } from '../shared/breadcrumb';
 import { principleTier } from '../shared/scorecard-format.mjs';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 // Pipeline-stage modules sort in execution order via numeric filename
@@ -62,6 +63,8 @@ import { minifyDist } from './12-minify-dist.mjs';
 import { emitWebAuditContractFingerprint, emitWebAuditRegistry, emitWebRemediation } from './13-web-audit-registry.mjs';
 import { emitWebSeedProjection, loadWebSeed } from './14-web-scorecards-emit.mjs';
 import { emitWebAuditSkillPages } from './15-web-audit-skills.mjs';
+import { emitGuides, GuideRegistryError, loadGuides } from './16-guides.mjs';
+import { loadPassRates, passRatesWidget } from './17-pass-rates.mjs';
 import { extractDefinitionParagraph, extractDescription, extractTitle } from './content.mjs';
 import { ContentDateError, loadFileDates } from './content-dates.mjs';
 import { loadHeadDates } from './head-dates.mjs';
@@ -81,6 +84,8 @@ const HINTS_PATH = join(REPO_ROOT, 'discovery-hints.yaml');
 const SCORECARDS_DIR = join(REPO_ROOT, 'scorecards');
 const COVERAGE_MATRIX_PATH = join(REPO_ROOT, 'src', 'data', 'coverage-matrix.json');
 const SKILL_DATA_PATH = join(REPO_ROOT, 'src', 'data', 'skill', 'skill.json');
+const GUIDES_REGISTRY_PATH = join(REPO_ROOT, 'src', 'data', 'guides.yaml');
+const PASS_RATES_PATH = join(REPO_ROOT, 'src', 'data', 'web-audit', 'pass-rates.json');
 
 const LOCKED_SLUGS = [
   'p1-non-interactive-by-default',
@@ -192,6 +197,15 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
   // The page shell imported og-image.gen.ts before this line, so a redrawn card
   // stops the build here for the same reason.
   await generateOgImageModule();
+  // Read before any page is written, so a bad guide stops the build early.
+  const guideSources = await loadGuides({
+    guidesPath: GUIDES_REGISTRY_PATH,
+    registryPath: WEB_AUDIT_REGISTRY_PATH,
+    contentDir: CONTENT_DIR,
+  });
+
+  const passRates = await loadPassRates({ path: PASS_RATES_PATH, checkIds: guideSources.checkIds });
+  for (const warning of passRates.warnings) console.warn(`warning: ${warning}`);
 
   // 1. Copy static assets + bundle client JS. themeInit inlined into every shell.
   // bundleClient also emits /js/live-score.js used by the homepage form.
@@ -251,7 +265,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     const prev =
       i > 0
         ? `<a class="prev" href="/p${principles[i - 1].n}"><span class="dir">◂ prev</span><span class="t">P${principles[i - 1].n} · ${shortTitle(principles[i - 1].title)}</span></a>`
-        : `<a class="prev" href="/#principles"><span class="dir">◂ prev</span><span class="t">The standard</span></a>`;
+        : `<a class="prev" href="${CLI_GUIDE_PATH}"><span class="dir">◂ prev</span><span class="t">CLI standard</span></a>`;
     const next =
       i < principles.length - 1
         ? `<a class="next" href="/p${principles[i + 1].n}"><span class="dir">next ▸</span><span class="t">P${principles[i + 1].n} · ${shortTitle(principles[i + 1].title)}</span></a>`
@@ -356,6 +370,25 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     themeInit,
     fileDate,
     pageDate,
+    widgets: {
+      'pass-rates': await passRatesWidget({
+        loaded: guideSources,
+        remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+        passRates,
+      }),
+    },
+  });
+
+  // 8. Guides and the /guides index, before the llms stage that carries their
+  // bodies and before the sitemap that lists them.
+  const guideStats = await emitGuides({
+    distDir: DIST_DIR,
+    loaded: guideSources,
+    remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    passRates,
+    themeInit,
+    fileDate,
+    pageDate,
   });
 
   // 9. llms.txt + llms-full.txt (includes scorecard + skill sections).
@@ -368,6 +401,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     useSource,
     principles,
     subPageData,
+    guides: guideStats,
     leaderboard,
     webSeedEntries: webSeed.entries,
     coverageMarkdown,
@@ -394,6 +428,9 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     distDir: DIST_DIR,
     registryPath: WEB_AUDIT_REGISTRY_PATH,
     remediationPath: WEB_AUDIT_REMEDIATION_PATH,
+    guidesPath: guideSources.guidesPath,
+    guideByCheck: guideSources.guideByCheck,
+    passRates,
     themeInit,
     fileDate,
     pageDate,
@@ -414,6 +451,7 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
     ...subPageData.map((page) => [`/${page.name}`, page.dateModified]),
     ...pageDates,
     ...webSeed.entries.map((entry) => [scorePath(entry.domain), null]),
+    ...guideStats.pageDates,
     ...webAuditSkillStats.pageDates,
   ]);
   const sitemap = buildSitemap({
@@ -425,6 +463,9 @@ export async function build({ pageDate = loadHeadDates() } = {}) {
       '/skill',
       '/badge',
       '/web-scorecard-schema',
+      '/pass-rates',
+      '/agent-traffic',
+      ...guideStats.paths,
       ...scorecardPaths,
       ...webSeed.entries.map((entry) => scorePath(entry.domain)),
       ...webAuditSkillStats.fixPaths,
@@ -531,7 +572,7 @@ if (import.meta.main) {
     const summary = await build();
     console.log('build complete:', summary);
   } catch (err) {
-    if (!(err instanceof ContentDateError)) throw err;
+    if (!(err instanceof ContentDateError || err instanceof GuideRegistryError)) throw err;
     console.error(`error: ${err.message}`);
     process.exit(1);
   }

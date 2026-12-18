@@ -1,12 +1,13 @@
-# The agent-native standard
+# Make your website work for AI agents
 
-One bar for agent-readiness, measured on two surfaces: your CLI and your website. Scored MUST / SHOULD / MAY, not
-asserted.
+Audit your website for the files and endpoints agents read, then follow the fix for each check. A second track scores
+CLI tools against eight principles.
 
-CLI tools are how AI agents touch everything else. Compilers, databases, git, the cloud, the shell. An agent asked to
-ship code, rotate a credential, grep a log, or deploy a branch frequently shells out to a binary. It's the
-lowest-common-denominator interface where APIs don't exist or don't compose. The agent reads the output, decides what
-went right or wrong, and picks the next move. There is no human between the request and the process. The CLI either
-makes that loop tractable or it does not. The same holds for the websites and MCP servers agents reach over HTTP: they
-either expose a machine-readable, discoverable surface or they force the agent to scrape blind. This site measures
-agent-readiness on both surfaces, CLI and web, against one set of eight principles.
+Agents reach a website over HTTP. They fetch pages, read `llms.txt`, and call APIs and MCP servers. A site either
+exposes a machine-readable, discoverable surface or forces the agent to scrape blind. The audit checks that surface and
+gives the fix for each check that fails.
+
+CLI tools face the same split. An agent asked to ship code, rotate a credential, or deploy a branch shells out to a
+binary, reads the output, and picks the next move, with no human between the request and the process. The CLI standard
+states what a tool does to keep that loop working: eight principles, whose requirements are each marked MUST, SHOULD, or
+MAY.

@@ -6,6 +6,8 @@ CLI tools MUST integrate cleanly with pipes, scripts, and other tools. That mean
 color and formatting decisions, supporting stdin for piped input, and maintaining a consistent, predictable subcommand
 structure.
 
+Step 6 of the [CLI guide](/guides/cli): compose with other tools.
+
 ## Why Agents Need It
 
 Agents compose CLI tools into pipelines:
