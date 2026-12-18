@@ -104,11 +104,11 @@ export const CTA_RETRY = 'Try again in a moment.';
 /** The human line for each shared code, the one surface that owns it. */
 export const AUDIT_ERROR_MESSAGES: Readonly<Record<AuditErrorCode, string>> = {
   ...REJECTION_MESSAGES,
-  invalid_url: 'That input is not a recognized tool, install command, or GitHub URL.',
+  invalid_url: 'That input is not a recognized website, tool, install command, or GitHub URL.',
   non_https_url: "Use https://. The scoring sandbox won't fetch http:// URLs.",
   non_github_host: 'Only public GitHub repos are supported.',
   invalid_url_path: 'Paste the repo root, not a branch or release link. Example: https://github.com/owner/repo.',
-  unrecognized_input: 'That input is not a recognized tool, install command, or GitHub URL.',
+  unrecognized_input: 'That input is not a recognized website, tool, install command, or GitHub URL.',
   unparseable_install_command:
     "That looks like an install command, but the package manager isn't supported. Try cargo, brew, npm, pip, bun, uv, or go.",
   invalid_body: 'The request body must be a JSON object with a target.',

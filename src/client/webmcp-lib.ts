@@ -2,7 +2,7 @@
 // ≤1.5k. Probe document.modelContext then navigator.modelContext; no-op if
 // both are absent. See https://webmachinelearning.github.io/webmcp/
 
-import { isAuditPath as isAuditEntryPath, isScorePath, SCORE_PREFIX } from '../shared/audit-routes';
+import { CLI_LANE_PATH, isAuditPath as isAuditEntryPath, isScorePath, SCORE_PREFIX } from '../shared/audit-routes';
 import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { pageMeta } from '../shared/web-audit-findings';
 import { entryTools } from './webmcp-entry';
@@ -55,7 +55,7 @@ export function normalizePath(pathname: string): string {
 
 export function isHomePath(pathname: string): boolean {
   const p = normalizePath(pathname);
-  return p === '/' || p === '/index.html';
+  return p === '/' || p === '/index.html' || p === CLI_LANE_PATH;
 }
 
 /** The audit entry page. */

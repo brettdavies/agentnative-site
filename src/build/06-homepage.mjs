@@ -1,7 +1,9 @@
 // Homepage emit. Section 6 of the build pipeline.
 //
 // Produces dist/index.html (instrument hero + CLI ⇆ Web board section +
-// principles/checks spec index) and the trimmed-to-match dist/index.md twin.
+// principles/checks spec index) and the trimmed-to-match dist/index.md twin,
+// then dist/cli.html and dist/cli.md: the same page and twin with the CLI lane
+// selected, under their own social card and og:url.
 //
 // The CLI ⇆ Web toggle is CSS-first: hidden radios + `:has()` swap the
 // board, the spec index, the try-form, and the hero proof card together
@@ -19,7 +21,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AUDIT_PATH, auditPath, leaderboardPath, scorePath } from '../shared/audit-routes.ts';
+import { AUDIT_PATH, auditPath, CLI_LANE_PATH, leaderboardPath, scorePath } from '../shared/audit-routes.ts';
+import { CLI_GUIDE_PATH, GUIDES_PATH } from '../shared/breadcrumb.ts';
+import { CLI_OG_IMAGE_VERSIONED_PATH } from '../shared/og-image.gen.ts';
 import { bandOf, principleTier, renderMeter } from '../shared/scorecard-format.mjs';
 import { HOME_HEAD_TITLE } from '../shared/search-head.ts';
 import { buildWebHeroCardEmptyState, buildWebHeroCardFromSnapshot } from '../shared/web-hero-card.mjs';
@@ -32,6 +36,10 @@ import { emitShell } from './shell.mjs';
 import { composeTwin, countWord, escHtml } from './util.mjs';
 
 const BOARD_ROWS = 5;
+
+// The alt of the CLI social card: its three lines and the site's closing line.
+const CLI_OG_IMAGE_ALT =
+  'anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces.';
 
 // The six web-audit display categories (ids + names mirror
 // src/data/web-audit/registry.yaml `categories`; description is homepage
@@ -175,17 +183,18 @@ export function buildWebCheckRows() {
  * @param {Array<{n: number, title: string, shortDesc: string}>} principles
  * @param {Array} leaderboard — from computeLeaderboard()
  * @param {string} webHeroHtml — baked web proof card (from hero-anc.dev.json)
+ * @param {'web'|'cli'} lane — the lane whose radio ships checked
  * @returns {string}
  */
-function buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml) {
+function buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml, lane) {
   return `<section class="hero">
   <div class="container hero__grid">
     <div>
       <h1 class="hero__title">${decorateTitle(introTitle)}</h1>
       <p class="hero__lede">${escHtml(introLede)}</p>
       <div class="hero__cta">
-        <a class="btn btn--primary" href="/install">Install the linter&nbsp;▸</a>
-        <a class="btn btn--ghost" href="#board">See the leaderboards</a>
+        <a class="btn btn--primary" href="${auditPath({ lane: 'web' })}">Audit your site&nbsp;▸</a>
+        <a class="btn btn--ghost" href="${GUIDES_PATH}">Read the guides</a>
       </div>
     </div>
     <div class="hero__proof">
@@ -204,7 +213,7 @@ ${webHeroHtml}
           <p data-s="web">Public sites, ranked by agent-readiness on the checks that apply to each.</p>
         </div>
         <div class="board-controls">
-${renderAuditForm({ idPrefix: 'home' })}
+${renderAuditForm({ idPrefix: 'home', lane })}
         </div>
       </div>
       <div class="board" data-s="cli" role="group" aria-label="Top CLI tools">
@@ -224,19 +233,20 @@ ${buildCliBoardRows(leaderboard)}
         <p class="sub">The standard anc.dev authors. Each is a testable contract with a MUST / SHOULD / MAY obligation and a named failure mode.</p>
       </div>
       <div data-s="web">
-        <h2>${capitalize(countWord(WEB_CHECKS.length))} checks for a website</h2>
+        <h2>${capitalize(countWord(WEB_CHECKS.length))} areas the audit checks on a website</h2>
         <p class="sub">Not a standard anc owns; an audit of your agent-facing surface against what the ecosystem is converging on.</p>
       </div>
       <ol class="spec" data-s="cli" aria-label="The ${countWord(principles.length)} principles">
 ${buildSpecRows(principles)}
       </ol>
-      <ol class="spec" data-s="web" aria-label="The ${countWord(WEB_CHECKS.length)} web checks">
+      <ol class="spec" data-s="web" aria-label="The ${countWord(WEB_CHECKS.length)} areas of web checks">
 ${buildWebCheckRows()}
       </ol>
+      <p class="spec-section__more">Read the <a href="${GUIDES_PATH}">guides</a> for the fix behind each check. For CLI tools, read <a href="${CLI_GUIDE_PATH}">how to build agent-friendly CLI tools</a>.</p>
     </div>
   </section>
 </div>
-<section class="use-note-section" aria-label="How to use this standard">
+<section class="use-note-section" aria-label="How to use anc.dev">
   <div class="container">
     ${useItHtml}
   </div>
@@ -244,7 +254,8 @@ ${buildWebCheckRows()}
 }
 
 /**
- * Emit dist/index.html and dist/index.md. The intro is sourced from three
+ * Emit dist/index.html and dist/index.md, then dist/cli.html and dist/cli.md
+ * from the same body with the CLI lane selected. The intro is sourced from three
  * single-responsibility sidecars in content/:
  *
  *   _intro.md         — H1 + hero subhead + philosophy paragraph. Sources
@@ -327,19 +338,33 @@ export async function emitHomepage({
   const head = { title: introTitle, headTitle: HOME_HEAD_TITLE, description: introDescription, canonicalPath: '/' };
   const dateModified = pageDate(head, inputDay);
 
-  const indexBody = buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml);
+  const homepageShell = {
+    ...head,
+    themeInitJs: themeInit,
+    isIndex: true,
+    lane: 'both',
+    // Homepage carries the audit entry form; /js/audit-entry.js loads
+    // Turnstile on the first interaction and takes the submit click.
+    extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT],
+    dateModified,
+  };
+  const pageBody = (lane) =>
+    buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderboard, webHeroHtml, lane);
+  await writeFile(join(distDir, 'index.html'), emitShell({ ...homepageShell, bodyHtml: pageBody('web') }));
+
+  // The CLI lane's own URL serves the homepage with the CLI radio checked in
+  // the markup, so the lane shows from the first byte. It is a page, not a
+  // redirect, so a link preview reads its card. The canonical stays the
+  // homepage, whose content this is, and the sitemap lists no second URL.
   await writeFile(
-    join(distDir, 'index.html'),
+    join(distDir, 'cli.html'),
     emitShell({
-      ...head,
-      bodyHtml: indexBody,
-      themeInitJs: themeInit,
-      isIndex: true,
-      lane: 'both',
-      // Homepage carries the audit entry form; /js/audit-entry.js loads
-      // Turnstile on the first interaction and takes the submit click.
-      extraScripts: ['/js/audit-entry.js', WEBMCP_SCRIPT],
-      dateModified,
+      ...homepageShell,
+      bodyHtml: pageBody('cli'),
+      markdownTwinPath: `${CLI_LANE_PATH}.md`,
+      ogUrlPath: CLI_LANE_PATH,
+      ogImage: CLI_OG_IMAGE_VERSIONED_PATH,
+      ogImageAlt: CLI_OG_IMAGE_ALT,
     }),
   );
 
@@ -356,25 +381,35 @@ export async function emitHomepage({
     '',
     useSource.trim(),
     '',
-    '## CLI leaderboard',
-    '',
-    buildCliBoardMarkdown(leaderboard),
     '## Web leaderboard',
     '',
     '{{WEB_BOARD_ROWS}}',
     '',
-    '## Audit a CLI tool or a website, live.',
+    '## CLI leaderboard',
     '',
-    'Pick CLI or Website on the homepage form or the [audit page](' +
+    buildCliBoardMarkdown(leaderboard),
+    '## Audit a website or a CLI tool, live.',
+    '',
+    'Pick Website or CLI on the homepage form or the [audit page](' +
       AUDIT_PATH +
-      ') and enter a target. A CLI target is a tool name, an install command, or a GitHub URL: `ripgrep`, `cargo binstall ouch`, `npm install -g cowsay`, `pip install black`, `uv tool install rclone`, `github.com/cli/cli`. A website target is a domain or a URL: `anc.dev`, `modelcontextprotocol.io`. [Install `anc` locally](/install) for source and project depth.',
+      ') and enter a target. A website target is a domain or a URL: `anc.dev`, `modelcontextprotocol.io`. A CLI target is a tool name, an install command, or a GitHub URL: `ripgrep`, `cargo binstall ouch`, `npm install -g cowsay`, `pip install black`, `uv tool install rclone`, `github.com/cli/cli`. [Install `anc` locally](/install) for source and project depth.',
     '',
-    '## Principles',
+    '## Guides',
     '',
+    `- [All guides](${GUIDES_PATH}): one answer per topic, each linking its checks and fixes.`,
+    '',
+    '## CLI standard',
+    '',
+    `- [How do I build agent-friendly CLI tools?](${CLI_GUIDE_PATH}): the eight principles as the steps a maintainer takes.`,
     ...principles.map((p) => `- [${p.title}](/p${p.n}) — ${p.shortDesc}`),
     '',
   ];
-  await writeFile(join(distDir, 'index.md'), composeTwin({ ...head, dateModified }, indexMdLines.join('\n')));
+  const indexMd = indexMdLines.join('\n');
+  await writeFile(join(distDir, 'index.md'), composeTwin({ ...head, dateModified }, indexMd));
+  await writeFile(
+    join(distDir, 'cli.md'),
+    composeTwin({ ...head, canonicalPath: CLI_LANE_PATH, dateModified }, indexMd),
+  );
 
   return { introTitle, introSummary, introSource, specContextSource, useSource, introLede, dateModified };
 }

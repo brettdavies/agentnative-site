@@ -1,7 +1,8 @@
-# Privacy
+# What does anc.dev collect from a visit?
 
-What this site derives from a visit, what it never stores, and how long each kind of record is kept. This page states
-the upper bound of what the site collects.
+anc.dev derives a closed set of fields from each request, such as the path and a client class, and stores no IP address
+or raw User-Agent string. This page states what the site derives from a visit, what it never stores, and how long it
+keeps each kind of record. It is the upper bound of what the site collects.
 
 ## What the site derives from a visit
 
@@ -76,15 +77,17 @@ Cloudflare, where messages stay until the operator deletes them. An audit email 
 up to a daily limit. It names the audited site or tool, with links to its scorecard and to the site or the tool's source,
 its score, when the audit ran, whether the result was fresh or cached, whether it came from the site's audit page, its
 HTTP API, or the MCP server, the client class and tool name the site derives for every request, and the MCP client's
-self-reported tool name when the request carries one. The site also emails the operator when an audit fails or a
-monitoring check finds a problem; those messages name what failed and, for an audit, its target. A daily summary opens
-with the previous day's totals. It then lists each audit a visitor started, with the audited site or tool, its kind, the
-surface it came through, its result, and links to its scorecard and to the site or the tool's source; the audit requests
-answered from an existing scorecard without a new audit, which send no email, per kind of audit and surface; the
-scorecard page views per scorecard and client class, each with a link to the scorecard; the requests for the
-agent-facing resources per resource and client class; and the scorecard requests made by the site's own sitemap checks,
-which name themselves in their User-Agent and are counted apart from views. No email contains an IP address, a
-User-Agent string, or any identifier that links one visit to another.
+self-reported tool name when the request carries one. An audit that did not complete also carries the reason the site
+returned for it: an error message or, when an install failed, up to 200 characters of the installer's or package
+manager's output. The site also emails the operator when an audit fails or a monitoring check finds a problem; those
+messages name what failed and, for an audit, its target. A daily summary opens with the previous day's totals. It then
+lists each audit a visitor started, with the audited site or tool, its kind, the surface it came through, its result,
+and links to its scorecard and to the site or the tool's source; the audit requests answered from an existing scorecard
+without a new audit, which send no email, per kind of audit and surface; the scorecard page views per scorecard and
+client class, each with a link to the scorecard; the requests for the agent-facing resources per resource and client
+class; and the scorecard requests made by the site's own sitemap checks, which name themselves in their User-Agent and
+are counted apart from views. No email contains a visitor's IP address, a User-Agent string, or any identifier that
+links one visit to another.
 
 ## What an MCP tool call stores
 

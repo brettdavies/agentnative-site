@@ -362,8 +362,28 @@ that reads these resources on production sends one of those tokens after its cli
 what it tests; the audit's `curl/8.7.1` probe; and any request that sends a crawler's User-Agent, which the count does
 not verify.
 
-`resourceTally(env)` is the instance to read; `readResources(from, to, now)` returns its rows for a span of UTC days.
-The daily digest reads the previous UTC day this way and sums the counts per resource kind and client class.
+`resourceTally(env)` is the instance to read; `readResources(from, to, now)` returns its rows for a span of UTC days,
+and `firstResourceDay(now)` the earliest day still held. The daily digest reads the previous UTC day this way and sums
+the counts per resource kind and client class.
+
+### The `/agent-traffic` page
+
+`/agent-traffic` publishes these counts as shares (`src/worker/agent-traffic.ts`). The built page and its twin carry one
+`{{AGENT_TRAFFIC}}` placeholder, and `serveAgentTraffic` fills it on each request that is not served from cache. The
+window is the complete UTC days from the day after `firstResourceDay`, since that day is partial, through yesterday, at
+most 30. The page's `dateModified` is the window's last day, or the built date when that is later. A resource kind with
+fewer than 15 requests in the window publishes no shares, and no figure on the page is a count.
+
+A filled page is stored for a day under the cache tag `agent-traffic`. The 06:00 UTC cron purges that one tag in its own
+`try` block, after the freshness check and the digest, so a throw in either still purges it. A counter that cannot be
+read serves the page with "Figures are unavailable right now.", `Cache-Control: no-store` and no tag, and writes one
+`agent-traffic` record at `warn` with `outcome: read_failed`. The unfilled placeholder is never served. `/llms-full.txt`
+carries the page's prose and a pointer to the live figures, since no request fills it. Seeding rows for a local preview
+needs days before today: today's rows are never in the window. To preview figures, run `bun run dev`, request
+`/agent-traffic` once so the `ViewTally` object exists, stop the server, then insert rows into its
+`agent_resource (day, kind, client_class, agent, n)` table in the SQLite file under
+`.wrangler/state/v3/do/agentnative-site-staging-ViewTally/`, with the first day's rows one day before the others and the
+last day yesterday. Start `bun run dev` again to read them.
 
 ## Live-layer field index
 

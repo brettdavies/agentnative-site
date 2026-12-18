@@ -15,6 +15,15 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as yaml from 'js-yaml';
 import { REDIRECTED_FIX_IDS } from '../shared/audit-routes.ts';
+import {
+  BRAND,
+  DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
+  descriptionFits,
+  QUESTION_MAX,
+  SENTENCE_END,
+  TITLE_MAX,
+} from '../shared/search-head.ts';
 import { PROBE_UA_TOKENS } from '../shared/user-agents.ts';
 import { CONTRACT_FINGERPRINT_ASSET_PATH, isFingerprintPrefix } from '../shared/web-audit-contract.ts';
 import { RETAINED_DOCUMENT_KEYS } from '../shared/web-audit-documents.ts';
@@ -532,6 +541,59 @@ export async function emitWebAuditRegistry({
   return { checks: normalized.checks.length };
 }
 
+/** The keys the Worker and the CLI contract read from an entry. */
+const ENTRY_KEYS = ['title', 'goal', 'fix', 'resources'];
+
+/** The keys only the fix-page build reads; a live check needs every one. */
+const PAGE_KEYS = ['question', 'description', 'what', 'why', 'example'];
+
+/** An opening code fence and its closing fence, each on its own line. */
+const FENCED_BLOCK = /^```[^\n]*\n[\s\S]*?^```[ \t]*$/m;
+
+/**
+ * Stop the build when a live entry cannot make its /fix/ page: a page key
+ * missing, or a question or description outside what a `<head>` carries.
+ */
+function assertPageKeys(id, entry) {
+  const at = (key) => `remediation.yaml: ${id}.${key}`;
+  for (const key of PAGE_KEYS) {
+    const value = entry[key] ?? '';
+    if (typeof value !== 'string') {
+      throw new Error(`${at(key)} is ${JSON.stringify(value)}, which is not a string; write it as text`);
+    }
+    if (value.trim() === '') {
+      throw new Error(`${at(key)} is missing; a live check needs it for its fix page, so add it`);
+    }
+  }
+  const { question, description, example } = entry;
+  for (const key of ['question', 'description']) {
+    if (entry[key].includes('\n')) {
+      throw new Error(`${at(key)} holds a line break; write it on one line, without "|" or ">"`);
+    }
+  }
+  if (!FENCED_BLOCK.test(example)) {
+    throw new Error(`${at('example')} holds no fenced code block; put the sample between \`\`\` lines`);
+  }
+  if (!question.endsWith('?')) {
+    throw new Error(`${at('question')} is "${question}", which does not end in "?"; write it as a question`);
+  }
+  if (question.length > QUESTION_MAX) {
+    throw new Error(
+      `${at('question')} is ${question.length} characters, over ${QUESTION_MAX} (${TITLE_MAX} minus ' · ${BRAND}'); shorten it`,
+    );
+  }
+  if (!descriptionFits(description)) {
+    throw new Error(
+      `${at('description')} is ${description.length} characters, outside ${DESCRIPTION_MIN} to ${DESCRIPTION_MAX}; ${
+        description.length > DESCRIPTION_MAX ? 'shorten' : 'lengthen'
+      } it`,
+    );
+  }
+  if (!SENTENCE_END.test(description)) {
+    throw new Error(`${at('description')} is "${description}", which does not end a sentence; end it with a period`);
+  }
+}
+
 /**
  * Validate + normalize the remediation catalog against the set of check
  * ids. Pure. Asserts 1:1 coverage (every check has remediation, no
@@ -541,7 +603,8 @@ export async function emitWebAuditRegistry({
  * carries title/goal/fix plus optional resources[] doc links; the run's
  * evidence becomes the uniform Issue line at assembly time
  * (src/worker/audit-web/remediation.ts), so no entry carries an evidence
- * template.
+ * template. A live check's entry also carries the fix-page keys, which this
+ * projection leaves out, and no entry carries a key outside those two sets.
  *
  * @param {object} doc — js-yaml load of remediation.yaml
  * @param {string[]} checkIds — ids from the normalized registry
@@ -568,6 +631,14 @@ export function normalizeWebRemediation(doc, checkIds, retiredIds = []) {
         `web-audit remediation: entry "${id}" carries an evidence slot — evidence is assembled at audit time`,
       );
     }
+    for (const key of Object.keys(entry)) {
+      if (!ENTRY_KEYS.includes(key) && !PAGE_KEYS.includes(key)) {
+        throw new Error(
+          `remediation.yaml: ${id}.${key} is not a known key; remove it or rename it to one of ${[...ENTRY_KEYS, ...PAGE_KEYS].join(', ')}`,
+        );
+      }
+    }
+    if (checkIds.includes(id)) assertPageKeys(id, entry);
     const resources = entry.resources ?? [];
     if (!Array.isArray(resources)) {
       throw new Error(`web-audit remediation: entry "${id}" resources must be an array`);
@@ -591,6 +662,24 @@ export function normalizeWebRemediation(doc, checkIds, retiredIds = []) {
     if (!ids.has(id)) throw new Error(`web-audit remediation: orphan remediation "${id}" matches no check`);
   }
   return out;
+}
+
+/**
+ * The catalog as the fix pages render it: the validated projection, plus the
+ * fix-page keys on every live check's entry.
+ *
+ * @param {object} doc — js-yaml load of remediation.yaml
+ * @param {string[]} checkIds — ids from the normalized registry
+ * @param {string[]} [retiredIds] — the normalized registry's retired ids
+ * @returns {Record<string, { title: string, goal: string, fix: string, resources: Array<{label: string, url: string}>,
+ *   question?: string, description?: string, what?: string, why?: string, example?: string }>}
+ */
+export function normalizeWebFixPages(doc, checkIds, retiredIds = []) {
+  const entries = normalizeWebRemediation(doc, checkIds, retiredIds);
+  for (const id of checkIds) {
+    for (const key of PAGE_KEYS) entries[id][key] = doc.remediation[id][key];
+  }
+  return entries;
 }
 
 /**

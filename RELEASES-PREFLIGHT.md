@@ -32,10 +32,10 @@ catches mechanical regressions inside this repo. This checklist covers what CI s
 scripts/release/preflight.sh all
 ```
 
-The script (`scripts/release/preflight.sh`) drives every gate section, drift first, since nothing else matters while
-`main` holds changes `dev` never received. Each gate is skip-safe when prerequisites are not met (no docker for the
-container-pin inspect, no 1Password access for the CF Access service token, no local Worker running for the MCP suite)
-so the operator sees the full picture rather than aborting on the first SKIP.
+The script (`scripts/release/preflight.sh`) drives every gate section except the pass-rate snapshot, drift first, since
+nothing else matters while `main` holds changes `dev` never received. Each gate is skip-safe when prerequisites are not
+met (no docker for the container-pin inspect, no 1Password access for the CF Access service token, no local Worker
+running for the MCP suite) so the operator sees the full picture rather than aborting on the first SKIP.
 
 Sub-commands let you re-run one section in isolation:
 
@@ -138,6 +138,36 @@ deleted as delivered while `main` still has the anchor's copy. Gate 3 reads `bun
 line per package name, strips their trailing commas before parsing, and fails when it parses zero packages. Only
 resolved versions compare: a `file:`, `workspace:`, `link:`, or git spec is left out, and a copy `main` nests under a
 package `dev` no longer carries is not counted.
+
+### Pass-rate snapshot
+
+Checked by hand: no `scripts/release/preflight.sh` sub-command checks the snapshot's date. Run this section before the
+gates below, because a refresh adds a commit to `dev` that they then read.
+
+- [ ] **The pass-rate snapshot on `dev` is current.** `/pass-rates`, the guides and the fix pages print the share of the
+  curated web leaderboard that passes each check, read from `src/data/web-audit/pass-rates.json`, and `read_on` there is
+  the day the snapshot was read. [`RELEASES.md` § Releasing dev to main](./RELEASES.md#releasing-dev-to-main) refreshes
+  it through its own PR to `dev` before the cut, and the release branch overlays `dev`'s tree, so read the file on
+  `origin/dev`: its `read_on` must be today (UTC):
+
+  ```bash
+  git fetch -q origin dev
+  git show origin/dev:src/data/web-audit/pass-rates.json | jq -r .read_on
+  date -u +%F
+  ```
+
+  The two days match when the refresh read the board today and its PR has merged. An earlier `read_on` means the refresh
+  has not reached `dev` for this cut, or it read the board before UTC midnight: run the refresh, merge its PR to `dev`,
+  and rerun this box. A check added since the last refresh reads "not measured yet" on every page until the next one.
+
+  ```bash
+  git checkout dev && git pull
+  git checkout -b fix/pass-rates-$(date -u +%F)
+  bun scripts/web-audit/pass-rates.ts
+  ```
+
+  The script reads production's public scorecards with GET only, and a stop leaves the committed file unchanged; each
+  stop prints its reason and a `next:` line, and `RELEASES.md` gives the commit, push and PR that follow.
 
 ### Cross-repo coordination
 

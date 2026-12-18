@@ -14,6 +14,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
 import { ANC_VERSION } from '../src/build/util.mjs';
+import { CLI_LANE_PATH } from '../src/shared/audit-routes';
 import { MCP_SERVER_VERSION, mcpServerMetadata } from '../src/shared/mcp-discovery';
 import { scorecardReviewJsonLd } from '../src/shared/scorecard-review';
 import { BRAND } from '../src/shared/search-head';
@@ -77,7 +78,7 @@ describe('JSON-LD graph', () => {
     expect(nodeOf(graph, 'Organization')?.name).toBe(BRAND);
     const site = nodeOf(graph, 'WebSite');
     expect(site?.name).toBe(BRAND);
-    expect(site?.alternateName).toEqual([new URL(CANONICAL_SITE_URL).hostname, 'the agent-native standard']);
+    expect(site?.alternateName).toEqual([new URL(CANONICAL_SITE_URL).hostname, 'agent-readiness for sites and CLIs']);
   });
 
   test('og:site_name is the brand while the header and footer keep naming the host', () => {
@@ -349,7 +350,8 @@ describe('the emitted graph on every page', () => {
       }
 
       const article = graph.find((n) => n['@type'] === 'TechArticle');
-      const wantUrl = CANONICAL_SITE_URL + (page === '/' ? '/' : page);
+      // The CLI lane's path serves the homepage's content, so its article names the homepage.
+      const wantUrl = CANONICAL_SITE_URL + (page === CLI_LANE_PATH ? '/' : page);
       if (article?.url !== wantUrl) problems.push(`${page}: article url ${String(article?.url)}, want ${wantUrl}`);
       if ((article?.isPartOf as { '@id'?: string })?.['@id'] !== `${CANONICAL_SITE_URL}/#website`) {
         problems.push(`${page}: article is not part of the website`);

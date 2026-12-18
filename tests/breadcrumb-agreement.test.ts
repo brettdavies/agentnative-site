@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CLI_LANE_PATH } from '../src/shared/audit-routes';
 import { CANONICAL_SITE_URL } from '../src/shared/site-url';
 import { handleScoringPage, type ScoringPageEnv } from '../src/worker/audit/scoring-page';
 import { resetWebAuditRegistryCacheForTests } from '../src/worker/audit-web/registry';
@@ -51,6 +52,9 @@ const pathOf = (file: string) => {
   return rel === '/index.html' ? '/' : rel.replace(/\.html$/, '');
 };
 
+// The CLI lane's path serves the homepage's content under a canonical of `/`.
+const HOME_PATHS = new Set(['/', CLI_LANE_PATH]);
+
 describe('the visible trail and its markup agree', () => {
   test('on every emitted page', async () => {
     const files = (await htmlFiles(DIST)).filter((f) => !f.includes('_internal'));
@@ -74,7 +78,7 @@ describe('the visible trail and its markup agree', () => {
       const html = await readFile(file, 'utf8');
       const path = pathOf(file);
       const has = visibleTrail(html) !== null;
-      if (has !== (path !== '/')) missing.push(`${path}: ${has ? 'unexpected' : 'missing'} trail`);
+      if (has !== !HOME_PATHS.has(path)) missing.push(`${path}: ${has ? 'unexpected' : 'missing'} trail`);
     }
     expect(missing).toEqual([]);
   });

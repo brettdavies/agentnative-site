@@ -1,0 +1,212 @@
+{
+  "read_on": "2026-12-17",
+  "audited_from": "2026-12-17T05:56:54.105Z",
+  "audited_to": "2026-12-17T06:01:45.169Z",
+  "skipped": [],
+  "checks": {
+    "a2a-agent-card": {
+      "rate": 58
+    },
+    "accept-markdown": {
+      "rate": 58
+    },
+    "agent-friendly-404": {
+      "rate": 87
+    },
+    "agent-friendly-404-md": {
+      "rate": 15
+    },
+    "agent-skills": {
+      "rate": 82
+    },
+    "agent-ua-reachable": {
+      "rate": 77
+    },
+    "api-catalog": {
+      "rate": 87
+    },
+    "ard": {
+      "rate": 50
+    },
+    "auth-md": {
+      "rate": 70
+    },
+    "content-signals": {
+      "rate": 41
+    },
+    "content-without-js": {
+      "rate": 94
+    },
+    "dns-aid": {
+      "too_few": true
+    },
+    "json-errors": {
+      "rate": 25
+    },
+    "json-schemas": {
+      "too_few": true
+    },
+    "link-headers": {
+      "rate": 38
+    },
+    "llms-full-txt": {
+      "rate": 96
+    },
+    "llms-full-txt-scoped": {
+      "too_few": true
+    },
+    "llms-txt": {
+      "rate": 79
+    },
+    "llms-txt-format": {
+      "rate": 86
+    },
+    "llms-txt-links": {
+      "rate": 81
+    },
+    "llms-txt-scoped": {
+      "rate": 89
+    },
+    "llms-txt-when-to-use": {
+      "rate": 5
+    },
+    "markdown-accept-plain": {
+      "rate": 100
+    },
+    "markdown-agent-ua": {
+      "rate": 100
+    },
+    "markdown-cli-ua": {
+      "too_few": true
+    },
+    "markdown-frontmatter": {
+      "rate": 100
+    },
+    "markdown-vary": {
+      "rate": 29
+    },
+    "mcp-accept-json": {
+      "rate": 87
+    },
+    "mcp-accept-unsatisfiable": {
+      "rate": 80
+    },
+    "mcp-auth-challenge": {
+      "too_few": true
+    },
+    "mcp-auth-enforced": {
+      "too_few": true
+    },
+    "mcp-auth-servers": {
+      "too_few": true
+    },
+    "mcp-batch-reject": {
+      "rate": 69
+    },
+    "mcp-capabilities": {
+      "rate": 100
+    },
+    "mcp-card-legacy-aliases": {
+      "rate": 7
+    },
+    "mcp-cors-actual": {
+      "too_few": true
+    },
+    "mcp-cors-preflight": {
+      "too_few": true
+    },
+    "mcp-get-fast-fail": {
+      "rate": 96
+    },
+    "mcp-initialize": {
+      "rate": 100
+    },
+    "mcp-malformed-body": {
+      "rate": 100
+    },
+    "mcp-modern-clientcaps": {
+      "rate": 90
+    },
+    "mcp-modern-header-mismatch": {
+      "too_few": true
+    },
+    "mcp-modern-resources-miss": {
+      "too_few": true
+    },
+    "mcp-modern-tools-list": {
+      "too_few": true
+    },
+    "mcp-modern-unknown-method": {
+      "too_few": true
+    },
+    "mcp-modern-version-reject": {
+      "too_few": true
+    },
+    "mcp-resources-list": {
+      "rate": 91
+    },
+    "mcp-server-card": {
+      "rate": 100
+    },
+    "mcp-server-discover": {
+      "rate": 57
+    },
+    "mcp-tools-list": {
+      "rate": 100
+    },
+    "mcp-unknown-method": {
+      "rate": 93
+    },
+    "mcp-unknown-tool": {
+      "rate": 71
+    },
+    "mcp-usage-doc": {
+      "too_few": true
+    },
+    "noscript-fallback": {
+      "rate": 42
+    },
+    "oauth-discovery": {
+      "rate": 100
+    },
+    "oauth-protected-resource": {
+      "too_few": true
+    },
+    "openapi": {
+      "rate": 57
+    },
+    "rate-limit-headers": {
+      "rate": 7
+    },
+    "robots": {
+      "rate": 96
+    },
+    "robots-ai-rules": {
+      "rate": 100
+    },
+    "root-link-rel": {
+      "rate": 81
+    },
+    "root-meta-description": {
+      "rate": 88
+    },
+    "schema-org-jsonld": {
+      "rate": 100
+    },
+    "security-txt": {
+      "rate": 92
+    },
+    "semantic-html": {
+      "rate": 100
+    },
+    "sitemap": {
+      "rate": 91
+    },
+    "web-bot-auth": {
+      "too_few": true
+    },
+    "webmcp": {
+      "too_few": true
+    }
+  }
+}
