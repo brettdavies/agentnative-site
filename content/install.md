@@ -1,8 +1,11 @@
-# Install anc
+# How do I install anc?
+
+Install `anc` with `brew install brettdavies/tap/agentnative` or `cargo install agentnative`, then run `anc audit .` on
+a CLI project.
 
 `anc` is the reference linter for the agent-native CLI standard. It scores any CLI against the eight principles and
-tells you, by audit ID, where it passes and where it falls short. Install it locally, then point it at a binary or a
-project directory.
+tells you, by audit ID, where it passes and where it falls short. Point it at a binary or a project directory. Auditing
+a website needs no install: use the [audit page](/audit?lane=web).
 
 ## Homebrew
 
@@ -46,7 +49,7 @@ certificate comes from a private or development CA needs `--ca-cert <FILE>`, or 
 ## What's next
 
 Once installed, invoke the CLI as `anc`. See [/audit](/audit) for usage: flags, output shapes, and how to interpret the
-per-principle audit IDs. The principles themselves are spelled out on [the homepage](/), with one page per principle
+per-principle audit IDs. [The CLI guide](/guides/cli) walks the eight principles, with one page per principle
 (`/p1` through `/p8`).
 
 To install the **agent-native-cli skill bundle** instead (the Claude Code / Codex / Cursor / OpenCode skill that teaches

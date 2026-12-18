@@ -180,6 +180,12 @@ export class ViewTally extends DurableObject {
       .map((r) => ({ day: r.day, kind: r.kind, clientClass: r.client_class, agent: r.agent || null, count: r.n }));
   }
 
+  /** The earliest UTC day that holds an agent-resource row, or null when none does. */
+  async firstResourceDay(now: number): Promise<string | null> {
+    const [row] = this.pruned(now).exec<{ day: string | null }>('SELECT MIN(day) AS day FROM agent_resource').toArray();
+    return row?.day ?? null;
+  }
+
   // Nothing is awaited between the delete and the write, so the two land in
   // one storage transaction and no two calls can read the same count.
   private add(now: number, kind: Kind, subject: string, detail: string): number {

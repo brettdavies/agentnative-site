@@ -1,8 +1,9 @@
 ## Audit a website
 
-The website audit probes the agent-facing surface of any public site: its MCP server, its MCP and agent discovery
-surfaces, its machine-readable content (`llms.txt`, OpenAPI, JSON Schemas), its root-HTML affordances, and its crawl
-policy. The result is a web scorecard with per-check evidence and copy-paste fixes, at a shareable `/score/<host>` page.
+The website audit scores the agent-facing surface of any public site and gives the fix for each check that fails. It
+probes the site's MCP server, its MCP and agent discovery surfaces, its machine-readable content (`llms.txt`, OpenAPI,
+JSON Schemas), its root-HTML affordances, and its crawl policy. The result is a web scorecard with per-check evidence
+and copy-paste fixes, at a shareable `/score/<host>` page.
 
 ## What a website audit checks
 
@@ -53,7 +54,7 @@ checks that first, probes the host the redirect lands on, and stores one scoreca
 
 An MCP client can run the audit without the form. The [anc.dev MCP server](/mcp-docs) exposes four web tools:
 
-- `audit_website(url, site_type?, follow_declarations?)`: run a fresh audit, which never changes the site's leaderboard listing; every observed non-passing
+- `audit_website(url, site_type?, follow_declarations?, include_summary_html?)`: run a fresh audit, which never changes the site's leaderboard listing; every observed non-passing
   row carries inline remediation with a copy-paste prompt. By default the audit also contacts the hosts the site
   declares (its MCP server, its API host), at most 4 per audit and about 30 audits per hour per declared registrable
   domain; `follow_declarations: false` audits only the site and returns a result that is never saved or listed.

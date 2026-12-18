@@ -212,11 +212,11 @@ channels:
     paid_options: null
     unit: U13
     review_window: "registry ingest checks at 1 h, 1 day, 3 days, 7 days after U10 (KTD7)"
-    disposition: submit
-    reason: null
-    source_url: "https://github.com/modelcontextprotocol/registry/blob/main/docs/community-projects.md"
-    verified_on: "2026-12-12"
-    rule_quote: "downstream aggregator"
+    disposition: deferred
+    reason: "Listing needs an organization's approval file in its own repository, not registry ingest: 153 servers listed, each with an organization approval (ai-registry-core README, read 2026-12-17)"
+    source_url: "https://github.com/eclipsefdn-ai-registry/ai-registry-core/blob/main/README.md"
+    verified_on: "2026-12-17"
+    rule_quote: "organizations maintain their own repositories with approval files for AI artifacts (MCP servers, ...) they endorse"
     repo_url_keyed: false
   - id: C26
     name: "punkpeye/awesome-remote-mcp-servers"
@@ -263,13 +263,13 @@ channels:
     captcha: "none seen"
     needs: ["U9 gate", "MAIL"]
     cost: "free"
-    paid_options: "Premium review: $39 one time"
+    paid_options: "Premium Submit: $39 one time"
     unit: U16
     review_window: "Review within 2 weeks (free plan)"
     disposition: submit
     reason: null
     source_url: "https://mcpservers.org/submit"
-    verified_on: "2026-12-12"
+    verified_on: "2026-12-17"
     rule_quote: "Plan: Free, Review within 2 weeks (summary: a Premium plan at $39 reviews in 24 hours)"
     repo_url_keyed: false
   - id: C29
@@ -281,13 +281,13 @@ channels:
     captcha: "none on the API (llms.txt); auth.md lists Turnstile / anti-abuse for the same endpoint"
     needs: ["U9 gate", "MAIL"]
     cost: "free"
-    paid_options: "listing boosts, price varies"
+    paid_options: "priority review: $5 one time; Featured: $12/week; Premium: $19/month"
     unit: U14
     review_window: "human review; time not stated"
     disposition: submit
     reason: null
     source_url: "https://allmcps.com/terms"
-    verified_on: "2026-12-12"
+    verified_on: "2026-12-17"
     rule_quote: "A single submission made by an AI assistant acting on your behalf through our submission form, API, or MCP server is permitted, and you remain responsible for its accuracy."
     repo_url_keyed: false
   - id: C30
@@ -331,17 +331,17 @@ channels:
     url: "https://launchmcp.co"
     tier: "2"
     mechanism: api
-    sign_in: "none; creates an account"
+    sign_in: "Brett, email sign-in to finish the free listing"
     captcha: "none"
     needs: ["U9 gate", "MAIL", "3 upvotes from others"]
     cost: "free"
-    paid_options: "Instant Launch: $39"
+    paid_options: "Instant Launch: $39; Newsletter Blast: $150 one time"
     unit: U14
     review_window: "a person reviews, usually within about 48 hours"
     disposition: submit
     reason: null
     source_url: "https://launchmcp.co/llms-developers.txt"
-    verified_on: "2026-12-12"
+    verified_on: "2026-12-17"
     rule_quote: "A submission also creates the maker's Launch MCP account for contact_email. Free community path needs 3 upvotes."
     repo_url_keyed: false
   - id: C33
@@ -1370,4 +1370,22 @@ channels:
     source_url: "https://github.com/Kilo-Org/kilo-marketplace"
     verified_on: "2026-12-15"
     rule_quote: "A curated collection of Skills, MCP Servers, and Modes for enhancing AI agent capabilities across the Kilo ecosystem"
+    repo_url_keyed: false
+  - id: C77
+    name: "mcptry"
+    url: "https://mcptry.com"
+    tier: null
+    mechanism: auto
+    sign_in: "none; claim by DNS TXT"
+    captcha: "none"
+    needs: ["REG"]
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: "Lists servers from the official registry on its own; Brett claimed the listing through the apex TXT record on 2026-12-17"
+    source_url: "https://mcptry.com/servers/dev.anc/anc"
+    verified_on: "2026-12-17"
+    rule_quote: "Option 1: DNS TXT record on anc.dev"
     repo_url_keyed: false

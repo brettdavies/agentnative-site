@@ -7,6 +7,8 @@ dumps tens of thousands of lines of unfiltered output wastes tokens on every req
 windows entirely, breaking the conversation that invoked it. "High-signal" here means the bytes that survive `--quiet`
 are the ones the caller asked for (data and errors), not progress, decoration, or chatter.
 
+Step 7 of the [CLI guide](/guides/cli): bound the output.
+
 ## Why Agents Need It
 
 Unbounded CLI output is expensive for any agent: token cost and context-window capacity for LLM agents, parse cost and

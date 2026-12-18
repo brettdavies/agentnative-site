@@ -18,15 +18,19 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
+import { WEB_AUDIT_STALE_AFTER_MS } from '../shared/audit-envelope';
 import { AUDIT_PATH, fixPath, REDIRECTED_FIX_IDS } from '../shared/audit-routes';
 import { escHtml } from '../shared/scorecard-format.mjs';
-import { headTitle } from '../shared/search-head';
-import { normalizeWebAuditRegistry, normalizeWebRemediation } from './13-web-audit-registry.mjs';
+import { endSentence, headTitle } from '../shared/search-head';
+import { ANC_WEB_RELEASED } from '../worker/audit-web/provenance-copy';
+import { normalizeWebAuditRegistry, normalizeWebFixPages } from './13-web-audit-registry.mjs';
+import { guidePath } from './16-guides.mjs';
 import { renderMarkdown } from './render.mjs';
 import { emitShell } from './shell.mjs';
 import { composeTwin, resolveBaseUrl } from './util.mjs';
 
 const THIS_MODULE = fileURLToPath(import.meta.url);
+const moduleSource = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 const KEYWORD_LABELS = { must: 'MUST', should: 'SHOULD', may: 'MAY' };
 
@@ -36,23 +40,10 @@ function oneLine(text) {
   return text.replace(/\s*\n\s*/g, ' ').trim();
 }
 
-/**
- * Assemble one check's fix-skill parts once, so the markdown twin (with the
- * fenced prompt) and the HTML page (with a hidden copy carrier) share a
- * single prose + prompt source.
- *
- * @param {object} check — normalized registry check
- * @param {{ title: string, goal: string, fix: string, resources: Array<{label: string, url: string}> }} remediation
- * @param {Record<string, string>} categories — slug → display label
- * @param {string} baseUrl
- */
-/** The Goal, Fix, and Resources sections a page renders from one catalog entry. */
-function catalogSections(remediation) {
-  const resourcesSection =
-    remediation.resources.length > 0
-      ? ['## Resources', '', ...remediation.resources.map((r) => `- [${r.label}](${r.url})`), '']
-      : [];
-  return ['## Goal', '', `${remediation.goal}.`, '', '## Fix', '', remediation.fix.trim(), '', ...resourcesSection];
+function resourcesSection(entry) {
+  return entry.resources.length > 0
+    ? ['## Resources', '', ...entry.resources.map((r) => `- [${r.label}](${r.url})`), '']
+    : [];
 }
 
 /** "(Category, KEYWORD)" for a check. */
@@ -60,25 +51,68 @@ function checkLabel(check, categories) {
   return `${categories[check.category] ?? check.category}, ${KEYWORD_LABELS[check.keyword] ?? check.keyword}`;
 }
 
-/** The Verify section: re-run the audit and read `checkId`'s row. */
-function verifySection(checkId, baseUrl) {
+/** The Verify section, the same on every fix page: audit again and read `checkId`'s row. */
+function verifySection(checkId, baseUrl, ancWebReleased) {
+  const audit = `${baseUrl}${AUDIT_PATH}`;
+  const local = ancWebReleased
+    ? [
+        `\`anc web <host> --check ${checkId}\` re-checks from your own machine with no rate limit and exits with that row's code.`,
+        '',
+      ]
+    : [];
   return [
     '## Verify',
     '',
-    `Re-run the audit at [${baseUrl}${AUDIT_PATH}](${baseUrl}${AUDIT_PATH}) or call the \`audit_website\` MCP tool; the \`${checkId}\` check should report \`pass\`.`,
+    `Audit the site again at [${audit}](${audit}) or call the \`audit_website\` MCP tool: the \`${checkId}\` check should report \`pass\`. A result younger than ${WEB_AUDIT_STALE_AFTER_MS / 1000} seconds is reused, so wait until its \`freshness.refresh_after\` before you audit again. Fresh audits are rate limited.`,
     '',
+    ...local,
   ];
 }
 
-function assembleSkill(check, remediation, categories, baseUrl) {
-  const docsLine =
-    remediation.resources.length > 0 ? [`Docs: ${remediation.resources.map((r) => r.url).join(', ')}`] : [];
+/**
+ * Assemble one live check's page parts once, so the markdown twin (with the
+ * fenced prompt) and the HTML page (with a hidden copy carrier) share a
+ * single prose + prompt source.
+ *
+ * @param {object} check — normalized registry check
+ * @param {{ goal: string, fix: string, resources: Array<{label: string, url: string}>,
+ *   question: string, description: string, what: string, why: string, example: string }} entry
+ * @param {Record<string, string>} categories — slug → display label
+ * @param {string} baseUrl
+ * @param {boolean} ancWebReleased
+ * @param {{ slug: string, question: string }} [guide] — the guide that lists the check
+ * @param {string} [rateLine] — the check's pass-rate sentence
+ */
+function assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine) {
+  const docsLine = entry.resources.length > 0 ? [`Docs: ${entry.resources.map((r) => r.url).join(', ')}`] : [];
   const prose = [
-    `# Fix: ${check.title}`,
+    `# ${entry.question}`,
     '',
-    `> Web-audit fix skill for the \`${check.id}\` check (${checkLabel(check, categories)}).`,
+    entry.description,
     '',
-    ...catalogSections(remediation),
+    `> Web-audit fix skill for the \`${check.id}\` check (${checkLabel(check, categories)}).${guide ? ` Guide: [${guide.question}](${guidePath(guide.slug)})` : ''}`,
+    ...(rateLine ? ['>', `> ${rateLine}`] : []),
+    '',
+    '## What it is',
+    '',
+    entry.what.trim(),
+    '',
+    '## Why it matters',
+    '',
+    entry.why.trim(),
+    '',
+    '## The fix',
+    '',
+    endSentence(entry.goal),
+    '',
+    entry.fix.trim(),
+    '',
+    '## Example',
+    '',
+    entry.example.trim(),
+    '',
+    ...verifySection(check.id, baseUrl, ancWebReleased),
+    ...resourcesSection(entry),
   ];
   // These lines must stay byte-identical to assembleRemediation() in
   // src/worker/audit-web/remediation.ts assembled without evidence, because
@@ -88,12 +122,12 @@ function assembleSkill(check, remediation, categories, baseUrl) {
   // page appends. tests/web-audit-skills.test.ts pins the two together.
   const promptIntro = `Paste this into your coding agent. [Your audit](${baseUrl}${AUDIT_PATH}) adds what it observed for this check:`;
   const promptLines = [
-    `Goal: ${oneLine(remediation.goal)}`,
-    `Fix: ${oneLine(remediation.fix)}`,
+    `Goal: ${oneLine(entry.goal)}`,
+    `Fix: ${oneLine(entry.fix)}`,
     `Skill: ${baseUrl}${fixPath(check.id)}`,
     ...docsLine,
   ];
-  return { prose, promptIntro, promptLines, verify: verifySection(check.id, baseUrl) };
+  return { prose, promptIntro, promptLines };
 }
 
 /**
@@ -101,20 +135,17 @@ function assembleSkill(check, remediation, categories, baseUrl) {
  * the served `.md` (and the digest source), so fetch-only agents keep the
  * full prompt.
  */
-export function buildSkillMarkdown(check, remediation, categories, baseUrl) {
-  const a = assembleSkill(check, remediation, categories, baseUrl);
-  return [
-    ...a.prose,
-    '## Copy-paste prompt',
-    '',
-    a.promptIntro,
-    '',
-    '```text',
-    ...a.promptLines,
-    '```',
-    '',
-    ...a.verify,
-  ].join('\n');
+export function buildSkillMarkdown(
+  check,
+  entry,
+  categories,
+  baseUrl,
+  ancWebReleased = ANC_WEB_RELEASED,
+  guide,
+  rateLine,
+) {
+  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine);
+  return [...a.prose, '## Copy-paste prompt', '', a.promptIntro, '', '```text', ...a.promptLines, '```', ''].join('\n');
 }
 
 /**
@@ -128,15 +159,32 @@ export function buildSkillMarkdown(check, remediation, categories, baseUrl) {
  * @param {{ title: string, goal: string, fix: string, resources: Array<{label: string, url: string}> }} remediation
  * @param {Record<string, string>} categories
  * @param {string} baseUrl
+ * @param {boolean} [ancWebReleased]
  */
-export function buildRetiredSkillMarkdown(id, retired, successor, remediation, categories, baseUrl) {
+export function buildRetiredSkillMarkdown(
+  id,
+  retired,
+  successor,
+  remediation,
+  categories,
+  baseUrl,
+  ancWebReleased = ANC_WEB_RELEASED,
+) {
   return [
     `# Fix: ${remediation.title}`,
     '',
     `> Retired web-audit check \`${id}\`, replaced by [\`${successor.id}\`](${baseUrl}${fixPath(successor.id)}) (${checkLabel(successor, categories)}): ${retired.reason}.`,
     '',
-    ...catalogSections(remediation),
-    ...verifySection(successor.id, baseUrl),
+    '## Goal',
+    '',
+    endSentence(remediation.goal),
+    '',
+    '## Fix',
+    '',
+    remediation.fix.trim(),
+    '',
+    ...resourcesSection(remediation),
+    ...verifySection(successor.id, baseUrl, ancWebReleased),
   ].join('\n');
 }
 
@@ -149,43 +197,56 @@ export function buildRetiredSkillMarkdown(id, retired, successor, remediation, c
  *
  * @returns {Promise<string>} the assembled body HTML
  */
-async function buildSkillHtmlBody(check, remediation, categories, baseUrl) {
-  const a = assembleSkill(check, remediation, categories, baseUrl);
-  const head = [...a.prose, '## Copy-paste prompt', '', a.promptIntro, ''].join('\n');
+async function buildSkillHtmlBody(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine) {
+  const a = assembleSkill(check, entry, categories, baseUrl, ancWebReleased, guide, rateLine);
+  const body = [...a.prose, '## Copy-paste prompt', '', a.promptIntro, ''].join('\n');
   const carrier = `<span class="skill-prompt" data-copy-text="${escHtml(a.promptLines.join('\n'))}" hidden></span>`;
-  const tail = a.verify.join('\n');
-  return `${await renderMarkdown(head)}\n${carrier}\n${await renderMarkdown(tail)}`;
+  return `${await renderMarkdown(body)}\n${carrier}`;
 }
 
 /**
  * Emit every fix-skill page (HTML + markdown twin) and return the entries
  * the agent-skills discovery index lists, plus the canonical path of every
- * page emitted, a retired check's included, and each page's content day. Every
- * page renders from the registry and the remediation catalog, so its inputs
- * are those two files and this module.
+ * page emitted, a retired check's included, and each page's content day. A
+ * live page's inputs are the registry, the remediation catalog, the guide
+ * registry, the pass-rate snapshot and its text sources, this module, and the
+ * two modules its Verify text takes values from. A retired page shows no rate.
  *
- * @param {{ distDir: string, registryPath: string, remediationPath: string, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string }} opts
+ * @param {{ distDir: string, registryPath: string, remediationPath: string, guidesPath: string, guideByCheck: Map<string, { slug: string, question: string }>, passRates: Awaited<ReturnType<typeof import('./17-pass-rates.mjs').loadPassRates>>, themeInit: string, fileDate: (...paths: string[]) => string, pageDate: ReturnType<typeof import('./head-dates.mjs').loadHeadDates>, baseUrl?: string, ancWebReleased?: boolean }} opts
  * @returns {Promise<{ pages: Array<{ id: string, title: string, description: string, url: string, digest: string }>, fixPaths: string[], pageDates: Map<string, string> }>}
  */
 export async function emitWebAuditSkillPages({
   distDir,
   registryPath,
   remediationPath,
+  guidesPath,
+  guideByCheck,
+  passRates,
   themeInit,
   fileDate,
   pageDate,
   baseUrl,
+  ancWebReleased = ANC_WEB_RELEASED,
 }) {
   const base = resolveBaseUrl(baseUrl);
   const registry = normalizeWebAuditRegistry(yaml.load(await readFile(registryPath, 'utf8')));
   const retired = registry.retired ?? {};
-  const remediation = normalizeWebRemediation(
+  const remediation = normalizeWebFixPages(
     yaml.load(await readFile(remediationPath, 'utf8')),
     registry.checks.map((c) => c.id),
     Object.keys(retired),
   );
 
-  const inputDay = fileDate(registryPath, remediationPath, THIS_MODULE);
+  const pageInputs = [
+    registryPath,
+    remediationPath,
+    guidesPath,
+    THIS_MODULE,
+    moduleSource('../shared/audit-envelope.ts'),
+    moduleSource('../worker/audit-web/provenance-copy.ts'),
+  ];
+  const inputDay = fileDate(...pageInputs, ...passRates.inputs);
+  const retiredDay = fileDate(...pageInputs);
   const pageDates = new Map();
   const skillDir = join(distDir, 'fix');
   // dist/ survives between builds, and the Worker no longer claims the retired
@@ -197,12 +258,15 @@ export async function emitWebAuditSkillPages({
   const pages = [];
   const fixPaths = [];
   for (const check of registry.checks) {
-    const markdown = buildSkillMarkdown(check, remediation[check.id], registry.categories, base);
-    const description = `Fix the "${check.title}" web-audit check.`;
+    const entry = remediation[check.id];
+    const guide = guideByCheck.get(check.id);
+    if (!guide) throw new Error(`web-audit fix pages: check "${check.id}" is in no guide of guides.yaml`);
+    const rateLine = passRates.line(check.id);
+    const markdown = buildSkillMarkdown(check, entry, registry.categories, base, ancWebReleased, guide, rateLine);
     const head = {
-      title: `Fix: ${check.title}`,
-      headTitle: headTitle(`Fix: ${check.title}`, `Fix: ${check.breadcrumb}`),
-      description,
+      title: entry.question,
+      headTitle: headTitle(entry.question, check.title),
+      description: entry.description,
       canonicalPath: fixPath(check.id),
     };
     const dateModified = pageDate(head, inputDay);
@@ -214,7 +278,7 @@ export async function emitWebAuditSkillPages({
       emitShell({
         ...head,
         breadcrumb: check.breadcrumb,
-        bodyHtml: await buildSkillHtmlBody(check, remediation[check.id], registry.categories, base),
+        bodyHtml: await buildSkillHtmlBody(check, entry, registry.categories, base, ancWebReleased, guide, rateLine),
         themeInitJs: themeInit,
         lane: 'web',
         dateModified,
@@ -223,7 +287,7 @@ export async function emitWebAuditSkillPages({
     pages.push({
       id: check.id,
       title: check.title,
-      description,
+      description: `Fix the "${check.title}" web-audit check.`,
       url: `${base}${fixPath(check.id)}.md`,
       digest: createHash('sha256').update(served).digest('hex'),
     });
@@ -245,11 +309,19 @@ export async function emitWebAuditSkillPages({
   for (const [id, entry] of Object.entries(retired)) {
     if (Object.hasOwn(REDIRECTED_FIX_IDS, id)) continue;
     const successor = checkById.get(entry.successor);
-    const markdown = buildRetiredSkillMarkdown(id, entry, successor, remediation[id], registry.categories, base);
+    const markdown = buildRetiredSkillMarkdown(
+      id,
+      entry,
+      successor,
+      remediation[id],
+      registry.categories,
+      base,
+      ancWebReleased,
+    );
     const title = `Fix: ${remediation[id].title}`;
     const description = `The retired "${id}" web-audit check, replaced by ${entry.successor}.`;
     const head = { title, description, canonicalPath: fixPath(id) };
-    const dateModified = pageDate(head, inputDay);
+    const dateModified = pageDate(head, retiredDay);
     pageDates.set(head.canonicalPath, dateModified);
     await writeFile(join(skillDir, `${id}.md`), composeTwin({ ...head, dateModified }, markdown, baseUrl));
     await writeFile(
