@@ -38,6 +38,12 @@ describe('bouncePanel: the install paths the sandbox refuses', () => {
     expect(bouncePanel(err('install_unsupported', { pm: 'something-else' })).headline).toContain("isn't supported");
   });
 
+  test('a Go module the sandbox cannot build points at a local install', () => {
+    const panel = bouncePanel(err('install_unsupported', { pm: 'go' }));
+    expect(panel.headline).toContain('Go module');
+    expect(panel.bodyHtml).toContain('Install anc locally');
+  });
+
   test('the Bun panel lowercases the install link rather than leaving it mid-sentence', () => {
     const panel = bouncePanel(err('install_unsupported', { pm: 'bun' }));
     expect(panel.bodyHtml).toContain('install anc locally');

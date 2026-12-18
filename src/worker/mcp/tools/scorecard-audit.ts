@@ -153,10 +153,15 @@ function attachedResult(terminal: TerminalEvent) {
     const { type: _tag, ...envelope } = terminal;
     return textContent({ audited: true, source: 'fresh-audit', attached: true, ...envelope });
   }
+  // An install_unsupported event names its package manager in `pm`; the
+  // starting caller's reply carries the same fact as `details: pm=<pm>`.
   const failure =
     terminal.type === 'incomplete'
       ? { error: 'incomplete', details: terminal.reason ?? null }
-      : { error: terminal.error.code, details: terminal.error.details ?? null };
+      : {
+          error: terminal.error.code,
+          details: terminal.error.details ?? (terminal.error.pm ? `pm=${terminal.error.pm}` : null),
+        };
   return {
     content: [{ type: 'text' as const, text: JSON.stringify({ ...failure, stage: 'attached' }, null, 2) }],
     isError: true,

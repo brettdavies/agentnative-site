@@ -64,6 +64,11 @@ function installUnsupported(pm: string | undefined): BouncePanel {
         headline: "`bun install` isn't sandboxed yet.",
         bodyHtml: `The sandbox doesn't put Bun's global install path on PATH. Try an <code>npm i -g</code> or <code>pipx install</code> equivalent, or ${INSTALL_LOCALLY.toLowerCase()}.`,
       };
+    case 'go':
+      return {
+        headline: "Go modules aren't sandboxed yet.",
+        bodyHtml: `The scoring sandbox ships no Go toolchain, so it can't install a Go module. ${INSTALL_LOCALLY} to score it.`,
+      };
     case 'go_no_binary':
       return {
         headline: "That Go module doesn't expose a CLI binary.",

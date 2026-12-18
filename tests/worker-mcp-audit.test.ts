@@ -1008,6 +1008,26 @@ describe('score_cli: a run already in flight', () => {
     expect(getJsonContent(b)).toMatchObject({ error: 'chain_resolved_install_failed', stage: 'attached' });
     expect([...kv.store.keys()].filter((k) => k.startsWith('inflight:'))).toEqual([]);
   });
+
+  test('a caller attached to an unsupported install reads the package manager the starting caller reads', async () => {
+    const jobs = fakeJobNamespace();
+    const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
+    const { env } = makeEnv({
+      jobs,
+      kv,
+      doResponse: new Response(JSON.stringify({ error: 'install_unsupported', details: 'pm=go' }), { status: 200 }),
+    });
+    const { release } = gatedScore(env);
+    const first = callScoreCli(env, { install: 'npm install -g gomod' }, '198.51.100.7');
+    await new Promise((r) => setTimeout(r, 50));
+    const second = callScoreCli(env, { install: 'npm install -g gomod' }, '198.51.100.8');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    const answer = { error: 'install_unsupported', details: 'pm=go' };
+    expect(getJsonContent(a)).toMatchObject({ ...answer, stage: 'sandbox' });
+    expect(getJsonContent(b)).toMatchObject({ ...answer, stage: 'attached' });
+  });
 });
 
 describe('score_cli: the operator audit email', () => {
