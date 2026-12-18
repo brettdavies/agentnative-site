@@ -10,6 +10,7 @@ import { getRequestContext } from './request-context';
 
 /** Closed vocabulary of `scope` values. Adding a scope means adding it here. */
 export type LogScope =
+  | 'agent-traffic'
   | 'audit.job'
   | 'audit.request'
   | 'audit.result'

@@ -45,6 +45,8 @@ export const SCORING_PATH = '/scoring';
 export const SCORE_PREFIX = '/score/';
 export const SCORECARDS_PATH = '/scorecards';
 export const AUDIT_PATH = '/audit';
+/** The homepage with the CLI lane selected: a page of its own, so a link preview reads its card. */
+export const CLI_LANE_PATH = '/cli';
 export const FIX_PREFIX = '/fix/';
 export const API_SCORE_PATH = '/api/score';
 export const API_WEB_AUDIT_VERSION_PATH = '/api/web-audit/version';
@@ -510,7 +512,12 @@ export function isAlwaysMissPath(pathname: string): boolean {
 
 /** Pages whose HTML is Worker-injected from live data and purged by tag. */
 export function isHitMinPath(pathname: string): boolean {
-  return pathname === '/' || pathname === '/index.md' || isLeaderboardPath(pathname);
+  return pathname === '/' || pathname === '/index.md' || isCliLaneRoute(pathname) || isLeaderboardPath(pathname);
+}
+
+/** `/cli` and its twin: the homepage's shell and web board, served under the CLI lane's path. */
+export function isCliLaneRoute(pathname: string): boolean {
+  return pathname === CLI_LANE_PATH || pathname === `${CLI_LANE_PATH}.md`;
 }
 
 // ---------------------------------------------------------------------------

@@ -610,6 +610,48 @@ describe('emitShell — one Leaderboards anchor + surface script', () => {
   });
 });
 
+describe('emitShell — Guides and CLI standard entries', () => {
+  const shell = (path: string) =>
+    emitShell({
+      title: 'About',
+      description: 'About anc.dev',
+      canonicalPath: path,
+      breadcrumb: 'About',
+      bodyHtml: '<article>body</article>',
+      themeInitJs: '/* theme init */',
+      baseUrl: undefined,
+    });
+  const currentEntries = (html: string): string[] => {
+    const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
+    return [...nav.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g)].map(([, label]) => label);
+  };
+
+  test('the header names both entries, with one destination each', () => {
+    const html = shell('/about');
+    expect(html).toContain('<a href="/guides">Guides</a>');
+    expect(html).toContain('<a href="/guides/cli">CLI standard</a>');
+  });
+
+  test.each([
+    ['/guides', ['Guides']],
+    ['/guides/llms-txt', ['Guides']],
+    ['/guides/cli', ['CLI standard']],
+    ['/p1', ['CLI standard']],
+    ['/p8', ['CLI standard']],
+    ['/about', ['About']],
+  ])('on %s the current entry is %j', (path, expected) => {
+    expect(currentEntries(shell(path))).toEqual(expected);
+  });
+
+  test('every page leads the header with Audit your site, and carries no install pill', () => {
+    const html = shell('/about');
+    expect(html).toContain(
+      '<a class="btn btn--primary site-header__audit" href="/audit?lane=web">Audit your site&nbsp;▸</a>',
+    );
+    expect(html).not.toContain('data-install-cmd');
+  });
+});
+
 describe('emitShell — one Audit anchor', () => {
   function shell(path = '/about') {
     return emitShell({
@@ -3219,9 +3261,11 @@ describe('emitHomepage — index.md twin frontmatter', () => {
     expect(indexHtml).toContain('<meta property="article:modified_time" content="2026-05-01" />');
   });
 
-  test('twin body keeps the Principles section, the use-note, and homepage silence', async () => {
+  test('twin body keeps the CLI standard section, the use-note, and homepage silence', async () => {
     const indexMd = await readFile(join(distDir, 'index.md'), 'utf8');
-    expect(indexMd).toContain('## Principles');
+    expect(indexMd).toContain('## CLI standard');
+    expect(indexMd).toContain('](https://anc.dev/guides/cli)');
+    expect(indexMd.indexOf('## Web leaderboard')).toBeLessThan(indexMd.indexOf('## CLI leaderboard'));
     const useSource = await readFile(join(CONTENT_DIR, '_use.md'), 'utf8');
     expect(indexMd).toContain(absolutifyMarkdownLinks(useSource.trim()));
     for (const needle of ['live-score', 'turnstile', 'challenges.cloudflare.com', '/api/score']) {
@@ -3269,6 +3313,7 @@ describe('emitSubPages — twin frontmatter', () => {
         { published: () => STUB_FILE_DAY },
       ),
       pageDate: inputDayOnly,
+      widgets: { 'pass-rates': { placeholder: '{{PASS_RATES}}', html: 'rates', md: 'rates' } },
     });
   });
 
@@ -3286,6 +3331,9 @@ describe('emitSubPages — twin frontmatter', () => {
       dateModified: STUB_FILE_DAY,
     });
     expect(auditMd.startsWith(expectedFm)).toBe(true);
+    expect(auditMd).toMatch(/^## Audit a website$/m);
+    expect(auditMd).toMatch(/^## Audit a CLI tool$/m);
+    expect(auditMd.indexOf('## Audit a website')).toBeLessThan(auditMd.indexOf('## Audit a CLI tool'));
     const auditHtml = await readFile(join(distDir, 'audit.html'), 'utf8');
     expect(auditHtml).not.toContain('---\ntitle:');
     expect(auditHtml).not.toMatch(/^url: /m);
@@ -3446,7 +3494,7 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
         '',
         '> One bar for agent-readiness.',
         '',
-        '## Principles',
+        '## CLI standard',
         '',
         '- [P1 — Non-Interactive by Default](https://anc.dev/p1.md)',
         '',
@@ -3497,6 +3545,30 @@ describe('llms surface — twin frontmatter stays out (regression lock)', () => 
   });
 });
 
+describe('llms.txt section order', () => {
+  test('guides, data, website scorecards, then the CLI guide ahead of the principles', () => {
+    const out = buildLlmsIndex({
+      introTitle: 'The agent-native standard',
+      summary: 'One bar for agent-readiness.',
+      principles: [{ n: 1, slug: 'p1-non-interactive-by-default', title: 'P1' }],
+      guideLinks: [{ title: 'What should be in an llms.txt file?', path: '/guides/llms-txt.md' }],
+      dataLinks: [{ title: 'Who reads this site?', path: '/agent-traffic.md' }],
+      cliGuideLinks: [{ title: 'How do I build agent-friendly CLI tools?', path: '/guides/cli.md' }],
+      subPages: [{ name: 'audit', title: 'Audit your CLI' }],
+      websiteScorecardLinks: [{ name: 'zeta.dev', path: '/score/zeta.dev/md' }],
+    });
+    expect([...out.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual([
+      'Guides',
+      'Data',
+      'Website scorecards',
+      'CLI standard',
+      'Pages',
+    ]);
+    expect(out).toContain('- [What should be in an llms.txt file?](https://anc.dev/guides/llms-txt.md)\n');
+    expect(out.indexOf('/guides/cli.md')).toBeLessThan(out.indexOf('/p1.md'));
+  });
+});
+
 describe('llms.txt scorecard links', () => {
   test('each curated tool links its markdown twin at the /md segment, alphabetical by name', () => {
     const links = scorecardTwinLinks([{ tool: { name: 'ripgrep' } }, { tool: { name: 'bat' } }]);
@@ -3518,7 +3590,7 @@ describe('llms.txt scorecard links', () => {
     ]);
   });
 
-  test('the website section precedes the CLI scorecards section and is absent without links', () => {
+  test('the website section precedes the CLI track and is absent without links', () => {
     const base = {
       introTitle: 'The agent-native standard',
       summary: 'One bar for agent-readiness.',
@@ -3533,6 +3605,10 @@ describe('llms.txt scorecard links', () => {
           '## Website scorecards',
           '',
           '- [Zeta](https://anc.dev/score/zeta.dev/md)',
+          '',
+          '## CLI standard',
+          '',
+          '- [P1 — Non-Interactive by Default](https://anc.dev/p1.md)',
           '',
           '## CLI scorecards',
           '',

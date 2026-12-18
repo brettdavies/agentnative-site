@@ -357,11 +357,11 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const seed = await loadWebSeed(join(REPO_ROOT, 'src', 'data', 'web-audit', 'seed.yaml'));
     const start = llms.indexOf('\n## Website scorecards\n');
-    const cliStart = llms.indexOf('\n## CLI scorecards\n');
+    const end = llms.indexOf('\n## CLI standard\n');
     expect(start).toBeGreaterThan(-1);
-    expect(start).toBeLessThan(cliStart);
+    expect(start).toBeLessThan(end);
     const links = llms
-      .slice(start, cliStart)
+      .slice(start, end)
       .split('\n')
       .filter((line) => line.startsWith('- ['));
     expect(links).toEqual(seed.entries.map((e) => `- [${e.domain}](https://anc.dev/score/${e.domain}/md)`));
@@ -369,7 +369,8 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
 
   test('no two scorecard links share their text across the CLI and website sections', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
-    const section = llms.slice(llms.indexOf('\n## Website scorecards\n'));
+    const web = llms.slice(llms.indexOf('\n## Website scorecards\n'), llms.indexOf('\n## CLI standard\n'));
+    const section = web + llms.slice(llms.indexOf('\n## CLI scorecards\n'));
     const texts = [...section.matchAll(/^- \[([^\]]+)\]\(/gm)].map((match) => match[1]);
     expect(texts.length).toBeGreaterThan(1);
     expect(texts.filter((text, i) => texts.indexOf(text) !== i)).toEqual([]);
@@ -385,17 +386,17 @@ describe('llms.txt Website scorecards section (built dist/)', () => {
 });
 
 describe('llms.txt Programmatic access section', () => {
-  test('renders between the summary line and the Principles section', async () => {
+  test('renders between the summary line and the Guides section', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
     const progIdx = llms.indexOf('## Programmatic access');
-    const princIdx = llms.indexOf('## Principles');
+    const guidesIdx = llms.indexOf('## Guides');
     expect(progIdx).toBeGreaterThan(0);
-    expect(princIdx).toBeGreaterThan(progIdx);
+    expect(guidesIdx).toBeGreaterThan(progIdx);
   });
 
   test('names the MCP endpoint beside its docs link, and links both server cards, the ARD manifest, and the client skill', async () => {
     const llms = await readFile(join(DIST_DIR, 'llms.txt'), 'utf8');
-    const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Principles'));
+    const section = llms.slice(llms.indexOf('## Programmatic access'), llms.indexOf('## Guides'));
     expect(section.match(/^- \[/gm)).toHaveLength(5);
     expect(section.match(/^- \[.*\(https:\/\/anc\.dev\/mcp-docs\.md\)/gm)).toHaveLength(1);
     expect(section).toContain(

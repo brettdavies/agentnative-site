@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Preamble: '%s'. Start with the point, not the announcement of it."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'here''s why'
+  - 'here is why'
+  - 'it''s worth noting'
+  - 'it is worth noting'
+  - 'worth noting'
+  - 'one key'
+  - 'in this guide'
+  - 'in this article'
+  - 'in this section'
+  - 'needless to say'
+  - 'as you can see'
+  - 'let us'

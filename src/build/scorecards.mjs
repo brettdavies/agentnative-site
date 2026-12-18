@@ -165,7 +165,7 @@ export function compareVersions(a, b) {
 // Build a map: tool name → array of {filename, version} pairs for every
 // scorecard file matching `<name>-v<version>.json` in the scorecards/ dir.
 // Used by loadScorecards for auto-discovery when registry has no version pin.
-function indexScorecardsByName(filenames) {
+export function indexScorecardsByName(filenames) {
   const idx = new Map();
   for (const file of filenames) {
     const m = file.match(/^([a-z0-9-]+)-v([^/]+?)\.json$/);

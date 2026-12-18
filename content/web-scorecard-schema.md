@@ -1,10 +1,13 @@
-# Web scorecard schema
+# What fields does a web scorecard contain?
 
-A web scorecard is the structured output of the [website agent-readiness audit](/audit?lane=web). It scores a website and its
-MCP server across six visible categories with a fairness-driven two-score model: a check that does not apply to a site
-is excluded from its headline score rather than counted against it, a present-but-broken surface costs more than an
-absent one, and a surface that works while violating a spec detail earns partial credit rather than the full penalty.
-This page documents every field a web scorecard carries.
+A web scorecard holds the target, two scores, the categories, and one result per check, with the vantage and hosts the
+audit used. It is the JSON a [website audit](/audit?lane=web) produces. This reference documents every field it carries,
+for anyone who reads scorecards programmatically.
+
+The audit scores a website and its MCP server across six visible categories with a fairness-driven two-score model: a
+check that does not apply to a site is excluded from its headline score rather than counted against it, a
+present-but-broken surface costs more than an absent one, and a surface that works while violating a spec detail earns
+partial credit rather than the full penalty.
 
 The web scorecard is site-owned. Its `schema_version` is **0.5**, independent of the CLI scorecard schema (currently
 0.10) and of the [agentnative spec](/) `spec_version`. The CLI scorecard schema is documented separately at
@@ -82,11 +85,11 @@ else. Every successful per-target response carries the same three fields as sibl
 `complete` event from the browser audit stream, the `audit_website` and `get_website_audit` MCP results, and the four
 result-page WebMCP tools.
 
-| Field           | Type           | Meaning                                                                                                                       |
-| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `cached`        | boolean        | Response provenance: `true` for a served cache entry or a listing-only patch, `false` for a result the current call produced. |
-| `scored_at`     | string \| null | The authoritative instant the audit ran, as an ISO 8601 timestamp. `null` on a legacy entry stored before the stamp existed.  |
-| `refresh_after` | string \| null | `scored_at` plus the one-minute cache-reuse window. `null` whenever `scored_at` is.                                           |
+| Field           | Type           | Meaning                                                                                                                                            |
+| --------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cached`        | boolean        | Response provenance: `true` for a served cache entry or a listing-only patch, `false` for a result the current call produced.                      |
+| `scored_at`     | string \| null | The authoritative instant the audit ran, as an ISO 8601 timestamp. `null` on a legacy entry stored before the stamp existed.                       |
+| `refresh_after` | string \| null | `scored_at` plus the one-minute cache-reuse window. `null` whenever `scored_at` is, and in an `audit_website` result for a run that was not saved. |
 
 ```json
 {
@@ -470,7 +473,7 @@ keeps those rows in its maximum, and the command for the ones a run of the audit
 "remediation": {
   "goal": "Publish an OpenAPI description so non-MCP agents can call your API",
   "fix": "Publish an OpenAPI 3.1 description at /openapi.json ...",
-  "skill_url": "https://anc.dev/web-audit/skill/openapi",
+  "skill_url": "https://anc.dev/fix/openapi",
   "resources": [{ "label": "OpenAPI 3.1", "url": "https://spec.openapis.org/oas/latest.html" }],
   "evidence": "https://example.com/openapi.json -> 404",
   "host": "example.com",
@@ -489,8 +492,8 @@ keeps those rows in its maximum, and the command for the ones a run of the audit
 | `prompt`    | string         | The assembled copy-paste prompt.                                                                                    |
 
 `evidence` and `host` are the only dynamic members. `goal`, `fix`, `skill_url`, and `resources` are site-owned catalog
-text, identical for every audit of a given check id, so a consumer can cache them by id and treat `evidence` and `host`
-as per-run data it did not write.
+text, so treat `evidence` and `host` as per-run data the site did not write. Cache the catalog members by check id and
+the `contract_fingerprint` from `GET /api/web-audit/version`: a new fingerprint invalidates them.
 
 Because the audited site chooses its own evidence strings (server names, response headers, error bodies), `prompt`
 carries them as a delimited data block rather than as prose a reader could mistake for its own instructions. The block
