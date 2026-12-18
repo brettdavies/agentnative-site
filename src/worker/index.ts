@@ -48,7 +48,7 @@ import { handleScoringPage, type ScoringPageEnv } from './audit/scoring-page';
 import { newestScoredDay, resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
 import { getAggregate, type WebAggregateEntry, type WebCacheEnv } from './audit-web/cache';
 import { flushHitMinPurge, invokeCachedPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
-import { agentTrafficTag } from './audit-web/hit-min-tags';
+import { agentTrafficTag, homeTag } from './audit-web/hit-min-tags';
 import {
   buildBoardMarkdownRows,
   buildBoardRows,
@@ -997,11 +997,18 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // The web-board region is filled from the R2 leaderboard-frontpage
   // aggregate so a cache HIT cannot contain the placeholder. Markdown
   // never receives Turnstile / live-score tokens (R6 form-silence).
+  // Matched on the path the asset binding answered: a markdown client at /index,
+  // /index/ or /cli/ is served the twin from /index.md or /cli.md, which holds
+  // the placeholder.
+  const assetPathname = new URL(assetRequest.url).pathname;
   const isHomepage =
-    pathname === '/' || pathname === '/index.html' || pathname === '/index.md' || isCliLaneRoute(pathname);
+    assetPathname === '/' ||
+    assetPathname === '/index.html' ||
+    assetPathname === '/index.md' ||
+    isCliLaneRoute(assetPathname);
   if (isHomepage && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
-    const wantsMarkdown = servedMarkdown || pathname === '/index.md' || contentType.includes('text/markdown');
+    const wantsMarkdown = servedMarkdown || assetPathname === '/index.md' || contentType.includes('text/markdown');
     if (wantsMarkdown || contentType.includes('text/html')) {
       return injectHomepageBoards(upstream, env, { request, servedMarkdown, pathname, markdown: wantsMarkdown });
     }
@@ -1010,8 +1017,9 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // The merged leaderboard: the CLI board ships baked into the asset, the
   // website pane is filled here from the same aggregate and the same opt-in
   // gate the website board uses, so the two can never disagree on what lists.
-  // The page already carries the board tag and HIT-min from its path.
-  const isLeaderboard = isLeaderboardPath(pathname) || pathname === `${SCORECARDS_PATH}.html`;
+  // Matched on the path the asset binding answered: a markdown client at
+  // /scorecards/ is served the twin from /scorecards.md, which holds the placeholder.
+  const isLeaderboard = isLeaderboardPath(assetPathname) || assetPathname === `${SCORECARDS_PATH}.html`;
   if (isLeaderboard && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
     const wantsMarkdown =
@@ -1164,7 +1172,14 @@ async function injectLeaderboardBoard(
       statusText: upstream.statusText,
       headers,
     }),
-    { request: opts.request, servedMarkdown: opts.servedMarkdown, pathname: opts.pathname },
+    {
+      request: opts.request,
+      servedMarkdown: opts.servedMarkdown,
+      pathname: opts.pathname,
+      // The class is read from the request URL otherwise, which leaves the slash
+      // form's filled board in HIT-1d with no tag for the board purge to clear.
+      cache: { klass: 'hit-min', tag: homeTag() },
+    },
   );
 }
 
@@ -1196,7 +1211,14 @@ async function injectHomepageBoards(
       statusText: upstream.statusText,
       headers,
     }),
-    { request: opts.request, servedMarkdown: opts.servedMarkdown, pathname: opts.pathname },
+    {
+      request: opts.request,
+      servedMarkdown: opts.servedMarkdown,
+      pathname: opts.pathname,
+      // The class is read from the request URL otherwise, which leaves a negotiated
+      // /index or /index/ board in HIT-1d with no tag for the board purge to clear.
+      cache: { klass: 'hit-min', tag: homeTag() },
+    },
   );
 }
 

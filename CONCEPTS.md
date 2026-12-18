@@ -128,6 +128,15 @@ the freshness pair, the spec version it was scored under, and the scorecard itse
 CLI result, and a website result each have their own builder, and all three produce this shape. Distinct from the
 scorecard, which is the audit's own output and rides inside the envelope as a single field.
 
+### Unsaved result
+
+A result an audit hands back to its caller without storing a scorecard for it: a website run that did not follow the
+hosts the site declares, a run a declared host's spent hourly budget held back, a CLI run that errored, or a binary name
+no page can carry. It has no result page, markdown twin or JSON URL of its own, and its **Result envelope** carries no
+refresh time, since no stored record backs one. The rendered page that stands in for those URLs is left out of a tool's
+answer unless the caller asks for it, and a website answer says why the run was not saved. Distinct from a cache hit,
+which serves a result already stored.
+
 ### Visitor-started audit
 
 An audit run the site executes because a request asked for one: through the audit form, `score_cli`, or `audit_website`.

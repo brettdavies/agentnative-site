@@ -164,7 +164,7 @@ describe('the /cli twin', () => {
 describe('/cli is the homepage for caching and discovery', () => {
   test('carries the homepage cache tag, so a board purge reaches it', () => {
     expect(hitMinCacheTag('/')).not.toBeNull();
-    for (const path of ['/cli', '/cli/', '/cli.md']) expect(hitMinCacheTag(path)).toBe(hitMinCacheTag('/'));
+    for (const path of ['/cli', '/cli.md']) expect(hitMinCacheTag(path)).toBe(hitMinCacheTag('/'));
     for (const path of ['/cli/extra', '/clip', '/cli.json']) expect(hitMinCacheTag(path)).toBeNull();
   });
 
