@@ -41,17 +41,12 @@ import {
 import { deriveShareBinary } from '../../score/registry-lookup';
 import { SPEC_VERSION } from '../../spec-version.gen';
 import type { Catalog } from '../catalog';
+import { resultSizeMeta } from '../client-limits';
 import { siteOrigin } from '../site-origin';
-import { unreadableRecord } from './web-tool-results';
+import { compactTextContent, unreadableRecord } from './web-tool-results';
 
 export interface ScorecardReadEnv extends CliCoreEnv {
   SCORE_KV?: KVNamespace;
-}
-
-function textContent(value: unknown) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
-  };
 }
 
 function rawFromInput(args: {
@@ -90,6 +85,7 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
         github_url: z.string().optional().describe('GitHub URL (https://github.com/owner/repo, branch URLs accepted).'),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: resultSizeMeta('cli'),
     },
     async (args) => {
       const origin = siteOrigin();
@@ -132,16 +128,16 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
         // The committed scorecard rides along when the build emitted it; a
         // metadata-only entry still answers with its registry projection.
         const withScorecard = await readCuratedEnvelope(env, tier.entry, origin);
-        return textContent({ found: true, ...(withScorecard ?? tier.envelope) });
+        return compactTextContent({ found: true, ...(withScorecard ?? tier.envelope) });
       }
 
       if (tier.kind === 'cache') {
-        return textContent({ found: true, ...tier.envelope });
+        return compactTextContent({ found: true, ...tier.envelope });
       }
 
       const running = await readInFlight(env, 'cli', normalizeTarget(choice.raw) ?? choice.raw);
       if (running) {
-        return textContent({
+        return compactTextContent({
           found: false,
           in_progress: true,
           started_at: running.started_at,
@@ -149,7 +145,7 @@ export function registerScorecardReadTool(server: McpServer, _catalog: Catalog, 
         });
       }
 
-      return textContent({
+      return compactTextContent({
         found: false,
         next_tool: 'score_cli',
         spec_version: SPEC_VERSION,

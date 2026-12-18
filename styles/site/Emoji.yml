@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Emoji: '%s'. No emoji on any surface."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+nonword: true
+tokens:
+  - '[\x{1F300}-\x{1FAFF}]'
+  - '[\x{2600}-\x{27BF}]'

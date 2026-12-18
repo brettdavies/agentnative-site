@@ -9,11 +9,12 @@
 //
 // A trail is empty for the home page, where one item names only itself.
 //
-// A namespace prefix is not a page. `/score/` and `/fix/` are prefixes the
-// route module owns, and their bare paths are 404s, so a crumb linking to one
-// would send a reader, and a crawler, to a miss. Where the namespace has a
+// A namespace prefix is not always a page. `/score/` and `/fix/` are prefixes
+// the route module owns, and their bare paths are 404s, so a crumb linking to
+// one would send a reader, and a crawler, to a miss. Where the namespace has a
 // real parent the trail names that page instead; where it has none the
-// namespace is dropped and its target hangs off the home page.
+// namespace is dropped and its target hangs off the home page. `/guides` is
+// both: the parent of every guide, and a page whose own trail is Home, then it.
 
 import { FIX_PREFIX, laneOf, leaderboardPath, SCORE_PREFIX, SCORECARDS_PATH } from './audit-routes';
 import { escHtml } from './esc-html';
@@ -37,6 +38,17 @@ export type Crumb = {
  */
 export const BREADCRUMB_JSONLD_TOKEN = '{{BREADCRUMB_JSONLD}}';
 
+/** The guides index, parent of every `/guides/<slug>` page. */
+export const GUIDES_PATH = '/guides';
+
+/** The CLI guide, the home of the principles and the parent of every principle page. */
+export const CLI_GUIDE_PATH = `${GUIDES_PATH}/cli`;
+
+/** The crumb a principle page trails through; it names the guide the way the guide names itself. */
+export const CLI_GUIDE_CRUMB: Crumb = { name: 'CLI tools', path: CLI_GUIDE_PATH };
+
+const PRINCIPLE_SEGMENT = /^p\d+$/;
+
 const segmentOf = (prefix: string) => prefix.replaceAll('/', '');
 
 /** The page a namespace's target belongs under, or null when it has none. */
@@ -50,6 +62,7 @@ const NAMESPACE_PARENT: Readonly<Record<string, ((target: string) => Crumb) | nu
     canonicalPath: SCORECARDS_PATH,
   }),
   [segmentOf(FIX_PREFIX)]: null,
+  [segmentOf(GUIDES_PATH)]: () => ({ name: 'Guides', path: GUIDES_PATH }),
 };
 
 const namespaceOf = (segment: string): string | null => (Object.hasOwn(NAMESPACE_PARENT, segment) ? segment : null);
@@ -73,13 +86,18 @@ export function breadcrumbTrail(path: string, label?: string | null): Crumb[] {
 
   const trail: Crumb[] = [{ name: 'Home', path: '/' }];
   const namespace = namespaceOf(segments[0]);
-  if (namespace !== null) {
+  if (namespace !== null && segments.length > 1) {
     // One crumb for the whole target however many segments it spans: a
     // branch-scoped result is `owner/repo@branch`, one identifier with a slash.
     const target = decodeURIComponentSafe(segments.slice(1).join('/'));
     const parent = NAMESPACE_PARENT[namespace];
     if (parent) trail.push(parent(target));
     trail.push({ name: label ?? target, path });
+    return trail;
+  }
+
+  if (segments.length === 1 && PRINCIPLE_SEGMENT.test(segments[0])) {
+    trail.push({ name: 'Guides', path: GUIDES_PATH }, CLI_GUIDE_CRUMB, { name: label ?? segments[0], path });
     return trail;
   }
 

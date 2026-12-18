@@ -6,6 +6,8 @@ Without a skill bundle, every fresh agent invocation begins the same way: pull `
 command, parse the error, try again. A skill bundle (canonical names `AGENTS.md` or `SKILL.md`) collapses that loop:
 agent-discoverable through filesystem convention rather than through `--help`, loaded once, recognized thereafter.
 
+Step 8 of the [CLI guide](/guides/cli): ship a skill file.
+
 ## Why Agents Need It
 
 `--help` describes what is *possible* (the flag and subcommand surface); a skill bundle describes what to *do* (workflow

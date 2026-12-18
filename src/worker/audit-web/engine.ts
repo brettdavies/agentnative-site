@@ -261,6 +261,13 @@ function summarizeEvidence(check: WebCheck, outcome: ProbeOutcome): string {
   if (check.handler === 'llms-txt-quality') {
     const line = linkEvidence(outcome);
     if (line !== null) return line;
+    // An item with no response status reports on the retained llms.txt body,
+    // not on a fetch. Every reason prints: a format miss reports three
+    // findings and the row turns on any of them.
+    const why = (first.why as string[] | undefined)?.join('; ');
+    if (outcome.status !== 'error' && first.status === undefined && why) {
+      return first.url === undefined ? why : `${first.url}: ${why}`;
+    }
   }
 
   // Every alias is probed, so most evidence items are unpublished paths the
