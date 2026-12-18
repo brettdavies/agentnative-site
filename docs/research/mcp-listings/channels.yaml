@@ -104,10 +104,10 @@ channels:
     paid_options: null
     unit: U15
     review_window: "Docker team reviews every PR; merge latency unknown; live about 24 h after approval"
-    disposition: submit
-    reason: null
+    disposition: deferred
+    reason: "docker/mcp-registry is archived (archivedAt 2026-12-16T19:52:04Z) and refuses pull requests; hub.docker.com/mcp still links its CONTRIBUTING.md and names no other path. Recheck for an unarchive or a new submission path"
     source_url: "https://github.com/docker/mcp-registry/blob/main/CONTRIBUTING.md"
-    verified_on: "2026-12-12"
+    verified_on: "2026-12-17"
     rule_quote: "MIT or Apache 2 are great, GPL is not"
     repo_url_keyed: false
   - id: C07
