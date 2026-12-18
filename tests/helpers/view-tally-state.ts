@@ -60,6 +60,7 @@ const refusing = () => {
     read: refuse,
     addResource: refuse,
     readResources: refuse,
+    firstResourceDay: refuse,
   };
 };
 

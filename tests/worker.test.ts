@@ -13,11 +13,13 @@ import { MCP_DISCOVERY_DOCUMENTS, SEP_1649_CARD_PATH } from '../src/shared/mcp-d
 import { SITE_OG_IMAGE_VERSIONED_PATH } from '../src/shared/og-card';
 import { SKILL_VERSION_POINTER_PATH, skillArchivePath } from '../src/shared/skill-package-routes';
 import { classifyGatewayRequest, detectPreference } from '../src/worker/accept';
+import { aggregateKeyFor } from '../src/worker/audit-web/cache';
 import { applyHeaders, isRepresentationPinned, isStagingHost, resultCacheClass } from '../src/worker/headers';
 import worker from '../src/worker/index';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
 import { SITEMAP_GUESS_PATHS } from '../src/worker/sitemap';
+import { SPEC_VERSION } from '../src/worker/spec-version.gen';
 
 function req(url: string, accept?: string, ua?: string): Request {
   const headers: Record<string, string> = {};
@@ -1481,5 +1483,147 @@ describe('worker.fetch — sitemap names crawlers guess', () => {
 
   test('no guess is also a retired path, so one table answers each path', () => {
     expect([...SITEMAP_GUESS_PATHS].filter((path) => Object.hasOwn(RETIRED_REDIRECTS, path))).toEqual([]);
+  });
+});
+
+// The homepage's web board is a placeholder in the asset the binding answers.
+// A markdown client at /index or /index/ is served /index.md, so the request
+// path does not name the asset that holds it.
+describe('worker.fetch — the homepage board at the /index spellings', () => {
+  const HOME_HTML =
+    '<!doctype html><html><head><meta name="turnstile-sitekey" content="{{TURNSTILE_SITEKEY}}"></head>' +
+    '<body><div data-s="web">\n{{WEB_BOARD_ROWS}}\n</div></body></html>';
+  const HOME_MD = '---\ntitle: anc.dev\n---\n\n## Web leaderboard\n\n{{WEB_BOARD_ROWS}}\n';
+  const BOARD_ROW = '| 1 | [top.dev](/score/top.dev) | 85% |';
+  const HTML_CLIENT: HeadersInit = { accept: 'text/html,application/xhtml+xml' };
+  const MARKDOWN_CLIENTS: Array<[string, HeadersInit]> = [
+    ['Accept: text/markdown', { accept: 'text/markdown' }],
+    ["curl's User-Agent", { 'user-agent': 'curl/8.7.1' }],
+  ];
+  const BOARD_CACHING = {
+    cacheControl: 'public, max-age=0, must-revalidate',
+    cdn: 'public, max-age=300',
+    tag: 'home',
+  };
+
+  // The asset binding under `auto-trailing-slash`: the page lives at `/`, the
+  // twin at `/index.md`, and the other spellings are redirects.
+  function homepageEnv() {
+    const aggregate = {
+      spec_version: SPEC_VERSION,
+      generated_at: new Date().toISOString(),
+      entries: [
+        {
+          domain: 'top.dev',
+          url: 'https://top.dev/',
+          name: 'top.dev',
+          description: 'about top.dev',
+          score_pct: 85,
+          score: { relative: 85, global: 80 },
+        },
+      ],
+    };
+    const key = aggregateKeyFor('leaderboard-frontpage', SPEC_VERSION);
+    return {
+      ASSETS: {
+        async fetch(request: Request): Promise<Response> {
+          switch (new URL(request.url).pathname) {
+            case '/':
+              return new Response(HOME_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+            case '/index.md':
+              return new Response(HOME_MD, { headers: { 'content-type': 'text/markdown; charset=utf-8' } });
+            case '/index':
+            case '/index.html':
+              return new Response(null, { status: 307, headers: { location: '/' } });
+            case '/index/':
+              return new Response(null, { status: 307, headers: { location: '/index' } });
+            default:
+              return new Response('not found', { status: 404 });
+          }
+        },
+      } as unknown as Fetcher,
+      SCORE_CACHE: {
+        async get(requested: string) {
+          return requested === key ? { json: async () => aggregate } : null;
+        },
+        async put() {},
+        async delete() {},
+      } as unknown as R2Bucket,
+      TURNSTILE_SITEKEY: 'sitekey-test',
+    };
+  }
+
+  async function homepageAt(path: string, headers: HeadersInit): Promise<Response> {
+    const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+    return worker.fetch(new Request(`https://anc.dev${path}`, { headers }), homepageEnv(), ctx);
+  }
+
+  function cachingOf(resp: Response) {
+    return {
+      cacheControl: resp.headers.get('cache-control'),
+      cdn: resp.headers.get('cloudflare-cdn-cache-control'),
+      tag: resp.headers.get('cache-tag'),
+      vary: resp.headers.get('vary'),
+    };
+  }
+
+  describe.each(['/index', '/index/'])('%s', (path) => {
+    test.each(MARKDOWN_CLIENTS)('%s is served the filled twin', async (_client, headers) => {
+      const resp = await homepageAt(path, headers);
+      const md = await resp.text();
+      expect({
+        status: resp.status,
+        type: resp.headers.get('content-type'),
+        twin: md.includes('## Web leaderboard'),
+        placeholder: md.includes('{{WEB_BOARD_ROWS}}'),
+        row: md.includes(BOARD_ROW),
+      }).toEqual({ status: 200, type: 'text/markdown; charset=utf-8', twin: true, placeholder: false, row: true });
+    });
+
+    test.each(MARKDOWN_CLIENTS)('%s gets the cache class and tag the bare path gets', async (_client, headers) => {
+      const bare = cachingOf(await homepageAt('/', headers));
+      expect(bare).toEqual({ ...BOARD_CACHING, vary: 'Accept, User-Agent' });
+      expect(cachingOf(await homepageAt(path, headers))).toEqual(bare);
+    });
+  });
+
+  test('an HTML client at /index and /index/ is redirected, so no unfilled page is served', async () => {
+    const bare = await homepageAt('/index', HTML_CLIENT);
+    const slash = await homepageAt('/index/', HTML_CLIENT);
+    expect({
+      bare: { status: bare.status, location: bare.headers.get('location') },
+      slash: { status: slash.status, location: slash.headers.get('location') },
+    }).toEqual({ bare: { status: 307, location: '/' }, slash: { status: 301, location: '/index' } });
+    const home = await (await homepageAt('/', HTML_CLIENT)).text();
+    expect({ placeholder: home.includes('{{WEB_BOARD_ROWS}}'), row: home.includes('href="/score/top.dev"') }).toEqual({
+      placeholder: false,
+      row: true,
+    });
+  });
+
+  const PINNED_BOARD = { ...BOARD_CACHING, vary: 'Accept, User-Agent' };
+  const PINNED_REDIRECT = {
+    cacheControl: 'public, max-age=300, stale-while-revalidate=60',
+    cdn: 'public, max-age=86400',
+    tag: null,
+    vary: 'Accept, User-Agent',
+  };
+  const PINNED: Array<[string, string, HeadersInit, number, ReturnType<typeof cachingOf>]> = [
+    ['/', 'HTML', HTML_CLIENT, 200, PINNED_BOARD],
+    ['/', 'markdown', { accept: 'text/markdown' }, 200, PINNED_BOARD],
+    ['/index.md', 'markdown', HTML_CLIENT, 200, { ...BOARD_CACHING, vary: null }],
+    ['/index.html', 'HTML', HTML_CLIENT, 307, PINNED_REDIRECT],
+    [
+      '/index.html',
+      'markdown',
+      { accept: 'text/markdown' },
+      404,
+      { cacheControl: 'no-store', cdn: 'no-store', tag: null, vary: 'Accept, User-Agent' },
+    ],
+  ];
+
+  test.each(PINNED)('%s (%s) keeps its status and caching headers', async (path, _form, headers, status, caching) => {
+    const resp = await homepageAt(path, headers);
+    expect({ status: resp.status, ...cachingOf(resp) }).toEqual({ status, ...caching });
   });
 });

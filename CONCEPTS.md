@@ -127,6 +127,15 @@ the freshness pair, the spec version it was scored under, and the scorecard itse
 CLI result, and a website result each have their own builder, and all three produce this shape. Distinct from the
 scorecard, which is the audit's own output and rides inside the envelope as a single field.
 
+### Unsaved result
+
+A result an audit hands back to its caller without storing a scorecard for it: a website run that did not follow the
+hosts the site declares, a run a declared host's spent hourly budget held back, a CLI run that errored, or a binary name
+no page can carry. It has no result page, markdown twin or JSON URL of its own, and its **Result envelope** carries no
+refresh time, since no stored record backs one. The rendered page that stands in for those URLs is left out of a tool's
+answer unless the caller asks for it, and a website answer says why the run was not saved. Distinct from a cache hit,
+which serves a result already stored.
+
 ### Visitor-started audit
 
 An audit run the site executes because a request asked for one: through the audit form, `score_cli`, or `audit_website`.
@@ -270,6 +279,14 @@ What a web audit could reach and whether a request carried a credential, recorde
 target on the public internet, from anc.dev or an `anc web` run) or local (an `anc web` run against a target on the
 runner's own network), with an `anc web` request optionally carrying a credential to the audited MCP endpoint. A score
 covers what an agent at that vantage can verify, and the public board lists anc.dev's own audits only.
+
+### Guide
+
+A topic page that answers the one question a site owner or tool builder asks, such as how to allow or block AI crawlers,
+and links the pages that carry the answer. A web guide groups web-audit checks and links the **Fix skill** page of each;
+every live check belongs to exactly one web guide, so the guides together cover the whole audit and no check is
+explained twice, and a check listed in none or in two fails the build. The CLI guide holds no checks: it walks the CLI
+standard's principles in the order a tool is built.
 
 ### Fix skill
 

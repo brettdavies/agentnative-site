@@ -20,6 +20,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUDIT_PATH, auditPath, leaderboardPath, scorePath } from '../shared/audit-routes.ts';
+import { CLI_GUIDE_PATH, GUIDES_PATH } from '../shared/breadcrumb.ts';
 import { bandOf, principleTier, renderMeter } from '../shared/scorecard-format.mjs';
 import { HOME_HEAD_TITLE } from '../shared/search-head.ts';
 import { buildWebHeroCardEmptyState, buildWebHeroCardFromSnapshot } from '../shared/web-hero-card.mjs';
@@ -184,8 +185,8 @@ function buildHomepageBody(introTitle, introLede, useItHtml, principles, leaderb
       <h1 class="hero__title">${decorateTitle(introTitle)}</h1>
       <p class="hero__lede">${escHtml(introLede)}</p>
       <div class="hero__cta">
-        <a class="btn btn--primary" href="/install">Install the linter&nbsp;▸</a>
-        <a class="btn btn--ghost" href="#board">See the leaderboards</a>
+        <a class="btn btn--primary" href="${auditPath({ lane: 'web' })}">Audit your site&nbsp;▸</a>
+        <a class="btn btn--ghost" href="${GUIDES_PATH}">Read the guides</a>
       </div>
     </div>
     <div class="hero__proof">
@@ -224,19 +225,20 @@ ${buildCliBoardRows(leaderboard)}
         <p class="sub">The standard anc.dev authors. Each is a testable contract with a MUST / SHOULD / MAY obligation and a named failure mode.</p>
       </div>
       <div data-s="web">
-        <h2>${capitalize(countWord(WEB_CHECKS.length))} checks for a website</h2>
+        <h2>${capitalize(countWord(WEB_CHECKS.length))} areas the audit checks on a website</h2>
         <p class="sub">Not a standard anc owns; an audit of your agent-facing surface against what the ecosystem is converging on.</p>
       </div>
       <ol class="spec" data-s="cli" aria-label="The ${countWord(principles.length)} principles">
 ${buildSpecRows(principles)}
       </ol>
-      <ol class="spec" data-s="web" aria-label="The ${countWord(WEB_CHECKS.length)} web checks">
+      <ol class="spec" data-s="web" aria-label="The ${countWord(WEB_CHECKS.length)} areas of web checks">
 ${buildWebCheckRows()}
       </ol>
+      <p class="spec-section__more">Read the <a href="${GUIDES_PATH}">guides</a> for the fix behind each check. For CLI tools, read <a href="${CLI_GUIDE_PATH}">how to build agent-friendly CLI tools</a>.</p>
     </div>
   </section>
 </div>
-<section class="use-note-section" aria-label="How to use this standard">
+<section class="use-note-section" aria-label="How to use anc.dev">
   <div class="container">
     ${useItHtml}
   </div>
@@ -356,21 +358,26 @@ export async function emitHomepage({
     '',
     useSource.trim(),
     '',
-    '## CLI leaderboard',
-    '',
-    buildCliBoardMarkdown(leaderboard),
     '## Web leaderboard',
     '',
     '{{WEB_BOARD_ROWS}}',
     '',
-    '## Audit a CLI tool or a website, live.',
+    '## CLI leaderboard',
     '',
-    'Pick CLI or Website on the homepage form or the [audit page](' +
+    buildCliBoardMarkdown(leaderboard),
+    '## Audit a website or a CLI tool, live.',
+    '',
+    'Pick Website or CLI on the homepage form or the [audit page](' +
       AUDIT_PATH +
-      ') and enter a target. A CLI target is a tool name, an install command, or a GitHub URL: `ripgrep`, `cargo binstall ouch`, `npm install -g cowsay`, `pip install black`, `uv tool install rclone`, `github.com/cli/cli`. A website target is a domain or a URL: `anc.dev`, `modelcontextprotocol.io`. [Install `anc` locally](/install) for source and project depth.',
+      ') and enter a target. A website target is a domain or a URL: `anc.dev`, `modelcontextprotocol.io`. A CLI target is a tool name, an install command, or a GitHub URL: `ripgrep`, `cargo binstall ouch`, `npm install -g cowsay`, `pip install black`, `uv tool install rclone`, `github.com/cli/cli`. [Install `anc` locally](/install) for source and project depth.',
     '',
-    '## Principles',
+    '## Guides',
     '',
+    `- [All guides](${GUIDES_PATH}): one answer per topic, each linking its checks and fixes.`,
+    '',
+    '## CLI standard',
+    '',
+    `- [How do I build agent-friendly CLI tools?](${CLI_GUIDE_PATH}): the eight principles as the steps a maintainer takes.`,
     ...principles.map((p) => `- [${p.title}](/p${p.n}) — ${p.shortDesc}`),
     '',
   ];

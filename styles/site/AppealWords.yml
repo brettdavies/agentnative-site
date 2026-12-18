@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Source: docs/research/VOICE.md § Machine-checked rules.
+extends: existence
+message: "Borrowed authority: '%s'. Let the check ids and scorecards show it."
+link: https://github.com/brettdavies/agentnative-site/blob/dev/docs/research/VOICE.md
+level: warning
+ignorecase: true
+tokens:
+  - 'industry-leading'
+  - 'developer-friendly'
+  - 'developer-loved'
+  - 'seamless'
+  - 'seamlessly'
+  - 'cutting-edge'
+  - 'game-changing'
+  - 'world-class'
+  - 'powerful'
+  - 'revolutionary'

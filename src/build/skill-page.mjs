@@ -33,6 +33,9 @@ function fenced(lines) {
   return ['```bash', ...lines, '```', ''];
 }
 
+/** The page's H1, its `<title>` and its title in `llms-full.txt`. */
+export const skillPageTitle = (record) => `How do I install the ${record.name} skill?`;
+
 /**
  * Build the markdown body for /skill. The same body is written to
  * dist/skill.md (twin for `Accept: text/markdown` agents) and fed through
@@ -47,12 +50,12 @@ export function buildSkillMarkdown(record) {
   const origin = new URL(url).origin;
   const lines = [];
 
-  lines.push('# Install agent-native-cli');
+  lines.push(`# ${skillPageTitle(record)}`);
   lines.push('');
   lines.push(`> ${record.description}`);
   lines.push('');
   lines.push(
-    `One skill, one package: version \`${record.version}\`, digest \`${digest}\`. Choose your host below, run the command, and the agent picks up \`SKILL.md\` on next launch. The same machine-readable record is at [\`/skill.json\`](/skill.json).`,
+    `Install the skill with \`anc skill install <host>\`, or download and verify the package by hand. One skill, one package: version \`${record.version}\`, digest \`${digest}\`. The agent picks up \`SKILL.md\` on next launch. The same machine-readable record is at [\`/skill.json\`](/skill.json).`,
   );
   lines.push('');
 

@@ -5,6 +5,8 @@
 CLI tools MUST detect invalid state early, exit with a structured error, and tell the caller three things: what failed,
 why, and what to do next. An error that says "operation failed" gives an agent nothing to act on.
 
+Step 4 of the [CLI guide](/guides/cli): fail early, with the fix.
+
 ## Why Agents Need It
 
 Agents operate in a retry loop: attempt, observe, decide. When an error is vague or unstructured (a bare stack trace, a
