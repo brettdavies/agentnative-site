@@ -215,9 +215,9 @@ exactly the 15 `control` lines of 2026-12-15 and no other line, and returned no 
 that found the production lines clean was working.
 
 The other 2 production lines match the product-token pattern. Both are `mcp.request` records, and the match sits
-only in `client_name`, the capped self-declared MCP client name that record carries: with each line's `client_name`
-value removed, the pattern matches no line. Neither line carries an IP address nor browser User-Agent text. No flagged
-value was read; the lines were classified by scope and by field in counts.
+only in `client_name`: with each line's `client_name` value removed, the pattern matches no line. `client_name` is
+the capped, self-declared MCP client name, a documented field, not raw header text, an address, or browser text, so
+the match is not an R5 breach. No flagged value was read; the lines were classified by scope and by field in counts.
 
 Production table checks, on 2026-12-17: the only `ScriptName` is `agentnative-site`, the longest `Logs` array is 6 and
 the longest `Exceptions` array is 0, and no `Logs` element carries the Logpush truncation marker. On 2026-12-18 at
