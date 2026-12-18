@@ -58,8 +58,8 @@ the operator's mailbox until the operator deletes them. No third-party analytics
   the date the operator enables the tier's export. Each event holds only these platform fields: its time
   (`EventTimestampMs`), type (`EventType`), and outcome (`Outcome`); the script's name (`ScriptName`) and version
   (`ScriptVersion`); and the exception (`Exceptions`) and log (`Logs`) records the site's own code produces, which carry
-  no client IP address or raw User-Agent string. The tier has no fixed expiry; records stay until the operator deletes
-  them.
+  no client IP address or raw User-Agent string but can hold text a visitor typed as an audit target, up to 128
+  characters. The tier has no fixed expiry; records stay until the operator deletes them.
 
 ## What the operator can and cannot do
 
