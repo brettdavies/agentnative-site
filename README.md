@@ -1,7 +1,5 @@
 # agentnative-site
 
-[![mcptry](https://mcptry.com/badge/dev.anc/anc)](https://mcptry.com/servers/dev.anc/anc)
-
 Source for [anc.dev](https://anc.dev), which audits websites and CLI tools for agent readiness against the agent-native
 standard. The site publishes the website audit and the curated web leaderboard, one audit entry form for websites and CLI
 tools, the ANC 100 CLI leaderboard and per-tool scorecards, the eight principles of the standard, the score badge
@@ -25,8 +23,13 @@ surface, the MCP server, and the agent-native-cli skill bundle distribution endp
 | `POST /mcp`                                                         | Model Context Protocol server; client skill at `/mcp-skill.md`         |
 | `/llms.txt`, `/llms-full.txt`                                       | llmstxt.org convention (summary index plus full concatenated spec)     |
 
-Every HTML page has a markdown twin reachable via `.md` suffix or `Accept: text/markdown` content negotiation. Agents
-reach anc.dev's data programmatically via `POST /mcp`; the client integration guide lives at
+Every HTML page has a markdown twin reachable via `.md` suffix or `Accept: text/markdown` content negotiation.
+
+## MCP server
+
+[![mcptry](https://mcptry.com/badge/dev.anc/anc)](https://mcptry.com/servers/dev.anc/anc)
+
+Agents reach anc.dev's data programmatically via `POST /mcp`; the client integration guide lives at
 [`/mcp-skill.md`](https://anc.dev/mcp-skill.md).
 
 ## Scoring
