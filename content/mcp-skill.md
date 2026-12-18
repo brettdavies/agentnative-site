@@ -207,8 +207,9 @@ adds `source_sha`, the commit the sandbox cloned.
 
 A fresh audit whose `scorecard.summary.error` is above 0 (an audit that errored or could not finish) is returned but
 never saved, binary or branch-scoped: `scorecard_url`, `markdown_url`, `json_url`, and `freshness.refresh_after` are
-`null`, `summary_html` carries the rendered body, `get_scorecard` misses on the same input, and the next `score_cli`
-call runs a fresh, metered audit.
+`null`, `get_scorecard` misses on the same input, and the next `score_cli` call runs a fresh, metered audit. The
+rendered body of a result with no page of its own, here and for a name no page can carry, is `summary_html`; it is
+left out unless the call passes `include_summary_html: true` (see [Result size](#result-size)).
 
 The tools are symmetric: `get_scorecard` returns `found: true` exactly when `score_cli` returns `audited: false` on the
 same input. The cost difference (registry/cache lookup vs container run) is the only reason to choose between them. The
@@ -241,10 +242,13 @@ an `http://` URL is upgraded, so it names the same record as the bare host.
   progress notifications: the server runs stateless per-request. A cached result younger than one minute is returned
   without re-running. Gated by `WEB_AUDIT_ENABLED` + `WEB_AUDIT_LIMITER_IP` (30 per hour per IP, no anon fallback).
   `follow_declarations` (default `true`) follows the hosts the site declares; `false` audits only the site and returns
-  a transient result that is never cached or listed and carries `null` for `scorecard_url`, `markdown_url`, and
-  `json_url`. An audit never changes a site's leaderboard listing: a first audit saves the site unlisted, and a later
-  one keeps the stored choice. The tool takes `url`, `site_type`, and `follow_declarations` only; any other argument,
-  `public_listing` included, is refused with `isError: true` before a limit is spent or an audit runs.
+  a transient result that is never cached or listed and carries `null` for `scorecard_url`, `markdown_url`,
+  `json_url`, and `freshness.refresh_after`, with a `message` that says why it was not saved. That result's rendered
+  page is `summary_html`, left out unless the call passes `include_summary_html: true` (see
+  [Result size](#result-size)). An audit never changes a site's leaderboard listing: a first audit saves the site
+  unlisted, and a later one keeps the stored choice. The tool takes `url`, `site_type`, `follow_declarations`, and
+  `include_summary_html` only; any other argument, `public_listing` included, is refused with `isError: true` before a
+  limit is spent or an audit runs.
 - `list_website_audits`: the website half of the leaderboard, curated by default; `view: "all"` adds the user-submitted
   domains that opted in to public listing. Each entry carries `scorecard_url`, and `registry_outdated` when both its
   stored record and the current check registry can be read.
@@ -274,12 +278,13 @@ any redirect to http, is never requested. Each audit follows at most 4 off-origi
 document requests inside a 6-second follow window, so following lengthens an audit's wall time. Across all audits and
 sites, following is also capped at about 30 audits per hour per declared registrable domain; an audit past that cap does
 not probe that domain's hosts, and when the site has a saved scorecard from the last 24 hours that audit is returned
-without replacing it, with no `scorecard_url`, `markdown_url`, or `json_url`. The operator can switch following off for
-every audit (`WEB_AUDIT_FOLLOW_ENABLED`); the scorecard's `follow_declarations` records whether the audit followed.
+without replacing it, with no `scorecard_url`, `markdown_url`, or `json_url`, a `null` `freshness.refresh_after`, and
+a `message` that says when to try again. The operator can switch following off for every audit (`WEB_AUDIT_FOLLOW_ENABLED`); the scorecard's
+`follow_declarations` records whether the audit followed.
 
 **Freshness.** Every result that carries a scorecard carries a `freshness` object beside it, outside the scorecard
 itself: `cached` is `true` for a served cache entry and `false` for a result the call produced; `scored_at` is when the audit ran (`null` on a legacy entry with no stamp); `refresh_after` is `scored_at`
-plus the one-minute cache-reuse window. Past `refresh_after` a repeat call stops reusing the cached entry and tries a
+plus the one-minute cache-reuse window, and `null` for a result that was not saved. Past `refresh_after` a repeat call stops reusing the cached entry and tries a
 fresh audit, which is eligibility rather than a promise: the kill switch, the rate limits, and probe failures still
 apply, and the cached scorecard is served as data when they refuse.
 
@@ -521,6 +526,21 @@ unreachable. `POST /api/score` returns the same `error` object at HTTP 400. For 
 
 **Always check `isError` before parsing content as a result.** A `found: false` body with `isError: false` is a typed
 redirect carrying a `next_tool` pointer; treating it as an error and giving up is the most common client bug.
+
+### Result size
+
+`get_scorecard`, `score_cli`, `get_website_audit`, and `audit_website` serve their text as compact JSON, with no
+indentation, and declare `_meta["anthropic/maxResultSizeChars"]` in `tools/list`: 350,000 on the two website tools and
+100,000 on the two CLI tools. A client that honors it, Claude Code 2.1.98 and later among them, shows an answer up to
+that size instead of saving it to a file. A client that ignores the declaration still gets an answer under 50,000
+characters for every committed CLI scorecard and for a site that serves one page, because `summary_html`, the rendered
+result page of a result that has no page of its own and about two to three times the size of the rest of the answer, is
+left out. A website scorecard with many failing rows is larger on its own: 78,289 characters for a site with an MCP
+server that answers nothing, so a client that ignores the declaration saves it to a file. Pass `include_summary_html:
+true` to `audit_website` or `score_cli` to get the page back; the answer then runs past 50,000 characters for a website
+and for many CLIs, and a website result that was not saved names its reason in `message` either way. `get_scorecard` has
+no such input and answers a stored result as stored: a stored CLI result whose name no page can carry keeps its
+`summary_html`, and that answer can run past 50,000 characters.
 
 ## Rate limits you'll actually hit
 
