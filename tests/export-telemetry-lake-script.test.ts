@@ -6,7 +6,15 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACCOUNT, cleanupExportRuns, type ExportRun, runExportScript, TOKEN } from './helpers/export-script';
+import {
+  ACCOUNT,
+  cleanupExportRuns,
+  type ExportRun,
+  jsonResponse,
+  rawResponse,
+  runExportScript,
+  TOKEN,
+} from './helpers/export-script';
 
 const HEX = '0123456789abcdef0123456789abcdef';
 const EXPORT_FILES = ['catalog.json', 'logpush-job.json', 'pipeline.sql', 'sink.json', 'stream.json'];
@@ -141,21 +149,57 @@ function exported(r: Run): Record<string, string> {
 }
 
 describe('export-telemetry-lake writes only named fields', () => {
-  test('writes the five files from the matching resources', () => {
+  test('writes each of the five files whole, from the matching resources', () => {
     const r = run();
     expect(r.status).toBe(0);
-    expect(Object.keys(exported(r)).sort()).toEqual(EXPORT_FILES);
     const files = exported(r);
-    expect(JSON.parse(files['stream.json'] ?? '').name).toBe('anc_telemetry_staging_stream');
-    expect(JSON.parse(files['sink.json'] ?? '').config.bucket).toBe('anc-telemetry-lake-staging');
+    expect(Object.keys(files).sort()).toEqual(EXPORT_FILES);
+    expect(JSON.parse(files['stream.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging_stream',
+      format: { type: 'json', timestamp_format: 'rfc3339' },
+      http: { enabled: true, authentication: true, cors: {} },
+      worker_binding: { enabled: true },
+      schema: {
+        fields: [
+          { name: 'EventType', type: 'string', required: false },
+          { name: 'Logs', type: 'list', required: false, items: { type: 'json', required: false } },
+        ],
+      },
+    });
+    expect(JSON.parse(files['sink.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging_sink',
+      type: 'r2_data_catalog',
+      format: { type: 'parquet', compression: 'zstd' },
+      config: {
+        bucket: 'anc-telemetry-lake-staging',
+        namespace: 'telemetry',
+        table_name: 'trace_events',
+        rolling_policy: { file_size_bytes: 104857600, interval_seconds: 300 },
+      },
+    });
     expect(files['pipeline.sql']).toBe(`${SQL}\n`);
-    expect(JSON.parse(files['logpush-job.json'] ?? '').output_options.field_names).toEqual([
-      'EventTimestampMs',
-      'EventType',
-    ]);
-    expect(JSON.parse(files['catalog.json'] ?? '').maintenance_config.compaction).toEqual({
-      state: 'enabled',
-      target_size_mb: '128',
+    expect(JSON.parse(files['logpush-job.json'] ?? '')).toEqual({
+      name: 'anc_telemetry_staging',
+      dataset: 'workers_trace_events',
+      enabled: false,
+      kind: '',
+      frequency: 'high',
+      max_upload_bytes: 5000000,
+      max_upload_records: null,
+      max_upload_interval_seconds: null,
+      output_options: { field_names: ['EventTimestampMs', 'EventType'], timestamp_format: 'unixnano' },
+      filter: '{"where":{"key":"ScriptName","operator":"eq","value":"agentnative-site-staging"}}',
+      destination_conf:
+        'https://<stream ingest host>?header_Authorization=<secret: stream token>&header_X-Extra=<redacted>&pipeline_id=<pipeline id>',
+    });
+    expect(JSON.parse(files['catalog.json'] ?? '')).toEqual({
+      bucket: 'anc-telemetry-lake-staging',
+      credential_status: 'present',
+      maintenance_config: {
+        interval: '1h',
+        compaction: { state: 'enabled', target_size_mb: '128' },
+        snapshot_expiration: { state: 'enabled', min_snapshots_to_keep: 10, max_snapshot_age: '7d' },
+      },
     });
   });
 
@@ -176,6 +220,13 @@ describe('export-telemetry-lake writes only named fields', () => {
     expect(job.destination_conf).toBe(
       'https://<stream ingest host>?header_Authorization=<secret: stream token>&header_X-Extra=<redacted>&pipeline_id=<pipeline id>',
     );
+  });
+
+  test('a successful run says how to review what it wrote', () => {
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('wrote .cloudflare/telemetry-lake/staging');
+    expect(r.stdout).toContain('git diff -- .cloudflare/telemetry-lake/staging');
   });
 
   test('the token and account id travel in the curl config, never on argv', () => {
@@ -201,15 +252,30 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(existsSync(r.outDir)).toBe(false);
   });
 
-  test('a 32-hex string in a projected field stops the export', () => {
+  test.each([
+    ['a stream field name', 'stream.json'],
+    ['the sink table name', 'sink.json'],
+    ['the pipeline SQL', 'pipeline.sql'],
+    ['the Logpush filter', 'logpush-job.json'],
+    ['the catalog credential status', 'catalog.json'],
+  ] as const)('a 32-hex string in %s stops the export and names its file', (_name, file) => {
     const fx = fixtures();
-    const pipelines = fx.pipelines as { result: Array<{ sql: string }> };
-    const pipeline = pipelines.result[0];
-    if (!pipeline) throw new Error('fixture shape');
-    pipeline.sql = `${SQL}\n-- ${HEX}`;
+    const stream = (fx.streams as { result: Array<{ name: string; schema: { fields: Array<{ name: string }> } }> })
+      .result[0];
+    const sink = (fx.sinks as { result: Array<{ config: { table_name: string } }> }).result[0];
+    const pipeline = (fx.pipelines as { result: Array<{ sql: string }> }).result[0];
+    const job = (fx.jobs as { result: Array<{ filter: string }> }).result[1];
+    const catalog = fx.catalog as { result: { credential_status: string } };
+    if (!stream?.schema.fields[0] || !sink || !pipeline || !job) throw new Error('fixture shape');
+    if (file === 'stream.json') stream.schema.fields[0].name = HEX;
+    else if (file === 'sink.json') sink.config.table_name = HEX;
+    else if (file === 'pipeline.sql') pipeline.sql = `${SQL}\n-- ${HEX}`;
+    else if (file === 'logpush-job.json') job.filter = `${job.filter} ${HEX}`;
+    else catalog.result.credential_status = HEX;
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('identifier-in-output');
+    expect(r.stderr).toContain(file);
     expect(r.stderr).not.toContain(HEX);
     expect(existsSync(r.outDir)).toBe(false);
   });
@@ -247,6 +313,79 @@ describe('export-telemetry-lake refuses before writing', () => {
     },
   );
 
+  test('a refusal that echoes the token, the account id, or a 32-hex id prints each redacted', () => {
+    const fx = fixtures();
+    fx.streams = {
+      success: false,
+      errors: [{ code: 10000, message: `denied for ${TOKEN} in account ${ACCOUNT} on ${HEX}` }],
+      result: null,
+    };
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('denied for <token> in account <account> on <id>');
+    expect(r.stderr).not.toContain(TOKEN);
+    expect(r.stderr).not.toContain(ACCOUNT);
+    expect(r.stderr).not.toContain(HEX);
+  });
+
+  test('a gateway page that is not JSON reports its HTTP status, not a token problem', () => {
+    const fx = fixtures();
+    fx.streams = rawResponse('<html><body>502 Bad Gateway</body></html>', 502);
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('api-error');
+    expect(r.stderr).toContain('HTTP 502');
+    expect(r.stderr).toContain('stream.json');
+    expect(r.stderr).not.toContain('permission groups');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
+  test("a refusal reports its HTTP status beside Cloudflare's code", () => {
+    const fx = fixtures();
+    fx.streams = jsonResponse(
+      { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null },
+      403,
+    );
+    const r = run({ fixtures: fx });
+    expect(r.status).toBe(4);
+    expect(r.stderr).toContain('code 10000');
+    expect(r.stderr).toContain('HTTP 403');
+  });
+
+  test.each([
+    ['a usage error', (): Run => run({ args: [] })],
+    [
+      'a refused read',
+      (): Run => {
+        const fx = fixtures();
+        fx.sinks = { success: false, errors: [{ code: 10000, message: 'Authentication error' }], result: null };
+        return run({ fixtures: fx });
+      },
+    ],
+    [
+      'a response that lacks a named field',
+      (): Run => {
+        const fx = fixtures();
+        const streams = fx.streams as { result: Array<Record<string, unknown>> };
+        delete streams.result[0]?.schema;
+        return run({ fixtures: fx });
+      },
+    ],
+    [
+      'an identifier in the output',
+      (): Run => {
+        const fx = fixtures();
+        (fx.pipelines as { result: Array<{ sql: string }> }).result[0]!.sql = `${SQL}\n-- ${HEX}`;
+        return run({ fixtures: fx });
+      },
+    ],
+  ])('%s says that nothing was written', (_name, go) => {
+    const r = go();
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('nothing was written');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
   test('a stream without the schema the export names stops with a reason, not a raw jq error', () => {
     const fx = fixtures();
     const streams = fx.streams as { result: Array<Record<string, unknown>> };
@@ -259,6 +398,35 @@ describe('export-telemetry-lake refuses before writing', () => {
     expect(r.stderr).toContain('stream.json');
     expect(r.stderr).toContain('next:');
     expect(r.stderr).not.toContain('jq: error');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
+  test('an unknown environment is echoed back', () => {
+    const r = run({ args: ['prod'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('invalid-environment');
+    expect(r.stderr).toContain("'prod'");
+  });
+
+  test('an option the script does not take is named, not read as an environment', () => {
+    const r = run({ args: ['--version'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain("'--version'");
+  });
+
+  test('--help prints the exit codes and writes nothing', () => {
+    const r = run({ args: ['--help'] });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trimEnd().endsWith('4 export refused or Cloudflare error.')).toBe(true);
+    expect(r.stdout).not.toContain('set -euo');
+    expect(existsSync(r.outDir)).toBe(false);
+  });
+
+  test('a second argument is refused, not ignored', () => {
+    const r = run({ args: ['staging', 'production'] });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('invalid-environment');
+    expect(r.stderr).toContain('one environment');
     expect(existsSync(r.outDir)).toBe(false);
   });
 

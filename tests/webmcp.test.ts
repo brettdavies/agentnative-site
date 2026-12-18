@@ -288,6 +288,12 @@ describe('toolsFor(pathname)', () => {
     expect(names('/index.html')).toEqual(names('/'));
   });
 
+  test('/cli, the homepage with the CLI lane selected, registers the homepage tools', () => {
+    expect(names('/')).not.toEqual([]);
+    expect(names('/cli')).toEqual(names('/'));
+    expect(names('/cli/')).toEqual(names('/'));
+  });
+
   test('/audit carries the same entry-form tools as the homepage, and its markdown twin does too', () => {
     expect(names('/audit')).toEqual(['get_page_state', 'set_surface', 'fill_target', 'open_audit']);
     expect(names('/audit/')).toEqual(names('/audit'));

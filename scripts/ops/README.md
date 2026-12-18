@@ -1,8 +1,9 @@
 # Live-scoring ops wrappers
 
 JSON-emitting wrappers around the operator write actions documented in
-[`docs/runbooks/live-scoring-monitoring.md`](../../docs/runbooks/live-scoring-monitoring.md). Each script writes a
-single JSON object to stdout in the shape:
+[`docs/runbooks/live-scoring-monitoring.md`](../../docs/runbooks/live-scoring-monitoring.md), and the two Cloudflare
+config export scripts ([below](#config-export-scripts)). Each wrapper writes a single JSON object to stdout in the
+shape:
 
 ```jsonc
 {
@@ -26,15 +27,17 @@ Write actions don't carry threshold semantics, so there's no `warn` / `alarm` st
 the would-run command, the wrangler exit code, and stdout / stderr so a consumer can attach the receipt to an incident
 log or retro doc.
 
-This directory holds write actions. The read counterpart lives at [`scripts/monitoring/`](../monitoring/) (see
+The wrappers run write actions. The read counterpart lives at [`scripts/monitoring/`](../monitoring/) (see
 [`scripts/monitoring/README.md`](../monitoring/README.md) for the four `check-*.sh` wrappers + JSON envelope + exit-code
 contract that this README mirrors).
 
 ## Scripts
 
-| Script                | Purpose                                                                        |
-| --------------------- | ------------------------------------------------------------------------------ |
-| `flip-kill-switch.sh` | Set or clear `SCORE_KV.scoring_disabled`. `--on` puts `true`, `--off` deletes. |
+| Script                     | Purpose                                                                         |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `flip-kill-switch.sh`      | Set or clear `SCORE_KV.scoring_disabled`. `--on` puts `true`, `--off` deletes.  |
+| `export-telemetry-lake.sh` | Write `.cloudflare/telemetry-lake/<staging\|production>/` from live Cloudflare. |
+| `export-anc-dev-config.sh` | Write `.cloudflare/anc-dev/` from live Cloudflare.                              |
 
 ## Common invocation
 
@@ -48,6 +51,24 @@ top-level wrangler config targets prod).
 `--dry-run` emits the JSON envelope with `status: "dry-run"` and an `evidence.would_run` array listing the remote
 command the script would have fired. No wrangler call is made. Exit code is `0`. Useful for previewing the wrangler
 command before flipping, or smoke-testing the wrapper without write authority.
+
+## Config export scripts
+
+`export-telemetry-lake.sh <staging|production>` and `export-anc-dev-config.sh` are read-only against Cloudflare and
+write files, not the JSON envelope above. Both need `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the
+environment; the token, its permissions, and the refresh steps are in
+[`docs/runbooks/sitewide-analytics.md`](../../docs/runbooks/sitewide-analytics.md#config-export).
+
+| Code | Meaning                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------ |
+| `0`  | the files are written; stdout names the directory                                          |
+| `3`  | usage error or a missing prerequisite (tool, token, account ID, environment argument)      |
+| `4`  | the export refused to write, or Cloudflare returned an error; the stderr reason says which |
+
+An error prints `<script>: <reason>: <message> (nothing was written)` and a `next:` line on stderr, and no file is
+written or changed. If the disk fills or the directory is read-only partway through the files, the script prints no
+such line, so check `git status` after a failure with no stderr output. `export-telemetry-lake.sh --help` prints the
+script's header, which ends with these exit codes.
 
 ## Production safety
 

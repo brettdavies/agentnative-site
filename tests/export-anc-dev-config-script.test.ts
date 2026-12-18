@@ -309,6 +309,7 @@ describe('export-anc-dev-config refuses before writing', () => {
     const r = run({ fixtures: fx });
     expect(r.status).toBe(4);
     expect(r.stderr).toContain('identifier-in-output');
+    expect(r.stderr).toContain(file);
     expect(r.stderr).not.toContain(HEX);
     expect(existsSync(outDir(r))).toBe(false);
   });

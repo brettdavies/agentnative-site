@@ -84,11 +84,18 @@ import { SPEC_VERSION } from '../../spec-version.gen';
 import { countCachedAnswer } from '../../telemetry/view-tally';
 import { browserAuditRefusal } from '../browser-origins';
 import type { Catalog } from '../catalog';
+import { resultSizeMeta } from '../client-limits';
 import { CLI_HOURLY_AUDIT_CEILING } from '../rate-limit';
 import { getMcpCaller, getMcpRequest } from '../request-context';
 import { requestHeader } from '../request-header';
 import { siteOrigin } from '../site-origin';
-import { sourceKey, unreadableRecord } from './web-tool-results';
+import {
+  cliResult,
+  compactTextContent,
+  includeSummaryHtmlInput,
+  sourceKey,
+  unreadableRecord,
+} from './web-tool-results';
 
 export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightEnv, AuditNoticeEnv, ClientKeyEnv {
   MCP_LIVE_SCORING_ENABLED?: string;
@@ -101,12 +108,6 @@ export interface ScorecardAuditEnv extends OrchestrateEnv, CliCoreEnv, InFlightE
   // there. Defense in depth: all rate limiters (MCP_AUDIT_LIMITER burst gate,
   // SCORE_KV hourly ceiling) still apply, so the bypass cannot multiply audit cost.
   MCP_CACHE_BYPASS_ALLOWED?: string;
-}
-
-function textContent(value: unknown) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
-  };
 }
 
 function jsonRpcError32099(message: string) {
@@ -148,10 +149,15 @@ function inFlightKey(raw: string): string {
 }
 
 // The terminal line of a run this call attached to, in the shapes a fresh run returns.
-function attachedResult(terminal: TerminalEvent) {
+function attachedResult(terminal: TerminalEvent, includeSummaryHtml: boolean) {
   if (terminal.type === 'complete') {
     const { type: _tag, ...envelope } = terminal;
-    return textContent({ audited: true, source: 'fresh-audit', attached: true, ...envelope });
+    return compactTextContent({
+      audited: true,
+      source: 'fresh-audit',
+      attached: true,
+      ...cliResult(envelope, includeSummaryHtml),
+    });
   }
   // An install_unsupported event names its package manager in `pm`; the
   // starting caller's reply carries the same fact as `details: pm=<pm>`.
@@ -201,8 +207,10 @@ export function registerScorecardAuditTool(
           .describe(
             'Has no effect on anc.dev: the server ignores it, and a CLI with a stored scorecard is never re-audited.',
           ),
+        include_summary_html: includeSummaryHtmlInput,
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      _meta: resultSizeMeta('cli'),
     },
     async (args, extra) => {
       const siteUrl = siteOrigin();
@@ -256,9 +264,10 @@ export function registerScorecardAuditTool(
       const bypassCache = !liveOff && args.bypass_cache === true && env.MCP_CACHE_BYPASS_ALLOWED === 'true';
       // An answer that starts no run sends no notice; the daily digest counts it.
       const countAnswer = () => countCachedAnswer(env, getMcpCaller(), 'cli', 'mcp');
+      const includePage = args.include_summary_html === true;
       const joined = (terminal: TerminalEvent) => {
         countAnswer();
-        return attachedResult(terminal);
+        return attachedResult(terminal, includePage);
       };
       const indexes = { registryIndex, hintsIndex };
       let tier: CliTier;
@@ -271,22 +280,22 @@ export function registerScorecardAuditTool(
 
       if (tier.kind === 'registry') {
         countAnswer();
-        return textContent({
+        return compactTextContent({
           audited: false,
           source: 'registry',
           next_tool: 'get_scorecard',
-          ...tier.envelope,
+          ...cliResult(tier.envelope, includePage),
           message: `a curated scorecard for "${tier.entry.name}" already exists; call get_scorecard for the inline record.`,
         });
       }
 
       if (tier.kind === 'cache') {
         countAnswer();
-        return textContent({
+        return compactTextContent({
           audited: false,
           source: 'live-cache',
           next_tool: 'get_scorecard',
-          ...tier.envelope,
+          ...cliResult(tier.envelope, includePage),
           message: 'a cached live-score result already exists; call get_scorecard for the inline record.',
         });
       }
@@ -296,7 +305,7 @@ export function registerScorecardAuditTool(
       // that origin. With live scoring off the origin refusal would be false, since no client can
       // run the audit, so that message comes first.
       if (liveOff || browser) {
-        return textContent({
+        return compactTextContent({
           audited: false,
           message: liveOff
             ? 'no stored scorecard exists for this input, and live scoring is currently disabled by the operator, ' +
@@ -439,11 +448,11 @@ export function registerScorecardAuditTool(
             registry: registryIndex,
             origin: siteUrl,
           });
-          return textContent({
+          return compactTextContent({
             audited: false,
             source: 'live-cache',
             next_tool: 'get_scorecard',
-            ...envelope,
+            ...cliResult(envelope, includePage),
             message: 'post-discovery cache hit; the next get_scorecard call will return this inline.',
           });
         }
@@ -457,7 +466,7 @@ export function registerScorecardAuditTool(
             origin: siteUrl,
             sourceSha: result.source_sha,
           });
-          return textContent({ audited: true, source: 'fresh-audit', ...envelope });
+          return compactTextContent({ audited: true, source: 'fresh-audit', ...cliResult(envelope, includePage) });
         }
         case 'resolution_error': {
           return {

@@ -85,11 +85,11 @@ else. Every successful per-target response carries the same three fields as sibl
 `complete` event from the browser audit stream, the `audit_website` and `get_website_audit` MCP results, and the four
 result-page WebMCP tools.
 
-| Field           | Type           | Meaning                                                                                                                       |
-| --------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `cached`        | boolean        | Response provenance: `true` for a served cache entry or a listing-only patch, `false` for a result the current call produced. |
-| `scored_at`     | string \| null | The authoritative instant the audit ran, as an ISO 8601 timestamp. `null` on a legacy entry stored before the stamp existed.  |
-| `refresh_after` | string \| null | `scored_at` plus the one-minute cache-reuse window. `null` whenever `scored_at` is.                                           |
+| Field           | Type           | Meaning                                                                                                                                            |
+| --------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cached`        | boolean        | Response provenance: `true` for a served cache entry or a listing-only patch, `false` for a result the current call produced.                      |
+| `scored_at`     | string \| null | The authoritative instant the audit ran, as an ISO 8601 timestamp. `null` on a legacy entry stored before the stamp existed.                       |
+| `refresh_after` | string \| null | `scored_at` plus the one-minute cache-reuse window. `null` whenever `scored_at` is, and in an `audit_website` result for a run that was not saved. |
 
 ```json
 {

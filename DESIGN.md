@@ -270,16 +270,16 @@ shape); a 4xx/5xx or an always-MISS path is MISS regardless.
   `.md` and the JSON signal are one representation (no `Vary`). A new Worker version starts with an empty cache
   (`cache.cross_version_cache` stays off). Path-keyed `/llms.txt`, `.json`, `.svg`, and the curated `/score/<slug>/json`
   keep `Cache-Control: public, max-age=300, s-maxage=86400, stale-while-revalidate=60` with no `Vary`.
-- **HIT-min** — the live board and live results, every representation alike: `/`, `/index.md`, `/scorecards`,
-  `/scorecards.md`, and their `?lane=`/`?view=` queries; `/sitemap.xml`, which the Worker dates from the same board
-  data; a live or branch-scoped `/score/<target>` with its `/md` and `/json`; and a website `/score/<host>` with its
-  `/md` and `/json`. Browser: `Cache-Control: public, max-age=0, must-revalidate` so a tag purge is visible on the next
-  navigation. Edge: `Cloudflare-CDN-Cache-Control: public, max-age=300`. `Cache-Tag: home` on `/`, `/index.md`,
-  `/scorecards*`, and `/sitemap.xml`; `web:{host}` on a website result; `cli:{binary}` on a live CLI result and
-  `cli:{owner}/{repo}@{branch}` on a branch run. The Durable Object purges the `cli:` tag after its R2 write; the web
-  stream and the rescore workflow purge `web:{host}` with `web` and `home`. `/audit` with a query string is HIT-min with
-  no tag, so a prefill hop never mints a day-long edge key. Explicit `.md` and `/md` twins and `/json` still have no
-  `Vary`.
+- **HIT-min** — the live board and live results, every representation alike: `/`, `/index.md`, `/cli`, `/cli.md`,
+  `/scorecards`, `/scorecards.md`, and their `?lane=`/`?view=` queries; `/sitemap.xml`, which the Worker dates from the
+  same board data; a live or branch-scoped `/score/<target>` with its `/md` and `/json`; and a website `/score/<host>`
+  with its `/md` and `/json`. Browser: `Cache-Control: public, max-age=0, must-revalidate` so a tag purge is visible on
+  the next navigation. Edge: `Cloudflare-CDN-Cache-Control: public, max-age=300`. `Cache-Tag: home` on `/`,
+  `/index.md`, `/cli`, `/cli.md`, `/scorecards*`, and `/sitemap.xml`; `web:{host}` on a website result; `cli:{binary}`
+  on a live CLI result and `cli:{owner}/{repo}@{branch}` on a branch run. The Durable Object purges the `cli:` tag after
+  its R2 write; the web stream and the rescore workflow purge `web:{host}` with `web` and `home`. `/audit` with a query
+  string is HIT-min with no tag, so a prefill hop never mints a day-long edge key. Explicit `.md` and `/md` twins and
+  `/json` still have no `Vary`.
 - **MISS** — every-request `Cache-Control: no-store` plus `Cloudflare-CDN-Cache-Control: no-store`, untagged.
   `/scoring*`, `GET` and `POST /mcp` (the protocol endpoint sets `no-store` itself and never enters the cached
   entrypoint), `/api/score`, a `/score/<target>?v=` fetch, the 202 in-progress `/json`, and every Worker 4xx/5xx
@@ -1197,11 +1197,25 @@ The card design landed on 2026-04-30 via a `/design-shotgun` → `/impeccable` �
 - No logo, no illustration, no gradient, no photography. No side-stripe borders.
 - File: `public/og-image.png`, 1200×630, under 150 KB.
 - URL: every page's `og:image` and `twitter:image` name `/og-image-<hash>.png`, where the hash comes from the card's
-  bytes. `src/build/00b-og-image-gen.mjs` records that name in `src/shared/og-image.gen.ts`; after a redraw, the first
-  `bun run build` rewrites the module and stops, so run it again and commit both. `/og-image.png` serves the current
-  card on the short cache. A hash the deployed build does not carry is a 404.
+  bytes; `/cli` names the CLI card's. `src/build/00b-og-image-gen.mjs` records both names in
+  `src/shared/og-image.gen.ts`; after a redraw, the first `bun run build` rewrites the module and stops, so run it again
+  and commit both. `/og-image.png` serves the current site-wide card on the short cache. A hash the deployed build does
+  not carry is a 404.
 - `og:image:alt` + `twitter:image:alt` for the site-wide card are `SITE_OG_IMAGE_ALT` in `src/shared/og-card.ts`.
   Scorecard pages override both with a sentence that names the brand and the same rounded percent the page shows.
+- **The CLI card.** `/cli` is the homepage with the CLI radio checked in the served markup, as a page of its own and not
+  a redirect, so a link preview reads its card. Its `og:image`, `twitter:image` and JSON-LD `image` name
+  `/og-image-<hash>.png` from `public/og-image-cli.png`, and its `og:url` is `/cli`. Its canonical link is `/`, its
+  title, description and `og:title` are the homepage's, and the sitemap omits it. The card is drawn from the same
+  `scripts/og/og.html` and layout as the site-wide card, by the same `bun run og`, with the three lines "MUST run
+  without prompting.", "SHOULD speak machine-first.", "MAY decorate when a TTY is open." and a meter that shows the anc
+  CLI's own score, captioned "anc CLI audit, credit-weighted score". `scripts/og/cards.ts` lists both cards.
+  `ANC_CLI_SCORE` there is the `badge.score_pct` of the newest `scorecards/anc-v*.json`, the number `/score/anc` shows:
+  `bun run og` refuses to draw a number the scorecard does not state, and `tests/og-cli-card.test.ts` fails when the
+  constant and the scorecard disagree. No test reads the number back out of the PNG, so the redraw after a rescore is the
+  manual `bun run og` step. The hashed name is `CLI_OG_IMAGE_VERSIONED_PATH` in
+  `src/shared/og-image.gen.ts`, copied and cached as the site-wide card's is; the CLI card has no stable path. Its
+  `og:image:alt` is `CLI_OG_IMAGE_ALT` in `src/build/06-homepage.mjs`.
 
 **Per-scorecard cards.** `/score/<target>` (curated CLI, live CLI, branch, and website) points `og:image` and
 `twitter:image` at `/og/score/<target>/<key>.png`, 1200×630. The site-wide card (`/og-image-<hash>.png`) stays the
@@ -1226,11 +1240,11 @@ web-audit host check; otherwise the brand's published logo from context.dev's br
 result, a logo or a miss, is stored in `SCORE_CACHE` under `og/logo/<sha256(domain)>`, so each domain is looked up once
 until the `og-30day-ttl` rule expires it; a lookup that times out or gets no definitive answer stores nothing, and its
 card is drawn on the short cache. Only when both sources come up empty is the tile a wordmark. Playwright remains the
-generator for the site-wide card only: it cannot run inside the Worker, and a website scorecard is not known at build
-time. A finished card is stored in the `SCORE_CACHE` R2 bucket under `og/score/<sha256(target)>/<key>.png` with its
-target, key, logo source, scoring time, and template version, so an edge miss reads it instead of drawing again. Storing
-a card deletes only the target's cards scored before it, and the `og-30day-ttl` lifecycle rule bounds the rest. Pending
-and `unscored` cards are not stored.
+generator for the build-time cards, the site-wide card and the CLI card: it cannot run inside the Worker, and a website
+scorecard is not known at build time. A finished card is stored in the `SCORE_CACHE` R2 bucket under
+`og/score/<sha256(target)>/<key>.png` with its target, key, logo source, scoring time, and template version, so an edge
+miss reads it instead of drawing again. Storing a card deletes only the target's cards scored before it, and the
+`og-30day-ttl` lifecycle rule bounds the rest. Pending and `unscored` cards are not stored.
 
 **Scorecard clips.** Every finished scorecard also gets a 1200×630 MP4 of about 3.5 s with no audio, named in the page's
 `og:video` tags once it exists; iMessage plays it on its own and Discord plays it on click, and every other platform

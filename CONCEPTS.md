@@ -59,9 +59,10 @@ The visitor's chosen lane, Website or CLI (`web` | `cli`), stored in `localStora
 default: with nothing stored, or with storage blocked, the website lane shows, with and without JavaScript. The one
 writer is the Website|CLI segment on the homepage, the leaderboard, and the audit page: changing it records the choice
 and swaps the panes in place, and visiting a page writes nothing. The WebMCP `set_surface` tool drives that segment on
-the homepage and the audit page. All three pages open on the stored lane, except when the URL names a `?lane=`. The
-header's Leaderboards and Audit links each have one destination, whatever is stored. With JavaScript off the segment
-still swaps panes through `:has()`, and nothing is stored.
+the homepage and the audit page. All three pages open on the stored lane, except when the URL names a lane: a
+`?lane=`, or `/cli`, the homepage with the CLI lane selected. The header's Leaderboards and Audit links each have one
+destination, whatever is stored. With JavaScript off the segment still swaps panes through `:has()`, and nothing is
+stored.
 
 ## Content surface
 
@@ -126,6 +127,15 @@ disagree about what was scored. It names the lane, the tier it was served at, th
 the freshness pair, the spec version it was scored under, and the scorecard itself. A curated registry result, a live
 CLI result, and a website result each have their own builder, and all three produce this shape. Distinct from the
 scorecard, which is the audit's own output and rides inside the envelope as a single field.
+
+### Unsaved result
+
+A result an audit hands back to its caller without storing a scorecard for it: a website run that did not follow the
+hosts the site declares, a run a declared host's spent hourly budget held back, a CLI run that errored, or a binary name
+no page can carry. It has no result page, markdown twin or JSON URL of its own, and its **Result envelope** carries no
+refresh time, since no stored record backs one. The rendered page that stands in for those URLs is left out of a tool's
+answer unless the caller asks for it, and a website answer says why the run was not saved. Distinct from a cache hit,
+which serves a result already stored.
 
 ### Visitor-started audit
 

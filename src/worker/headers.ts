@@ -72,8 +72,9 @@ import { homeTag, resultTag } from './audit-web/hit-min-tags';
 //                                         public, max-age=300
 //                                         Cache-Tag: home | web | web:{host}
 //                                         | cli:{target}
-//                                         /, /index.md, /scorecards* carry
-//                                         `home` from the path; /web* is
+//                                         /, /index.md, /cli, /cli.md,
+//                                         /scorecards* carry `home` from
+//                                         the path; /web* is
 //                                         tagged by its route; a live or
 //                                         website /score/<target> is tagged
 //                                         by the result route in all three
