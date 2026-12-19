@@ -2,6 +2,68 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797659667-g0fb26dc] - 2026-12-19
+
+### Breaking changes
+
+- `audit_website` and `score_cli` no longer return `summary_html` unless the call passes `include_summary_html: true`. by @brettdavies in [#733](https://github.com/brettdavies/agentnative-site/pull/733)
+- `audit_website` returns `freshness.refresh_after: null` for a result that was not saved.
+
+### Added
+
+- Add `/guides`, nine web guides and a CLI guide, each with a markdown twin. by @brettdavies in [#730](https://github.com/brettdavies/agentnative-site/pull/730)
+- Add a link from each fix page to the guide that covers its check.
+- Add "Guides" and "CLI standard" to the site navigation.
+- Add `/pass-rates`, the share of the curated web leaderboard that passes each web-audit check. by @brettdavies in [#734](https://github.com/brettdavies/agentnative-site/pull/734)
+- Add `/agent-traffic`, each client class's and agent's share of requests for the agent-facing files over complete UTC days.
+- Add each check's pass rate to its guide and fix page.
+- Add a maintainer script that refreshes the pass-rate snapshot before a release.
+- Add `anc.dev/cli`, the homepage with the CLI lane selected, with its own CLI social card in link previews. by @brettdavies in [#740](https://github.com/brettdavies/agentnative-site/pull/740)
+- Add `/cli.md`, the markdown twin of the CLI lane's page.
+
+### Changed
+
+- Change each `/fix/<id>` page to answer a question, with sections for what the thing is, why it matters, the fix, an example, how to verify it, the resources and the copy-paste prompt. by @brettdavies in [#727](https://github.com/brettdavies/agentnative-site/pull/727)
+- Change the `goal` and `fix` text that `get_web_remediation`, audit rows and WebMCP return for every web-audit check. `contract_fingerprint` on `GET /api/web-audit/version` changes with it.
+- Change the header's primary action to "Audit your site", the homepage and `/llms.txt` to lead with websites, and every page to open on the question it answers. by @brettdavies in [#730](https://github.com/brettdavies/agentnative-site/pull/730)
+- Change the principle pages to point to their step in the CLI guide.
+- Change the operator's per-run audit email to name why a bounced or errored run did not complete: a new `reason:` line carries the run's own details, package manager, or message. by @brettdavies in [#737](https://github.com/brettdavies/agentnative-site/pull/737)
+- Change the live-audit bounce for a Go module the sandbox cannot install to `install_unsupported` with `pm: "go"`, in place of `chain_resolved_install_failed`. The scoring page reads "The sandbox can't install a Go module." and links to installing `anc` locally. by @brettdavies in [#742](https://github.com/brettdavies/agentnative-site/pull/742)
+- Change the `score_cli` reply to a caller that joins a run already in flight: an unsupported install carries `details: "pm=<pm>"`, as the starting caller's reply does.
+
+### Fixed
+
+- Fix the `Leaderboard` breadcrumb on scorecard pages so a CLI scorecard opens the CLI board and a website scorecard opens the website board, whichever lane the visitor last chose. by @brettdavies in [#722](https://github.com/brettdavies/agentnative-site/pull/722)
+- Fix the `set_surface` WebMCP tool description, which claimed the site navigation follows the stored surface.
+- Fix `/api/score` and the scoring page answering a mistyped website with CLI-only wording: the message and the call to action now name a website as well as a tool. by @brettdavies in [#723](https://github.com/brettdavies/agentnative-site/pull/723)
+- Fix copy-paste prompts that ran over the 1,500-character WebMCP cap with long audit evidence (seven checks), and `get_fix_prompts` omitting the `mcp-server-card` or `mcp-accept-unsatisfiable` prompt in that case. by @brettdavies in [#727](https://github.com/brettdavies/agentnative-site/pull/727)
+- Fix the lake export script's errors: a Cloudflare gateway page now reads as an HTTP 5xx instead of a permissions refusal, a refused read names its HTTP status, every error says nothing was written, and an unknown environment is named. by @brettdavies in [#728](https://github.com/brettdavies/agentnative-site/pull/728)
+- Refresh the anc.dev DNS export with the Email Routing, Email Sending, and MCP registry records.
+- Fix the evidence line of a passing llms.txt format or when-to-use row, which read `llms.txt -> error`; it now names the findings the row read. by @brettdavies in [#732](https://github.com/brettdavies/agentnative-site/pull/732)
+- Fix `audit_website` returning a 115,000-character answer for a run that saved nothing. The answer no longer carries `summary_html`, the rendered HTML page, unless the call passes the new `include_summary_html: true`; `message` says why the run was not saved and, for a run a declared domain's probe budget held back, when to retry and where the saved scorecard is. by @brettdavies in [#733](https://github.com/brettdavies/agentnative-site/pull/733)
+- Fix scorecard answers going to a file in Claude Code: `get_scorecard`, `score_cli`, `get_website_audit` and `audit_website` serve compact JSON, about 30% smaller, and declare `_meta["anthropic/maxResultSizeChars"]` (350,000 on the website tools, 100,000 on the CLI tools).
+- Fix the markdown leaderboard at `/scorecards/` serving an unfilled `{{WEB_BOARD_ROWS}}` placeholder, so agents that follow the slash form read the website board like they do at `/scorecards`. by @brettdavies in [#736](https://github.com/brettdavies/agentnative-site/pull/736)
+- Fix the homepage's markdown twin serving the raw `{{WEB_BOARD_ROWS}}` placeholder at `/index` and `/index/`; both spellings now carry the web board, in the same cache class and purge tag as `/`. by @brettdavies in [#739](https://github.com/brettdavies/agentnative-site/pull/739)
+- After the release, request `/index` once with `Accept: text/markdown`, and purge that URL only if the placeholder is still there.
+
+### Documentation
+
+- State in the web scorecard schema that remediation text is cached by check id and `contract_fingerprint`. by @brettdavies in [#727](https://github.com/brettdavies/agentnative-site/pull/727)
+- State on `/privacy` that the archive's `Logs` can hold text a visitor typed as an audit target, up to 128 characters. by @brettdavies in [#728](https://github.com/brettdavies/agentnative-site/pull/728)
+- Document the lake purge order, the stale-lake playbook, the status-line fields, the Logs Write reason, and the lake reader token in the sitewide analytics runbook, and list the config export scripts and exit codes in the ops README.
+- Define "Guide" in the project glossary. by @brettdavies in [#735](https://github.com/brettdavies/agentnative-site/pull/735)
+- Describe the seven-link header and the page-date inputs of the guide pages in `DESIGN.md`.
+- Add a pass-rate snapshot box to the release preflight checklist.
+- Change the Reference register in the voice guide to an answer-first opening paragraph, then the list or table.
+- Update the privacy page to say the operator's audit email carries a failed run's reason, including up to 200 characters of install output, and that no email contains a visitor's IP address. by @brettdavies in [#737](https://github.com/brettdavies/agentnative-site/pull/737)
+- Add the mcptry status badge for the anc.dev MCP server to the README. by @brettdavies in [#738](https://github.com/brettdavies/agentnative-site/pull/738)
+
+### Removed
+
+- Remove the install-command pill from the site header; `/install` and the CLI guide carry the commands. by @brettdavies in [#730](https://github.com/brettdavies/agentnative-site/pull/730)
+
+**Full Changelog**: [v0.0.1797485488-g37bd4ae...v0.0.1797659667-g0fb26dc](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797485488-g37bd4ae...v0.0.1797659667-g0fb26dc)
+
 ## [0.0.1797485488-g37bd4ae] - 2026-12-17
 
 ### Breaking changes
