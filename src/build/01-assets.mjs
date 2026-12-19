@@ -87,6 +87,7 @@ export async function copyAssets({ repoRoot, distDir }) {
     join(repoRoot, 'public/launchmcp-featured-badge.png'),
     join(distDir, 'launchmcp-featured-badge.png'),
   );
+  await copyBinary(join(repoRoot, 'public/allmcps-badge.svg'), join(distDir, 'allmcps-badge.svg'));
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
