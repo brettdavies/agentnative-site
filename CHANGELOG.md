@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797695347-gd231986] - 2026-12-19
+
+### Added
+
+- Add post-release search steps: each release sends its new and changed pages to IndexNow, followed by a documented Google and Brave pass. by @brettdavies in [#746](https://github.com/brettdavies/agentnative-site/pull/746)
+
+### Changed
+
+- Refresh the pass rates on `/pass-rates`, the guides and the fix pages from the curated web leaderboard's scorecards as audited on 2026-12-19. by @brettdavies in [#748](https://github.com/brettdavies/agentnative-site/pull/748)
+
+**Full Changelog**: [v0.0.1797659667-g0fb26dc...v0.0.1797695347-gd231986](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797659667-g0fb26dc...v0.0.1797695347-gd231986)
+
 ## [0.0.1797659667-g0fb26dc] - 2026-12-19
 
 ### Breaking changes
