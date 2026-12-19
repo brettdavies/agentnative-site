@@ -76,14 +76,14 @@ function specToInstallCommand(spec: InstallSpec): string {
     case 'pip':
       // --only-binary=:all: + --break-system-packages match
       // production sandbox-exec.ts:387. Production also computes
-      // PIP_UPLOADED_PRIOR_TO at exec time for the 7-day freshness
+      // PIP_UPLOADED_PRIOR_TO at exec time for the 3-day freshness
       // gate; the spike skips that gate (matches the freshness-gate
       // posture in U6's supply-chain summary: spike does NOT enforce
       // freshness for measurement parity).
       return `pip install --only-binary=:all: --no-cache-dir --break-system-packages ${shellQuote(spec.package)}`;
     case 'uv':
       // Production sandbox-exec.ts:333. UV_EXCLUDE_NEWER is baked
-      // into the docker/sandbox image as an ENV ("7 days"); the
+      // into the docker/sandbox image as an ENV ("3 days"); the
       // spike inherits the same env from anc-sandbox base.
       return `uv tool install ${shellQuote(spec.package)}`;
     case 'npm':

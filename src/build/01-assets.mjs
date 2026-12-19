@@ -96,6 +96,8 @@ export async function copyAssets({ repoRoot, distDir }) {
   const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
   await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
 
+  await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
+
   // 7. Client JS.
   const themeJs = await bundleClient(join(repoRoot, 'src/client/theme.ts'), join(distDir, 'js/theme.js'));
   const surfaceJs = await bundleClient(join(repoRoot, 'src/client/surface.ts'), join(distDir, 'js/surface.js'));
