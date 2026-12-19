@@ -1,6 +1,7 @@
 // Visitor surface preference (Website | CLI) — drives header Leaderboards/Audit
 // and homepage segment restore. Mirrors theme.ts storage guards.
 
+import { CLI_LANE_PATH } from '../shared/audit-routes';
 import { dropScoreQuery } from './score-address';
 
 export type Surface = 'cli' | 'web';
@@ -50,13 +51,16 @@ function bindHomepage(): void {
   const web = document.getElementById('s-web') as HTMLInputElement | null;
   if (!cli || !web) return;
 
-  // A lane named in the URL is already checked on the served markup, and an
-  // explicit link beats a remembered preference: restoring the stored surface
-  // here would send a visitor who followed one straight back to the other
-  // pane.
+  // A lane named in the URL, by `?lane=` or by the CLI lane's own path, is
+  // already checked on the served markup, and an explicit link beats a
+  // remembered preference: restoring the stored surface here would send a
+  // visitor who followed one straight back to the other pane. An empty or
+  // absent stored surface reads as Website, so on the CLI path even a first
+  // visit would be flipped.
   let laneInUrl = false;
   try {
-    laneInUrl = new URLSearchParams(globalThis.location?.search ?? '').has('lane');
+    const location = globalThis.location;
+    laneInUrl = new URLSearchParams(location?.search ?? '').has('lane') || location?.pathname === CLI_LANE_PATH;
   } catch {
     // No parseable location: the stored surface is the only signal there is.
   }

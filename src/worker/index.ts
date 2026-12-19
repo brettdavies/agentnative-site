@@ -16,6 +16,7 @@ import { isLegacyRequest } from '@modelcontextprotocol/server';
 import {
   API_WEB_AUDIT_VERSION_PATH,
   isAuditPath,
+  isCliLaneRoute,
   isLeaderboardPath,
   isScorePath as isResultPath,
   isScoringPath,
@@ -988,17 +989,23 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return serveSitemap(upstream, env as unknown as WebBoardEnv, request);
   }
 
-  // Homepage: substitute {{TURNSTILE_SITEKEY}} on HTML and {{WEB_BOARD_ROWS}}
-  // on HTML and markdown. Runs AFTER the markdown-CN rewrite so negotiated
-  // `/` and `/index.md` share the same inject. Production with no
+  // Homepage, and the CLI lane's path that serves the same shell: substitute
+  // {{TURNSTILE_SITEKEY}} on HTML and {{WEB_BOARD_ROWS}} on HTML and markdown.
+  // Runs AFTER the markdown-CN rewrite so negotiated `/` and `/index.md` (and
+  // `/cli` and `/cli.md`) share the same inject. Production with no
   // TURNSTILE_SITEKEY set substitutes the empty string (form JS disables).
   // The web-board region is filled from the R2 leaderboard-frontpage
   // aggregate so a cache HIT cannot contain the placeholder. Markdown
   // never receives Turnstile / live-score tokens (R6 form-silence).
-  // Matched on the path the asset binding answered: a markdown client at /index
-  // or /index/ is served the twin from /index.md, which holds the placeholder.
+  // Matched on the path the asset binding answered: a markdown client at /index,
+  // /index/ or /cli/ is served the twin from /index.md or /cli.md, which holds
+  // the placeholder.
   const assetPathname = new URL(assetRequest.url).pathname;
-  const isHomepage = assetPathname === '/' || assetPathname === '/index.html' || assetPathname === '/index.md';
+  const isHomepage =
+    assetPathname === '/' ||
+    assetPathname === '/index.html' ||
+    assetPathname === '/index.md' ||
+    isCliLaneRoute(assetPathname);
   if (isHomepage && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
     const wantsMarkdown = servedMarkdown || assetPathname === '/index.md' || contentType.includes('text/markdown');
