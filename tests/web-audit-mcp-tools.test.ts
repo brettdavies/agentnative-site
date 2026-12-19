@@ -1047,6 +1047,8 @@ describe('list_website_audits', () => {
     const tools = body.result?.tools as Array<{ name: string; description: string }> | undefined;
     const tool = tools?.find((t) => t.name === 'list_website_audits');
     expect(tool?.description).toContain('curated + opted-in');
+    expect(tool?.description).toContain('at most the 100 highest-scoring of them');
+    expect(tool?.description).toContain('ranked by score_pct, highest first');
   });
 });
 
