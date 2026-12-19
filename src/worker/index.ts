@@ -995,10 +995,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // The web-board region is filled from the R2 leaderboard-frontpage
   // aggregate so a cache HIT cannot contain the placeholder. Markdown
   // never receives Turnstile / live-score tokens (R6 form-silence).
-  const isHomepage = pathname === '/' || pathname === '/index.html' || pathname === '/index.md';
+  // Matched on the path the asset binding answered: a markdown client at /index
+  // or /index/ is served the twin from /index.md, which holds the placeholder.
+  const assetPathname = new URL(assetRequest.url).pathname;
+  const isHomepage = assetPathname === '/' || assetPathname === '/index.html' || assetPathname === '/index.md';
   if (isHomepage && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
-    const wantsMarkdown = servedMarkdown || pathname === '/index.md' || contentType.includes('text/markdown');
+    const wantsMarkdown = servedMarkdown || assetPathname === '/index.md' || contentType.includes('text/markdown');
     if (wantsMarkdown || contentType.includes('text/html')) {
       return injectHomepageBoards(upstream, env, { request, servedMarkdown, pathname, markdown: wantsMarkdown });
     }
@@ -1009,7 +1012,6 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // gate the website board uses, so the two can never disagree on what lists.
   // Matched on the path the asset binding answered: a markdown client at
   // /scorecards/ is served the twin from /scorecards.md, which holds the placeholder.
-  const assetPathname = new URL(assetRequest.url).pathname;
   const isLeaderboard = isLeaderboardPath(assetPathname) || assetPathname === `${SCORECARDS_PATH}.html`;
   if (isLeaderboard && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
@@ -1202,7 +1204,14 @@ async function injectHomepageBoards(
       statusText: upstream.statusText,
       headers,
     }),
-    { request: opts.request, servedMarkdown: opts.servedMarkdown, pathname: opts.pathname },
+    {
+      request: opts.request,
+      servedMarkdown: opts.servedMarkdown,
+      pathname: opts.pathname,
+      // The class is read from the request URL otherwise, which leaves a negotiated
+      // /index or /index/ board in HIT-1d with no tag for the board purge to clear.
+      cache: { klass: 'hit-min', tag: homeTag() },
+    },
   );
 }
 
