@@ -47,7 +47,7 @@ import { type WebTargetRefusal, webEnvelope } from '../../audit-web/core';
 import type { DomainBudgetEnv } from '../../audit-web/domain-budget';
 import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../../audit-web/follow-disclosure';
 import type { FollowSwitchEnv } from '../../audit-web/follow-switch';
-import type { WebBoardEntry } from '../../audit-web/leaderboard-render';
+import { rankWebEntries, type WebBoardEntry } from '../../audit-web/leaderboard-render';
 import { consumeWebAuditHourlyBudget, HOURLY_CONTENTION_MESSAGE } from '../../audit-web/limiter';
 import { localTargetRefusal } from '../../audit-web/local-target';
 import { ANC_WEB_RELEASED } from '../../audit-web/provenance-copy';
@@ -95,10 +95,11 @@ export interface WebAuditToolsEnv
   WEB_AUDIT_LIMITER_IP?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
-// Upper bound on opted-in user rows returned under view=all. The /web board
-// renders every opted-in row, but an MCP response is a single unpaginated JSON
-// payload, so the user-cache enumeration is capped rather than dumped whole.
-// Parity with /web?view=all holds for any user set within this cap.
+// Upper bound on opted-in user rows returned under view=all, the highest-ranked
+// ones. The /web board renders every opted-in row, but an MCP response is a
+// single unpaginated JSON payload, so the user-cache enumeration is capped
+// rather than dumped whole. Parity with /web?view=all holds for any user set
+// within this cap.
 const LIST_ALL_MAX_USER_ROWS = 100;
 
 const LOCAL_TARGET_DISCLOSURE = ANC_WEB_RELEASED
@@ -427,7 +428,8 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         'scorecard_url, and registry_outdated (true when its audit was scored under a check registry other than the ' +
         'current one; absent when its record or the current registry cannot be read). view "curated" (the default) ' +
         'returns only the curated board; ' +
-        `view "all" adds the user-submitted domains that opted in to public listing, bounded to the first ${LIST_ALL_MAX_USER_ROWS}. ` +
+        `view "all" adds the user-submitted domains that opted in to public listing, at most the ${LIST_ALL_MAX_USER_ROWS} highest-scoring of them. ` +
+        'Entries are ranked by score_pct, highest first, as the website board ranks them. ' +
         'A site whose bare or www. host redirects to the other is listed once, under the bare domain. ' +
         'An empty list means the board is mid-rescore; get_website_audit still serves per-domain results.',
       inputSchema: z.strictObject({
@@ -443,8 +445,9 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
     },
     async ({ view }) => {
       const siteUrl = siteOrigin();
-      // The same rows /scorecards renders, so the tool and the board cannot
-      // disagree on which user rows list or which rows are outdated.
+      // The same rows /scorecards renders, ranked the same way, so the tool and
+      // the board cannot disagree on which user rows list, which rows are
+      // outdated, or their order.
       const board = await resolveBoardEntries(env, view ?? 'curated');
       const toRow = (e: WebBoardEntry) => ({
         domain: e.domain,
@@ -454,12 +457,10 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         scorecard_url: `${siteUrl}${scorePath(e.domain)}`,
         ...(e.registry_outdated === undefined ? {} : { registry_outdated: e.registry_outdated }),
       });
-      const curated = board.entries.filter((e) => e.curated).map(toRow);
-      const userRows = board.entries
-        .filter((e) => !e.curated)
-        .slice(0, LIST_ALL_MAX_USER_ROWS)
+      let userRows = 0;
+      const entries = rankWebEntries(board.entries, 'relative')
+        .filter((e) => e.curated || userRows++ < LIST_ALL_MAX_USER_ROWS)
         .map(toRow);
-      const entries = curated.concat(userRows);
       return textContent({ count: entries.length, entries });
     },
   );
