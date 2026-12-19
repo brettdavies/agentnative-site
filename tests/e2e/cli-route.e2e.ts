@@ -109,3 +109,25 @@ test.describe('/cli once every script has run', () => {
     expect(await page.evaluate(() => localStorage.getItem('anc-surface'))).toBe('web');
   });
 });
+
+test.describe('a lane choice survives a reload', () => {
+  for (const [from, to] of [
+    ['/cli', '/'],
+    ['/?lane=cli', '/'],
+    ['/scorecards?lane=cli', '/scorecards'],
+  ] as const) {
+    test(`Website chosen on ${from} is what a reload shows`, async ({ page }) => {
+      await page.goto(from, { waitUntil: 'load' });
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('#s-cli')).toBeChecked();
+      await page.locator('label[for="s-web"]').click();
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('#s-web')).toBeChecked();
+      await expect(board(page, 'web')).toBeVisible();
+      await expect(board(page, 'cli')).toBeHidden();
+      const { pathname, search } = new URL(page.url());
+      expect(`${pathname}${search}`).toBe(to);
+    });
+  }
+});

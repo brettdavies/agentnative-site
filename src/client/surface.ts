@@ -1,7 +1,7 @@
 // Visitor surface preference (Website | CLI) — drives header Leaderboards/Audit
 // and homepage segment restore. Mirrors theme.ts storage guards.
 
-import { CLI_LANE_PATH } from '../shared/audit-routes';
+import { CLI_LANE_PATH, SCORECARDS_PATH } from '../shared/audit-routes';
 import { dropScoreQuery } from './score-address';
 
 export type Surface = 'cli' | 'web';
@@ -46,6 +46,21 @@ function applyOffHomeReader(): void {
   document.documentElement.dataset.surface = getSurface();
 }
 
+// A lane named in the address beats the stored choice on load, so an address
+// that names the other lane would undo the visitor's choice on reload.
+// `/audit` is not listed: its `?lane=` travels with a listing target.
+function unnameLane(chosen: Surface): void {
+  const { pathname, search, hash } = location;
+  if (pathname !== '/' && pathname !== CLI_LANE_PATH && pathname !== SCORECARDS_PATH) return;
+  const params = new URLSearchParams(search);
+  const leavingCliPath = pathname === CLI_LANE_PATH && chosen === 'web';
+  if (!leavingCliPath && !params.has('lane')) return;
+  params.delete('lane');
+  const query = params.toString();
+  const path = leavingCliPath ? '/' : pathname;
+  history.replaceState(history.state, '', `${path}${query && `?${query}`}${hash}`);
+}
+
 function bindHomepage(): void {
   const cli = document.getElementById('s-cli') as HTMLInputElement | null;
   const web = document.getElementById('s-web') as HTMLInputElement | null;
@@ -77,7 +92,9 @@ function bindHomepage(): void {
   for (const radio of [cli, web]) {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
-      setSurface(surfaceFromHomeRadio(radio.id));
+      const chosen = surfaceFromHomeRadio(radio.id);
+      setSurface(chosen);
+      unnameLane(chosen);
     });
   }
 }
