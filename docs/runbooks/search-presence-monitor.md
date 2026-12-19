@@ -330,8 +330,8 @@ OUT=<an absolute path the coordinating session can read>
 ## Brave
 
 Brave takes URLs only through its form at <https://search.brave.com/submit-url>, so a session sends them, after the
-Google pass. Brave Search is the index Anthropic names for Claude's web search. The form takes at least 200 submissions
-a day when they go 25 s or more apart.
+Google pass. Brave Search is the index Anthropic names for Claude's web search. Send up to 200 a day, each 25 s or more
+after the last; the form takes at least that many at that spacing.
 
 1. Read what Brave lists. This takes 2 or 3 calls on the free key, which the workflow shares:
 
@@ -399,8 +399,9 @@ a day when they go 25 s or more apart.
    "$B" stop
    ```
 
-   The first `error` ends the batch. Never retry that URL, change the browser or user agent, or vary the timing to get
-   past a challenge, and never call the form's `api/fetcher` endpoint directly or with an API key.
+   The first `error` ends the batch: report it, and send again only on the operator's go. Never solve, bypass or retry a
+   challenge, change the browser or user agent, or vary the timing to get past one, and never call the form's
+   `api/fetcher` endpoint directly or with an API key.
 
 5. Brave takes about a day or more to show a submitted page, so confirm on a later day. Report the pass to the
    coordinating session: each step's result, what moved in Google and in Brave's listing since the last pass, the URLs
