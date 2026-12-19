@@ -292,7 +292,7 @@ function isSvg(pathname: string): boolean {
 // out for `/skill.json`). Keep this list extension-only: a result page such
 // as `/score/anc.dev` is a page, not a file, and is dispatched before asset CN.
 function isUntwinnedSource(pathname: string): boolean {
-  return /\.(txt|xml|css|js|mjs|map|png|ico|woff2|webmanifest)$/i.test(pathname);
+  return /\.(txt|xml|css|js|mjs|map|png|ico|woff2|webmanifest|mp4)$/i.test(pathname);
 }
 
 /** True when the path is one representation: never rewritten to a `.md` twin. */

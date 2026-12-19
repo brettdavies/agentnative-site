@@ -425,7 +425,7 @@ describe('sandbox-exec.score() — install table per PM', () => {
       // are both pure-Python with mature upstreams. The list lives in
       // src/worker/score/sdist-allowlist.ts; if entries change, this
       // expectation must move with it.
-      // PIP_UPLOADED_PRIOR_TO=$(date -u -d '7 days ago' ...): supply-chain
+      // PIP_UPLOADED_PRIOR_TO=$(date -u -d '3 days ago' ...): supply-chain
       // release-delay gate. Date computed at exec time so image age
       // doesn't widen the gate. pip v26.0+ honors the env var; older
       // pip ignores it harmlessly.
@@ -435,7 +435,7 @@ describe('sandbox-exec.score() — install table per PM', () => {
       // docker/sandbox/Dockerfile; the inline pass keeps the
       // currently-deployed image quiet until the next rebuild lands.
       expected:
-        "PIP_UPLOADED_PRIOR_TO=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ) " +
+        "PIP_UPLOADED_PRIOR_TO=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ) " +
         'PIP_DISABLE_PIP_VERSION_CHECK=1 ' +
         'PIP_NO_COLOR=1 pip install --only-binary=:all: --no-binary=pyperclip,pycparser --no-cache-dir ' +
         "--break-system-packages 'black'",
@@ -760,13 +760,13 @@ describe('sandbox-exec.score() — shell injection safety', () => {
 
 describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-time)', () => {
   // The pip install command must carry a PIP_UPLOADED_PRIOR_TO env-var
-  // prefix that refuses to install packages published less than 7 days
+  // prefix that refuses to install packages published less than 3 days
   // ago. Date computed at exec time via shell substitution so a long-
   // running image doesn't widen the gate. pip v26.0+ honors the env
   // var; older pip versions ignore it (no-op). The companion uv gate
   // (UV_EXCLUDE_NEWER) lives at the image layer.
 
-  test('pip install command prepends PIP_UPLOADED_PRIOR_TO with a 7-day shell-computed date', async () => {
+  test('pip install command prepends PIP_UPLOADED_PRIOR_TO with a 3-day shell-computed date', async () => {
     const { stub, calls } = makeStub();
     await score(stub, { pm: 'pip', package: 'black', binary: 'black' });
     const installCmd = calls.find((c) => c.kind === 'exec' && c.command.includes(' pip install ')) as
@@ -776,7 +776,7 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
     // The env-var prefix MUST be present and MUST use shell command
     // substitution so the date refreshes on every exec rather than
     // being frozen at image-build time.
-    expect(installCmd?.command).toMatch(/^PIP_UPLOADED_PRIOR_TO=\$\(date -u -d '7 days ago' \+%Y-%m-%dT%H:%M:%SZ\) /);
+    expect(installCmd?.command).toMatch(/^PIP_UPLOADED_PRIOR_TO=\$\(date -u -d '3 days ago' \+%Y-%m-%dT%H:%M:%SZ\) /);
   });
 
   test('PIP_UPLOADED_PRIOR_TO precedes PIP_NO_COLOR and the pip binary in the command string', async () => {
@@ -800,7 +800,7 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
 
   test('shell substitution uses GNU date syntax compatible with the debian-trixie base', async () => {
     // `date -u -d '<relative>' +<format>` is GNU-date syntax; BSD date
-    // would need `-v-7d`. The python:3.12-slim-trixie base ships GNU
+    // would need `-v-3d`. The python:3.12-slim-trixie base ships GNU
     // coreutils, so the -d form is correct. Pin the syntax so a future
     // base swap to a non-GNU coreutils image surfaces here.
     const { stub, calls } = makeStub();
@@ -809,9 +809,9 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
       | Extract<Call, { kind: 'exec' }>
       | undefined;
     expect(installCmd).toBeDefined();
-    // GNU form: -d '<relative>'.  BSD form (rejected): -v-7d.
-    expect(installCmd?.command).toContain("date -u -d '7 days ago'");
-    expect(installCmd?.command).not.toContain('date -u -v-7d');
+    // GNU form: -d '<relative>'.  BSD form (rejected): -v-3d.
+    expect(installCmd?.command).toContain("date -u -d '3 days ago'");
+    expect(installCmd?.command).not.toContain('date -u -v-3d');
   });
 
   test('pip install command carries PIP_DISABLE_PIP_VERSION_CHECK=1 to suppress upgrade notice', async () => {
@@ -876,7 +876,7 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
 
   test.skipIf(!gnuDateRelative)('shell substitution produces an ISO 8601 string pip will accept', async () => {
     // The exact shell substitution embedded in sandbox-exec.ts.
-    const proc = Bun.spawn(['bash', '-c', "date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ"], {
+    const proc = Bun.spawn(['bash', '-c', "date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ"], {
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -890,11 +890,11 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
     expect(out).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
 
-  test.skipIf(!gnuDateRelative)('shell substitution computes a timestamp ~7 days in the past', async () => {
-    // Sanity: the substitution must actually produce a 7-days-ago
+  test.skipIf(!gnuDateRelative)('shell substitution computes a timestamp ~3 days in the past', async () => {
+    // Sanity: the substitution must actually produce a 3-days-ago
     // timestamp, not "now" or some other arithmetic. Tolerance is
     // ±10 minutes to absorb test-runtime clock drift and DST quirks.
-    const proc = Bun.spawn(['bash', '-c', "date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ"], {
+    const proc = Bun.spawn(['bash', '-c', "date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ"], {
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -902,7 +902,7 @@ describe('sandbox-exec.score() — supply-chain release-delay gate (pip exec-tim
     await proc.exited;
     const producedMs = Date.parse(out);
     expect(Number.isFinite(producedMs)).toBe(true);
-    const expectedMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const expectedMs = Date.now() - 3 * 24 * 60 * 60 * 1000;
     const driftMinutes = Math.abs(producedMs - expectedMs) / 60_000;
     expect(driftMinutes).toBeLessThan(10);
   });
