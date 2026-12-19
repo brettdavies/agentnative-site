@@ -19,6 +19,7 @@ submission time (KTD3).
 | Contact | `support@anc.dev`, for every contact field except a security contact |
 | Security contact | `security@anc.dev`, for any field that asks for a security contact (Brett, 2026-12-16) |
 | Publisher or provider field | `anc.dev` |
+| Organization description (C25) | `anc.dev publishes the agent-native standard and scores websites and CLI tools against it.` (agentnative-site-prime, 2026-12-19) |
 | Organization handle (C05) | `brettdavies`, as an individual |
 | Claude directory URL slug (C03, permanent once published) | `agentnative` (Brett, 2026-12-16) |
 | A person's name field (C03 Company step, C04 developer name, C05, C41 author) | Brett's verified individual name, entered in the signed-in form; not stored here |
