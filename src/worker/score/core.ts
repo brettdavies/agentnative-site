@@ -228,7 +228,7 @@ type UnsupportedPm = Extract<ScoreError, { code: 'install_unsupported' }>['pm'];
 
 function unsupportedPmOf(details: string | undefined): UnsupportedPm | null {
   const pm = details?.match(/^pm=(\w+)/)?.[1];
-  return pm === 'brew_only' || pm === 'brew' || pm === 'bun' || pm === 'go_no_binary' ? pm : null;
+  return pm === 'brew_only' || pm === 'brew' || pm === 'bun' || pm === 'go' || pm === 'go_no_binary' ? pm : null;
 }
 
 /**
