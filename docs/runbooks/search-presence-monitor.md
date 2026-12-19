@@ -261,8 +261,150 @@ A pause over 90 days lets the state expire; the next run then starts cold.
 
 Google is not part of this workflow, and the report says so. A session reads Google's index state through OpenSEO after
 each production release, and weekly while a backlog remains, keeps the list of pages to request indexing for, and pulls
-the reports above
-([KTD8](https://github.com/brettdavies/agentnative-site/blob/dev/docs/plans/2026-12-08-0117-feat-search-presence-monitor-plan.md#ktd8-google-index-state-the-queue-and-the-request-log-stay-with-a-session)).
+the reports above. No step here spends OpenSEO credits. Never pass `--answers` to `fleet.py`: the config's lanes include
+the paid Anthropic one.
+
+Set these, then run the steps from the root of a checkout of this repository:
+
+```bash
+SKILL_DIR=<agent-skills checkout>/search-presence   # brettdavies/agent-skills at main
+REPORTS_DIR=<the folder that keeps the reports>
+RUN="$REPORTS_DIR/<day>-release-<run id>"           # this release's report
+OUT=<an absolute path the coordinating session can read>
+```
+
+1. [Pull the reports](#pull-the-reports). A release report holds `summary.json` (when the release was deployed),
+   `submit.json` (what went to IndexNow) and `urls.tsv` (every selected URL and its `class`: `added`, `changed`, `tied`
+   or `removed`).
+
+2. Copy the config with OpenSEO as its Google reader. The committed config names no reader, and `fleet.py` reads Google
+   through OpenSEO only when its config says so:
+
+   ```bash
+   awk '{ print } /^\[google\]$/ { print "via = \"openseo\"" }' search-presence.toml > "$OUT/search-presence.toml"
+   ```
+
+3. Read Google. The run takes a few minutes: it audits the site, inspects the pages the release changed and every due
+   sitemap URL, and writes a snapshot.
+
+   ```bash
+   READ=~/.claude/skills/1password/scripts/read_field.sh
+   ITEM="OpenSEO API Key - Claude Code (openseo)"
+   OPENSEO_URL="https://$("$READ" "$ITEM" hostname)/mcp" OPENSEO_API_KEY="$("$READ" "$ITEM" credential)" \
+     uv run --script "$SKILL_DIR/scripts/fleet.py" run --config "$OUT/search-presence.toml" --max 300 --json \
+     --deployed-at "$(jq -r .release.deployed_at "$RUN/summary.json")" --submit-report "$RUN/submit.json" \
+     > "$OUT/fleet.json"
+   jq -r '.sites[0].steps | to_entries[] | "\(.key)\t\(.value.status)"' "$OUT/fleet.json"
+   ```
+
+   `coverage` must read `ran`, and after a release so must `queue`. The command exits 0 when they read `failed`, and the
+   list in the next step is then empty because Google was not read. For a weekly pass, or when no release report holds a
+   `submit.json`, replace `--deployed-at` and `--submit-report` with `--max-age 6`.
+
+4. Write the list and the findings:
+
+   ```bash
+   SNAPSHOT="$(jq -r '.sites[0].snapshot' "$OUT/fleet.json")"
+   uv run --script "$SKILL_DIR/scripts/report.py" queue "$SNAPSHOT" --config search-presence.toml > "$OUT/queue.tsv"
+   uv run --script "$SKILL_DIR/scripts/report.py" render "$SNAPSHOT" > "$OUT/report.md"
+   ```
+
+   `queue.tsv` is in the order of the config's tiers, each row with its Search Console inspection link. `report.md` also
+   lists the URLs to fix first. `render` exits 1 when a finding blocks.
+
+5. To read a few pages with no key in the shell, call the OpenSEO MCP tool `inspect_urls`, up to 10 URLs a call. Its
+   `projectId` comes from `list_projects` with `domain: "anc.dev"`.
+
+6. Requesting indexing is a person's click in Search Console, never a session's. The operator's indexing-queue page
+   keeps the record of the requests made, and `queue.tsv` lists those pages too. Give the coordinating session the path
+   of `queue.tsv`; it updates the page. When Google accepts a request while this session is working, log it then:
+
+   ```bash
+   uv run --script "$SKILL_DIR/scripts/request_log.py" add --config search-presence.toml --log <request log> <url>
+   ```
+
+   `add` records the time it runs, so never use it for a request made earlier. The request log is a TSV kept outside the
+   repository. Once it exists, add `--requested <request log>` in step 3 to keep logged pages out of the list, and after
+   step 3 run `request_log.py update` with the same `--config` and `--log` to record what Google did with them.
+
+## Brave
+
+Brave takes URLs only through its form at <https://search.brave.com/submit-url>, so a session sends them, after the
+Google pass. Brave Search is the index Anthropic names for Claude's web search. The form takes at least 200 submissions
+a day when they go 25 s or more apart.
+
+1. Read what Brave lists. This takes 2 or 3 calls on the free key, which the workflow shares:
+
+   ```bash
+   KEY="$(~/.claude/skills/1password/scripts/read_field.sh "Brave Search API Key (Free)" credential)"
+   for offset in {0..9}; do
+     page="$(printf 'X-Subscription-Token: %s\n' "$KEY" | curl -sS --fail -H @- \
+       -A 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' \
+       "https://api.search.brave.com/res/v1/web/search?q=site%3Aanc.dev&count=20&result_filter=web&offset=$offset")" ||
+       { echo "listing stopped at offset $offset" >&2; break; }
+     jq -r '.web.results[]? | [.url, .page_age // ""] | @tsv' <<<"$page"
+     [ "$(jq -r .query.more_results_available <<<"$page")" = true ] || break
+     sleep 1
+   done > "$OUT/brave-listing.tsv"
+   ```
+
+   The listing is a capped sample: a URL it names is held, and one it lacks may be held too. Read index state only this
+   way, never with one search per URL. A `page_age` older than the URL's sitemap `<lastmod>` means Brave's copy predates
+   the page's last change. Record any listed URL the operator's Brave index record lacks, with the day's date.
+
+2. Write `$OUT/brave-batch.tsv`, one URL per line, then a tab and a note. In order:
+   - pages the release added (`class` `added` in `urls.tsv`)
+   - core pages whose content the release changed in substance, not merely redated
+   - listed pages whose `page_age` is older than their `<lastmod>`
+
+   A URL the operator's submission log already holds as `submitted` goes in only for one of the last two, and its note
+   says which. Send HTML page URLs exactly as the sitemap spells them, never a Markdown twin or a JSON document.
+
+3. Check that each page can be indexed: it answers 200, carries no `noindex`, is its own canonical, and robots.txt
+   allows it. The last command prints nothing when every page passes; take a failing page out of the batch.
+
+   ```bash
+   mapfile -t urls < <(cut -f1 "$OUT/brave-batch.tsv")
+   uv run --script "$SKILL_DIR/scripts/audit_indexability.py" --config search-presence.toml --max-urls 1 --json \
+     "${urls[@]/#/--url=}" > "$OUT/eligibility.json"
+   jq -r '.rows[] | select((.id | test("^U[1-4]$")) and (.subject // "") != "" and .status != "pass")
+     | [.subject, .id, .status] | @tsv' "$OUT/eligibility.json"
+   ```
+
+4. Submit the batch as one background command, with gstack's headless browser. Each submission is logged as `url`, UTC
+   date, `submitted` or `error`, and the note:
+
+   ```bash
+   B="$HOME/.claude/skills/gstack/browse/dist/browse"
+   LOG=<the operator's Brave submission log>
+   cd "$(mktemp -d)" || exit   # outside any git repository: the browser writes .gstack/ at the cwd's git root
+   send() {            # one URL; succeeds only when the page confirms it
+     "$B" goto https://search.brave.com/submit-url >/dev/null &&
+       "$B" fill '#url' "$1" >/dev/null &&
+       [ "$("$B" js "document.getElementById('url').value")" = "$1" ] &&
+       [ "$("$B" js "document.querySelector('button[name=captcha-button]').disabled")" = false ] &&
+       "$B" click 'button[name=captcha-button]' >/dev/null || return 1
+     for _ in {1..30}; do
+       "$B" text | grep -q 'Thank you for your submission' && return 0
+       sleep 2
+     done
+     return 1
+   }
+   while IFS=$'\t' read -r -u 3 url note; do
+     if send "$url"; then result=submitted; else result=error; "$B" screenshot "brave-$(date +%s).png"; fi
+     printf '%s\t%s\t%s\t%s\n' "$url" "$(date -u +%F)" "$result" "$note" >> "$LOG"
+     [ "$result" = submitted ] || break
+     sleep 25   # sleep-guard: required-delay
+   done 3< "$OUT/brave-batch.tsv"
+   "$B" stop
+   ```
+
+   The first `error` ends the batch. Never retry that URL, change the browser or user agent, or vary the timing to get
+   past a challenge, and never call the form's `api/fetcher` endpoint directly or with an API key.
+
+5. Brave takes about a day or more to show a submitted page, so confirm on a later day. Report the pass to the
+   coordinating session: each step's result, what moved in Google and in Brave's listing since the last pass, the URLs
+   sent, and anything that failed.
 
 ## Run it locally
 
