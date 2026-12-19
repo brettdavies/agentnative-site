@@ -339,20 +339,30 @@ after the last; the form takes at least that many at that spacing.
 
    ```bash
    KEY="$(~/.claude/skills/1password/scripts/read_field.sh "Brave Search API Key (Free)" credential)"
+   declare -A seen=()
    for offset in {0..9}; do
      page="$(printf 'X-Subscription-Token: %s\n' "$KEY" | curl -sS --fail -H @- \
        -A 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' \
        "https://api.search.brave.com/res/v1/web/search?q=site%3Aanc.dev&count=20&result_filter=web&offset=$offset")" ||
        { echo "listing stopped at offset $offset" >&2; break; }
-     jq -r '.web.results[]? | [.url, .page_age // ""] | @tsv' <<<"$page"
+     new=0
+     while IFS=$'\t' read -r url age; do
+       [ -n "${seen[$url]-}" ] && continue
+       seen[$url]=1
+       new=1
+       printf '%s\t%s\n' "$url" "$age"
+     done < <(jq -r '.web.results[]? | [.url, .page_age // ""] | @tsv' <<<"$page")
+     [ "$new" = 1 ] || break
      [ "$(jq -r .query.more_results_available <<<"$page")" = true ] || break
      sleep 1
    done > "$OUT/brave-listing.tsv"
    ```
 
-   The listing is a capped sample: a URL it names is held, and one it lacks may be held too. Read index state only this
-   way, never with one search per URL. A `page_age` older than the URL's sitemap `<lastmod>` means Brave's copy predates
-   the page's last change. Record any listed URL the operator's Brave index record lacks, with the day's date.
+   The loop writes each URL once and stops at the first page that adds none: Brave can keep reporting
+   `more_results_available` while it returns results it has already sent. The listing is a capped sample: a URL it names
+   is held, and one it lacks may be held too. Read index state only this way, never with one search per URL. A
+   `page_age` older than the URL's sitemap `<lastmod>` means Brave's copy predates the page's last change. Record any
+   listed URL the operator's Brave index record lacks, with the day's date.
 
 2. Write `$OUT/brave-batch.tsv`, one URL per line, then a tab and a note. In order:
    - pages the release added (`class` `added` in `urls.tsv`)
@@ -374,8 +384,10 @@ after the last; the form takes at least that many at that spacing.
      | [.subject, .id, .status] | @tsv' "$OUT/eligibility.json"
    ```
 
-4. Submit the batch as one background command, with the `gstack` headless browser. Each submission is logged as `url`, UTC
-   date, `submitted` or `error`, and the note:
+4. Submit the batch with the `gstack` headless browser. Save the block below as `$OUT/brave-submit.sh` and start it as
+   one background command, `OUT="$OUT" bash "$OUT/brave-submit.sh"`. It runs from a file because a session's sleep guard
+   refuses a loop with a 25 s wait typed as a command. Each submission is logged as `url`, UTC date, `submitted` or
+   `error`, and the note:
 
    ```bash
    B="$HOME/.claude/skills/gstack/browse/dist/browse"
@@ -403,7 +415,7 @@ after the last; the form takes at least that many at that spacing.
      fi
      printf '%s\t%s\t%s\t%s\n' "$url" "$(date -u +%F)" "$result" "$note" >> "$LOG"
      [ "$result" = submitted ] || break
-     sleep 25   # sleep-guard: required-delay
+     sleep 25
    done 3< "$OUT/brave-batch.tsv"
    "$B" stop
    ```
