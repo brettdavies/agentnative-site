@@ -54,6 +54,7 @@ function makeEnv(bodyByPath: Record<string, string> = {}, opts: { notFoundUnless
     ASSETS: {
       async fetch(request: Request | string): Promise<Response> {
         const url = typeof request === 'string' ? request : request.url;
+        const isHead = typeof request !== 'string' && request.method === 'HEAD';
         const path = new URL(url).pathname;
         const listed = Object.hasOwn(bodyByPath, path);
         const status = opts.notFoundUnlessListed && !listed ? 404 : 200;
@@ -63,7 +64,8 @@ function makeEnv(bodyByPath: Record<string, string> = {}, opts: { notFoundUnless
         // curl-/llms.txt tests can assert the Worker does not overwrite to markdown.
         if (path.endsWith('.txt')) headers['Content-Type'] = 'text/plain';
         if (path.endsWith('.mp4')) headers['Content-Type'] = 'video/mp4';
-        return new Response(body, {
+        // Mirror Static Assets: a HEAD answer has no body.
+        return new Response(isHead ? null : body, {
           status,
           headers,
         });
@@ -1259,6 +1261,7 @@ describe('byte ranges on the demo video', () => {
     const res = await fetchVideo({ Range: 'bytes=0-1' }, 'HEAD');
     expect(res.status).toBe(200);
     expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Length')).toBe(String(BYTES.length));
     expect(res.headers.get('Content-Range')).toBeNull();
     expect(await res.text()).toBe('');
   });
