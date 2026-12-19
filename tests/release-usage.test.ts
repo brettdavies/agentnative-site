@@ -17,7 +17,7 @@ const SCRIPTS = [
   { name: 'mcp-smoke.sh', unknown: 'unknown flag: --bogus' },
 ];
 
-function run(script: string, arg: string): { status: number; output: string } {
+function run(script: string, arg: string): { status: number | null; output: string } {
   const proc = Bun.spawnSync(['bash', join(REPO_ROOT, 'scripts/release', script), arg], { cwd: REPO_ROOT });
   return { status: proc.exitCode, output: proc.stdout.toString() + proc.stderr.toString() };
 }

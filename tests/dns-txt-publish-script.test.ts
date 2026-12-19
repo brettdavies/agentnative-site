@@ -50,7 +50,7 @@ function txt(id: string, content: string, name = 'anc.dev'): DnsRecord {
 function publish(
   env: Record<string, string | undefined> = {},
   args: string[] = ['anc.dev', 'v=MCPv1;', PROOF],
-): { status: number; out: string; calls: string[] } {
+): { status: number | null; out: string; calls: string[] } {
   const base: Record<string, string | undefined> = {
     ...process.env,
     STUB: stub,
