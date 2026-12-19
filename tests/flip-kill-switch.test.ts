@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { REPO_ROOT } from './helpers/workflows';
 
 function flip(...args: string[]): {
-  status: number;
+  status: number | null;
   calls: string;
   verdict: { status: string; evidence: Record<string, unknown> };
 } {

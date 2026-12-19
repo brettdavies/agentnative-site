@@ -24,7 +24,7 @@ esac
 
 let stub: string;
 
-function deploy(answers: string[], ...args: string[]): { status: number; out: string; calls: string[] } {
+function deploy(answers: string[], ...args: string[]): { status: number | null; out: string; calls: string[] } {
   writeFileSync(join(stub, 'answers'), `${answers.join('\n')}\n`);
   const proc = Bun.spawnSync(['bash', DEPLOY, ...args], {
     env: {

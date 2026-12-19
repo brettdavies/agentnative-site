@@ -1,0 +1,12 @@
+{
+  "schema": "search-presence-worse",
+  "version": 1,
+  "snapshot": "snapshot.json",
+  "worse": [],
+  "not_measured": [],
+  "counts": {
+    "bing": { "known": 200, "total": 242 },
+    "brave": { "found": 41, "total": 242 },
+    "commoncrawl": { "crawl": "CC-MAIN-2026-47", "captured": 141, "total": 242 }
+  }
+}

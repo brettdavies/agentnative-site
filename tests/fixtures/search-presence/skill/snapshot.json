@@ -1,0 +1,61 @@
+{
+  "schema": "search-presence-snapshot",
+  "version": 1,
+  "site": "anc.dev",
+  "origin": "https://anc.dev",
+  "config": "search-presence.toml",
+  "generated_at": "2026-12-10T09:00:00Z",
+  "deployed_at": null,
+  "fail_on": "fail",
+  "previous": null,
+  "steps": {
+    "audit": {
+      "status": "ran",
+      "exit_code": 0,
+      "why": null
+    },
+    "coverage": {
+      "status": "ran",
+      "exit_code": 0,
+      "why": null
+    }
+  },
+  "findings": [
+    {
+      "id": "H1",
+      "title": "Home page answers 200 and is indexable",
+      "status": "pass",
+      "detail": "HTTP 200",
+      "step": "audit",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    },
+    {
+      "id": "U1",
+      "title": "Listed URLs answer 200",
+      "status": "fail",
+      "detail": "1 of 242 checked: https://anc.dev/score/gone (404)",
+      "step": "audit",
+      "next_step": {
+        "action": "none",
+        "command": "",
+        "docs": ""
+      }
+    }
+  ],
+  "request_indexing": {
+    "deploy": null,
+    "backlog": null
+  },
+  "evidence": {
+    "audit": {
+      "row_counts": {
+        "pass": 1,
+        "fail": 1
+      }
+    }
+  }
+}

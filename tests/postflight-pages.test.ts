@@ -194,7 +194,7 @@ function postflight(
     bashFlags = [],
   }: Run = {},
 ): {
-  status: number;
+  status: number | null;
   output: string;
   urls: string[];
   agents: string[];
