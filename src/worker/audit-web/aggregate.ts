@@ -93,10 +93,9 @@ export async function rebuildWebAggregates(
       ...(cached.scored_at === undefined ? {} : { scored_at: cached.scored_at }),
     });
   }
-  // Every HTML and markdown board re-ranks by RELATIVE at render time, so
-  // this GLOBAL order reaches only list_website_audits, which returns the
-  // stored entries as-is. The homepage slice is cut by RELATIVE so its
-  // top-N matches the pane that renders it.
+  // Every board surface, the list_website_audits MCP tool included, ranks by
+  // RELATIVE when it reads, so no reader sees this GLOBAL order. The homepage
+  // slice is cut by RELATIVE so its top-N matches the pane that renders it.
   sortByGlobal(entries);
   const wroteBoard = await putAggregate(env, 'leaderboard', entries, specVersion);
   const byRelative = entries.slice();
