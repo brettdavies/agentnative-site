@@ -183,10 +183,10 @@ trash <each main-only file listed above>
 #    changed shape on dev. This runs BEFORE the strip below: each script is
 #    itself a guarded path, so stripping first would delete the tool that has
 #    not run yet. Delete a script when its feature ships. See § Withheld
-#    features for what is held back and why. On exit 1, stop: the fix goes on
-#    dev by PR, because step 3b strips the script from this branch, and the
-#    cut restarts from step 1 with the new <dev-sha>.
-scripts/release/withhold-search-presence.py
+#    features for what is held back and why; with no feature listed there,
+#    this step runs nothing. On exit 1, stop: the fix goes on dev by PR,
+#    because step 3b strips the script from this branch, and the cut restarts
+#    from step 1 with the new <dev-sha>.
 
 # 3b. Strip the paths guard-main-docs forbids on main, the withholding scripts
 #     among them. The set resolves from the workflow; never restate it inline,
@@ -323,12 +323,10 @@ a clean tree. `--check` runs the same removals in memory and the same grep on th
 writing, exits 1 on a survivor, a test the feature does not own, or a grep that could not run, and exits 2 while
 anything is still pending. Exit 2 with a file list is the expected result before the cut and predicts a cut that passes.
 
-| Feature | Script | Held back because |
-| --- | --- | --- |
-| Search-presence monitor | `scripts/release/withhold-search-presence.py` | On `main` its workflow runs after every production deploy and every Monday, and what it needs is not in place: the `search-presence.toml` site config, the features it calls on the skill repo's `main`, and the `search-presence` environment. Every run would fail, and the first would create that environment with no branch policy. |
+No feature is withheld.
 
-Delete the script, its test, its `guard-main-docs` entry, its release step 3 line and its row here in the same PR that
-clears the blocker; from the next cut the feature ships with everything else.
+Delete a feature's script, its test, its `guard-main-docs` entry, its release step 3 line and its entry here in the same
+PR that clears the blocker; from the next cut the feature ships with everything else.
 Expect the withheld paths to show up in preflight's diff-B gate, which reports every divergence from `dev` outside the
 guarded set: that gate is how a withholding stays visible rather than becoming invisible drift.
 
@@ -408,6 +406,28 @@ git push origin v<version>
 awk -v v='<version>' '/^## \[/ { p = index($0, "[" v "]") > 0 } p' CHANGELOG.md > /tmp/notes-v<version>.md
 gh release create v<version> --title "v<version>" --notes-file /tmp/notes-v<version>.md
 ```
+
+The production deploy also starts a `search-presence-monitor` run, which sends the release's new and changed pages to
+IndexNow. The run starts when the `deploy` run finishes. Find the one for this release, watch it, and read its summary:
+
+```bash
+gh run list --workflow search-presence-monitor.yml --branch main --event workflow_run --limit 5 \
+  --json databaseId,status,conclusion,displayTitle \
+  --jq ".[] | select(.displayTitle == \"search-presence release $(git rev-parse 'v<version>^{commit}')\")"
+gh run watch <id> --exit-status --interval 30
+gh run download <id> --name search-presence-report --dir /tmp/search-presence-<id>   # report.md is the summary
+```
+
+An empty list means the `deploy` run is still going: list again when it has finished. Dispatch the run as the runbook's
+[§ Dispatch](docs/runbooks/search-presence-monitor.md#dispatch) says only when `deploy` succeeded and no run started, or
+the run was cancelled. When the run failed, follow
+[§ When a run fails](docs/runbooks/search-presence-monitor.md#when-a-run-fails): URLs that did not reach IndexNow take a
+rerun, and a worsening needs no new run. When `deploy` failed after production went live, follow
+[§ production live, deploy run red](docs/runbooks/search-presence-monitor.md#production-live-deploy-run-red).
+
+A session then runs the runbook's [Google pass](docs/runbooks/search-presence-monitor.md#google) and
+[Brave submissions](docs/runbooks/search-presence-monitor.md#brave) by hand: the workflow reads no Google and submits
+nothing to Brave.
 
 Then bring `CHANGELOG.md` and every other release-only edit back to `dev`, so the integration branch starts from the
 released baseline and the next release's overlay keeps the changelog:

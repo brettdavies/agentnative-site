@@ -1,0 +1,59 @@
+# anc.dev's search-presence site config.
+# Schema: references/monitoring.md, "The site config", in the search-presence skill (brettdavies/agent-skills).
+# Runbook: docs/runbooks/search-presence-monitor.md
+
+version = 1
+origin = "https://anc.dev"
+sitemaps = ["https://anc.dev/sitemap.xml"]
+since = 2026-04-30
+fail_on = "fail"
+
+pages = [
+  "https://anc.dev/",
+  "https://anc.dev/install",
+  "https://anc.dev/audit",
+  "https://anc.dev/scorecards",
+  "https://anc.dev/mcp-docs",
+]
+
+[questions]
+brand = [
+  "What is anc.dev?",
+  "What is the agentnative CLI standard?",
+  "How do I install the anc CLI?",
+  "What does the anc.dev MCP server do?",
+]
+core = [
+  "How do I make a command-line tool usable by AI agents?",
+  "Is there a standard for agent-friendly CLI tools?",
+  "How can I check whether my CLI works well with AI coding agents?",
+  "How do I check whether my website is ready for AI agents?",
+  "What does MCP error -32022 mean?",
+  "Where should an MCP server card be served?",
+]
+
+[inventory]
+queries = 10
+seeds = ["agent-native", "scorecard", "fix"]
+
+[answers]
+lanes = ["anthropic", "brave"]
+
+[google]
+property = "sc-domain:anc.dev"
+
+[bing]
+site = "https://anc.dev/"
+
+# The order of the Request indexing queue, highest first.
+[[queue.tiers]]
+name = "core"
+paths = ["/*", "!/score/*", "!/fix/*"]
+
+[[queue.tiers]]
+name = "fix"
+paths = ["/fix/*"]
+
+[[queue.tiers]]
+name = "top-scorecards"
+paths = ["/score/ripgrep", "/score/jq", "/score/gh"]
