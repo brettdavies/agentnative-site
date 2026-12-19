@@ -45,7 +45,7 @@ export type ScoreError =
   | { code: 'github_repo_not_accessible'; cta_text: string }
   | { code: 'discovery_redirect_loop'; cta_text: string }
   | { code: 'rate_limited'; retry_after: number; cta_text: string }
-  | { code: 'install_unsupported'; pm: 'brew' | 'brew_only' | 'bun' | 'go_no_binary'; cta_text: string }
+  | { code: 'install_unsupported'; pm: 'brew' | 'brew_only' | 'bun' | 'go' | 'go_no_binary'; cta_text: string }
   | { code: 'chain_resolved_install_failed'; details: string; cta_text: string }
   | { code: 'chain_resolved_no_binary_produced'; details: string; cta_text: string }
   | { code: 'timeout'; phase: 'install' | 'score'; cta_text: string }

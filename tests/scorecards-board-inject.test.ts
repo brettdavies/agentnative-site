@@ -278,6 +278,75 @@ describe('merged leaderboard: the markdown twin', () => {
   });
 });
 
+// The asset binding answers `/scorecards/` for a markdown client with the twin,
+// so the placeholder lives in an asset the request path does not name.
+describe('merged leaderboard: the slash form', () => {
+  const markdownClients: Array<[string, HeadersInit]> = [
+    ['Accept: text/markdown', { accept: 'text/markdown' }],
+    ["curl's User-Agent", { 'user-agent': 'curl/8.7.1' }],
+  ];
+
+  async function twinAt(path: string, headers: HeadersInit): Promise<Response> {
+    return worker.fetch(
+      new Request(`https://anc.dev${path}`, { headers }),
+      makeEnv([boardEntry('top.dev', 80)]),
+      ctx(),
+    );
+  }
+
+  test.each(markdownClients)('%s is served the filled twin', async (_client, headers) => {
+    const resp = await twinAt('/scorecards/', headers);
+    const md = await resp.text();
+    expect({
+      status: resp.status,
+      type: resp.headers.get('content-type'),
+      placeholder: md.includes('{{WEB_BOARD_ROWS}}'),
+      row: md.includes('| 1 | [top.dev](https://anc.dev/score/top.dev) | 80% | 85% | curated |'),
+    }).toEqual({ status: 200, type: 'text/markdown; charset=utf-8', placeholder: false, row: true });
+  });
+
+  test.each(markdownClients)('%s gets the cache class and tag the bare path gets', async (_client, headers) => {
+    const cachingOf = async (path: string) => {
+      const resp = await twinAt(path, headers);
+      return {
+        cacheControl: resp.headers.get('cache-control'),
+        cdn: resp.headers.get('cloudflare-cdn-cache-control'),
+        tag: resp.headers.get('cache-tag'),
+        vary: resp.headers.get('vary'),
+      };
+    };
+    const bare = await cachingOf('/scorecards');
+    expect(bare.tag).toBe('home');
+    expect(await cachingOf('/scorecards/')).toEqual(bare);
+  });
+
+  test('an HTML client is redirected to the bare path, which is the one the board fills', async () => {
+    const env = makeEnv([boardEntry('top.dev', 80)]);
+    env.ASSETS = {
+      async fetch(request: Request): Promise<Response> {
+        const path = new URL(request.url).pathname;
+        if (path === '/scorecards/') return new Response(null, { status: 307, headers: { location: '/scorecards' } });
+        return new Response(SCORECARDS_SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      },
+    } as unknown as Fetcher;
+    const slash = await worker.fetch(
+      new Request('https://anc.dev/scorecards/', { headers: { accept: 'text/html,application/xhtml+xml' } }),
+      env,
+      ctx(),
+    );
+    expect({ status: slash.status, location: slash.headers.get('location') }).toEqual({
+      status: 301,
+      location: '/scorecards',
+    });
+    const bare = await worker.fetch(
+      new Request('https://anc.dev/scorecards', { headers: { accept: 'text/html,application/xhtml+xml' } }),
+      env,
+      ctx(),
+    );
+    expect(await bare.text()).not.toContain('{{WEB_BOARD_ROWS}}');
+  });
+});
+
 describe('merged leaderboard: rows scored under another registry', () => {
   const REGISTRY = { version: 1, category_order: [], categories: {}, checks: [] };
   const OTHER_PREFIX = '3f2a9c1b7e40';

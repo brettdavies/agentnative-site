@@ -22,8 +22,8 @@ const HOUR_MS = 3_600_000;
 export const LAKE_STALE_THRESHOLD_MS = 24 * HOUR_MS;
 
 // Freshness is measured over the data files the sink wrote: catalog
-// compaction rewrites old data into `compacted-` files in the same `data/`
-// directory with fresh timestamps, and metadata files change on every commit,
+// compaction rewrites old data into `compacted-` files in a day folder under
+// `data/` with fresh timestamps, and metadata files change on every commit,
 // so either would read young during a real stall. Both lake buckets hold only
 // catalog data under this root, and the data-file rule scopes the rest.
 // Empty is the unrecorded sentinel: the check renders no verdict rather than

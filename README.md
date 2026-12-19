@@ -23,8 +23,13 @@ surface, the MCP server, and the agent-native-cli skill bundle distribution endp
 | `POST /mcp`                                                         | Model Context Protocol server; client skill at `/mcp-skill.md`         |
 | `/llms.txt`, `/llms-full.txt`                                       | llmstxt.org convention (summary index plus full concatenated spec)     |
 
-Every HTML page has a markdown twin reachable via `.md` suffix or `Accept: text/markdown` content negotiation. Agents
-reach anc.dev's data programmatically via `POST /mcp`; the client integration guide lives at
+Every HTML page has a markdown twin reachable via `.md` suffix or `Accept: text/markdown` content negotiation.
+
+## MCP server
+
+[![mcptry](https://mcptry.com/badge/dev.anc/anc)](https://mcptry.com/servers/dev.anc/anc)
+
+Agents reach anc.dev's data programmatically via `POST /mcp`; the client integration guide lives at
 [`/mcp-skill.md`](https://anc.dev/mcp-skill.md).
 
 ## Scoring

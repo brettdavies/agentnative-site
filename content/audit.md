@@ -1,7 +1,7 @@
-# Audit a CLI tool or a website
+# How do I audit my website or CLI tool?
 
-anc.dev audits the two surfaces an agent works through: the command-line tools it runs and the websites it reads. Pick
-CLI or Website, enter a target, and the audit runs live and lands on a shareable scorecard.
+Audit a website by entering its domain in the form: the audit runs live and lands on a shareable scorecard with the fix
+for each failing check. A CLI tool takes the same form, or `anc audit .` on your own machine.
 
 {{AUDIT_FORM}}
 

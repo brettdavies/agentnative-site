@@ -115,6 +115,34 @@ release's entry with the day it merged.
 
 ## Releasing dev to main
 
+**Before step 0 — refresh the pass-rate snapshot.** `/pass-rates`, the guides and the fix pages print the share of the
+curated web leaderboard that passes each check, read from `src/data/web-audit/pass-rates.json`. A release branch
+overlays `dev`'s tree, and `src/data/` is outside the [dev-direct exception](#dev-direct-exception), so the refresh
+lands on `dev` through its own PR before the cut:
+
+```bash
+git checkout dev && git pull
+git checkout -b fix/pass-rates-$(date -u +%F)
+bun scripts/web-audit/pass-rates.ts
+git diff --stat src/data/web-audit/pass-rates.json
+bun run build && bun test
+git add src/data/web-audit/pass-rates.json
+git commit --file <message-file>
+git push origin HEAD
+gh pr create --base dev
+# merge the PR, then run the preflight checklist
+```
+
+The script reads production's public scorecard of each domain in `src/data/web-audit/seed.yaml` with GET only and
+writes the file once every host has answered, so a stop leaves the committed file unchanged. Each stop prints
+`error: <reason>: <message>` with the host named, then a `next:` line for that reason. A rerun fits a host that answers
+5xx, that cannot be reached, or that still reports a running audit after 130 seconds; a redirect needs its seed row
+fixed first, and a scorecard the script cannot read is a web-audit bug to report, with the snapshot left as it is. A
+host with no scorecard yet, and a scorecard scored under an older registry, are left out and listed under `skipped`. A
+normal run lists no `registry-outdated` host: when it lists one, a rescore is in flight or has not run since the
+registry changed, so wait for it and run again before committing. A check added since the last refresh reads "not
+measured yet" on every page until the next one.
+
 **Step 0 — run the preflight checklist.** [`RELEASES-PREFLIGHT.md`](./RELEASES-PREFLIGHT.md) gates the cut of every
 `release/*` branch. Every box must be checked, including the **mandatory live-scoring DO smoke** against a fresh
 non-registry binary (the surface CI cannot cover and the one that caused the 2026-06-01 rename / container coordination
@@ -669,9 +697,10 @@ apply here (dedicated buckets).
 ```bash
 bun x wrangler r2 bucket create anc-telemetry-lake
 bun x wrangler r2 bucket create anc-telemetry-lake-staging
+RF=~/.claude/skills/1password/scripts/read_field.sh
+export CLOUDFLARE_API_TOKEN="$($RF 'CF Token - Telemetry Lake Setup (agentnative-site)' credential)"
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake
 bun x wrangler r2 bucket catalog enable anc-telemetry-lake-staging
-RF=~/.claude/skills/1password/scripts/read_field.sh
 PROD_WRITER="$($RF 'CF Token - Telemetry Lake Writer Production (agentnative-site)' credential)"
 STAGING_WRITER="$($RF 'CF Token - Telemetry Lake Writer Staging (agentnative-site)' credential)"
 bun x wrangler r2 bucket catalog compaction enable anc-telemetry-lake --target-size 128 \
@@ -691,7 +720,7 @@ explicit because Wrangler defaults to 30 days and 5 snapshots. `--token` puts th
 the process list while the command runs, so run these on a machine only you use. Run the lines once per environment
 after `catalog enable`; they are idempotent.
 
-Verify:
+Verify, in the same shell:
 
 ```bash
 bun x wrangler r2 bucket catalog get anc-telemetry-lake
@@ -704,7 +733,9 @@ bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
 `min_snapshots_to_keep` `10`.
 
 The catalog commands need an API token with the R2 Data Catalog permission, which the deploy token lacks; the lake's
-setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The
+setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The block exports it as
+`CLOUDFLARE_API_TOKEN` before `catalog enable`, and Wrangler reads that variable in place of its login, so the
+verify commands read the catalog with the same token when they run in the same shell. The
 `tests/wrangler-config.test.ts` drift-guard pins the exact literal catalog-enable commands above.
 
 ## Live-scoring (v3) release procedure

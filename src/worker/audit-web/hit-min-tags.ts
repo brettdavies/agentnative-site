@@ -9,6 +9,11 @@ export function homeTag(): string {
   return 'home';
 }
 
+/** The agent-traffic page's one tag; the 06:00 cron purges it once a new complete day exists. */
+export function agentTrafficTag(): string {
+  return 'agent-traffic';
+}
+
 export function webTag(): string {
   return 'web';
 }

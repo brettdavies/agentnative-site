@@ -11,6 +11,7 @@ import {
   fitDescription,
   HOME_HEAD_TITLE,
   headTitle,
+  QUESTION_MAX,
   TITLE_MAX,
   TITLE_MIN,
 } from '../src/shared/search-head';
@@ -161,6 +162,12 @@ describe('headTitle', () => {
     expect(headTitle(own)).toHaveLength(TITLE_MAX);
   });
 
+  test('keeps the longest question whole, with the brand', () => {
+    const question = `${'q'.repeat(QUESTION_MAX - 1)}?`;
+    expect(headTitle(question)).toBe(`${question} · agentnative`);
+    expect(headTitle(question)).toHaveLength(TITLE_MAX);
+  });
+
   test('cuts the last wording, never the brand, when none fits', () => {
     const title = headTitle('a'.repeat(128));
     expect(title).toHaveLength(TITLE_MAX);
@@ -168,8 +175,8 @@ describe('headTitle', () => {
     expect(title).toContain(BRAND);
   });
 
-  test('names the brand and the standard on the home page', () => {
-    expect(HOME_HEAD_TITLE).toBe('agentnative: the agent-native CLI standard');
+  test('names the brand and what the site does on the home page', () => {
+    expect(HOME_HEAD_TITLE).toBe('agentnative: make your website work for AI agents');
   });
 
   test('the scoring page title is its own part; the client adds the brand', () => {

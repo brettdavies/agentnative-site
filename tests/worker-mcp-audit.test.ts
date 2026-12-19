@@ -11,6 +11,8 @@
 // {fetch} chain so the dispatch resolves the same way it would in workerd.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { AuditEvent } from '../src/shared/audit-events';
 import type { AuditJob } from '../src/worker/audit/job';
 import type { AuditNoticeCaller } from '../src/worker/audit/notice';
@@ -757,6 +759,134 @@ describe('score_cli: happy path fresh audit', () => {
   });
 });
 
+describe('score_cli: a fresh audit that errored is returned and not saved', () => {
+  const erroredRun = () => {
+    const committed = JSON.parse(readFileSync(join(process.cwd(), 'scorecards', 'cf-v1.1.0.json'), 'utf8')) as {
+      tool: Record<string, unknown>;
+      summary: Record<string, unknown>;
+    };
+    const scorecard = {
+      ...committed,
+      tool: { ...committed.tool, name: 'erroredcli', binary: 'erroredcli' },
+      summary: { ...committed.summary, error: 1 },
+    };
+    return new Response(JSON.stringify({ scorecard, anc_version: SPEC_VERSION }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  const run = async (args: Record<string, unknown>) => {
+    const { env } = makeEnv({ auditLimiter: { calls: 0, shouldSucceed: true }, doResponse: erroredRun() });
+    const result = await callScoreCli(env, { install: 'npm install -g erroredcli', ...args }, '198.51.100.13');
+    expect(result.result?.isError).toBeFalsy();
+    return {
+      text: result.result?.content?.[0]?.text ?? '',
+      body: getJsonContent(result) as Record<string, unknown> & { freshness: { refresh_after: unknown } },
+    };
+  };
+
+  test('leaves the rendered page out and serves compact JSON', async () => {
+    const { text, body } = await run({});
+    expect(body).toMatchObject({ audited: true, source: 'fresh-audit', scorecard_url: null, json_url: null });
+    expect(body.freshness.refresh_after).toBeNull();
+    expect(body).not.toHaveProperty('summary_html');
+    expect(text).toBe(JSON.stringify(body));
+  });
+
+  test('carries the rendered page when include_summary_html is true, and not when it is false', async () => {
+    const asked = await run({ include_summary_html: true });
+    const refused = await run({ include_summary_html: false });
+    const plain = await run({});
+
+    expect(asked.body.summary_html).toEqual(expect.any(String));
+    expect(Object.keys(asked.body).filter((key) => !(key in plain.body))).toEqual(['summary_html']);
+    expect(refused.body).not.toHaveProperty('summary_html');
+    expect(asked.text).toBe(JSON.stringify(asked.body));
+  });
+});
+
+describe('score_cli: every answer path leaves the rendered page out unless asked', () => {
+  const AT = '2026-09-11T00:00:00.000Z';
+  const storedRecord = () => {
+    const committed = JSON.parse(readFileSync(join(process.cwd(), 'scorecards', 'cf-v1.1.0.json'), 'utf8')) as {
+      tool: Record<string, unknown>;
+    };
+    return {
+      spec_version: SPEC_VERSION,
+      scorecard: { ...committed, tool: { ...committed.tool, name: 'audit', binary: 'audit' } },
+      anc_version: SPEC_VERSION,
+      tool_version: '1.0.0',
+    };
+  };
+
+  // Each path answers a result that has no page of its own: a stored record under a reserved name, and the
+  // terminal line of a run in flight, whose envelope carries the page.
+  const paths: Array<[string, (args: Record<string, unknown>) => Promise<unknown>]> = [
+    [
+      'a stored record',
+      async (args) => {
+        const { env } = makeEnv({ cacheContent: { [`scores/audit/${SPEC_VERSION}.json`]: storedRecord() } });
+        return callScoreCli(env, { install: 'npm install -g audit', ...args }, '198.51.100.21');
+      },
+    ],
+    [
+      'a run in flight',
+      async (args) => {
+        const jobs = fakeJobNamespace();
+        const job = jobs.get(jobs.idFromName('cli:npm install -g somelib'));
+        const claim = await job.claim(AT, 90_000);
+        if (!claim.claimed) throw new Error('expected a fresh claim');
+        await job.append(claim.run, { type: 'accepted', lane: 'cli', target: 'newcli', started_at: AT });
+        await job.append(claim.run, {
+          type: 'complete',
+          kind: 'cli',
+          tier: 'live',
+          target: 'newcli',
+          scorecard_url: null,
+          markdown_url: null,
+          json_url: null,
+          freshness: { cached: false, scored_at: AT, refresh_after: null },
+          spec_version: SPEC_VERSION,
+          anc_version: ANC_VERSION,
+          scorecard: { tool: { binary: 'newcli' }, results: [] },
+          summary_html: '<article>the rendered page</article>',
+        } as unknown as AuditEvent);
+        const kv: KvStub = {
+          store: new Map([
+            [
+              'inflight:cli:npm install -g somelib',
+              JSON.stringify({ started_at: AT, job: 'cli:npm install -g somelib' }),
+            ],
+          ]),
+          getCalls: 0,
+          putCalls: 0,
+        };
+        const { env } = makeEnv({ jobs, kv, auditLimiter: { calls: 0, shouldSucceed: true } });
+        return callScoreCli(env, { install: 'npm install -g somelib', ...args }, '198.51.100.22');
+      },
+    ],
+  ];
+
+  test.each(paths)('%s', async (_name, answer) => {
+    const plain = (await answer({})) as JsonRpcResult;
+    const asked = (await answer({ include_summary_html: true })) as JsonRpcResult;
+    const refused = (await answer({ include_summary_html: false })) as JsonRpcResult;
+    const text = (result: JsonRpcResult) => result.result?.content?.[0]?.text ?? '';
+
+    for (const result of [plain, asked, refused]) {
+      expect(result.result?.isError).toBeFalsy();
+      expect(text(result)).toBe(JSON.stringify(getJsonContent(result)));
+    }
+    expect(getJsonContent(plain)).not.toHaveProperty('summary_html');
+    expect(getJsonContent(refused)).not.toHaveProperty('summary_html');
+    expect(getJsonContent(asked)).toHaveProperty('summary_html', expect.any(String));
+    const added = Object.keys(getJsonContent(asked) as object).filter(
+      (key) => !(key in (getJsonContent(plain) as object)),
+    );
+    expect(added).toEqual(['summary_html']);
+  });
+});
+
 describe('score_cli: post-discovery cache hit', () => {
   test('discovery-resolved binary that matches an R2 entry returns audited: false + cache_post', async () => {
     const audit: RateStub = { calls: 0, shouldSucceed: true };
@@ -1007,6 +1137,26 @@ describe('score_cli: a run already in flight', () => {
     expect(b.result?.isError).toBe(true);
     expect(getJsonContent(b)).toMatchObject({ error: 'chain_resolved_install_failed', stage: 'attached' });
     expect([...kv.store.keys()].filter((k) => k.startsWith('inflight:'))).toEqual([]);
+  });
+
+  test('a caller attached to an unsupported install reads the package manager the starting caller reads', async () => {
+    const jobs = fakeJobNamespace();
+    const kv: KvStub = { store: new Map(), getCalls: 0, putCalls: 0 };
+    const { env } = makeEnv({
+      jobs,
+      kv,
+      doResponse: new Response(JSON.stringify({ error: 'install_unsupported', details: 'pm=go' }), { status: 200 }),
+    });
+    const { release } = gatedScore(env);
+    const first = callScoreCli(env, { install: 'npm install -g gomod' }, '198.51.100.7');
+    await new Promise((r) => setTimeout(r, 50));
+    const second = callScoreCli(env, { install: 'npm install -g gomod' }, '198.51.100.8');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    const answer = { error: 'install_unsupported', details: 'pm=go' };
+    expect(getJsonContent(a)).toMatchObject({ ...answer, stage: 'sandbox' });
+    expect(getJsonContent(b)).toMatchObject({ ...answer, stage: 'attached' });
   });
 });
 

@@ -47,17 +47,18 @@ function examples(list) {
  *
  * @param {object} args
  * @param {string} args.idPrefix - scopes the input and help ids to their page
+ * @param {'web'|'cli'=} args.lane - the lane whose radio is checked in the served markup
  * @returns {string}
  */
-export function renderAuditForm({ idPrefix }) {
+export function renderAuditForm({ idPrefix, lane = 'web' }) {
   const inputId = `${idPrefix}-target`;
   const helpId = `${idPrefix}-help`;
   const followHelpId = `${idPrefix}-follow-help`;
   const listingNoteId = `${idPrefix}-listing-note`;
   return `<form class="audit-form" method="get" action="${auditPath()}" novalidate data-audit-form>
   <div class="seg" role="radiogroup" aria-label="What to audit">
-    <input type="radio" name="lane" value="web" id="s-web" checked /><label for="s-web">Website</label>
-    <input type="radio" name="lane" value="cli" id="s-cli" /><label for="s-cli">CLI</label>
+    <input type="radio" name="lane" value="web" id="s-web"${lane === 'web' ? ' checked' : ''} /><label for="s-web">Website</label>
+    <input type="radio" name="lane" value="cli" id="s-cli"${lane === 'cli' ? ' checked' : ''} /><label for="s-cli">CLI</label>
   </div>
   <div class="board-try audit-form__row">
     <input id="${inputId}" name="target" type="text" autocomplete="off" spellcheck="false" placeholder="anc.dev" data-placeholder-web="anc.dev" required aria-label="A CLI tool, an install command, a GitHub URL, or a website" aria-describedby="${helpId}" data-audit-target />

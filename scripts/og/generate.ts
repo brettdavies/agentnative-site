@@ -3,13 +3,14 @@
  * Deterministic OG image generator for anc.dev.
  *
  * Reads scripts/og/og.html (the production source-of-truth for the
- * social card), launches Chromium headless via Playwright at 1200×630
- * deviceScaleFactor 2, screenshots to a 2400×1260 buffer, then resizes
- * + palette-quantizes via Sharp to a ≤150 KB PNG at public/og-image.png.
+ * social cards), launches Chromium headless via Playwright at 1200×630
+ * deviceScaleFactor 2, screenshots each card in scripts/og/cards.ts to a
+ * 2400×1260 buffer, then resizes + palette-quantizes via Sharp to a ≤150 KB
+ * PNG at the card's path under public/.
  *
  * Determinism: same inputs (og.html, og.css, foundation.css, the woff2
- * fonts on disk) always produce byte-identical output. Verify by
- * running `bun run og` twice and comparing `sha256sum public/og-image.png`.
+ * fonts on disk, the cards) always produce byte-identical output. Verify by
+ * running `bun run og` twice and comparing `sha256sum public/og-image*.png`.
  *
  * Replaces scripts/og/generate.py (Gemini 3 Pro image generation, deleted
  * in the same PR). See docs/plans/2026-04-29-001-feat-brand-og-and-block-
@@ -18,15 +19,13 @@
  * Run: bun run og
  */
 
-import { chromium } from 'playwright';
+import { chromium, type Browser } from 'playwright';
 import sharp from 'sharp';
 import { readFile, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { bandOf } from '../../src/shared/meter';
+import { ANC_CLI_SCORE, CARDS, readAncCliScore, REPO_ROOT, type OgCard } from './cards';
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OG_HTML = `${REPO_ROOT}/scripts/og/og.html`;
-const OG_OUT = `${REPO_ROOT}/public/og-image.png`;
 const SITE_SPEC_VERSION_PATH = `${REPO_ROOT}/content/principles/VERSION`;
 
 const OG_W = 1200;
@@ -61,21 +60,17 @@ async function readSiteSpecVersion(): Promise<string> {
   return v;
 }
 
-async function main(): Promise<number> {
-  const specVersion = await readSiteSpecVersion();
-  const version = `v${specVersion}`;
-  process.stderr.write(`reading og.html, injecting version=${version}\n`);
-
-  // PW_CHANNEL=chrome renders with the installed Google Chrome on dev
-  // machines where Playwright-managed browser downloads stall; CI leaves
-  // it unset and uses the managed Chromium.
-  const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
-  let pngBuffer: Buffer;
+/**
+ * Draw one card at 2x. A card with `content` has og.html's three lines and
+ * meter swapped for its own before the capture; the site-wide card is drawn
+ * as the file stands.
+ */
+async function drawCard(browser: Browser, card: OgCard, version: string): Promise<Buffer> {
+  const ctx = await browser.newContext({
+    viewport: { width: OG_W, height: OG_H },
+    deviceScaleFactor: SCALE,
+  });
   try {
-    const ctx = await browser.newContext({
-      viewport: { width: OG_W, height: OG_H },
-      deviceScaleFactor: SCALE,
-    });
     const page = await ctx.newPage();
     await page.goto('file://' + OG_HTML);
     // Inject the version into the footer's data-version slot. The HTML
@@ -86,6 +81,37 @@ async function main(): Promise<number> {
       const slot = document.querySelector('[data-version]');
       if (slot) slot.textContent = v;
     }, version);
+    if (card.content) {
+      const { lines, meter } = card.content;
+      const drawn = JSON.stringify([...lines.map((l) => l.text), meter.caption]);
+      if (/[‐-―]/.test(drawn)) {
+        throw new Error(`${card.out}: card text contains a non-ASCII hyphen variant: ${drawn}`);
+      }
+      // The meter's colours are the high band's, as og.css defines them.
+      if (bandOf(meter.score) !== 'band-high') {
+        throw new Error(`${card.out}: score ${meter.score} is outside the high band og.css draws`);
+      }
+      await page.evaluate(
+        ({ rows, score, caption }) => {
+          const paragraphs = document.querySelectorAll('.manifesto p');
+          rows.forEach((row, i) => {
+            const kw = paragraphs[i].querySelector('.kw');
+            if (!kw || kw.textContent !== row.keyword) throw new Error(`manifesto row ${i} is not ${row.keyword}`);
+            const text = paragraphs[i].lastChild;
+            if (!text || text.nodeType !== Node.TEXT_NODE) throw new Error(`manifesto row ${i} has no text node`);
+            text.textContent = row.text;
+          });
+          const fill = document.querySelector<HTMLElement>('.brand__meter-fill');
+          const num = document.querySelector('.brand__meter-num');
+          const label = document.querySelector('.brand__meter-label');
+          if (!fill || !num || !label) throw new Error('og.html has no meter');
+          fill.style.width = `${score}%`;
+          num.textContent = String(score);
+          label.textContent = caption;
+        },
+        { rows: [...lines], score: meter.score, caption: meter.caption },
+      );
+    }
     // Block on the actual woff2 fonts loading. font-display: block in
     // og.css ensures we don't ship a fallback render; this assert
     // catches the failure mode where the woff2 paths are wrong.
@@ -101,46 +127,91 @@ async function main(): Promise<number> {
     if (brandText && /[‐-―]/.test(brandText)) {
       throw new Error(`brand tag contains a non-ASCII hyphen variant: ${JSON.stringify(brandText)}`);
     }
-    const screenshot = await page.screenshot({
+    // Each manifesto line owns one row of the card: a wrapped line would push
+    // the manifesto into the meter's caption above it.
+    const wrapped = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.manifesto p')]
+        .filter((p) => p.getBoundingClientRect().height > parseFloat(getComputedStyle(p).lineHeight) * 1.5)
+        .map((p) => p.textContent),
+    );
+    if (wrapped.length > 0) {
+      throw new Error(`${card.out}: manifesto lines wrap: ${JSON.stringify(wrapped)}`);
+    }
+    return await page.screenshot({
       clip: { x: 0, y: 0, width: OG_W, height: OG_H },
       omitBackground: false,
       type: 'png',
     });
-    pngBuffer = screenshot;
   } finally {
-    await browser.close();
+    await ctx.close();
   }
-  process.stderr.write(`captured ${pngBuffer.length} bytes from Chromium (2x)\n`);
+}
 
-  // Resize from 2x back to 1x and palette-quantize. Sharp's PNG palette
-  // mode picks an adaptive palette; for our small color count (dark bg,
-  // body text, three keyword colors, one accent, plus antialias), 256
-  // colors is plenty and gets us well under the 150 KB budget.
-  // If it overshoots, retry with a stricter palette ceiling.
-  let out = await sharp(pngBuffer, { density: 144 })
+/**
+ * Resize from 2x back to 1x and palette-quantize. Sharp's PNG palette
+ * mode picks an adaptive palette; for our small color count (dark bg,
+ * body text, three keyword colors, one accent, plus antialias), 256
+ * colors is plenty and gets us well under the 150 KB budget.
+ * If it overshoots, retry with a stricter palette ceiling.
+ */
+async function encodeCard(pngBuffer: Buffer, out: string): Promise<{ png: Buffer; overBudget: boolean }> {
+  let png = await sharp(pngBuffer, { density: 144 })
     .resize(OG_W, OG_H, { kernel: 'lanczos3' })
     .png({ palette: true, quality: 100, effort: 10, colors: 256 })
     .toBuffer();
 
-  let sizeKb = out.length / 1024;
+  let sizeKb = png.length / 1024;
   if (sizeKb > SIZE_BUDGET_KB) {
-    process.stderr.write(`size ${sizeKb.toFixed(1)} KB > ${SIZE_BUDGET_KB} KB budget — retrying with colors=128\n`);
-    out = await sharp(pngBuffer, { density: 144 })
+    process.stderr.write(`${out}: size ${sizeKb.toFixed(1)} KB > ${SIZE_BUDGET_KB} KB budget — retrying with colors=128\n`);
+    png = await sharp(pngBuffer, { density: 144 })
       .resize(OG_W, OG_H, { kernel: 'lanczos3' })
       .png({ palette: true, quality: 100, effort: 10, colors: 128 })
       .toBuffer();
-    sizeKb = out.length / 1024;
+    sizeKb = png.length / 1024;
+  }
+  return { png, overBudget: sizeKb > SIZE_BUDGET_KB };
+}
+
+async function main(): Promise<number> {
+  const specVersion = await readSiteSpecVersion();
+  const version = `v${specVersion}`;
+  process.stderr.write(`reading og.html, injecting version=${version}\n`);
+
+  const scorecardScore = await readAncCliScore();
+  if (scorecardScore !== ANC_CLI_SCORE) {
+    throw new Error(
+      `ANC_CLI_SCORE in scripts/og/cards.ts is ${ANC_CLI_SCORE}; the newest anc scorecard says ${scorecardScore}. Set it to ${scorecardScore} and run \`bun run og\` again.`,
+    );
   }
 
-  await writeFile(OG_OUT, out);
-  process.stderr.write(
-    `wrote ${OG_OUT.replace(REPO_ROOT + '/', '')}  (${OG_W}x${OG_H}, ${sizeKb.toFixed(0)} KB)\n`,
-  );
-  if (sizeKb > SIZE_BUDGET_KB) {
-    process.stderr.write(`WARNING: still over budget (${sizeKb.toFixed(0)} KB). Consider pngquant or further palette tuning.\n`);
-    return 2;
+  // PW_CHANNEL=chrome renders with the installed Google Chrome on dev
+  // machines where Playwright-managed browser downloads stall; CI leaves
+  // it unset and uses the managed Chromium.
+  const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
+  const drawn: { card: OgCard; capture: Buffer }[] = [];
+  try {
+    for (const card of CARDS) {
+      const capture = await drawCard(browser, card, version);
+      process.stderr.write(`${card.out}: captured ${capture.length} bytes from Chromium (2x)\n`);
+      drawn.push({ card, capture });
+    }
+  } finally {
+    await browser.close();
   }
-  return 0;
+
+  let code = 0;
+  for (const { card, capture } of drawn) {
+    const { png, overBudget } = await encodeCard(capture, card.out);
+    await writeFile(`${REPO_ROOT}/${card.out}`, png);
+    process.stderr.write(`wrote ${card.out}  (${OG_W}x${OG_H}, ${(png.length / 1024).toFixed(0)} KB)\n`);
+    if (overBudget) {
+      process.stderr.write(
+        `WARNING: ${card.out} is still over budget (${(png.length / 1024).toFixed(0)} KB). Consider pngquant or further palette tuning.\n`,
+      );
+      code = 2;
+    }
+  }
+  return code;
 }
 
 const code = await main();

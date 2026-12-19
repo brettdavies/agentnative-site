@@ -5,6 +5,8 @@
 CLI tools MUST separate data from diagnostics and offer machine-readable output formats. Mixing status messages with
 data forces agents into fragile regex extraction that breaks on any format change.
 
+Step 2 of the [CLI guide](/guides/cli): print data a program can read.
+
 ## Why Agents Need It
 
 An agent calling a CLI needs three things from each invocation: the data, the error (if any), and the exit code. When

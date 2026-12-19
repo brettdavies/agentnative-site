@@ -23,6 +23,7 @@ import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
+import { AGENT_TRAFFIC_PLACEHOLDER } from '../worker/agent-traffic-route.ts';
 import { renderAuditForm } from './audit-form.mjs';
 import { extractDescription, extractTitle } from './content.mjs';
 import { renderMarkdown } from './render.mjs';
@@ -36,7 +37,7 @@ const AUDIT_WIDGET = {
   placeholder: '{{AUDIT_FORM}}',
   html: `<section class="audit-hero" aria-labelledby="audit-hero-heading">
   <h2 id="audit-hero-heading" class="audit-hero__title">Audit it live.</h2>
-  <p class="audit-hero__lede">Pick CLI or Website and enter a target. A CLI tool installs in a sandbox and scores in under a minute; a website audit takes a few seconds. Either way you land on a shareable scorecard.</p>
+  <p class="audit-hero__lede">Pick Website or CLI and enter a target. A website audit takes a few seconds; a CLI tool installs in a sandbox and scores in under a minute. Either way you land on a shareable scorecard.</p>
   ${renderAuditForm({ idPrefix: 'audit' })}
 </section>`,
   md: 'The audit runs live from this page in a browser. From an agent, use the MCP tools named below.',
@@ -44,6 +45,18 @@ const AUDIT_WIDGET = {
   // The build modules that author the widget's copy, which dates the page
   // along with its content files.
   sources: [fileURLToPath(import.meta.url), fileURLToPath(new URL('./audit-form.mjs', import.meta.url))],
+};
+
+// The agent-traffic page's figures fill in at request time, from counts the
+// build cannot read. The page and its twin both ship the placeholder for the
+// Worker to fill; the HTML wraps it so the filled block is not inside a
+// paragraph, and /llms-full.txt, which no request fills, carries a pointer.
+const AGENT_TRAFFIC_WIDGET = {
+  placeholder: AGENT_TRAFFIC_PLACEHOLDER,
+  html: `<div class="agent-traffic" data-agent-traffic>${AGENT_TRAFFIC_PLACEHOLDER}</div>`,
+  md: AGENT_TRAFFIC_PLACEHOLDER,
+  llms: 'The shares are computed when the page is requested, over the last complete UTC days: read them at /agent-traffic or /agent-traffic.md.',
+  sources: [fileURLToPath(import.meta.url)],
 };
 
 export const SUB_PAGES = [
@@ -78,10 +91,14 @@ export const SUB_PAGES = [
   // is the human and agent description of that endpoint, with the same
   // HTML and markdown negotiation as every other content page.
   { name: 'mcp-docs', breadcrumb: 'MCP' },
+  { name: 'agent-traffic', breadcrumb: 'Agent traffic', widget: AGENT_TRAFFIC_WIDGET },
+  // /pass-rates' table comes from the pass-rate snapshot, which `emitSubPages` takes as `widgets['pass-rates']`.
+  { name: 'pass-rates', breadcrumb: 'Pass rates', widgetFromBuild: true },
 ];
 
-// The HTML page gets the widget markup; the twin (and llms-full.txt) get
-// the prose pointer, so no dead form controls reach the agent surface.
+// The HTML page gets the widget's HTML and the twin its markdown, so no dead
+// form controls reach the agent surface; llms-full.txt takes the widget's
+// `llms` pointer when it has one.
 async function renderPage(source, widget) {
   const htmlSource = widget ? source.replaceAll(widget.placeholder, widget.html) : source;
   const twinSource = widget ? source.replaceAll(widget.placeholder, widget.md) : source;
@@ -99,7 +116,7 @@ async function renderLanes(source, widget, contentDir) {
   const [lead, cli] = chunks;
   const web = await readFile(join(contentDir, widget.lanes.web), 'utf8');
   const html = `<div class="scope">${await renderMarkdown(lead)}${widget.html}<div data-s="cli">${await renderMarkdown(cli)}</div><div data-s="web">${await renderMarkdown(web)}</div></div>`;
-  return { html, twinSource: `${lead}${widget.md}${cli.trimEnd()}\n\n${web}` };
+  return { html, twinSource: `${lead}${widget.md}\n\n${web.trim()}\n\n${cli.trimStart()}` };
 }
 
 /**
@@ -113,13 +130,18 @@ async function renderLanes(source, widget, contentDir) {
  *          newest last-commit day among files, and on `.published` the day the
  *          page's source first appeared (content-dates.mjs loadFileDates).
  * @param {ReturnType<typeof import('./head-dates.mjs').loadHeadDates>} args.pageDate
+ * @param {Record<string, { placeholder: string, html: string, md: string, sources?: string[] }>} [args.widgets]
+ *          Slots a page takes from data the build loads, keyed by page name; a page's own
+ *          `widget` wins. `sources` are the files the slot's text comes from.
  * @returns {Promise<Array<{name: string, source: string, title: string, dateModified: string}>>}
  *          Per-page metadata (twin markdown) consumed by llms-full.txt assembly
  *          and the sitemap.
  */
-export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate }) {
+export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate, widgets = {} }) {
   const subPageData = [];
-  for (const { name, breadcrumb, extraScripts, widget, lane } of SUB_PAGES) {
+  for (const { name, breadcrumb, extraScripts, widget: ownWidget, widgetFromBuild, lane } of SUB_PAGES) {
+    const widget = ownWidget ?? widgets[name];
+    if (widgetFromBuild && !widget) throw new Error(`emitSubPages: ${name} needs its slot in args.widgets`);
     const sourcePath = join(contentDir, `${name}.md`);
     const source = await readFile(sourcePath, 'utf8');
     const inputDay = fileDate(
@@ -158,7 +180,8 @@ export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, p
     // llms-full.txt consumes `source` and must stay frontmatter-free (the
     // A5 section header already carries the metadata), so push the raw
     // twin source, not the composed twin.
-    subPageData.push({ name, source: twinSource, title, dateModified });
+    const llmsSource = widget?.llms ? source.replaceAll(widget.placeholder, widget.llms) : twinSource;
+    subPageData.push({ name, source: llmsSource, title, dateModified });
   }
   // dist/ is not cleared between builds, and /mcp is the protocol endpoint:
   // no asset may answer it, whatever order the Worker dispatches in.

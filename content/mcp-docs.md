@@ -1,8 +1,8 @@
-# anc.dev MCP server
+# How do I connect to the anc.dev MCP server?
 
-`POST /mcp` is the streamable-HTTP [Model Context Protocol](https://modelcontextprotocol.io/) endpoint for anc.dev's
-agent-native CLI standard registry. MCP clients POST JSON-RPC requests there. `GET /mcp` returns `405 Method Not
-Allowed` with `Allow: POST`. This page describes the endpoint. It is not the endpoint.
+`POST /mcp` is anc.dev's streamable-HTTP [Model Context Protocol](https://modelcontextprotocol.io/) endpoint for website
+audits, scorecards, and the agent-native CLI standard. MCP clients POST JSON-RPC requests there. `GET /mcp` returns `405
+Method Not Allowed` with `Allow: POST`. This page describes the endpoint. It is not the endpoint.
 
 - Endpoint: `POST /mcp`
 - Wire contract and tool catalog: [/mcp-skill](/mcp-skill)
