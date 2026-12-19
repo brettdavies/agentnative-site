@@ -53,7 +53,7 @@ export function cleanupExportRuns(): void {
 }
 
 export interface ExportRun {
-  status: number;
+  status: number | null;
   stderr: string;
   stdout: string;
   root: string;

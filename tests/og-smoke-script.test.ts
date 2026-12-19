@@ -12,7 +12,7 @@ const SMOKE = join(REPO_ROOT, 'scripts/og/smoke.sh');
 
 let stub: string;
 
-function smoke(...args: string[]): { status: number; stdout: string; stderr: string; calls: string[] } {
+function smoke(...args: string[]): { status: number | null; stdout: string; stderr: string; calls: string[] } {
   const proc = Bun.spawnSync(['bash', SMOKE, ...args], {
     env: { ...process.env, PATH: `${join(stub, 'bin')}:${process.env.PATH}` },
   });
