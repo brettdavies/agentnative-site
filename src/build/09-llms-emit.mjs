@@ -10,9 +10,12 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCORECARDS_PATH, scoreMarkdownPath } from '../shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../shared/mcp-discovery';
+import { CANONICAL_SITE_URL } from '../shared/site-url';
 import { skillArchivePath } from '../shared/skill-package-routes';
+import { COVERAGE_TITLE } from './coverage.mjs';
 import { buildLlmsFull, buildLlmsIndex } from './llms.mjs';
 import { buildLeaderboardMarkdown } from './scorecards-render.mjs';
+import { skillPageTitle } from './skill-page.mjs';
 import { absolutifyMarkdownLinks } from './util.mjs';
 
 /**
@@ -32,6 +35,7 @@ import { absolutifyMarkdownLinks } from './util.mjs';
  * @param {string} args.useSource            — content/_use.md body
  * @param {Array<{n: number, slug: string, title: string, source: string}>} args.principles
  * @param {Array<{name: string, source: string, title: string}>} args.subPageData
+ * @param {Awaited<ReturnType<typeof import('./16-guides.mjs').emitGuides>>} args.guides
  * @param {Array<object>} args.leaderboard         — per-tool entries; .tool.name is the canonical slug
  * @param {Array<{domain: string, name: string}>} args.webSeedEntries — the curated website seed
  * @param {string} args.coverageMarkdown            — pre-built coverage page body
@@ -60,6 +64,20 @@ export function websiteScorecardLinks(entries) {
   return entries.map((e) => ({ name: e.domain, path: scoreMarkdownPath(e.domain) }));
 }
 
+// llmstxt.org's H1 names the site; the homepage headline is not a name.
+const LLMS_TITLE = new URL(CANONICAL_SITE_URL).hostname;
+
+// Pages of measured figures: llms.txt lists them under `## Data`, not under `## Pages`.
+const DATA_PAGES = ['pass-rates', 'agent-traffic'];
+
+function dataPageLinks(subPageData) {
+  return DATA_PAGES.map((name) => {
+    const page = subPageData.find((s) => s.name === name);
+    if (!page) throw new Error(`llms.txt: the data page "${name}" is not a built sub-page`);
+    return { title: page.title, path: `/${name}.md` };
+  });
+}
+
 export async function emitLlmsSurface({
   distDir,
   introTitle,
@@ -69,17 +87,25 @@ export async function emitLlmsSurface({
   useSource,
   principles,
   subPageData,
+  guides,
   leaderboard,
   webSeedEntries,
   coverageMarkdown,
   skillRecord,
   skillMarkdown,
 }) {
+  const webGuides = guides.pages.filter((page) => page.lane === 'web');
+  const cliGuides = guides.pages.filter((page) => page.lane === 'cli');
+  const guideLink = (page) => ({ title: page.question, path: `${page.path}.md` });
+
   const llmsIndex = buildLlmsIndex({
-    introTitle,
+    introTitle: LLMS_TITLE,
     summary: introSummary,
     principles: principles.map((p) => ({ n: p.n, slug: p.slug, title: p.title })),
-    subPages: subPageData.map((s) => ({ name: s.name, title: s.title })),
+    guideLinks: [{ title: guides.index.title, path: `${guides.index.path}.md` }, ...webGuides.map(guideLink)],
+    dataLinks: dataPageLinks(subPageData),
+    cliGuideLinks: cliGuides.map(guideLink),
+    subPages: subPageData.filter((s) => !DATA_PAGES.includes(s.name)).map((s) => ({ name: s.name, title: s.title })),
     // Surface the MCP wire entry points ahead of the human index so agents
     // reading llms.txt find the programmatic catalog before the prose pages.
     // Section title matches the convention streamsgrp uses.
@@ -119,6 +145,12 @@ export async function emitLlmsSurface({
   const llmsFull = buildLlmsFull({
     sections: [
       { title: introTitle, body: absolutifyMarkdownLinks(introFullSource), htmlPath: '/', mdPath: '/index.md' },
+      ...[...webGuides, ...cliGuides].map((page) => ({
+        title: page.question,
+        body: absolutifyMarkdownLinks(page.markdown),
+        htmlPath: page.path,
+        mdPath: `${page.path}.md`,
+      })),
       ...principles.map((p) => ({
         title: p.title,
         body: absolutifyMarkdownLinks(p.source),
@@ -138,13 +170,13 @@ export async function emitLlmsSurface({
         mdPath: `${SCORECARDS_PATH}.md`,
       },
       {
-        title: 'Spec Coverage Matrix',
+        title: COVERAGE_TITLE,
         body: absolutifyMarkdownLinks(coverageMarkdown),
         htmlPath: '/coverage',
         mdPath: '/coverage.md',
       },
       {
-        title: `Install ${skillRecord.name}`,
+        title: skillPageTitle(skillRecord),
         body: absolutifyMarkdownLinks(skillMarkdown),
         htmlPath: '/skill',
         mdPath: '/skill.md',

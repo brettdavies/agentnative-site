@@ -19,12 +19,32 @@ done
 cfg="$(cat "$cfgfile")"
 printf '%s\\n' "$cfg" >>"$STUB_DIR/config.log"
 url="$(printf '%s\\n' "$cfg" | sed -n 's/^url = "\\(.*\\)"$/\\1/p')"
-while IFS=$'\\t' read -r pattern file; do
+reply() { # file status: the body, then the write-out text the config asks for with the status filled in
+  cat "$STUB_DIR/$1"
+  writeout="$(printf '%s\\n' "$cfg" | sed -n 's/^write-out = "\\(.*\\)"$/\\1/p')"
+  [ -z "$writeout" ] || printf '%b' "$(printf '%s' "$writeout" | sed "s/%{http_code}/$2/")"
+}
+while IFS=$'\\t' read -r pattern file status; do
   [ -n "$pattern" ] || continue
-  case "$url" in *"$pattern"*) cat "$STUB_DIR/$file"; exit 0 ;; esac
+  case "$url" in *"$pattern"*) reply "$file" "$status"; exit 0 ;; esac
 done <"$STUB_DIR/routes.tsv"
-echo '{"success":false,"errors":[{"message":"stub: unexpected url"}]}'
+reply unexpected-url.json 404
 `;
+
+export class StubResponse {
+  constructor(
+    readonly body: string,
+    readonly status: number,
+  ) {}
+}
+
+export function rawResponse(body: string, status: number): StubResponse {
+  return new StubResponse(body, status);
+}
+
+export function jsonResponse(body: unknown, status: number): StubResponse {
+  return new StubResponse(JSON.stringify(body), status);
+}
 
 const workdirs: string[] = [];
 
@@ -60,10 +80,12 @@ export function runExportScript(opts: ExportRunOptions): ExportRun {
   copyFileSync(join(REPO_ROOT, 'scripts/ops/lib/cf-export.sh'), join(root, 'scripts/ops/lib/cf-export.sh'));
   const tsv: string[] = [];
   opts.routes.forEach(([pattern, body], i) => {
-    writeFileSync(join(stub, `route-${i}.json`), JSON.stringify(body));
-    tsv.push(`${pattern}\troute-${i}.json`);
+    const response = body instanceof StubResponse ? body : jsonResponse(body, 200);
+    writeFileSync(join(stub, `route-${i}.json`), response.body);
+    tsv.push(`${pattern}\troute-${i}.json\t${response.status}`);
   });
   writeFileSync(join(stub, 'routes.tsv'), `${tsv.join('\n')}\n`);
+  writeFileSync(join(stub, 'unexpected-url.json'), '{"success":false,"errors":[{"message":"stub: unexpected url"}]}');
   writeFileSync(join(stub, 'argv.log'), '');
   writeFileSync(join(stub, 'config.log'), '');
   writeFileSync(join(bin, 'curl'), STUB_CURL);

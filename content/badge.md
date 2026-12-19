@@ -1,7 +1,7 @@
-# Agent-native badge
+# How do I add the agent-native badge to my CLI's README?
 
-The agent-native badge is a small SVG that lets a CLI author advertise agent-native conformance on their tool's README.
-It links to the live scorecard for that tool, so any reader can follow the claim to current evidence rather than trust a
+Embed the agent-native badge in a CLI tool's README once the tool's score reaches 70%. The badge is a small SVG that
+links to the tool's live scorecard, so a reader follows the claim to current evidence rather than trusting a
 self-declaration.
 
 This page is the convention. It defines what claiming the badge means, what it does not mean, and how the URL behaves

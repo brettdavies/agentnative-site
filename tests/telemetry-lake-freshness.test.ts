@@ -355,6 +355,29 @@ describe('runLakeFreshnessCheck', () => {
     }
   });
 
+  test('a fresh Parquet file outside the sink directory cannot mask a stall', async () => {
+    const logSpy = captureLogs();
+    try {
+      const sent: SentMessage[] = [];
+      const env: LakeFreshnessEnv = {
+        TELEMETRY_LAKE: lakeBucket([
+          [
+            { key: dataKey('a'), uploaded: new Date(NOW - 30 * HOUR_MS) },
+            { key: `${TABLE_ROOT}/data/__ingest_ts_day=2026-12-16/part-0.parquet`, uploaded: new Date(NOW - HOUR_MS) },
+            { key: `${TABLE_ROOT}/metadata/stats-0.parquet`, uploaded: new Date(NOW - HOUR_MS) },
+          ],
+        ]),
+        TELEMETRY_ENVIRONMENT: 'production',
+        ...alertEnv(sent),
+      };
+      await runLakeFreshnessCheck(env, NOW);
+      expect(sent).toHaveLength(1);
+      expect(statusLines(logSpy)[0]).toMatchObject({ newest_age_ms: 30 * HOUR_MS, stale: true, notify: 'sent' });
+    } finally {
+      logSpy.restore();
+    }
+  });
+
   test('a lake holding only compacted and metadata files is a stall, and staging only logs it', async () => {
     for (const environment of ['production', 'staging']) {
       const logSpy = captureLogs();

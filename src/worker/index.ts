@@ -16,6 +16,7 @@ import { isLegacyRequest } from '@modelcontextprotocol/server';
 import {
   API_WEB_AUDIT_VERSION_PATH,
   isAuditPath,
+  isCliLaneRoute,
   isLeaderboardPath,
   isScorePath as isResultPath,
   isScoringPath,
@@ -38,13 +39,16 @@ import { raiseHtmlDate } from '../shared/page-date';
 import { isScoreOgClipPath, isScoreOgPath } from '../shared/score-og';
 import { raiseFrontmatterDate } from '../shared/twin-frontmatter';
 import { classifyGatewayRequest, detectMcpFormat, detectPreference, isGetOrHead } from './accept';
+import { serveAgentTraffic } from './agent-traffic';
+import { isAgentTrafficPath } from './agent-traffic-route';
 import { type AuditApiEnv, handleAuditApi, isAuditApiPath } from './audit/api';
 import type { AuditJob } from './audit/job';
 import { badgeAliasRedirect, handleResultRoute, type ResultEnv } from './audit/result';
 import { handleScoringPage, type ScoringPageEnv } from './audit/scoring-page';
 import { newestScoredDay, resolveBoardEntries, type WebBoardEnv } from './audit-web/board';
 import { getAggregate, type WebAggregateEntry, type WebCacheEnv } from './audit-web/cache';
-import { flushHitMinPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
+import { flushHitMinPurge, invokeCachedPurge, runWithHitMinPurge } from './audit-web/hit-min-purge';
+import { agentTrafficTag, homeTag } from './audit-web/hit-min-tags';
 import {
   buildBoardMarkdownRows,
   buildBoardRows,
@@ -985,17 +989,26 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return serveSitemap(upstream, env as unknown as WebBoardEnv, request);
   }
 
-  // Homepage: substitute {{TURNSTILE_SITEKEY}} on HTML and {{WEB_BOARD_ROWS}}
-  // on HTML and markdown. Runs AFTER the markdown-CN rewrite so negotiated
-  // `/` and `/index.md` share the same inject. Production with no
+  // Homepage, and the CLI lane's path that serves the same shell: substitute
+  // {{TURNSTILE_SITEKEY}} on HTML and {{WEB_BOARD_ROWS}} on HTML and markdown.
+  // Runs AFTER the markdown-CN rewrite so negotiated `/` and `/index.md` (and
+  // `/cli` and `/cli.md`) share the same inject. Production with no
   // TURNSTILE_SITEKEY set substitutes the empty string (form JS disables).
   // The web-board region is filled from the R2 leaderboard-frontpage
   // aggregate so a cache HIT cannot contain the placeholder. Markdown
   // never receives Turnstile / live-score tokens (R6 form-silence).
-  const isHomepage = pathname === '/' || pathname === '/index.html' || pathname === '/index.md';
+  // Matched on the path the asset binding answered: a markdown client at /index,
+  // /index/ or /cli/ is served the twin from /index.md or /cli.md, which holds
+  // the placeholder.
+  const assetPathname = new URL(assetRequest.url).pathname;
+  const isHomepage =
+    assetPathname === '/' ||
+    assetPathname === '/index.html' ||
+    assetPathname === '/index.md' ||
+    isCliLaneRoute(assetPathname);
   if (isHomepage && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
-    const wantsMarkdown = servedMarkdown || pathname === '/index.md' || contentType.includes('text/markdown');
+    const wantsMarkdown = servedMarkdown || assetPathname === '/index.md' || contentType.includes('text/markdown');
     if (wantsMarkdown || contentType.includes('text/html')) {
       return injectHomepageBoards(upstream, env, { request, servedMarkdown, pathname, markdown: wantsMarkdown });
     }
@@ -1004,8 +1017,9 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
   // The merged leaderboard: the CLI board ships baked into the asset, the
   // website pane is filled here from the same aggregate and the same opt-in
   // gate the website board uses, so the two can never disagree on what lists.
-  // The page already carries the board tag and HIT-min from its path.
-  const isLeaderboard = isLeaderboardPath(pathname) || pathname === `${SCORECARDS_PATH}.html`;
+  // Matched on the path the asset binding answered: a markdown client at
+  // /scorecards/ is served the twin from /scorecards.md, which holds the placeholder.
+  const isLeaderboard = isLeaderboardPath(assetPathname) || assetPathname === `${SCORECARDS_PATH}.html`;
   if (isLeaderboard && upstream.ok) {
     const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
     const wantsMarkdown =
@@ -1018,6 +1032,17 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
         markdown: wantsMarkdown,
         url,
       });
+    }
+  }
+
+  // The agent-traffic page's figures are filled from the agent-resource counts
+  // in the page and in its twin, so a cache HIT cannot contain the placeholder.
+  // Matched on the path the asset binding answered, so a markdown client at /agent-traffic/ is filled too.
+  if (isAgentTrafficPath(new URL(assetRequest.url).pathname) && upstream.ok) {
+    const contentType = (upstream.headers.get('content-type') ?? '').toLowerCase();
+    const wantsMarkdown = servedMarkdown || contentType.includes('text/markdown');
+    if (wantsMarkdown || contentType.includes('text/html')) {
+      return serveAgentTraffic(upstream, env, { request, servedMarkdown, pathname, markdown: wantsMarkdown });
     }
   }
 
@@ -1147,7 +1172,14 @@ async function injectLeaderboardBoard(
       statusText: upstream.statusText,
       headers,
     }),
-    { request: opts.request, servedMarkdown: opts.servedMarkdown, pathname: opts.pathname },
+    {
+      request: opts.request,
+      servedMarkdown: opts.servedMarkdown,
+      pathname: opts.pathname,
+      // The class is read from the request URL otherwise, which leaves the slash
+      // form's filled board in HIT-1d with no tag for the board purge to clear.
+      cache: { klass: 'hit-min', tag: homeTag() },
+    },
   );
 }
 
@@ -1179,7 +1211,14 @@ async function injectHomepageBoards(
       statusText: upstream.statusText,
       headers,
     }),
-    { request: opts.request, servedMarkdown: opts.servedMarkdown, pathname: opts.pathname },
+    {
+      request: opts.request,
+      servedMarkdown: opts.servedMarkdown,
+      pathname: opts.pathname,
+      // The class is read from the request URL otherwise, which leaves a negotiated
+      // /index or /index/ board in HIT-1d with no tag for the board purge to clear.
+      cache: { klass: 'hit-min', tag: homeTag() },
+    },
   );
 }
 
@@ -1219,7 +1258,7 @@ export default {
 
   // Cron dispatch on the controller's cron string; each schedule is
   // declared per-env in wrangler.jsonc.
-  async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     switch (controller.cron) {
       // Weekly board rescore. The cron and the deploy hook coalesce
       // through the same single-flight helper, so a cron tick during an
@@ -1233,10 +1272,17 @@ export default {
         }
         return;
       case LAKE_FRESHNESS_CRON:
+        // A new complete UTC day has begun, so the agent-traffic page's cached
+        // figures are a day behind. The purge has its own block: a failing
+        // freshness check or digest must not leave the page stale.
         try {
-          await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+          try {
+            await runLakeFreshnessCheck(env as LakeFreshnessEnv);
+          } finally {
+            await runViewsDigest(env as ViewsDigestEnv);
+          }
         } finally {
-          await runViewsDigest(env as ViewsDigestEnv);
+          await invokeCachedPurge(ctx, [agentTrafficTag()]);
         }
         return;
       default:

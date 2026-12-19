@@ -1,13 +1,13 @@
 name: "Web audit bug"
-description: "Report a wrong or broken website audit result from anc.dev: a check verdict, an incomplete or unreachable run, or remediation text."
+description: "Report a wrong or broken website audit result from anc.dev or a local `anc web` run: a check verdict, an incomplete or unreachable run, or remediation text."
 labels: ["bug", "web-audit"]
 body:
   - type: markdown
     attributes:
       value: |
-        This form covers the **website audit** that runs on anc.dev: the website lane of [anc.dev/audit](https://anc.dev/audit), website result pages at `anc.dev/score/<host>`, the website board on the homepage, and the anc.dev MCP server's website tools (`audit_website`, `get_website_audit`, `list_website_audits`, `get_web_remediation`).
+        This form covers the **website audit** that runs on anc.dev: the website lane of [anc.dev/audit](https://anc.dev/audit), website result pages at `anc.dev/score/<host>`, the website board on the homepage, and the anc.dev MCP server's website tools (`audit_website`, `get_website_audit`, `list_website_audits`, `get_web_remediation`). It also covers check verdicts from a local `anc web` run, which applies the same checks.
 
-        Bugs in the `anc` binary, and disputes about a CLI tool's scorecard (including one shown at `anc.dev/score/<tool>`), go to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose).
+        Crashes, flags, and output of the `anc` binary (`anc web` included), and disputes about a CLI tool's scorecard (including one shown at `anc.dev/score/<tool>`), go to [agentnative-cli](https://github.com/brettdavies/agentnative-cli/issues/new/choose).
   - type: input
     id: site
     attributes:
@@ -25,6 +25,7 @@ body:
         - "Audit form or progress page (anc.dev/audit)"
         - "anc.dev MCP server website tools"
         - "Website board on the homepage"
+        - "anc web (local CLI run)"
         - "Other"
     validations:
       required: true
@@ -83,7 +84,7 @@ body:
         1. **Search first.** Run `gh search issues --repo brettdavies/agentnative-site "<keywords>"` to check for duplicates.
         2. **AI disclosure is required.** Fill the field above honestly.
         3. **Attach evidence.** Include the scorecard row for each affected check (from `get_website_audit` or `anc.dev/score/<host>/json`) and the raw request and response that show the behavior you expected.
-        4. **Website audit only.** `anc` binary bugs and a check that graded a CLI tool wrong go to [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). Questions about the spec, which is frozen at 0.8.0, go in the Site, skill, or spec issue template.
+        4. **Website audit only.** A wrong check verdict from `anc web` belongs here. Crashes, flags, and output of the `anc` binary, and a check that graded a CLI tool wrong, go to [brettdavies/agentnative-cli](https://github.com/brettdavies/agentnative-cli). Questions about the spec, which is frozen at 0.8.0, go in the Site, skill, or spec issue template.
         5. **Name registry impact.** If the fix changes a check in `src/data/web-audit/registry.yaml`, say so: the conformance corpus is regenerated, and agentnative-cli re-vendors the registry.
         6. See [CONTRIBUTING.md](https://github.com/brettdavies/agentnative-site/blob/main/CONTRIBUTING.md) for full guidelines.
         </details>

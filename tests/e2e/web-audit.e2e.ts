@@ -187,16 +187,19 @@ test.describe('web audit — per-check fix skills', () => {
     expect(htmlRes.status()).toBe(200);
     expect(htmlRes.headers()['content-type']).toContain('text/html');
     const html = await htmlRes.text();
-    // The prompt rides in a hidden carrier, not a rendered fence.
+    // The prompt rides in a hidden carrier; the page's one code block is the
+    // example.
     expect(html).toContain('data-copy-text=');
-    expect(html).not.toContain('<pre>');
+    const blocks = html.match(/<pre[\s\S]*?<\/pre>/g) ?? [];
+    expect(blocks.length).toBe(1);
+    expect(blocks[0]).not.toContain('Skill:');
     expect(html).not.toContain("Issue: <the audit's finding for this check>");
 
     const mdRes = await request.get('/fix/openapi.md');
     expect(mdRes.status()).toBe(200);
     expect(mdRes.headers()['content-type']).toContain('text/markdown');
     const md = await mdRes.text();
-    expect(md).toContain('# Fix: ');
+    expect(md).toMatch(/^# .+\?$/m);
     expect(md).toContain('## Copy-paste prompt');
     expect(md).toContain('```text');
   });

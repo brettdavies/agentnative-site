@@ -5,6 +5,8 @@
 Every automation path MUST run without human input. A CLI tool that blocks on an interactive prompt is invisible to an
 agent: the agent hangs, the user sees nothing, and the operation times out silently.
 
+Step 1 of the [CLI guide](/guides/cli): never block on a prompt.
+
 ## Why Agents Need It
 
 An agent calling a CLI cannot type. When the tool prompts for a confirmation or a credential, the agent's process stalls

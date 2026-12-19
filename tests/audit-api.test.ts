@@ -12,6 +12,7 @@ import {
 import { keyFor as cliKeyFor } from '../src/worker/score/cache';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
+import { CTA } from '../src/worker/score/response-shape';
 import { ANC_VERSION, SPEC_VERSION } from '../src/worker/spec-version.gen';
 import {
   CLI_RECORD,
@@ -80,6 +81,28 @@ describe('POST /api/score: request contract', () => {
     const { res } = await call(post({ target: 'constructor', turnstile_token: 'x' }), makeEnv());
     expect(res.status).toBe(400);
     expect((await errorOf(res)).code).toBe('unrecognized_input');
+  });
+
+  test.each([
+    ['my site.com', 'unrecognized_input'],
+    ['example .com', 'unrecognized_input'],
+    ['exa mple.com', 'unrecognized_input'],
+    ['flibbertigibbet', 'unrecognized_input'],
+    ['btop', 'unrecognized_input'],
+    ['visit https://example.com', 'invalid_url'],
+  ])('the unrecognized target %p answers %s naming a website and a tool', async (target, code) => {
+    const { res } = await call(post({ target, turnstile_token: 'x' }), makeEnv());
+    expect(res.status).toBe(400);
+    expect(await errorOf(res)).toMatchObject({
+      code,
+      message: 'That input is not a recognized website, tool, install command, or GitHub URL.',
+      cta: "Enter a website, or paste a CLI tool's install command or GitHub repository.",
+    });
+  });
+
+  test('an unsupported package manager keeps the CLI call to action', async () => {
+    const { res } = await call(post({ target: 'apt-get install foo', turnstile_token: 'x' }), makeEnv());
+    expect(await errorOf(res)).toMatchObject({ code: 'unparseable_install_command', cta: CTA.installAnc });
   });
 
   test('the body names its subject with target; the retired input key is not a target', async () => {

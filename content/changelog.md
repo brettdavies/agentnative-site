@@ -1,4 +1,4 @@
-# Changelog
+# What changed on anc.dev?
 
 A record of what changed on anc.dev, newest first: the published standard, the scorecards and boards, the audits, the
 MCP server, and the files agents read.
@@ -7,6 +7,48 @@ The standard's own version history lives in the
 [spec changelog](https://github.com/brettdavies/agentnative-site/blob/main/src/data/spec/CHANGELOG.md). When a release
 moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
 touched. Each date is the UTC day the release shipped.
+
+## 2026-12-19
+
+### Added
+
+- [/guides](/guides): nine guides to the web-audit checks, grouped by topic, and [/guides/cli](/guides/cli) for the CLI
+  standard, each with a markdown twin. Every fix page links to the guide that covers its check, and the site navigation
+  lists Guides and CLI standard.
+- [/pass-rates](/pass-rates), the share of the curated web leaderboard that passes each check, also printed on each
+  guide and fix page, and [/agent-traffic](/agent-traffic), each client class's and agent's share of the requests for
+  the agent-facing files over complete UTC days.
+- [/cli](/cli), the homepage with the CLI lane selected, with its own CLI social card in link previews and a markdown
+  twin at [/cli.md](/cli.md).
+
+### Changed
+
+- Each `/fix/<id>` page answers a question: what the thing is, why it matters, the fix, an example, how to verify it,
+  resources, and a copy-paste prompt. The `goal` and `fix` text that `get_web_remediation`, audit rows and WebMCP return
+  changed with it, and so does `contract_fingerprint` on `/api/web-audit/version`.
+- The header's primary action reads "Audit your site", the homepage and [/llms.txt](/llms.txt) lead with websites, and
+  every page opens on the question it answers. The principle pages point to their step in the CLI guide.
+- `audit_website` and `score_cli` leave out `summary_html` unless the call passes `include_summary_html: true`, and the
+  four scorecard tools answer in compact JSON sized for Claude Code ([/mcp-skill](/mcp-skill#result-size)). An
+  `audit_website` result that was not saved returns `freshness.refresh_after: null` and says why.
+- A live audit of a Go module the sandbox cannot install bounces as `install_unsupported` with `pm: "go"`, and the
+  scoring page reads "The sandbox can't install a Go module."
+- [/privacy](/privacy) says that the operator's audit email carries a failed run's reason, and that the archived logs
+  can hold text a visitor typed as an audit target, up to 128 characters.
+
+### Fixed
+
+- The markdown twins at `/scorecards/`, `/index` and `/index/` carry the filled leaderboard, as `/scorecards` and `/`
+  do.
+- A passing llms.txt format or when-to-use row names the findings it read, where its evidence read `llms.txt -> error`.
+- The Leaderboard breadcrumb on a scorecard page opens the board for that scorecard's lane.
+- A mistyped website on the audit form gets a message that names websites as well as tools.
+- Copy-paste prompts for checks with long audit evidence stay within the 1,500-character WebMCP cap, and
+  `get_fix_prompts` returns every prompt.
+
+### Removed
+
+- The install-command pill in the site header. [/install](/install) and [/guides/cli](/guides/cli) carry the commands.
 
 ## 2026-12-17
 

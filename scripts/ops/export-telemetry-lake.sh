@@ -7,8 +7,9 @@
 #
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the environment. Neither reaches argv: curl reads its URL
 # and header from a config fed through a process substitution. The token is the config export token: Pipelines Read
-# with Workers Scripts Read (Pipelines lists answer code 100 without it), Logs Write (Cloudflare has no Logpush
-# read permission), and Workers R2 Data Catalog Read. A refused read stops the run and names its file and code.
+# with Workers Scripts Read (Pipelines lists answer code 100 without it), Logs Write (the only permission Cloudflare
+# accepts for reading a Logpush job), and Workers R2 Data Catalog Read. A refused read stops the run and names its
+# file and code.
 #
 # Every output is built from named fields, so a field the API adds later cannot reach the repo. Output carries no
 # identifier, timestamp, or credential; the script refuses to write if a 32-hex string appears anywhere in it.
@@ -29,14 +30,21 @@ case "${1:-}" in
     BUCKET="anc-telemetry-lake"
     ;;
   -h | --help)
-    sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^# Exit:/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit 0
     ;;
+  '')
+    die invalid-environment 3 "no environment given: pass staging or production" \
+      "scripts/ops/export-telemetry-lake.sh staging"
+    ;;
   *)
-    die invalid-environment 3 "pass the environment: staging or production" \
+    die invalid-environment 3 "unknown environment '$1': pass staging or production" \
       "scripts/ops/export-telemetry-lake.sh staging"
     ;;
 esac
+[ "$#" -eq 1 ] \
+  || die invalid-environment 3 "expected one environment, got $# arguments" \
+    "scripts/ops/export-telemetry-lake.sh $1"
 ENVIRONMENT="$1"
 
 require_env
@@ -153,7 +161,8 @@ catalog_json="$(printf '%s' "$catalog" | "$JQ" --arg b "$BUCKET" '.result | {
   }
 }' 2>/dev/null)" || shape catalog.json
 
-refuse_identifiers "$stream_json$sink_json$pipeline_sql$job_json$catalog_json"
+refuse_identifiers stream.json "$stream_json" sink.json "$sink_json" pipeline.sql "$pipeline_sql" \
+  logpush-job.json "$job_json" catalog.json "$catalog_json"
 
 mkdir -p "$DEST"
 printf '%s\n' "$stream_json" >"$DEST/stream.json"
@@ -161,4 +170,4 @@ printf '%s\n' "$sink_json" >"$DEST/sink.json"
 printf '%s\n' "$pipeline_sql" >"$DEST/pipeline.sql"
 printf '%s\n' "$job_json" >"$DEST/logpush-job.json"
 printf '%s\n' "$catalog_json" >"$DEST/catalog.json"
-printf 'wrote %s\n' "${DEST#"$ROOT"/}"
+printf 'wrote %s\nreview: git diff -- %s\n' "${DEST#"$ROOT"/}" "${DEST#"$ROOT"/}"

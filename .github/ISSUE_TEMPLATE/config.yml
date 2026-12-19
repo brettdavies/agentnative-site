@@ -2,4 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: "anc CLI bugs, CLI grading findings, and CLI feature requests"
     url: "https://github.com/brettdavies/agentnative-cli/issues/new/choose"
-    about: "For the `anc` binary (install, commands, flags, output), a check that graded a CLI tool wrong (including on a scorecard shown at anc.dev/score/<tool>), or a feature for the CLI, file on the CLI repo. Everything else is filed here: anc.dev, website audits, adding a tool to the leaderboard, the skill package, and the spec."
+    about: "For the `anc` binary (install, commands, flags, output), a check that graded a CLI tool wrong (including on a scorecard shown at anc.dev/score/<tool>), or a feature for the CLI, file on the CLI repo. Everything else is filed here: anc.dev, website audits (including a check verdict from `anc web`), adding a tool to the leaderboard, the skill package, and the spec."

@@ -85,18 +85,23 @@ Keeps the commit loop fast; heavier stages stay in pre-push.
 
 ### pre-push
 
-Mirrors CI plus the prose-check stages CI doesn't run. Eight stages:
+Mirrors CI plus the prose-check stages CI doesn't run. Eleven stages:
 
-1. **lint** (`biome check` + `markdownlint-cli2`)
-2. **build** (`bun src/build/build.mjs`)
-3. **tests** (`bun test`, unit + regression)
-4. **wrangler dry-run** (`wrangler deploy --dry-run`, config + bundle validation)
-5. **pack-README drift** (`bun scripts/generate-pack-readme.mjs site --check`)
-6. **banned-fonts** (`bash scripts/check-banned-fonts.sh`, deployment-layer scan against `styles/site/BannedFonts.yml`)
-7. **shellcheck** (`shellcheck --severity=warning` over every tracked `*.sh` plus `scripts/hooks/*`)
-8. **prose-check** (`bash scripts/prose-check.sh`, Vale plus LanguageTool when reachable; skips cleanly otherwise)
+1. **lint** (`biome check` + `markdownlint-cli2` + `knip`)
+2. **type check** (`tsc --noEmit` over the client, worker, and node projects)
+3. **build** (`bun src/build/build.mjs`)
+4. **tests** (`bun test`, unit + regression)
+5. **wrangler dry-run** (`wrangler deploy --dry-run`, config + bundle validation)
+6. **pack-README drift** (`bun scripts/generate-pack-readme.mjs site --check`)
+7. **banned-fonts** (`bash scripts/check-banned-fonts.sh`, deployment-layer scan against `styles/site/BannedFonts.yml`)
+8. **shellcheck** (`shellcheck --severity=warning` over every tracked `*.sh` plus `scripts/hooks/*`)
+9. **concurrency** (`scripts/check-workflow-concurrency.sh`)
+10. **prose-check** (`bash scripts/prose-check.sh`, Vale plus LanguageTool when reachable; skips cleanly otherwise)
+11. **twin prose** (Vale over the built `dist/fix/*.md` and `dist/guides/*.md` when `remediation.yaml`, `guides.yaml`,
+    or `content/guides/` changed; a hit in `dist/fix/<id>.md` comes from that id's catalog entry)
 
-PRs that pass the hook locally also pass CI for stages 1-4; stages 5-8 are pre-push-only. Fix locally before pushing.
+PRs that pass the hook locally also pass CI for stages 1-5 and 9; stages 6-8, 10, and 11 are pre-push-only. Fix locally
+before pushing.
 
 ## Pull requests
 
@@ -106,8 +111,10 @@ PRs that pass the hook locally also pass CI for stages 1-4; stages 5-8 are pre-p
   captures user-visible changes for the eventual release-PR `CHANGELOG.md` entry.
 - **Tests:** new pages ship a regression test that asserts the rendered HTML contains expected anchors and the markdown
   twin renders. Worker routes ship unit tests under `tests/`; e2e tests live under `tests/e2e/`.
-- **Voice:** site copy passes the prose-check stack: Vale custom rule packs (brand + spec channel) plus the `/unslop`
-  floor. Run `scripts/prose-check.sh --changed-only` during authoring.
+- **Voice:** copy follows [`docs/research/VOICE.md`](docs/research/VOICE.md). Before each push the pre-push hook runs
+  Vale (the brand and site rule packs) and LanguageTool over changed markdown; run `vale sync` once, then
+  `scripts/prose-check.sh --changed-only` while writing. Fix-page text lives in `remediation.yaml`, so lint its built
+  twins with `bun run build && vale --minAlertLevel=error dist/fix/*.md`.
 
 ## Releases
 

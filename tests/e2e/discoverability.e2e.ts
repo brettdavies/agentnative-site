@@ -151,18 +151,18 @@ test.describe('staging /llms.txt', () => {
     expect(res.status()).toBe(200);
     const text = await res.text();
     expect(text).toContain('## Programmatic access');
-    // The section sits between the H1+summary and the Principles index.
+    // The section sits between the H1+summary and the Guides index.
     const progIdx = text.indexOf('## Programmatic access');
-    const princIdx = text.indexOf('## Principles');
+    const guidesIdx = text.indexOf('## Guides');
     expect(progIdx).toBeGreaterThan(0);
-    expect(princIdx).toBeGreaterThan(progIdx);
+    expect(guidesIdx).toBeGreaterThan(progIdx);
     // Navigational links follow the deployment, so a staging reader stays
     // on staging rather than being sent to production mid-corpus.
     expect(text).toContain(`${STAGING_BASE}/mcp`);
     expect(text).toContain(`${STAGING_BASE}/mcp-docs.md`);
     expect(text).toContain(`${STAGING_BASE}/.well-known/mcp/server-card.json`);
     expect(text).toContain(`${STAGING_BASE}/mcp-skill.md`);
-    const section = text.slice(progIdx, princIdx);
+    const section = text.slice(progIdx, guidesIdx);
     const positions = MCP_DISCOVERY_DOCUMENTS.map((d) => section.indexOf(`- [${d.label}](${STAGING_BASE}${d.path})`));
     expect(positions.every((index) => index >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
