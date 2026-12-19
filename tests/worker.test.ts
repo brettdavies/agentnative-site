@@ -54,6 +54,7 @@ function makeEnv(bodyByPath: Record<string, string> = {}, opts: { notFoundUnless
     ASSETS: {
       async fetch(request: Request | string): Promise<Response> {
         const url = typeof request === 'string' ? request : request.url;
+        const isHead = typeof request !== 'string' && request.method === 'HEAD';
         const path = new URL(url).pathname;
         const listed = Object.hasOwn(bodyByPath, path);
         const status = opts.notFoundUnlessListed && !listed ? 404 : 200;
@@ -62,7 +63,9 @@ function makeEnv(bodyByPath: Record<string, string> = {}, opts: { notFoundUnless
         // Mirror Static Assets: .txt files are text/plain, not HTML. Needed so
         // curl-/llms.txt tests can assert the Worker does not overwrite to markdown.
         if (path.endsWith('.txt')) headers['Content-Type'] = 'text/plain';
-        return new Response(body, {
+        if (path.endsWith('.mp4')) headers['Content-Type'] = 'video/mp4';
+        // Mirror Static Assets: a HEAD answer has no body.
+        return new Response(isHead ? null : body, {
           status,
           headers,
         });
@@ -1178,6 +1181,106 @@ describe('skill package files', () => {
     const env = makeEnv({}, { notFoundUnlessListed: true });
     const res = await worker.fetch(req(`https://anc.dev${skillArchivePath('9.9.9')}`), env, {} as ExecutionContext);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('the demo video is one representation', () => {
+  const VIDEO = '/media/anc-mcp-demo.mp4';
+
+  test('the path is pinned', () => {
+    expect(isRepresentationPinned(VIDEO)).toBe(true);
+  });
+
+  test.each([
+    ['no Accept header from curl', undefined, UA.curl],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: */* from python-requests', '*/*', 'python-requests/2.32.3'],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+  ])('answers the video, not a twin or the 404 page, under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [VIDEO]: 'mp4-bytes' }, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${VIDEO}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Echo-Path')).toBe(VIDEO);
+    expect(res.headers.get('Content-Type')).toBe('video/mp4');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(res.headers.get('Vary')).toBeNull();
+    expect(await res.text()).toBe('mp4-bytes');
+  });
+});
+
+describe('byte ranges on the demo video', () => {
+  const VIDEO = '/media/anc-mcp-demo.mp4';
+  const BYTES = '0123456789';
+  const fetchVideo = (headers: Record<string, string>, method = 'GET', path = VIDEO) =>
+    worker.fetch(
+      new Request(`https://anc.dev${path}`, { method, headers }),
+      makeEnv({ [path]: BYTES }),
+      {} as ExecutionContext,
+    );
+
+  test.each([
+    ['bytes=0-1', 'bytes 0-1/10', '01'],
+    ['bytes=4-', 'bytes 4-9/10', '456789'],
+    ['bytes=-3', 'bytes 7-9/10', '789'],
+    ['bytes=8-100', 'bytes 8-9/10', '89'],
+    ['bytes=-100', 'bytes 0-9/10', BYTES],
+  ])('%s answers 206 with that slice', async (range, contentRange, slice) => {
+    const res = await fetchVideo({ Range: range });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('Content-Range')).toBe(contentRange);
+    expect(res.headers.get('Content-Length')).toBe(String(slice.length));
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Type')).toBe('video/mp4');
+    expect(await res.text()).toBe(slice);
+  });
+
+  test.each(['bytes=10-', 'bytes=12-14', 'bytes=-0'])('%s cannot be satisfied and answers 416', async (range) => {
+    const res = await fetchVideo({ Range: range });
+    expect(res.status).toBe(416);
+    expect(res.headers.get('Content-Range')).toBe('bytes */10');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.text()).toBe('');
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ['no Range header', {}],
+    ['two ranges', { Range: 'bytes=0-1,4-5' }],
+    ['an If-Range header', { Range: 'bytes=0-1', 'If-Range': '"etag"' }],
+    ['a reversed range', { Range: 'bytes=5-2' }],
+    ['an empty range', { Range: 'bytes=-' }],
+    ['another unit', { Range: 'items=0-1' }],
+  ])('%s answers the whole file and advertises ranges', async (_label, headers) => {
+    const res = await fetchVideo(headers);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Range')).toBeNull();
+    expect(await res.text()).toBe(BYTES);
+  });
+
+  test('HEAD advertises ranges and ignores Range', async () => {
+    const res = await fetchVideo({ Range: 'bytes=0-1' }, 'HEAD');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Length')).toBe(String(BYTES.length));
+    expect(res.headers.get('Content-Range')).toBeNull();
+    expect(await res.text()).toBe('');
+  });
+
+  test('a missing video keeps its 404 and offers no ranges', async () => {
+    const res = await worker.fetch(
+      new Request(`https://anc.dev${VIDEO}`, { headers: { Range: 'bytes=0-1' } }),
+      makeEnv({}, { notFoundUnlessListed: true }),
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Accept-Ranges')).toBeNull();
+  });
+
+  test('a file outside /media/ ignores Range', async () => {
+    const res = await fetchVideo({ Range: 'bytes=0-1' }, 'GET', '/og-image.png');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBeNull();
+    expect(await res.text()).toBe(BYTES);
   });
 });
 
