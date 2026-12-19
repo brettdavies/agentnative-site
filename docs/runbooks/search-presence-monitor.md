@@ -371,7 +371,7 @@ a day when they go 25 s or more apart.
      | [.subject, .id, .status] | @tsv' "$OUT/eligibility.json"
    ```
 
-4. Submit the batch as one background command, with the gstack headless browser. Each submission is logged as `url`, UTC
+4. Submit the batch as one background command, with the `gstack` headless browser. Each submission is logged as `url`, UTC
    date, `submitted` or `error`, and the note:
 
    ```bash
