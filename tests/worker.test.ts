@@ -62,6 +62,7 @@ function makeEnv(bodyByPath: Record<string, string> = {}, opts: { notFoundUnless
         // Mirror Static Assets: .txt files are text/plain, not HTML. Needed so
         // curl-/llms.txt tests can assert the Worker does not overwrite to markdown.
         if (path.endsWith('.txt')) headers['Content-Type'] = 'text/plain';
+        if (path.endsWith('.mp4')) headers['Content-Type'] = 'video/mp4';
         return new Response(body, {
           status,
           headers,
@@ -1178,6 +1179,30 @@ describe('skill package files', () => {
     const env = makeEnv({}, { notFoundUnlessListed: true });
     const res = await worker.fetch(req(`https://anc.dev${skillArchivePath('9.9.9')}`), env, {} as ExecutionContext);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('the demo video is one representation', () => {
+  const VIDEO = '/media/anc-mcp-demo.mp4';
+
+  test('the path is pinned', () => {
+    expect(isRepresentationPinned(VIDEO)).toBe(true);
+  });
+
+  test.each([
+    ['no Accept header from curl', undefined, UA.curl],
+    ['Accept: */* from curl', '*/*', UA.curl],
+    ['Accept: */* from python-requests', '*/*', 'python-requests/2.32.3'],
+    ['Accept: text/markdown', 'text/markdown', undefined],
+  ])('answers the video, not a twin or the 404 page, under %s', async (_label, accept, ua) => {
+    const env = makeEnv({ [VIDEO]: 'mp4-bytes' }, { notFoundUnlessListed: true });
+    const res = await worker.fetch(req(`https://anc.dev${VIDEO}`, accept, ua), env, {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('X-Echo-Path')).toBe(VIDEO);
+    expect(res.headers.get('Content-Type')).toBe('video/mp4');
+    expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
+    expect(res.headers.get('Vary')).toBeNull();
+    expect(await res.text()).toBe('mp4-bytes');
   });
 });
 
