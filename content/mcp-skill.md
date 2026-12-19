@@ -250,8 +250,10 @@ an `http://` URL is upgraded, so it names the same record as the bare host.
   `include_summary_html` only; any other argument, `public_listing` included, is refused with `isError: true` before a
   limit is spent or an audit runs.
 - `list_website_audits`: the website half of the leaderboard, curated by default; `view: "all"` adds the user-submitted
-  domains that opted in to public listing. Each entry carries `scorecard_url`, and `registry_outdated` when both its
-  stored record and the current check registry can be read.
+  domains that opted in to public listing, at most the 100 highest-scoring of them. Entries come ranked by `score_pct`,
+  the highest first, ties broken by the global score (which entries do not carry) and then the domain, the order the
+  website board shows. Each entry carries `scorecard_url`, and `registry_outdated` when both its stored record and the
+  current check registry can be read.
 - `get_web_remediation`: the canonical fix for a web-audit `check_id`. Pass the failing row's `evidence` and its
   `remediation.host` (omit the host when it is `null`) and they are appended to the prompt as a delimited,
   length-bounded data block, the same prompt the row carries inline; omit both for the catalog text alone.
