@@ -870,6 +870,11 @@ describe('regression #10 — one content date per page', () => {
       .filter((name) => name !== 'index.md')
       .map((name) => `content/guides/${name}`);
     const { SUB_PAGES } = await import('../src/build/07-subpages.mjs');
+    const PASS_RATE_FILES = [
+      'src/data/web-audit/pass-rates.json',
+      'src/build/17-pass-rates.mjs',
+      'src/shared/pass-rate.ts',
+    ];
     const inputMap: Array<{ path: string; files: string[]; board?: boolean }> = [
       {
         path: '/',
@@ -887,10 +892,20 @@ describe('regression #10 — one content date per page', () => {
         path: '/audit',
         files: ['content/audit.md', 'content/_audit-web.md', 'src/build/07-subpages.mjs', 'src/build/audit-form.mjs'],
       },
-      ...SUB_PAGES.filter((page) => page.name !== 'audit').map((page) => ({
+      ...SUB_PAGES.filter((page) => !['audit', 'agent-traffic', 'pass-rates'].includes(page.name)).map((page) => ({
         path: `/${page.name}`,
         files: [`content/${page.name}.md`],
       })),
+      { path: '/agent-traffic', files: ['content/agent-traffic.md', 'src/build/07-subpages.mjs'] },
+      {
+        path: '/pass-rates',
+        files: [
+          'content/pass-rates.md',
+          ...PASS_RATE_FILES,
+          'src/data/guides.yaml',
+          'src/data/web-audit/remediation.yaml',
+        ],
+      },
       ...principleFiles.map((file, i) => ({ path: `/p${i + 1}`, files: [file] })),
       {
         path: '/scorecards',
@@ -917,6 +932,7 @@ describe('regression #10 — one content date per page', () => {
           'src/data/web-audit/remediation.yaml',
           'src/data/guides.yaml',
           'src/build/15-web-audit-skills.mjs',
+          ...PASS_RATE_FILES,
         ],
       })),
       {
@@ -926,6 +942,7 @@ describe('regression #10 — one content date per page', () => {
           'content/guides/llms-txt.md',
           'src/data/web-audit/remediation.yaml',
           'src/build/16-guides.mjs',
+          ...PASS_RATE_FILES,
         ],
       },
       { path: '/guides/cli', files: ['src/data/guides.yaml', 'content/guides/cli.md', 'src/build/16-guides.mjs'] },
