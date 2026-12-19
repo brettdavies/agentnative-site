@@ -32,7 +32,7 @@ function secrets(worker: string, names: string[]): void {
   writeFileSync(join(stub, `secrets-${worker}`), JSON.stringify(names.map((name) => ({ name, type: 'secret_text' }))));
 }
 
-function setup(...args: string[]): { status: number; out: string; calls: string[] } {
+function setup(...args: string[]): { status: number | null; out: string; calls: string[] } {
   const proc = Bun.spawnSync(['bash', SETUP, ...args], {
     env: { ...process.env, STUB: stub, PATH: `${join(stub, 'bin')}:${process.env.PATH}` },
   });

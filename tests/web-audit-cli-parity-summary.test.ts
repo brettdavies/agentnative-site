@@ -625,7 +625,7 @@ Caused by:
 });
 
 describe('the script as the workflow runs it', () => {
-  function run(args: Record<string, string>): { code: number; summary: string; comment: string } {
+  function run(args: Record<string, string>): { code: number | null; summary: string; comment: string } {
     const dir = mkdtempSync(join(tmpdir(), 'cli-parity-'));
     const write = (name: string, text: string): string => {
       const path = join(dir, name);

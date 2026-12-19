@@ -12,7 +12,7 @@ import { REPO_ROOT } from './helpers/workflows';
 
 const PROBE = join(REPO_ROOT, '.github/actions/wrangler-crash-probe/probe.sh');
 
-function probe(dir: string): number {
+function probe(dir: string): number | null {
   return Bun.spawnSync(['bash', PROBE, dir]).exitCode;
 }
 

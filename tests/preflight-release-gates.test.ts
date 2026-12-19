@@ -33,7 +33,7 @@ function cleanEnv(): Record<string, string> {
   return { ...env, NO_COLOR: '1' };
 }
 
-function run(cwd: string, cmd: string[]): { status: number; output: string } {
+function run(cwd: string, cmd: string[]): { status: number | null; output: string } {
   const proc = Bun.spawnSync(cmd, { cwd, env: cleanEnv() });
   return { status: proc.exitCode, output: proc.stdout.toString() + proc.stderr.toString() };
 }

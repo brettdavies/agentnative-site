@@ -126,11 +126,11 @@ afterAll(() => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-function backport(...args: string[]): { status: number; output: string } {
+function backport(...args: string[]): { status: number | null; output: string } {
   return backportWith(dir, unsynced, ...args);
 }
 
-function backportWith(dataDir: string, repo: string, ...args: string[]): { status: number; output: string } {
+function backportWith(dataDir: string, repo: string, ...args: string[]): { status: number | null; output: string } {
   const proc = Bun.spawnSync(
     ['bash', join(repo, 'scripts/release/postflight.sh'), '--env', 'prod', ...args, 'backport'],
     {

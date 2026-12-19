@@ -46,7 +46,7 @@ function runDrift(
   script: string,
   extraEnv: Record<string, string>,
   args: string[],
-): { status: number; output: string } {
+): { status: number | null; output: string } {
   const proc = Bun.spawnSync(['bash', script, '--base', 'dev', '--head', 'main', '--no-fetch', ...args], {
     cwd: repo,
     env: { ...env, ...extraEnv },
@@ -54,7 +54,7 @@ function runDrift(
   return { status: proc.exitCode, output: proc.stdout.toString() + proc.stderr.toString() };
 }
 
-function drift(...args: string[]): { status: number; output: string } {
+function drift(...args: string[]): { status: number | null; output: string } {
   return runDrift(DRIFT, {}, args);
 }
 

@@ -37,7 +37,7 @@ interface Wrangler {
 function check(
   { get = {}, list = {} }: Wrangler,
   args = ['--env', 'staging'],
-): { status: number; calls: string; verdict: { status: string; evidence: Record<string, unknown> } } {
+): { status: number | null; calls: string; verdict: { status: string; evidence: Record<string, unknown> } } {
   const bin = mkdtempSync(join(tmpdir(), 'check-kill-switch-'));
   try {
     writeFileSync(join(bin, 'bun'), FAKE_BUN);
