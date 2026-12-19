@@ -7,7 +7,13 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TerminalEvent } from '../src/shared/audit-events';
 import { ALERT_SENDER_EMAIL, SUPPORT_CONTACT_EMAIL } from '../src/shared/operator-contact';
-import { type AuditNotice, type AuditNoticeEnv, SMOKE_CLIENT_NAME, sendAuditNotice } from '../src/worker/audit/notice';
+import {
+  type AuditNotice,
+  type AuditNoticeEnv,
+  REASON_MAX_LENGTH,
+  SMOKE_CLIENT_NAME,
+  sendAuditNotice,
+} from '../src/worker/audit/notice';
 import { _resetIndexCache } from '../src/worker/score/core';
 import { _resetKillSwitchCache } from '../src/worker/score/kill-switch';
 import { _resetRegistryIndexCache } from '../src/worker/score/registry-lookup';
@@ -197,6 +203,7 @@ describe('audit notice: what one email says', () => {
       [
         'target: example.com (website)',
         'result: error: unreachable',
+        'reason: engine text',
         'surface: webapp (POST /api/score)',
         'client: browser',
         'site: https://example.com',
@@ -227,6 +234,176 @@ describe('audit notice: what one email says', () => {
     await run(env, { terminal: { type: 'incomplete', scorecard: {} } });
     expect(sent[0]?.text).toContain('\nresult: incomplete\n');
     expect(sent[0]?.subject).toBe('anc.dev audit: example.com ended incomplete (website, webapp)');
+  });
+});
+
+describe('audit notice: why a run did not complete', () => {
+  const XCLI_BOUNCE = {
+    type: 'bounce',
+    error: {
+      code: 'chain_resolved_install_failed',
+      message: "Found an install path, but it didn't run.",
+      cta: 'check',
+      details: 'pm=go',
+    },
+  } as const satisfies TerminalEvent;
+
+  const reasonOf = (text: string | undefined) => text?.split('\n').find((line) => line.startsWith('reason:'));
+
+  test('a bounce that carries details names them on a reason line and changes nothing else it reports', async () => {
+    const { env, sent, audits } = await setup();
+    const records = await run(env, { lane: 'cli', target: 'omriariav/xcli', terminal: XCLI_BOUNCE });
+    expect(sent[0]?.subject).toBe(
+      'anc.dev audit: omriariav/xcli ended bounce: chain_resolved_install_failed (CLI, webapp)',
+    );
+    expect(sent[0]?.text).toBe(
+      [
+        'target: omriariav/xcli (CLI)',
+        'result: bounce: chain_resolved_install_failed',
+        'reason: pm=go',
+        'surface: webapp (POST /api/score)',
+        'client: browser',
+        'finished: 2026-12-10T19:00:00Z',
+        '1 of 100 audit emails today (UTC)',
+        'environment: production',
+      ].join('\n'),
+    );
+    expect(records).toEqual([
+      {
+        scope: 'notify.audit-run',
+        lane: 'cli',
+        surface: 'webapp',
+        target: 'omriariav/xcli',
+        result: 'bounce: chain_resolved_install_failed',
+        outcome: 'sent',
+        day_count: 1,
+      },
+    ]);
+    expect(await audits()).toEqual([expect.objectContaining({ result: 'bounce:chain_resolved_install_failed' })]);
+  });
+
+  test('a bounce with no details names its pm', async () => {
+    const { env, sent } = await setup();
+    await run(env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: { code: 'install_unsupported', message: 'engine text', cta: 'check', pm: 'go_no_binary' },
+      },
+    });
+    expect(reasonOf(sent[0]?.text)).toBe('reason: pm=go_no_binary');
+  });
+
+  test('a bounce with empty details and no pm falls back to its message', async () => {
+    const { env, sent } = await setup();
+    await run(env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: { code: 'chain_no_resolve', message: 'engine text', cta: 'check', details: '' },
+      },
+    });
+    expect(reasonOf(sent[0]?.text)).toBe('reason: engine text');
+  });
+
+  test('a website error names the engine message', async () => {
+    const { env, sent } = await setup();
+    await run(env, {
+      terminal: { type: 'error', error: { code: 'unreachable', message: 'connect refused', cta: 'retry' } },
+    });
+    expect(reasonOf(sent[0]?.text)).toBe('reason: connect refused');
+  });
+
+  test('an incomplete run names its reason when it has one and no line when it has none', async () => {
+    const withReason = await setup();
+    await run(withReason.env, { terminal: { type: 'incomplete', scorecard: {}, reason: 'checks timed out' } });
+    expect(reasonOf(withReason.sent[0]?.text)).toBe('reason: checks timed out');
+    const without = await setup();
+    await run(without.env, { terminal: { type: 'incomplete', scorecard: {} } });
+    expect(reasonOf(without.sent[0]?.text)).toBeUndefined();
+  });
+
+  test('a complete run has no reason line', async () => {
+    const { env, sent } = await setup();
+    await run(env);
+    expect(reasonOf(sent[0]?.text)).toBeUndefined();
+  });
+
+  test('install output is written as one line: breaks collapse to a space and nothing can start a field', async () => {
+    const { env, sent } = await setup();
+    await run(env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: {
+          code: 'chain_resolved_install_failed',
+          message: 'x',
+          cta: 'check',
+          details: 'go: not found\r\nscorecard: https://example.invalid/x\u2028\tBcc: a\u202Eb',
+        },
+      },
+    });
+    const text = sent[0]?.text ?? '';
+    expect(reasonOf(text)).toBe('reason: go: not found scorecard: https://example.invalid/x Bcc: ab');
+    expect(text.split('\n')).toHaveLength(8);
+    expect(text).not.toMatch(/\n(scorecard|Bcc):/);
+    expect(text).not.toMatch(/[\r\u2028\u202E]/);
+  });
+
+  test('a long reason is cut to the cap, counted in code points, and marked as cut', async () => {
+    const { env, sent } = await setup();
+    const emoji = '\u{1F600}';
+    await run(env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: {
+          code: 'chain_resolved_install_failed',
+          message: 'x',
+          cta: 'check',
+          details: emoji.repeat(REASON_MAX_LENGTH + 50),
+        },
+      },
+    });
+    expect(reasonOf(sent[0]?.text)).toBe(`reason: ${emoji.repeat(REASON_MAX_LENGTH)}\u2026`);
+  });
+
+  test('a reason exactly at the cap is not marked as cut', async () => {
+    const { env, sent } = await setup();
+    await run(env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: {
+          code: 'chain_resolved_install_failed',
+          message: 'x',
+          cta: 'check',
+          details: 'a'.repeat(REASON_MAX_LENGTH),
+        },
+      },
+    });
+    expect(reasonOf(sent[0]?.text)).toBe(`reason: ${'a'.repeat(REASON_MAX_LENGTH)}`);
+  });
+
+  test('details of only control characters give way to the next source, and with none left there is no line', async () => {
+    const fallsThrough = await setup();
+    await run(fallsThrough.env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: { code: 'chain_resolved_install_failed', message: 'engine text', cta: 'check', details: '\u200B\n' },
+      },
+    });
+    expect(reasonOf(fallsThrough.sent[0]?.text)).toBe('reason: engine text');
+    const nothingLeft = await setup();
+    await run(nothingLeft.env, {
+      lane: 'cli',
+      terminal: {
+        type: 'bounce',
+        error: { code: 'chain_resolved_install_failed', message: '\n\t', cta: 'check', details: '\u200B\n' },
+      },
+    });
+    expect(reasonOf(nothingLeft.sent[0]?.text)).toBeUndefined();
   });
 });
 
