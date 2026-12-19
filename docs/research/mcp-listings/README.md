@@ -63,11 +63,13 @@ Tab-separated, append-only, header row first. Columns, in order:
 | `note` | the channel's words, the reason, or what Brett must do |
 
 A channel with no row is `not-started`. `listed`, `refused` and `skipped` end a channel. `error` stops it until a row
-records a new decision. A recheck that finds no change appends a row that repeats the channel's state with a new
-`next_check`. A `needs-operator` row leaves `next_check` empty; the query below lists it until a later row follows. A
-channel held under Decision 5 gets a `prepared` row with note `held-for-rename` and an empty `next_check`, and the query
-lists it as `held`. A tab or line break inside a value is written as a single space, so every row stays one line of nine
-fields.
+records a new decision. A channel is `listed` only after its public page, status text included, or its read or search
+API shows the server's name, `https://anc.dev/mcp`, and nothing that contradicts `copy.md`. A success answer, a `409`
+"already exists", a claim approval or a merged PR proves only `submitted`. A recheck that finds no change appends a row
+that repeats the channel's state with a new `next_check`. A `needs-operator` row leaves `next_check` empty; the query
+below lists it until a later row follows. A channel held under Decision 5 gets a `prepared` row with note
+`held-for-rename` and an empty `next_check`, and the query lists it as `held`. A tab or line break inside a value is
+written as a single space, so every row stays one line of nine fields.
 
 The one `channel` value that is not a catalog id is `gate`: U9's row, with state `prepared`, the release tag in
 `evidence`, the listing-to-first-result clock in `note`, and an empty `next_check`.
