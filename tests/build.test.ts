@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { copyAssets } from '../src/build/01-assets.mjs';
 import { emitHomepage } from '../src/build/06-homepage.mjs';
 import { emitSubPages } from '../src/build/07-subpages.mjs';
 import {
@@ -3629,5 +3630,20 @@ describe('llms.txt scorecard links', () => {
         ].join('\n'),
       ),
     ).toBe(true);
+  });
+});
+
+describe('copyAssets — the demo video', () => {
+  const distDir = join(tmpdir(), `assets-video-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+  afterAll(async () => {
+    await rm(distDir, { recursive: true, force: true });
+  });
+
+  test('ships media/anc-mcp-demo.mp4 under the 25 MiB per-asset limit', async () => {
+    await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
+    const { size } = await stat(join(distDir, 'media/anc-mcp-demo.mp4'));
+    expect(size).toBeGreaterThan(0);
+    expect(size).toBeLessThan(25 * 1024 * 1024);
   });
 });

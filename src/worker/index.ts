@@ -90,6 +90,7 @@ import {
   type McpRequestOutcome,
   servedResponseFormat,
 } from './mcp/telemetry';
+import { withByteRange } from './media-range';
 import { notFoundHtml, notFoundMarkdown } from './not-found';
 import { handleScoreOgClip } from './og/clip-route';
 import { handleCuratedPass, runCuratedPass } from './og/curated-pass';
@@ -1076,7 +1077,7 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     });
   }
 
-  return applyHeaders(upstream, { request, servedMarkdown, pathname });
+  return applyHeaders(await withByteRange(request, pathname, upstream), { request, servedMarkdown, pathname });
 }
 
 function frontpageBoardSlice(markdown: boolean, entries: WebAggregateEntry[]): string {
