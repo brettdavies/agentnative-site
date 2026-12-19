@@ -12,10 +12,11 @@ channels. This folder is a dev-only path (`RELEASES.md` § Dev-direct exception)
 
 ## Writer rule
 
-agentnative-site-prime is the only writer of `ledger.tsv` and `channels.yaml`. A submission or recheck session returns
-its rows and catalog changes to the prime, which appends them and pushes to `dev` once per pass. Two clones appending
-at the same end of one file conflict on every concurrent push, and each push to `dev` leaves every open PR into `dev`
-behind under the strict `dev` ruleset, so the prime holds the push while a PR is landing.
+The session that owns the listings is the only writer of `ledger.tsv` and `channels.yaml`, and slots never write either.
+A submission or recheck session returns its rows and catalog changes to the owner, which appends them and pushes to
+`dev` once per pass. Two clones appending at the same end of one file conflict on every concurrent push, and each push
+to `dev` leaves every open PR into `dev` behind under the strict `dev` ruleset, so the owner holds the push while a PR
+is landing.
 
 ## Catalog entry (`channels.yaml`)
 
@@ -63,23 +64,25 @@ Tab-separated, append-only, header row first. Columns, in order:
 | `note` | the channel's words, the reason, or what Brett must do |
 
 A channel with no row is `not-started`. `listed`, `refused` and `skipped` end a channel. `error` stops it until a row
-records a new decision. A recheck that finds no change appends a row that repeats the channel's state with a new
-`next_check`. A `needs-operator` row leaves `next_check` empty; the query below lists it until a later row follows. A
-channel held under Decision 5 gets a `prepared` row with note `held-for-rename` and an empty `next_check`, and the query
-lists it as `held`. A tab or line break inside a value is written as a single space, so every row stays one line of nine
-fields.
+records a new decision. A channel is `listed` only after its public page, status text included, or its read or search
+API shows the server's name, `https://anc.dev/mcp`, and nothing that contradicts `copy.md`. A success answer, a `409`
+"already exists", a claim approval or a merged PR proves only `submitted`. A recheck that finds no change appends a row
+that repeats the channel's state with a new `next_check`. A `needs-operator` row leaves `next_check` empty; the query
+below lists it until a later row follows. A channel held under Decision 5 gets a `prepared` row with note
+`held-for-rename` and an empty `next_check`, and the query lists it as `held`. A tab or line break inside a value is
+written as a single space, so every row stays one line of nine fields.
 
 The one `channel` value that is not a catalog id is `gate`: U9's row, with state `prepared`, the release tag in
 `evidence`, the listing-to-first-result clock in `note`, and an empty `next_check`.
 
-Rows keep file order, and a channel's state is its last row by position. Only agentnative-site-prime appends, so
-position and time agree. A failed attempt is never retried without a new decision recorded in its own row.
+Rows keep file order, and a channel's state is its last row by position. Only the owner appends, so position and time
+agree. A failed attempt is never retried without a new decision recorded in its own row.
 
 ## Due, operator and error query
 
-Run from the repository root at the start of each agentnative-site-prime session (KTD7). It reads each channel's last
-row and prints `due` for each channel whose `next_check` is today or earlier, `operator` for each whose last state is
-`needs-operator`, `error` for each whose last state is `error`, and `held` for each held under Decision 5. The prime
+Run from the repository root at the start of each session of the listings owner (KTD7). It reads each channel's last row
+and prints `due` for each channel whose `next_check` is today or earlier, `operator` for each whose last state is
+`needs-operator`, `error` for each whose last state is `error`, and `held` for each held under Decision 5. The owner
 batches the `operator` and `error` rows into one question set for Brett.
 
 ```sh
