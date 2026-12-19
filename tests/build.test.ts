@@ -3371,6 +3371,16 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
+  test('/mcp-skill HTML ends with the Launch MCP badge served from anc.dev; its twin, the agent skill, carries none', async () => {
+    const html = await readFile(join(distDir, 'mcp-skill.html'), 'utf8');
+    const article = html.slice(html.indexOf('<article'), html.indexOf('</article>'));
+    expect(article).toEndWith(
+      '<p><a href="https://launchmcp.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="/launchmcp-featured-badge.png" alt="Featured on Launch MCP" width="200" height="33"></a></p>',
+    );
+    const twin = await readFile(join(distDir, 'mcp-skill.md'), 'utf8');
+    expect(twin.toLowerCase()).not.toContain('launchmcp');
+  });
+
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {
     const auditHtml = await readFile(join(distDir, 'audit.html'), 'utf8');
     expect(auditHtml).toContain('name="turnstile-sitekey"');

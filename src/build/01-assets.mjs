@@ -81,6 +81,12 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public/logo.svg'), join(distDir, 'logo.svg'));
   await copyBinary(join(repoRoot, 'public/logo-512.png'), join(distDir, 'logo-512.png'));
   await copyBinary(join(repoRoot, 'public/logo-400.png'), join(distDir, 'logo-400.png'));
+  // Launch MCP's "Featured on" badge at twice its 200 px display width, served
+  // from anc.dev because the CSP's img-src admits no other origin.
+  await copyBinary(
+    join(repoRoot, 'public/launchmcp-featured-badge.png'),
+    join(distDir, 'launchmcp-featured-badge.png'),
+  );
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
