@@ -354,7 +354,7 @@ a day when they go 25 s or more apart.
 
 2. Write `$OUT/brave-batch.tsv`, one URL per line, then a tab and a note. In order:
    - pages the release added (`class` `added` in `urls.tsv`)
-   - core pages whose content the release changed in substance, not merely redated
+   - core pages whose content the release changed in substance, beyond a new date
    - listed pages whose `page_age` is older than their `<lastmod>`
 
    A URL the operator's submission log already holds as `submitted` goes in only for one of the last two, and its note
@@ -371,7 +371,7 @@ a day when they go 25 s or more apart.
      | [.subject, .id, .status] | @tsv' "$OUT/eligibility.json"
    ```
 
-4. Submit the batch as one background command, with gstack's headless browser. Each submission is logged as `url`, UTC
+4. Submit the batch as one background command, with the gstack headless browser. Each submission is logged as `url`, UTC
    date, `submitted` or `error`, and the note:
 
    ```bash
