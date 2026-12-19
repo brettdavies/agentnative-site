@@ -870,6 +870,7 @@ Waits on: PR1 deployed to production through release 1 (U9), needed before this 
   3. Submit each channel held for the rename (Decision 5) through its unit's procedure (KTD6). If the rename is dropped, each held channel is submitted with the current name the same way.
   4. Record each in the ledger. Old URLs keep redirecting (KTD13).
   5. A release that changes the tool surface after a channel's submission, such as the operation-layer plan's renames, takes the same path. Its PR bumps the minor version (KTD3), and the new version is published after release. The registry-fed directories pick it up from that version. Each store gets an edit or a resubmission where its process requires one, and each listing that copies tool names or example prompts (U3's descriptions, the stores' `review.test_cases`, U12's video) is edited where its channel allows. Record each in the ledger.
+  6. Once C03 is listed, Claude Directory Policy 3.H applies: "Developers must notify Anthropic of material changes to their Software's functionality, tool or capability descriptions, data practices, or connected endpoints after inclusion in a Directory. Material changes may be subject to re-review." The session that owns the listings flags each release that changes the server's tools or behavior after C03's listing, Brett sends the notice, and the notice is recorded in the ledger as a C03 row.
 - **Test scenarios:** `server.json`'s `repository.url` is the new name and still matches the registry's pattern.
 - **Verification:** the registry's latest version carries the new URL.
 
