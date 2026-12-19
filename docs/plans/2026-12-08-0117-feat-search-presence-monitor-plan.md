@@ -409,7 +409,7 @@ The brave-submit session runs these from an interactive session with a browser. 
 
 - **State on 2026-12-10:** 241 of the 242 sitemap URLs submitted, every one but `/`, in 281 rows with no challenge at 25 s spacing: 40 on 2026-12-08, 40 on 2026-12-09 and 201 on 2026-12-10, 40 of them resubmissions of pages whose Brave copy predated that day's release.
 - **Order:** the KTD9 tiers, each in sitemap order. Each batch re-reads the live sitemap, skips URLs it no longer lists, skips a URL already `submitted`, and honors an exclude list (`/score/xsv`).
-- **Pacing:** one URL at a time, at least 25 seconds apart, at most 40 a day unless Brett raises it for a day. Waiting through the form's automatic proof-of-work is normal operation.
+- **Pacing:** one URL at a time, at least 25 seconds apart, up to 200 a day by default (Brett, 2026-12-19). Waiting through the form's automatic proof-of-work is normal operation.
 - **Stop rule:** at the first visible CAPTCHA, failed challenge or error page, log the row (`challenge` or `error`, with what the page showed in `note`), stop the session, and report to Brett. Resume only on his go. Never solve, bypass or retry a challenge.
 - **Coverage:** the workflow's weekly E10 gives "found N of M" in the report. Index lag observed: all 40 of the 2026-12-08 submissions were indexed by 2026-12-10 09:50 UTC; none of the 2026-12-09 batch was indexed about 16 hours after it went out.
 
