@@ -290,7 +290,8 @@ OUT=<an absolute path the coordinating session can read>
    ```bash
    READ=~/.claude/skills/1password/scripts/read_field.sh
    ITEM="OpenSEO API Key - Claude Code (openseo)"
-   OPENSEO_URL="https://$("$READ" "$ITEM" hostname)/mcp" OPENSEO_API_KEY="$("$READ" "$ITEM" credential)" \
+   BING_WEBMASTER_API_KEY='' \
+     OPENSEO_URL="https://$("$READ" "$ITEM" hostname)/mcp" OPENSEO_API_KEY="$("$READ" "$ITEM" credential)" \
      uv run --script "$SKILL_DIR/scripts/fleet.py" run --config "$OUT/search-presence.toml" --max 300 --json \
      --deployed-at "$(jq -r .release.deployed_at "$RUN/summary.json")" --submit-report "$RUN/submit.json" \
      > "$OUT/fleet.json"
@@ -299,7 +300,8 @@ OUT=<an absolute path the coordinating session can read>
 
    `coverage` must read `ran`, and after a release so must `queue`. The command exits 0 when they read `failed`, and the
    list in the next step is then empty because Google was not read. For a weekly pass, or when no release report holds a
-   `submit.json`, replace `--deployed-at` and `--submit-report` with `--max-age 6`.
+   `submit.json`, replace `--deployed-at` and `--submit-report` with `--max-age 6`. The empty `BING_WEBMASTER_API_KEY`
+   keeps a key your shell exports out of the run, so it spends none of the workflow's Bing quota.
 
 4. Write the list and the findings:
 
@@ -358,7 +360,8 @@ after the last; the form takes at least that many at that spacing.
    - listed pages whose `page_age` is older than their `<lastmod>`
 
    A URL the operator's submission log already holds as `submitted` goes in only for one of the last two, and its note
-   says which. Send HTML page URLs exactly as the sitemap spells them, never a Markdown twin or a JSON document.
+   says which. Get that log's path from the coordinating session, and never start a new one: an empty log hides what has
+   been sent. Send HTML page URLs exactly as the sitemap spells them, never a Markdown twin or a JSON document.
 
 3. Check that each page can be indexed: it answers 200, carries no `noindex`, is its own canonical, and robots.txt
    allows it. The last command prints nothing when every page passes; take a failing page out of the batch.
@@ -391,7 +394,13 @@ after the last; the form takes at least that many at that spacing.
      return 1
    }
    while IFS=$'\t' read -r -u 3 url note; do
-     if send "$url"; then result=submitted; else result=error; "$B" screenshot "brave-$(date +%s).png"; fi
+     if send "$url"; then
+       result=submitted
+     else
+       result=error
+       note="$note; page: $("$B" text | grep -v '^--- ' | jq -Rsr 'gsub("\\s+"; " ")[:200]')"
+       "$B" screenshot "brave-$(date +%s).png"
+     fi
      printf '%s\t%s\t%s\t%s\n' "$url" "$(date -u +%F)" "$result" "$note" >> "$LOG"
      [ "$result" = submitted ] || break
      sleep 25   # sleep-guard: required-delay
@@ -399,7 +408,8 @@ after the last; the form takes at least that many at that spacing.
    "$B" stop
    ```
 
-   The first `error` ends the batch: report it, and send again only on the operator's go. Never solve, bypass or retry a
+   The first `error` ends the batch: report it, and send again only on the operator's go. When the row's note or the
+   screenshot shows a challenge, change its `error` to `challenge`. Never solve, bypass or retry a
    challenge, change the browser or user agent, or vary the timing to get past one, and never call the form's
    `api/fetcher` endpoint directly or with an API key.
 

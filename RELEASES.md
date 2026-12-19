@@ -418,10 +418,14 @@ gh run watch <id> --exit-status --interval 30
 gh run download <id> --name search-presence-report --dir /tmp/search-presence-<id>   # report.md is the summary
 ```
 
-If it did not run, failed, or was cancelled, read the runbook's
-[§ When a run fails](docs/runbooks/search-presence-monitor.md#when-a-run-fails), then dispatch it as its
-[§ Dispatch](docs/runbooks/search-presence-monitor.md#dispatch) says. A session then runs the runbook's
-[Google pass](docs/runbooks/search-presence-monitor.md#google) and
+An empty list means the `deploy` run is still going: list again when it has finished. Dispatch the run as the runbook's
+[§ Dispatch](docs/runbooks/search-presence-monitor.md#dispatch) says only when `deploy` succeeded and no run started, or
+the run was cancelled. When the run failed, follow
+[§ When a run fails](docs/runbooks/search-presence-monitor.md#when-a-run-fails): URLs that did not reach IndexNow take a
+rerun, and a worsening needs no new run. When `deploy` failed after production went live, follow
+[§ production live, deploy run red](docs/runbooks/search-presence-monitor.md#production-live-deploy-run-red).
+
+A session then runs the runbook's [Google pass](docs/runbooks/search-presence-monitor.md#google) and
 [Brave submissions](docs/runbooks/search-presence-monitor.md#brave) by hand: the workflow reads no Google and submits
 nothing to Brave.
 
@@ -976,13 +980,13 @@ characteristics differ from `/api/score` and merit explicit verification at each
 
 ### Bindings added by the MCP endpoint
 
-| Binding                    | Type       | Production            | Staging                             | Purpose                                                                                                                           |
-| -------------------------- | ---------- | --------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `MCP_LIMITER`              | Rate Limit | 60 req / 60s per IP   | same                                | Gates every `POST /mcp`. Anon fallback on missing `cf-connecting-ip`.                                                             |
-| `MCP_AUDIT_LIMITER`        | Rate Limit | 5 req / 60s per IP    | same                                | Gates `score_cli` cache-miss audits. **No anon fallback.** Binding floor only; hourly window enforced in `SCORE_KV` (see below).  |
-| `MCP_ENABLED`              | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for the whole `/mcp` branch. Falsy returns 503 with `Retry-After: 3600` and plain text body (no JSON-RPC envelope).   |
-| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy starts no audit; a miss gets `audited: false`, no `next_tool`. Reads stay live.           |
-| `MCP_LEGACY_ENABLED`       | `vars`     | `"true"` (top-level)  | `"true"` (`env.staging`)            | Kill switch for the legacy `initialize` lane only. Falsy returns JSON-RPC `-32022` with `data.supported`. Modern lane stays live. |
+| Binding                    | Type       | Production            | Staging                             | Purpose                                                                                                                            |
+| -------------------------- | ---------- | --------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `MCP_LIMITER`              | Rate Limit | 60 req / 60s per IP   | same                                | Gates every `POST /mcp`. Anon fallback on missing `cf-connecting-ip`.                                                              |
+| `MCP_AUDIT_LIMITER`        | Rate Limit | 5 req / 60s per IP    | same                                | Gates `score_cli` cache-miss audits. **No anon fallback.** Binding floor only; hourly window enforced in `SCORE_KV` (see below).   |
+| `MCP_ENABLED`              | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for the whole `/mcp` branch. Falsy returns 503 with `Retry-After: 3600` and plain text body (no JSON-RPC envelope).    |
+| `MCP_LIVE_SCORING_ENABLED` | secret     | `wrangler secret put` | `wrangler secret put --env staging` | Kill switch for `score_cli` only. Falsy starts no audit; a miss gets `audited: false`, no `next_tool`. Reads stay live.            |
+| `MCP_LEGACY_ENABLED`       | `vars`     | `"true"` (top-level)  | `"true"` (`env.staging`)            | Kill switch for the legacy `initialize` lane only. Falsy returns JSON-RPC `-32022` with `data.supported`. Modern lane stays live.  |
 
 Both rate-limit bindings carry `namespace_id` values pinned in `wrangler.jsonc`. The CF Rate Limiting platform only
 accepts `period: 10 | 60`, so `MCP_AUDIT_LIMITER` enforces a 5-per-60-seconds burst floor; the per-hour ceiling lives in
@@ -1120,8 +1124,8 @@ GitHub Actions secrets on `brettdavies/agentnative-site`:
 Worker secrets, set with `wrangler secret put` on each site Worker (`agentnative-site` and `agentnative-site-staging`).
 The kill-switch secrets are in § Bindings added by the MCP endpoint.
 
-| Worker secret           | Purpose                                                                                                                                                                                                                                                                                                        | Rotation                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Worker secret           | Purpose                                                                                                                                                                                                                               | Rotation                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `CLIENT_IP_HMAC_SECRET` | HMAC key for the client address in every rate-limit key and hourly window. Generate it (`openssl rand -hex 32`), a different value on each Worker. Both Workers MUST hold it before a deploy, production before a release: without it `POST /mcp` answers 500 and every fresh audit on that Worker is refused. | Any time; rotating starts every bucket and window over. |
 
 Secrets are also mirrored in 1Password for disaster recovery and cross-device use.
