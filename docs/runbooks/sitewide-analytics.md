@@ -106,17 +106,23 @@ in [Credentials](#credentials).
 
 ```bash
 RF=~/.claude/skills/1password/scripts/read_field.sh
+export CLOUDFLARE_ACCOUNT_ID=<account id>
 CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-telemetry-lake.sh <staging|production>
 CLOUDFLARE_API_TOKEN="$("$RF" 'CF Token - Cloudflare Config Export (agentnative-site)' credential)" \
   scripts/ops/export-anc-dev-config.sh
 ```
 
-Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment; the dashboard's account overview shows it. The config
-export token refreshes every file and stays after the setup token is revoked. Each script exits 0 when the files are
-written, 3 for a usage or prerequisite error, and 4 when Cloudflare refuses a read, a response lacks a field the export
-names, or a resource is missing. An error prints `<script>: <reason>: <message>` and a `next:` line on stderr, and a
-refused read names its file and Cloudflare's code.
+Both scripts need `CLOUDFLARE_ACCOUNT_ID` in the environment, which the example exports first; the dashboard's account
+overview shows it, and `bun x wrangler whoami` lists it. The config export token refreshes every file and stays after
+the setup token is revoked. Each script exits 0 when the files are written, 3 for a usage or prerequisite error, and 4
+when the export refuses to write or Cloudflare returns an error; the stderr reason names which. An error prints
+`<script>: <reason>: <message> (nothing was written)` and a `next:` line on stderr. A refused read names its file,
+Cloudflare's code, and the HTTP status; a response that is not JSON, such as a gateway page, names the status alone.
+A field the response lacks is written as `null`, so read the git diff of the export before committing it. Only a
+missing pipeline SQL, stream schema field list, Logpush job dataset, output options, or destination, Turnstile widget
+domains, or named zone setting stops the run, with `unexpected-shape`, `unexpected-dataset`, or
+`resource-not-found`.
 
 A `dns.json` record's `owner` names what manages it: `Cloudflare Email Sending (read-only)` and
 `Worker custom domain (read-only)` for records Cloudflare maintains, `scripts/dns-aid/publish-anc-dev.sh` for the
@@ -151,7 +157,9 @@ is the one part of the dataset no scan covers.
 The scan reads every `Logs` element and flags four patterns: an IPv4 address, an IPv6 address, browser User-Agent text,
 and a product/version token such as `name/1.2`. It groups by day and flag set, so a flagged line shows with its count.
 The `control` column marks the lines that carry the positive control (below); every flagged group without `control` is a
-finding. Run the same statement over `Exceptions` with the column name swapped and the `control` column dropped.
+finding. To scan `Exceptions`, change each `"Logs"` in the statement to `"Exceptions"`, delete the `control` line,
+and change the `GROUP BY` and `ORDER BY` lists to `1, 2, 3, 4, 5`; the bound check reads
+`max(array_length("Exceptions"))`.
 
 The index list holds the first `LIMIT` row numbers, so the scan reads at most that many elements of a row's `Logs`.
 Before reading a result, run `SELECT max(array_length("Logs")) AS longest_logs FROM telemetry.trace_events` and
@@ -192,8 +200,22 @@ sitting, flags the control group.
 `Exceptions` held no element in any staging row (longest array 0) when the control ran, so its half of the scan has no
 positive control: the control field is a log line, and an exception cannot be forced without a code change.
 
-On a finding, purge the affected rows through the catalog with the staging writer and Iceberg REST, never by deleting
-objects, then disable the job and delete its pipeline and sink.
+On a finding, in this order:
+
+1. Set the environment's job `enabled` to false and read it back disabled, so no further line lands. This needs Logs
+   Write, which the setup token and the config export token hold.
+2. Delete the environment's pipeline and sink, so nothing writes the table while it is purged. This needs Pipelines
+   Write, which only the setup token holds; once that token is revoked or lapses (2027-01-14), a purge starts with a
+   new token that holds it.
+3. Purge the affected rows through the catalog's Iceberg REST endpoint with that environment's writer
+   ([Credentials](#credentials)), never by deleting objects and never with the other environment's writer.
+4. Record the purge and what remains in this section.
+
+Iceberg REST commits table metadata only, and no row-delete engine is recorded for these catalogs, so a purge removes
+whole data files from the table in a new snapshot, not single rows. Older snapshots keep the purged rows readable.
+Snapshot expiration keeps the last 10 snapshots and the deleted sink commits no more, so those snapshots stay until
+the catalog's retention is lowered with that environment's writer (the snapshot-expiration command in RELEASES.md);
+record the date they are expired.
 
 Staging result, scanned on 2026-12-17 at about 07:37 UTC with the bound at 1000 over the rows from 2026-12-15
 through 2026-12-17: the only flagged group in `Logs` is the 15 control lines of 2026-12-15. The other 2,231 lines of
@@ -277,6 +299,14 @@ once. Production's first run on this code, on 2026-12-17 at 06:01 UTC, read an e
 received one `telemetry lake stale (production)` email. At 07:23 UTC the production lake held 12 sink data files, the
 first from 06:21 UTC.
 
+The status line carries `environment`, `newest_age_ms` (the newest data file's age in milliseconds, or null), `stale`
+(true, false, or null when no verdict was rendered), `notify`, and `error` when the run could not render a verdict.
+`notify` is `skipped` (no breach, or no verdict), `log-only` (a breach, or a failed listing, off production), `sent`,
+`deduped`, `unprovisioned` (no email binding), or `send_failed`. `error` is `lake_binding_missing`,
+`ingest_prefix_unrecorded`, or the listing's own error message. The line is in the site Worker's Workers Logs and, once
+the lake holds the day's rows, in the lake's own `Logs`, where the canonical queries' flattening finds it with
+`LIKE '%lake-freshness%'`.
+
 The status lines of the daily runs, read from each lake's own `Logs`. Staging, 2026-12-16 at 06:00:51 UTC:
 `stale: false`, `newest_age_ms` 13,439,603, `notify: skipped`. Staging, 2026-12-17 at 06:00:51 UTC: `stale: false`,
 `newest_age_ms` 392,083, `notify: skipped`. Staging, 2026-12-18 at 06:00:51 UTC: `stale: false`, `newest_age_ms`
@@ -284,6 +314,21 @@ The status lines of the daily runs, read from each lake's own `Logs`. Staging, 2
 06:00:59 UTC: `stale: false`, `newest_age_ms` 38,343 (the newest sink data file from 06:00:21 UTC), `notify:
 skipped`. The three staging lines show the rule finding sink files in the real layout, each inside the previous 24
 hours of staging traffic; production's line is its first run after the job delivered.
+
+When the stale email arrives, check in this order:
+
+1. Read the day's status line. `newest_age_ms` null means the listing held no data file; a number past 86,400,000 is
+   the age of the newest one.
+2. Read the live job, `GET /accounts/<account_id>/logpush/jobs/<job_id>`, for `enabled`, `last_complete`, `last_error`,
+   and `error_message`. The [config export](#config-export) leaves those fields out, so only the live read shows them.
+3. Read `logpush` on the site Worker's script (`GET /accounts/<account_id>/workers/scripts`): with it off the job
+   exports nothing.
+4. Run `scripts/ops/export-telemetry-lake.sh <environment>` and read the `git diff` of `.cloudflare/telemetry-lake/`:
+   a difference from the committed stream, sink, pipeline SQL, or job is the change to undo.
+
+No route runs the check on demand. The next 06:00 UTC run reports, and a stall emails at every run until a sink data
+file is younger than 24 hours; the sink rolls a file every 300 s or 100 MiB, so a repaired chain delivers within
+minutes of the next request.
 
 ## Views digest
 
@@ -442,15 +487,23 @@ item name through the 1Password skill's scripts, never on a command line or in a
 | Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
 | Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
 | Config export | `CF Token - Cloudflare Config Export (agentnative-site)` | account: Pipelines Read, Workers Scripts Read, Workers R2 Data Catalog Read, Turnstile Sites Read, Logs Write; zone `anc.dev`: Zone Read, DNS Read, Zone Settings Read, Bot Management Read | account; zone `anc.dev` (zone permissions) | none | every config export refresh; it outlives the setup token |
+| Lake reader (pending) | `CF Token - Telemetry Lake Reader (agentnative-site)` | Workers R2 SQL Read, Workers R2 Data Catalog Read, Workers R2 Storage Bucket Item Read | both lake buckets | 2027-12-17 | the canonical queries and the export audit after the setup token lapses |
+
+The lake reader token is pending: the operator creates it in the dashboard, and its row keeps the pending mark until
+the item exists and has run one count query on each lake. Its permissions and scope are then recorded as created.
 
 The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
 (`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
 catalogs' maintenance credentials only; each sink runs on its own sink token. A Logpush job's destination carries the
 Send token of its own environment, so the setup token never reaches a job.
 
-The config export token is read-only apart from Logs Write, which it holds because Cloudflare has no Logpush read
-permission and the job list needs it. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`)
-although the OpenAPI spec names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
+The config export token is read-only apart from Logs Write. Cloudflare's API accepts only Logs Write to list or read a
+Logpush job (`GET /accounts/<account_id>/logpush/jobs` and `.../jobs/<job_id>`), and Logs Read cannot see the job, so
+dropping Logs Write would end the export of `logpush-job.json`. The same permission lets the token change a job. The
+[Logpush permissions page](https://developers.cloudflare.com/logs/logpush/permissions/) gives the reason: only roles
+with Log Share edit permissions can read and configure Logpush jobs, because job configurations may contain sensitive
+information. Without Workers Scripts Read, the Pipelines lists answer code 100 (`Forbidden`) although the OpenAPI spec
+names only Pipelines Read for them. Attempts to write to Pipelines or to DNS are refused.
 
 ### Sink token scope
 
@@ -510,6 +563,18 @@ Run in the dashboard's Basin SQL editor against the production catalog, or with
 `wrangler basin sql query <account_id>_<bucket> "<sql>"` and a token holding Workers R2 SQL Read in
 `WRANGLER_BASIN_SQL_AUTH_TOKEN`. Every column is double-quoted: Basin SQL folds an unquoted identifier to lower case,
 and the table's columns are mixed case.
+
+Each statement mixes single and double quotes, so save it to a file and pass its text:
+
+```bash
+RF=~/.claude/skills/1password/scripts/read_field.sh
+WRANGLER_BASIN_SQL_AUTH_TOKEN="$("$RF" '<token item>' credential)" \
+  wrangler basin sql query "${CLOUDFLARE_ACCOUNT_ID}_anc-telemetry-lake" "$(cat query.sql)"
+```
+
+`<token item>` is `CF Token - Telemetry Lake Setup (agentnative-site)` until the lake reader token exists, then
+`CF Token - Telemetry Lake Reader (agentnative-site)` ([Credentials](#credentials)). The staging lake's bucket is
+`anc-telemetry-lake-staging`.
 
 Each `Logs` element is a JSON string, `{"Level", "Message": [<record>], "TimestampMs"}`, and the emitter's record
 sits inside `Message` as a second JSON string, so a quote inside the record reads `\"` in the column. The queries

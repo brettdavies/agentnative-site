@@ -441,13 +441,17 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   and the 1Password item that holds it), Web Analytics enablement and observed retention, the R3 Custom Dashboard, Email
   Sending onboarding state, and the canonical saved queries. Bindings, crons, and vars stay in `wrangler.jsonc` under
   the existing test guards. Governs R15.
-- KTD8. **Lake credentials are per-environment, bucket-scoped, and separate from the deploy token.** Two kinds, minted
-  by the operator (OP1, OP2):
+- KTD8. **Lake credentials are per-environment, bucket-scoped, and separate from the deploy token.** Three kinds, the
+  first two minted by the operator (OP1, OP2):
   - a **setup token**, expiring after 30 days, for the catalog, maintenance, Logpush, pipeline, script-settings, and
     verification-query calls U1 and U2 make. Widening `CLOUDFLARE_API_TOKEN` or the `CF_API_TOKEN` deploy secret instead
     would give every CI deploy Logpush and catalog write;
   - one **lake writer** per environment: an Account API token scoped to that environment's catalog and bucket, used as
-    the sink's catalog token and as the catalog's maintenance credential.
+    the sink's catalog token and as the catalog's maintenance credential;
+  - one read-only **lake reader**, expiring after one year, with Workers R2 SQL Read, Workers R2 Data Catalog Read,
+    and Workers R2 Storage Bucket Item Read, which runs the canonical queries and the export audit from the command
+    line once the setup token lapses. The runbook's Credentials section marks it pending until the item exists and
+    has run a count query on each lake.
 
   A writer is minted through the API with one policy that pairs Workers R2 Data Catalog Write with Workers R2 Storage
   Bucket Item Write on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`),
@@ -455,8 +459,8 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
   Object, so the dashboard's object-level grant is not used. Each writer's isolation is proved live: it lists its own
   catalog's namespaces and is refused the other's. The sink docs ask for R2
   Admin Read & Write, which spans every bucket, so U1 checks that the sink runs on the scoped writer, and a sink that
-  needs an account-wide token is a stop (R7). The operator reads the canonical queries in the dashboard's Basin SQL
-  editor, so no standing reader token exists. Governs R7, R15.
+  needs an account-wide token is a stop (R7). The operator also reads the canonical queries in the dashboard's Basin
+  SQL editor. Governs R7, R15.
 
 ### Operator-only steps
 
@@ -902,3 +906,7 @@ served responses and Worker-path reads — built output and CLI object reads are
   that text a visitor types as an audit target reaches the lake (the production job stays enabled, the existing lines
   stay, and the fix waits for the operator's choice), the purge-path and token-scope findings, and the findings
   queued for a stacked fix PR.
+- 2026-12-17: `/compound-engineering:ce-code-review` started on the fix PR (#728, stacked on #721) at `68c0e27`
+  (headless `claude -p`, Opus, throwaway clone), one round; its verdict posts as a comment on #728.
+- 2026-12-17: the code review of #728 ended on `68c0e27`: 0 P0, 0 P1, 5 P2, 4 P3, ready with fixes. The verdict
+  is a comment on #728, and its findings are applied in that PR.
