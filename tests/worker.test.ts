@@ -1206,6 +1206,81 @@ describe('the demo video is one representation', () => {
   });
 });
 
+describe('byte ranges on the demo video', () => {
+  const VIDEO = '/media/anc-mcp-demo.mp4';
+  const BYTES = '0123456789';
+  const fetchVideo = (headers: Record<string, string>, method = 'GET', path = VIDEO) =>
+    worker.fetch(
+      new Request(`https://anc.dev${path}`, { method, headers }),
+      makeEnv({ [path]: BYTES }),
+      {} as ExecutionContext,
+    );
+
+  test.each([
+    ['bytes=0-1', 'bytes 0-1/10', '01'],
+    ['bytes=4-', 'bytes 4-9/10', '456789'],
+    ['bytes=-3', 'bytes 7-9/10', '789'],
+    ['bytes=8-100', 'bytes 8-9/10', '89'],
+    ['bytes=-100', 'bytes 0-9/10', BYTES],
+  ])('%s answers 206 with that slice', async (range, contentRange, slice) => {
+    const res = await fetchVideo({ Range: range });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('Content-Range')).toBe(contentRange);
+    expect(res.headers.get('Content-Length')).toBe(String(slice.length));
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Type')).toBe('video/mp4');
+    expect(await res.text()).toBe(slice);
+  });
+
+  test.each(['bytes=10-', 'bytes=12-14', 'bytes=-0'])('%s cannot be satisfied and answers 416', async (range) => {
+    const res = await fetchVideo({ Range: range });
+    expect(res.status).toBe(416);
+    expect(res.headers.get('Content-Range')).toBe('bytes */10');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.text()).toBe('');
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ['no Range header', {}],
+    ['two ranges', { Range: 'bytes=0-1,4-5' }],
+    ['an If-Range header', { Range: 'bytes=0-1', 'If-Range': '"etag"' }],
+    ['a reversed range', { Range: 'bytes=5-2' }],
+    ['an empty range', { Range: 'bytes=-' }],
+    ['another unit', { Range: 'items=0-1' }],
+  ])('%s answers the whole file and advertises ranges', async (_label, headers) => {
+    const res = await fetchVideo(headers);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Range')).toBeNull();
+    expect(await res.text()).toBe(BYTES);
+  });
+
+  test('HEAD advertises ranges and ignores Range', async () => {
+    const res = await fetchVideo({ Range: 'bytes=0-1' }, 'HEAD');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(res.headers.get('Content-Range')).toBeNull();
+    expect(await res.text()).toBe('');
+  });
+
+  test('a missing video keeps its 404 and offers no ranges', async () => {
+    const res = await worker.fetch(
+      new Request(`https://anc.dev${VIDEO}`, { headers: { Range: 'bytes=0-1' } }),
+      makeEnv({}, { notFoundUnlessListed: true }),
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Accept-Ranges')).toBeNull();
+  });
+
+  test('a file outside /media/ ignores Range', async () => {
+    const res = await fetchVideo({ Range: 'bytes=0-1' }, 'GET', '/og-image.png');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Accept-Ranges')).toBeNull();
+    expect(await res.text()).toBe(BYTES);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Shared negotiation predicate. The CN rewrite and the Vary writer must
 // classify the same path set; expectations derive from the exported
