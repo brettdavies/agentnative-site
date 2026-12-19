@@ -91,11 +91,12 @@ ENV HOMEBREW_NO_AUTO_UPDATE=1 \
 # sub-millisecond against the install + audit measurements (seconds),
 # so timing fidelity is preserved.
 #
-# Explicit uid 1000 so the BuildKit cache mount uid below matches.
+# Explicit uid 1001 so the BuildKit cache mount uid below matches; the
+# sandbox base image already gives uid 1000 to its anc-audit user.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends sudo \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -s /bin/bash -u 1000 -G sudo runner \
+    && useradd -m -s /bin/bash -u 1001 -G sudo runner \
     && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner \
     && mkdir -p /home/linuxbrew \
     && chown runner:runner /home/linuxbrew
@@ -109,7 +110,7 @@ WORKDIR /home/runner
 # builds populate the cache for warm rebuilds — material when
 # iterating on docker/spike/ during the spike run.
 ENV NONINTERACTIVE=1 CI=1
-RUN --mount=type=cache,target=/home/runner/.cache/Homebrew,uid=1000,gid=1000 \
+RUN --mount=type=cache,target=/home/runner/.cache/Homebrew,uid=1001,gid=1001 \
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 
 ENV PATH=/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:${PATH}
