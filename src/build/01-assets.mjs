@@ -90,6 +90,12 @@ export async function copyAssets({ repoRoot, distDir }) {
     join(distDir, 'launchmcp-featured-badge.png'),
   );
   await copyBinary(join(repoRoot, 'public/allmcps-badge.svg'), join(distDir, 'allmcps-badge.svg'));
+  // Launch Llama's badge at twice its 200 px display width, served from anc.dev
+  // for the same CSP reason.
+  await copyBinary(
+    join(repoRoot, 'public/launchllama-featured-badge.png'),
+    join(distDir, 'launchllama-featured-badge.png'),
+  );
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
