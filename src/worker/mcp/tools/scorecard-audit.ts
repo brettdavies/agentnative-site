@@ -209,7 +209,7 @@ export function registerScorecardAuditTool(
           ),
         include_summary_html: includeSummaryHtmlInput,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: resultSizeMeta('cli'),
     },
     async (args, extra) => {
