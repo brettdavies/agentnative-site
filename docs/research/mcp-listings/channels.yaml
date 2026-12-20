@@ -716,9 +716,9 @@ channels:
     cost: null
     paid_options: null
     unit: U17
-    review_window: null
-    disposition: skip
-    reason: "organization verification (S) and the value rule below; U17 reads the live form once to confirm"
+    review_window: "three review stages; no time stated"
+    disposition: submit
+    reason: null
     source_url: "https://platform.muse.ai/docs"
     verified_on: "2026-12-12"
     rule_quote: "a wrapper around public pages or a list of links alone is not enough"
@@ -807,8 +807,8 @@ channels:
     paid_options: null
     unit: null
     review_window: null
-    disposition: deferred
-    reason: "needs gemini-extension.json at a repo root plus a repo topic"
+    disposition: submit
+    reason: null
     source_url: "https://geminicli.com/docs/extensions/releasing/"
     verified_on: "2026-12-12"
     rule_quote: "You don't need to submit an issue or email us."

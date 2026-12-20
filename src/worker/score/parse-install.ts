@@ -19,6 +19,14 @@ export type ParseResult = { ok: true; value: ParsedInstall } | { ok: false; erro
 
 const FAIL: ParseResult = { ok: false, error: 'unparseable_install_command' };
 
+// The one registry name that carries a slash.
+const SCOPED_NAME_RE = /^@[^/]+\/[^/]+$/;
+
+/** True for an npm or bun `@scope/name` package, with or without a version suffix. */
+export function isScopedPackageSpec(spec: { pm: string; binary: string }): boolean {
+  return (spec.pm === 'npm' || spec.pm === 'bun') && SCOPED_NAME_RE.test(spec.binary);
+}
+
 // Tokenize on whitespace, drop empty leading/trailing slots. Treats `$ ` /
 // `> ` shell prompts as part of the surrounding whitespace so a pasted
 // `$ brew install ripgrep` parses identically to `brew install ripgrep`.
@@ -45,7 +53,7 @@ function firstPositional(tokens: string[], from: number): string | undefined {
 function registryPositional(tokens: string[], from: number): string | undefined {
   const pkg = firstPositional(tokens, from);
   if (pkg === undefined || pkg.includes(':') || /^[./~]/.test(pkg)) return undefined;
-  if (pkg.includes('/') && !/^@[^/]+\/[^/]+$/.test(pkg)) return undefined;
+  if (pkg.includes('/') && !SCOPED_NAME_RE.test(pkg)) return undefined;
   return pkg;
 }
 
