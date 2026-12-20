@@ -483,9 +483,9 @@ function installCommandFor(spec: InstallSpec): string | null {
       // ONE package, the rest of the dep graph stays wheel-only.
       // Empty allowlist → no --no-binary flag.
       //
-      // 2026-05-19: `PIP_UPLOADED_PRIOR_TO=<date>` enforces a 7-day
+      // `PIP_UPLOADED_PRIOR_TO=<date>` enforces a 3-day
       // package-release delay so a fresh-publish supply-chain attack
-      // has at minimum a 7-day detection window before our sandbox
+      // has at minimum a 3-day detection window before our sandbox
       // would install it. The date is computed at exec time via shell
       // substitution so image age doesn't widen the gate; uv's
       // equivalent (UV_EXCLUDE_NEWER) is baked as an image ENV because
@@ -498,7 +498,7 @@ function installCommandFor(spec: InstallSpec): string | null {
       // intrinsically; the inline pass here keeps the
       // currently-deployed image quiet until the next rebuild lands.
       return (
-        `PIP_UPLOADED_PRIOR_TO=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ) ` +
+        `PIP_UPLOADED_PRIOR_TO=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ) ` +
         `PIP_DISABLE_PIP_VERSION_CHECK=1 ` +
         `PIP_NO_COLOR=1 pip install --only-binary=:all:` +
         (SDIST_TRUSTED_NAMES ? ` --no-binary=${SDIST_TRUSTED_NAMES}` : '') +

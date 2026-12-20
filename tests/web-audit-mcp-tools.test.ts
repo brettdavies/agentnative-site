@@ -19,6 +19,7 @@ import { keyFor, WEB_AUDIT_STALE_AFTER_MS } from '../src/worker/audit-web/cache'
 import type { DomainBudgetEnv } from '../src/worker/audit-web/domain-budget';
 import { FOLLOW_DISCLOSURE, FOLLOW_DISCLOSURE_SHORT } from '../src/worker/audit-web/follow-disclosure';
 import { flushHitMinPurge, runWithHitMinPurge } from '../src/worker/audit-web/hit-min-purge';
+import { rankWebEntries } from '../src/worker/audit-web/leaderboard-render';
 import {
   registryFingerprintPrefix,
   resetWebAuditRegistryCacheForTests,
@@ -768,18 +769,16 @@ describe('audit_website gates', () => {
 
 const CURATED_AGGREGATE_KEY = `audits/web/leaderboard/${SPEC_VERSION}.json`;
 
-function curatedAggregate(domains: string[]) {
+type BoardScore = { relative: number; global: number };
+
+function curatedAggregate(domains: string[], scores: Record<string, BoardScore> = {}) {
   return {
     spec_version: SPEC_VERSION,
     generated_at: new Date().toISOString(),
-    entries: domains.map((domain) => ({
-      domain,
-      url: `https://${domain}/`,
-      name: domain,
-      description: 'x',
-      score_pct: 67,
-      score: { relative: 67, global: 62 },
-    })),
+    entries: domains.map((domain) => {
+      const score = scores[domain] ?? { relative: 67, global: 62 };
+      return { domain, url: `https://${domain}/`, name: domain, description: 'x', score_pct: score.relative, score };
+    }),
   };
 }
 
@@ -787,15 +786,19 @@ function curatedAggregate(domains: string[]) {
 // board fields in custom metadata. An omitted publicListing models an
 // unmigrated object, which parses back as not-opted-in.
 let listedRowSeq = 0;
-function listedRow(domain: string, publicListing?: boolean): ListedObject {
+function listedRow(
+  domain: string,
+  publicListing?: boolean,
+  score: BoardScore = { relative: 80, global: 70 },
+): ListedObject {
   const key = `audits/web/${String(listedRowSeq++).padStart(64, '0')}/${SPEC_VERSION}.json`;
   const customMetadata: Record<string, string> = {
     domain,
     name: domain,
     scored_at: new Date().toISOString(),
-    score_pct: '80',
-    relative: '80',
-    global: '70',
+    score_pct: String(score.relative),
+    relative: String(score.relative),
+    global: String(score.global),
   };
   if (publicListing !== undefined) customMetadata.public_listing = String(publicListing);
   return { key, customMetadata };
@@ -973,6 +976,66 @@ describe('list_website_audits', () => {
     });
   });
 
+  // The tied pairs are stored against the expected order, so each tie-break has to act.
+  test('the curated view is ranked by score_pct, then the global score, then the domain', async () => {
+    const env = await makeEnv({
+      cachePrefill: {
+        [CURATED_AGGREGATE_KEY]: curatedAggregate(['b.dev', 'a.dev', 'd.dev', 'c.dev', 'z.dev', 'y.dev'], {
+          'b.dev': { relative: 70, global: 80 },
+          'a.dev': { relative: 90, global: 60 },
+          'd.dev': { relative: 55, global: 40 },
+          'c.dev': { relative: 55, global: 50 },
+          'z.dev': { relative: 40, global: 30 },
+          'y.dev': { relative: 40, global: 30 },
+        }),
+      },
+    });
+    const body = jsonContent(await callTool(env, 'list_website_audits', {}));
+    const entries = body.entries as Array<{ domain: string; score_pct: number }>;
+    expect(entries.map((e) => e.domain)).toEqual(['a.dev', 'b.dev', 'c.dev', 'd.dev', 'y.dev', 'z.dev']);
+    expect(entries.map((e) => e.score_pct)).toEqual([90, 70, 55, 55, 40, 40]);
+  });
+
+  test('view=all is one ranking of curated and user rows, the order the board renders', async () => {
+    const env = await makeEnv({
+      cachePrefill: {
+        [CURATED_AGGREGATE_KEY]: curatedAggregate(['first.dev', 'second.dev'], {
+          'first.dev': { relative: 90, global: 80 },
+          'second.dev': { relative: 60, global: 50 },
+        }),
+      },
+      listPages: [
+        [
+          listedRow('user-low.dev', true, { relative: 60, global: 55 }),
+          listedRow('user-top.dev', true, { relative: 95, global: 70 }),
+          listedRow('user-mid.dev', true, { relative: 75, global: 65 }),
+        ],
+      ],
+    });
+    const body = jsonContent(await callTool(env, 'list_website_audits', { view: 'all' }));
+    const domains = (body.entries as Array<{ domain: string }>).map((e) => e.domain);
+    expect(domains).toEqual(['user-top.dev', 'first.dev', 'user-mid.dev', 'user-low.dev', 'second.dev']);
+
+    const board = await resolveBoardEntries(env as unknown as WebBoardEnv, 'all');
+    expect(domains).toEqual(rankWebEntries(board.entries, 'relative').map((e) => e.domain));
+  });
+
+  test('the user-row bound under view=all keeps the highest-scoring rows, not the first listed', async () => {
+    // 101 rows in key order, scores rising: the lowest lists first, the highest last.
+    const userRows = Array.from({ length: 101 }, (_, i) =>
+      listedRow(`user-${String(i).padStart(3, '0')}.dev`, true, { relative: i, global: i }),
+    );
+    const env = await makeEnv({
+      cachePrefill: { [CURATED_AGGREGATE_KEY]: curatedAggregate(['first.dev']) },
+      listPages: [userRows.slice(0, 51), userRows.slice(51)],
+    });
+    const body = jsonContent(await callTool(env, 'list_website_audits', { view: 'all' }));
+    const domains = (body.entries as Array<{ domain: string }>).map((e) => e.domain);
+    expect(domains).toContain('user-100.dev');
+    expect(domains).not.toContain('user-000.dev');
+    expect(body.count).toBe(101);
+  });
+
   test('the tool description presents the board as curated + opted-in', async () => {
     const env = await makeEnv();
     const { body } = await mcpRpc(env, {
@@ -984,6 +1047,8 @@ describe('list_website_audits', () => {
     const tools = body.result?.tools as Array<{ name: string; description: string }> | undefined;
     const tool = tools?.find((t) => t.name === 'list_website_audits');
     expect(tool?.description).toContain('curated + opted-in');
+    expect(tool?.description).toContain('at most the 100 highest-scoring of them');
+    expect(tool?.description).toContain('ranked by score_pct, highest first');
   });
 });
 

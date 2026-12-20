@@ -1,0 +1,10 @@
+{
+  "name": "anc",
+  "version": "0.2.0",
+  "description": "Score websites and CLIs against the agent-native standard, read its principles, search leaderboards",
+  "mcpServers": {
+    "anc": {
+      "httpUrl": "https://anc.dev/mcp"
+    }
+  }
+}

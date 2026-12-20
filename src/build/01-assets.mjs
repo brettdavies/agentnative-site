@@ -81,6 +81,13 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public/logo.svg'), join(distDir, 'logo.svg'));
   await copyBinary(join(repoRoot, 'public/logo-512.png'), join(distDir, 'logo-512.png'));
   await copyBinary(join(repoRoot, 'public/logo-400.png'), join(distDir, 'logo-400.png'));
+  // Launch MCP's "Featured on" badge at twice its 200 px display width, served
+  // from anc.dev because the CSP's img-src admits no other origin.
+  await copyBinary(
+    join(repoRoot, 'public/launchmcp-featured-badge.png'),
+    join(distDir, 'launchmcp-featured-badge.png'),
+  );
+  await copyBinary(join(repoRoot, 'public/allmcps-badge.svg'), join(distDir, 'allmcps-badge.svg'));
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
@@ -89,6 +96,8 @@ export async function copyAssets({ repoRoot, distDir }) {
   // the host root and compares its body to the key, so the bytes ship as-is.
   const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
   await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
+
+  await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 
   // 7. Client JS.
   const themeJs = await bundleClient(join(repoRoot, 'src/client/theme.ts'), join(distDir, 'js/theme.js'));
