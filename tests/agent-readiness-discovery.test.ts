@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
 import { AUDIT_PATH } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../src/shared/mcp-discovery';
+import { MUSE_CHALLENGE_PATH } from '../src/shared/muse-challenge';
 import { OPENAI_APPS_CHALLENGE_PATH } from '../src/shared/openai-apps-challenge';
 import { WEBMCP_SCRIPT } from '../src/shared/webmcp-script';
 import worker from '../src/worker/index';
@@ -561,6 +562,24 @@ describe('/.well-known/manufact-verification.txt (built dist/)', () => {
     const res = await worker.fetch(req(`https://anc.dev${path}`), distAssetsEnv(DIST_DIR), {} as ExecutionContext);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe(line);
+  });
+});
+
+describe('/.well-known/muse-challenge/<token> (built dist/)', () => {
+  test('a GET answers 200 text/plain with the challenge line as its whole body, whatever the Accept', async () => {
+    requireDistBuild(DIST_DIR);
+    const line = await readFile(join(REPO_ROOT, 'public', MUSE_CHALLENGE_PATH), 'utf8');
+    expect(line).toMatch(/^muse-challenge=[0-9a-f]{64}$/);
+    for (const accept of [undefined, 'text/markdown', 'text/html']) {
+      const res = await worker.fetch(
+        req(`https://anc.dev${MUSE_CHALLENGE_PATH}`, { headers: accept ? { accept } : {} }),
+        distAssetsEnv(DIST_DIR),
+        {} as ExecutionContext,
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+      expect(await res.text()).toBe(line);
+    }
   });
 });
 
