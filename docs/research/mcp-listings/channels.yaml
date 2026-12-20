@@ -230,8 +230,8 @@ channels:
     paid_options: null
     unit: U15
     review_window: "merged the day opened, typically"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "nofollow: the listing is a README line, and GitHub adds rel=\"nofollow\" to README links; Brett lists only dofollow links from high-DR sites (2026-12-20)"
     source_url: "https://github.com/punkpeye/awesome-remote-mcp-servers/blob/main/CONTRIBUTING.md"
     verified_on: "2026-12-12"
     rule_quote: "summary: not merged unless the PR author starred the repo, the server is a Glama connector with its score badge, the product's own website links to the Glama connector page and the PR body names that page, an initialize handshake passes in CI, the description is one sentence of at most 120 characters ending in a period, and the entry links the homepage; CI labels: fix the entry rather than the check"
@@ -590,8 +590,8 @@ channels:
     paid_options: null
     unit: U16
     review_window: "not stated; footer reads 2025"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "nofollow: listed servers' links to the project carry rel=\"nofollow\" (sample: /withpotion/potion, 2026-12-20); Brett lists only dofollow links from high-DR sites"
     source_url: "https://mcprepository.com/submit"
     verified_on: "2026-12-12"
     rule_quote: "summary: one field, the GitHub repo URL; no sign-in, no CAPTCHA"
@@ -644,8 +644,8 @@ channels:
     paid_options: null
     unit: U16
     review_window: "unknown"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "nofollow on every listed server's own links, and Ahrefs DR 7 (Brett, 2026-12-20); Brett lists only dofollow links from high-DR sites"
     source_url: "https://mcpserver.space/submit/"
     verified_on: "2026-12-12"
     rule_quote: "summary (S): Google or GitHub sign-in per a roundup; the page itself is a JS shell"
