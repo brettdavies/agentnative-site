@@ -47,9 +47,14 @@ export const EXPECTED_TOOL_TITLES: Record<string, string> = {
 // a cache entry that no reader could parse, so a repeat call changes nothing more.
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
-// score_cli and audit_website reach external systems and write cache /
-// leaderboard state, so readOnlyHint is false and openWorldHint true.
+// score_cli reaches external systems and stores a scorecard only when none is
+// stored, so its write is additive: readOnlyHint and destructiveHint false.
 const AUDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
+
+// audit_website replaces a site's stored scorecard and deletes the www. sibling's
+// record when the pair folds, and OpenAI's plugin guidelines (6.3) count
+// overwriting and deletion as destructive even when a rerun restores the record.
+const WEB_AUDIT = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 
 // The exact hints each tool declares on tools/list.
 export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[number], Record<string, boolean>> = {
@@ -63,7 +68,7 @@ export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[numb
   get_scorecard: READ_ONLY,
   score_cli: AUDIT,
   get_website_audit: READ_ONLY,
-  audit_website: AUDIT,
+  audit_website: WEB_AUDIT,
   list_website_audits: READ_ONLY,
   get_web_remediation: READ_ONLY,
 };

@@ -636,9 +636,11 @@ request.
 `inputSchema`, plus an `annotations` object describing the tool's posture. The eleven read tools carry
 `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: false`, because they return
 anc's own data without altering any record a client can read, and they send no request to an outside host. The two tools
-that run fresh work, `score_cli` and `audit_website`, carry `readOnlyHint: false` with `destructiveHint: false`,
-`idempotentHint: false`, and `openWorldHint: true`, because they reach external systems and write cache and leaderboard
-state. Annotations are hints for client UX and consent prompts, not a security boundary. Every tool's `inputSchema`
+that run fresh work, `score_cli` and `audit_website`, carry `readOnlyHint: false`, `idempotentHint: false`, and
+`openWorldHint: true`, because they reach external systems and write cache and leaderboard state. `score_cli` carries
+`destructiveHint: false`, because it stores a scorecard only when none is stored. `audit_website` carries
+`destructiveHint: true`, because a fresh audit replaces the site's stored scorecard and can delete the `www.` sibling's
+record. Annotations are hints for client UX and consent prompts, not a security boundary. Every tool's `inputSchema`
 carries `additionalProperties: false`: a call with an argument the tool does not declare is refused with `isError: true`
 and an `Input validation error` message naming the key, before the tool runs.
 
