@@ -564,6 +564,19 @@ describe('/.well-known/manufact-verification.txt (built dist/)', () => {
   });
 });
 
+describe('/.well-known/muse-challenge/<token>.txt (built dist/)', () => {
+  test('a GET with no Accept answers 200 with the challenge line as its whole body', async () => {
+    requireDistBuild(DIST_DIR);
+    const token = '654ea11f8e38fe7c4ed49b891ff07e1b6a34ed106e326d028bcbb8b83a04860b';
+    const path = `/.well-known/muse-challenge/${token}.txt`;
+    const line = await readFile(join(REPO_ROOT, 'public', path), 'utf8');
+    expect(line).toBe(`muse-challenge=${token}`);
+    const res = await worker.fetch(req(`https://anc.dev${path}`), distAssetsEnv(DIST_DIR), {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(line);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Worker — OAuth metadata paths
 // ---------------------------------------------------------------------------

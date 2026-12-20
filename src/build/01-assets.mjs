@@ -100,6 +100,9 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public', OPENAI_APPS_CHALLENGE_PATH), join(distDir, OPENAI_APPS_CHALLENGE_PATH));
   const manufactVerificationFile = '.well-known/manufact-verification.txt';
   await copyBinary(join(repoRoot, 'public', manufactVerificationFile), join(distDir, manufactVerificationFile));
+  const museChallengeFile =
+    '.well-known/muse-challenge/654ea11f8e38fe7c4ed49b891ff07e1b6a34ed106e326d028bcbb8b83a04860b.txt';
+  await copyBinary(join(repoRoot, 'public', museChallengeFile), join(distDir, museChallengeFile));
 
   await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 
