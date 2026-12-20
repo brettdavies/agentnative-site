@@ -207,8 +207,7 @@ export async function webEnvelope(
 }
 
 export type PatchOutcome =
-  | { ok: true; cached: CachedWebAudit; written: boolean }
-  | { ok: false; reason: 'flip_rate_limited' | 'patch_failed' };
+  { ok: true; cached: CachedWebAudit; written: boolean } | { ok: false; reason: 'flip_rate_limited' | 'patch_failed' };
 
 /**
  * The listing-only write: meter the per-domain flip budget, then patch the

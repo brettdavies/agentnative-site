@@ -39,8 +39,7 @@ export type TrailEntryView = {
 };
 
 export type DeclaredHostsView =
-  | { kind: 'list'; lede: string; entries: TrailEntryView[] }
-  | { kind: 'line'; state: DeclaredHostsState; line: string };
+  { kind: 'list'; lede: string; entries: TrailEntryView[] } | { kind: 'line'; state: DeclaredHostsState; line: string };
 
 /** Where reciprocity looks for an artifact naming an endpoint, from the registry's discovery block. */
 type ConfirmLocations = { card_suffix: string; ard: string };

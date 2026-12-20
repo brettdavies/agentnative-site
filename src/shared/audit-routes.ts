@@ -144,11 +144,7 @@ function decodeURIComponentSafe(value: string): string | null {
 }
 
 export type TargetRejection =
-  | 'target_empty'
-  | 'target_too_long'
-  | 'target_reserved'
-  | 'reserved_branch_segment'
-  | 'invalid_target';
+  'target_empty' | 'target_too_long' | 'target_reserved' | 'reserved_branch_segment' | 'invalid_target';
 
 export type ClassifiedTarget =
   | { ok: true; lane: 'cli'; kind: 'cli'; target: string }
