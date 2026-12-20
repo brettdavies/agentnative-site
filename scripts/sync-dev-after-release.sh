@@ -151,7 +151,7 @@ if command -v gh >/dev/null 2>&1; then
       exit 67
       ;;
     "")
-      echo "error: no GitHub Release for $VERSION -- create it with 'gh release create $VERSION'" >&2
+      echo "error: no GitHub Release for $VERSION -- create it with the gh release create command in RELEASES.md § After merge, which attaches gemini-extension.tar.gz" >&2
       exit 67
       ;;
     *)

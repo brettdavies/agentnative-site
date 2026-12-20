@@ -404,8 +404,15 @@ scripts/release/site-version.sh --verify v<version>
 git tag -a -m "Release v<version>" v<version>
 git push origin v<version>
 awk -v v='<version>' '/^## \[/ { p = index($0, "[" v "]") > 0 } p' CHANGELOG.md > /tmp/notes-v<version>.md
-gh release create v<version> --title "v<version>" --notes-file /tmp/notes-v<version>.md
+git archive --format=tar.gz -o /tmp/gemini-extension.tar.gz v<version> gemini-extension.json
+gh release create v<version> --title "v<version>" --notes-file /tmp/notes-v<version>.md /tmp/gemini-extension.tar.gz
 ```
+
+Every release carries one asset, `gemini-extension.tar.gz`, which holds only `gemini-extension.json` at its root.
+`gemini extensions install https://github.com/brettdavies/agentnative-site` installs from the Latest release and takes a
+lone asset ahead of the source tarball, so the installed extension is the manifest and not the whole repository. An
+update that changes only the manifest's `version` asks the user for no new consent, where the tarball changes on every
+release and asks each time. Keep one asset under this name: a second asset, or none, sends Gemini back to the tarball.
 
 The production deploy also starts a `search-presence-monitor` run, which sends the release's new and changed pages to
 IndexNow. The run starts when the `deploy` run finishes. Find the one for this release, watch it, and read its summary:

@@ -59,6 +59,19 @@ const AGENT_TRAFFIC_WIDGET = {
   sources: [fileURLToPath(import.meta.url)],
 };
 
+// Launch MCP gives a free listing a followed link while the listing's website
+// shows this badge, and the anc.dev listing's website is /mcp-skill. It goes
+// after the page's content in the HTML only: the twin is the anc-mcp agent
+// skill, which carries no badge. Launch MCP's snippet sets 200x52, which
+// stretches the 1024x167 artwork, so the height follows the artwork's ratio.
+const LAUNCHMCP_BADGE_HTML =
+  '<p><a href="https://launchmcp.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="/launchmcp-featured-badge.png" alt="Featured on Launch MCP" width="200" height="33"></a></p>';
+
+// AllMCPs turns its link to anc.dev into a followed one once its checker finds
+// this badge, which links to the listing with the verify token it issued.
+const ALLMCPS_BADGE_HTML =
+  '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -86,7 +99,7 @@ export const SUB_PAGES = [
   // `/mcp` (which is the Worker-served JSON-RPC endpoint). Operator-
   // facing material lives in the in-repo runbook at
   // `docs/runbooks/mcp-operator.md` and is not published.
-  { name: 'mcp-skill', breadcrumb: 'MCP skill' },
+  { name: 'mcp-skill', breadcrumb: 'MCP skill', footerHtml: LAUNCHMCP_BADGE_HTML + ALLMCPS_BADGE_HTML },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
   // HTML and markdown negotiation as every other content page.
@@ -139,7 +152,7 @@ async function renderLanes(source, widget, contentDir) {
  */
 export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, pageDate, widgets = {} }) {
   const subPageData = [];
-  for (const { name, breadcrumb, extraScripts, widget: ownWidget, widgetFromBuild, lane } of SUB_PAGES) {
+  for (const { name, breadcrumb, extraScripts, widget: ownWidget, widgetFromBuild, lane, footerHtml } of SUB_PAGES) {
     const widget = ownWidget ?? widgets[name];
     if (widgetFromBuild && !widget) throw new Error(`emitSubPages: ${name} needs its slot in args.widgets`);
     const sourcePath = join(contentDir, `${name}.md`);
@@ -165,7 +178,7 @@ export async function emitSubPages({ distDir, contentDir, themeInit, fileDate, p
         breadcrumb,
         lane,
         // Every subpage renders inside the shared reading treatment.
-        bodyHtml: `<article class="container doc">${html}</article>`,
+        bodyHtml: `<article class="container doc">${html}${footerHtml ?? ''}</article>`,
         themeInitJs: themeInit,
         extraScripts: extraScripts ?? (name === 'mcp-docs' ? [WEBMCP_SCRIPT] : []),
         turnstileSitekey: name === 'web-audit' || name === 'audit',

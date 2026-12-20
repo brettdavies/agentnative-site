@@ -48,7 +48,7 @@ updates:
       time: "09:00"
       timezone: America/Chicago
     cooldown:
-      default-days: 7
+      default-days: 3
     open-pull-requests-limit: 1
     labels:
       - dependencies
@@ -78,7 +78,7 @@ updates:
       time: "09:00"
       timezone: America/Chicago
     cooldown:
-      default-days: 7
+      default-days: 3
     open-pull-requests-limit: 3
     labels:
       - dependencies

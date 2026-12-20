@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { copyAssets } from '../src/build/01-assets.mjs';
 import { emitHomepage } from '../src/build/06-homepage.mjs';
 import { emitSubPages } from '../src/build/07-subpages.mjs';
 import {
@@ -3371,6 +3372,18 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
+  test('/mcp-skill HTML ends with the Launch MCP and AllMCPs badges served from anc.dev; its twin, the agent skill, carries neither', async () => {
+    const html = await readFile(join(distDir, 'mcp-skill.html'), 'utf8');
+    const article = html.slice(html.indexOf('<article'), html.indexOf('</article>'));
+    expect(article).toEndWith(
+      '<p><a href="https://launchmcp.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="/launchmcp-featured-badge.png" alt="Featured on Launch MCP" width="200" height="33"></a></p>' +
+        '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>',
+    );
+    const twin = (await readFile(join(distDir, 'mcp-skill.md'), 'utf8')).toLowerCase();
+    expect(twin).not.toContain('launchmcp');
+    expect(twin).not.toContain('allmcps');
+  });
+
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {
     const auditHtml = await readFile(join(distDir, 'audit.html'), 'utf8');
     expect(auditHtml).toContain('name="turnstile-sitekey"');
@@ -3617,5 +3630,20 @@ describe('llms.txt scorecard links', () => {
         ].join('\n'),
       ),
     ).toBe(true);
+  });
+});
+
+describe('copyAssets — the demo video', () => {
+  const distDir = join(tmpdir(), `assets-video-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+  afterAll(async () => {
+    await rm(distDir, { recursive: true, force: true });
+  });
+
+  test('ships media/anc-mcp-demo.mp4 under the 25 MiB per-asset limit', async () => {
+    await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
+    const { size } = await stat(join(distDir, 'media/anc-mcp-demo.mp4'));
+    expect(size).toBeGreaterThan(0);
+    expect(size).toBeLessThan(25 * 1024 * 1024);
   });
 });

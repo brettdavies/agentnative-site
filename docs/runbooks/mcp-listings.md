@@ -219,12 +219,18 @@ Every submission to a directory follows one procedure, so a run can be repeated 
 3. Fill the form from the copy sheet only.
 4. Read every filled value back before sending.
 5. Send once.
-6. Confirm from the channel's own answer: a success string, a `201` with an id, or an issue or PR URL.
+6. Confirm the submission from the channel's own answer: a success string, a `201` with an id, or an issue or PR URL.
+   That answer, like a `409` "already exists", a claim approval or a merged PR, proves `submitted` only.
 7. On a form, screenshot before and after sending. Screenshots go to `$HOME/.gstack/mcp-listings-screenshots/`, outside
    every repository tree, so a slot's teardown keeps them and no commit can carry them. The ledger names the file.
 8. Append one ledger row.
 
 The first challenge, error page, or unconfirmed answer stops the run (`needs-operator` or `error`).
+
+A channel is `listed` only after a read that a directory visitor or a client could also make: the directory's public
+page, its status text included, or its read or search API. That read shows the server's name or `dev.anc/anc`, the
+endpoint `https://anc.dev/mcp`, and no fact that contradicts the copy sheet or the served `/mcp-skill.md`. When the page
+and the API disagree, or the page reads as pending, the channel stays `submitted` with a new `next_check`.
 
 The ledger is `docs/research/mcp-listings/ledger.tsv`: tab-separated, append-only, one row per event, nine fields. Its
 first row is the header naming them in the order below, and the first submission creates the file.
@@ -252,7 +258,7 @@ Each row sets `next_check`. A pass runs whenever the earliest `next_check` has p
 | -------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | Registry ingest            | 1 hour, 1 day, 3 days, 7 days after the publish                            | Absent at 7 days: use the channel's form if it has one               |
 | API or MCP submit          | The channel's status endpoint at 2, 7 and 14 days, then every 14 days      |                                                                      |
-| PR or issue                | 1, 3 and 7 days, then weekly; a review comment gets an answer within a day | Merged or closed with a listing is `listed`; closed without is `refused` |
+| PR or issue                | 1, 3 and 7 days, then weekly; a review comment gets an answer within a day | Merged stays `submitted` until the listing reads as live; closed without a listing is `refused` |
 | Web form                   | At the channel's stated review time, at twice it, then every 14 days      |                                                                      |
 | Reviewing store            | The portal status weekly, in the signed-in profile                         | The store's decision mail, which the operator passes on             |
 

@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1797726064-g6f8b7d2] - 2026-12-20
+
+### Added
+
+- Add a demo video of the MCP server at `https://anc.dev/media/anc-mcp-demo.mp4`, showing how to add it to Claude Code and ask about scorecards, checks and leaderboards. by @brettdavies in [#755](https://github.com/brettdavies/agentnative-site/pull/755)
+- Add byte-range answers for the videos under `/media/`, so Safari can play them.
+- Show the "Featured on Launch MCP" badge at the bottom of the `/mcp-skill` page. by @brettdavies in [#756](https://github.com/brettdavies/agentnative-site/pull/756)
+- Add a Gemini CLI extension manifest, so `gemini extensions install https://github.com/brettdavies/agentnative-site` connects Gemini CLI to anc.dev's MCP server. by @brettdavies in [#757](https://github.com/brettdavies/agentnative-site/pull/757)
+- Show the AllMCPs badge at the bottom of the `/mcp-skill` page. by @brettdavies in [#763](https://github.com/brettdavies/agentnative-site/pull/763)
+
+### Changed
+
+- Change the scoring sandbox's release delay for pip and uv packages from 7 days to 3, so a package published three days ago can be scored. by @brettdavies in [#754](https://github.com/brettdavies/agentnative-site/pull/754)
+- Refresh the pass rates on `/pass-rates`, the guides and the fix pages from the curated web leaderboard's scorecards as audited at 17:00 UTC on 2026-12-19. by @brettdavies in [#765](https://github.com/brettdavies/agentnative-site/pull/765)
+
+### Fixed
+
+- Fix `list_website_audits` so it returns the website board ranked by score, highest first, in the order the board on `/scorecards` shows. Under `view: "all"`, the bound on user-submitted rows keeps the highest-scoring ones. by @brettdavies in [#761](https://github.com/brettdavies/agentnative-site/pull/761)
+
+**Full Changelog**: [v0.0.1797695347-gd231986...v0.0.1797726064-g6f8b7d2](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797695347-gd231986...v0.0.1797726064-g6f8b7d2)
+
 ## [0.0.1797695347-gd231986] - 2026-12-19
 
 ### Added
