@@ -1425,3 +1425,39 @@ channels:
     verified_on: "2026-12-20"
     rule_quote: "Cross-post to MCP Shelf (dofollow backlink). Defaults to true when categories include AI Agent / MCP. Pass false to skip. When opted in, mcp_resource_url is required."
     repo_url_keyed: false
+  - id: C80
+    name: "SaaS City"
+    url: "https://saascity.io"
+    tier: null
+    mechanism: form
+    sign_in: "none for the partner submission; ticked on the C78 Launch Llama form"
+    captcha: "none"
+    needs: ["APPR"]
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://tools.launchllama.co/submit"
+    verified_on: "2026-12-20"
+    rule_quote: "summary: Launch Llama's form offers 'Submit to partners (free)' with SaaS City (DA 72) and Nick Launches (DA 77)"
+    repo_url_keyed: false
+  - id: C81
+    name: "Nick Launches"
+    url: "https://nicklaunches.com"
+    tier: null
+    mechanism: form
+    sign_in: "none for the partner submission; ticked on the C78 Launch Llama form"
+    captcha: "none"
+    needs: ["APPR"]
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://tools.launchllama.co/submit"
+    verified_on: "2026-12-20"
+    rule_quote: "summary: Launch Llama's form offers 'Submit to partners (free)' with SaaS City (DA 72) and Nick Launches (DA 77)"
+    repo_url_keyed: false
