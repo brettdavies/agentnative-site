@@ -109,9 +109,7 @@ export type DiscoveryHintsIndex = {
 };
 
 export type RegistryLookupResult =
-  | { kind: 'registry'; entry: RegistryEntry }
-  | { kind: 'hint'; hint: DiscoveryHint }
-  | { kind: 'miss' };
+  { kind: 'registry'; entry: RegistryEntry } | { kind: 'hint'; hint: DiscoveryHint } | { kind: 'miss' };
 
 // Case-insensitive owner/repo lookup over a record. The entry-count is
 // small (<200) so an O(n) fallback after a direct-hit miss is negligible.
