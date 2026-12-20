@@ -19,7 +19,7 @@
 
 import { curatedEntryForBinary } from '../../shared/audit-envelope';
 import * as cache from './cache';
-import type { ParsedInstall } from './parse-install';
+import { isScopedPackageSpec, type ParsedInstall } from './parse-install';
 import type { ValidatedInput } from './validate';
 
 // The slug shape a pre-discovery binary must have before it is used as a
@@ -249,8 +249,7 @@ export async function lookupScorecard(
 // lookupScorecard so the derivation is independently testable and so the
 // "where does the binary come from?" decision lives in one place.
 function deriveCacheBinary(input: ValidatedInput, registry: RegistryLookupResult): string | null {
-  // A slash marks the branch family's keys; no binary on PATH carries one.
-  if (input.kind === 'install-command') return input.spec.binary.includes('/') ? null : input.spec.binary;
+  if (input.kind === 'install-command') return namesBinaryRecord(input.spec) ? input.spec.binary : null;
   if (registry.kind === 'hint') return registry.hint.binary;
   // github-url without a hint, or slug without a curated scorecard:
   // no upfront binary. The live path will run discovery and write to
@@ -259,15 +258,26 @@ function deriveCacheBinary(input: ValidatedInput, registry: RegistryLookupResult
 }
 
 /**
+ * True when a spec's binary can key a package record. A slash marks the branch
+ * family's keys (`owner/repo@branch`), so a name carrying one qualifies only as
+ * a scoped package, whose leading `@` no branch key can start with.
+ */
+export function namesBinaryRecord(spec: { pm: string; binary: string }): boolean {
+  return !spec.binary.includes('/') || isScopedPackageSpec(spec);
+}
+
+/**
  * The binary a cache-tier read is keyed by before discovery has run: the
  * install command's binary, or the discovery hint's for a github-url.
  * Returns null when no binary is derivable upfront (a github-url without
  * a hint, or a branch-scoped paste, whose record lives under the branch
- * key). Gated on `SHARE_URL_BINARY_RE`, the slug shape the pre-discovery
- * cache key accepts.
+ * key). Gated on `SHARE_URL_BINARY_RE`; a scoped package is named whole,
+ * the key its run writes.
  */
 export function deriveShareBinary(input: ValidatedInput, hintsIndex: DiscoveryHintsIndex): string | null {
-  if (input.kind === 'install-command') return safeShareBinary(input.spec.binary);
+  if (input.kind === 'install-command') {
+    return isScopedPackageSpec(input.spec) ? input.spec.binary : safeShareBinary(input.spec.binary);
+  }
   if (input.kind === 'github-url') {
     if (input.branch) return null;
     const key = `${input.owner}/${input.repo}`;
