@@ -25,6 +25,7 @@ Fontshare
 Fontsource
 Fraunces
 Gitleaks
+Glama
 Grotesk
 JSONs
 Kiro

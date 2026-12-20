@@ -20,6 +20,12 @@ The endpoint is `https://anc.dev/mcp`, and it takes no key. [Connect a client](/
 connection steps for each client. [Rate limits you'll actually hit](/mcp-skill#rate-limits-youll-actually-hit) holds the
 limits and the calls that spend none.
 
+## Where the server is listed
+
+The server is `dev.anc/anc` in the
+[MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/dev.anc%2Fanc/versions/latest), and Glama lists it
+as a [connector](https://glama.ai/mcp/connectors/dev.anc/anc).
+
 ## Terms and privacy
 
 The [terms of use](/terms) and the [privacy page](/privacy) state what the service does with a request.
