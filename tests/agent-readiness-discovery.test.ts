@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { emitShell } from '../src/build/shell.mjs';
 import { AUDIT_PATH } from '../src/shared/audit-routes';
 import { MCP_DISCOVERY_DOCUMENTS } from '../src/shared/mcp-discovery';
+import { OPENAI_APPS_CHALLENGE_PATH } from '../src/shared/openai-apps-challenge';
 import { WEBMCP_SCRIPT } from '../src/shared/webmcp-script';
 import worker from '../src/worker/index';
 import { MCP_DESCRIPTOR_ALIAS_PATHS, MCP_DESCRIPTOR_CANONICAL_PATH } from '../src/worker/mcp/descriptor-paths';
@@ -528,6 +529,26 @@ describe('/.well-known/api-catalog — worker red-team', () => {
     expect(res.headers.get('Content-Type')).toBe('application/linkset+json; charset=utf-8');
     const body = JSON.parse(await res.text()) as { linkset: Array<{ anchor: string }> };
     expect(body.linkset[0].anchor).toBe('https://anc.dev/mcp');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Worker — OpenAI domain-verification challenge
+// ---------------------------------------------------------------------------
+
+describe('/.well-known/openai-apps-challenge (built dist/)', () => {
+  test('a python-requests GET with no Accept answers 200 text/plain with the bare token', async () => {
+    requireDistBuild(DIST_DIR);
+    const token = (await readFile(join(REPO_ROOT, 'public', OPENAI_APPS_CHALLENGE_PATH), 'utf8')).trim();
+    expect(token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
+    const res = await worker.fetch(
+      req(`https://anc.dev${OPENAI_APPS_CHALLENGE_PATH}`, { headers: { 'user-agent': 'python-requests/2.32.3' } }),
+      distAssetsEnv(DIST_DIR),
+      {} as ExecutionContext,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(await res.text()).toBe(token);
   });
 });
 
