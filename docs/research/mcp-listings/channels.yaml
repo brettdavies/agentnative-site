@@ -1389,3 +1389,39 @@ channels:
     verified_on: "2026-12-17"
     rule_quote: "Option 1: DNS TXT record on anc.dev"
     repo_url_keyed: false
+  - id: C78
+    name: "Launch Llama Tools"
+    url: "https://tools.launchllama.co"
+    tier: null
+    mechanism: api
+    sign_in: "Brett, a Launch Llama account to finish the draft at /submit"
+    captcha: "none on the draft API"
+    needs: ["MAIL", "BACK", "5 upvotes and 1 review from the founder account"]
+    cost: "free"
+    paid_options: "Featured: $49/week or $99/month; Instant Launch: $39 once; newsletter ad $200, three ads $500; X post $150; directory backlink service from $99"
+    unit: null
+    review_window: "about 4 weeks for a free listing, as the site states"
+    disposition: submit
+    reason: null
+    source_url: "https://tools.launchllama.co/llms.txt"
+    verified_on: "2026-12-20"
+    rule_quote: "Free listings get the same dofollow link once the Launch badge is verified on the founder's site or the listing reaches 50 upvotes."
+    repo_url_keyed: false
+  - id: C79
+    name: "MCP Shelf"
+    url: "https://mcpshelf.co"
+    tier: null
+    mechanism: auto
+    sign_in: "none; follows the C78 listing"
+    captcha: "none"
+    needs: ["APPR"]
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://kxdushqmihjyuddcwkpw.supabase.co/functions/v1/api-v1/openapi.json"
+    verified_on: "2026-12-20"
+    rule_quote: "Cross-post to MCP Shelf (dofollow backlink). Defaults to true when categories include AI Agent / MCP. Pass false to skip. When opted in, mcp_resource_url is required."
+    repo_url_keyed: false
