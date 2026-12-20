@@ -5,6 +5,7 @@
 
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MUSE_CHALLENGE_PATH } from '../shared/muse-challenge.ts';
 import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
 import { CLI_OG_IMAGE_VERSIONED_PATH } from '../shared/og-image.gen.ts';
 import { OPENAI_APPS_CHALLENGE_PATH } from '../shared/openai-apps-challenge.ts';
@@ -100,9 +101,7 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public', OPENAI_APPS_CHALLENGE_PATH), join(distDir, OPENAI_APPS_CHALLENGE_PATH));
   const manufactVerificationFile = '.well-known/manufact-verification.txt';
   await copyBinary(join(repoRoot, 'public', manufactVerificationFile), join(distDir, manufactVerificationFile));
-  const museChallengeFile =
-    '.well-known/muse-challenge/654ea11f8e38fe7c4ed49b891ff07e1b6a34ed106e326d028bcbb8b83a04860b.txt';
-  await copyBinary(join(repoRoot, 'public', museChallengeFile), join(distDir, museChallengeFile));
+  await copyBinary(join(repoRoot, 'public', MUSE_CHALLENGE_PATH), join(distDir, MUSE_CHALLENGE_PATH));
 
   await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 
