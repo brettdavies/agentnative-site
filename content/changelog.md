@@ -8,6 +8,29 @@ The standard's own version history lives in the
 moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
 touched. Each date is the UTC day the release shipped.
 
+## 2026-12-20
+
+### Added
+
+- A 40-second demo of the MCP server at [/media/anc-mcp-demo.mp4](/media/anc-mcp-demo.mp4): adding it to Claude Code,
+  then asking about scorecards, checks and the leaderboards. Videos under `/media/` answer byte-range requests, so
+  Safari plays them.
+- The MCP server installs as a Gemini CLI extension with
+  `gemini extensions install https://github.com/brettdavies/agentnative-site`.
+- [/mcp-skill](/mcp-skill) shows the Launch MCP and AllMCPs badges at the bottom of the page.
+
+### Changed
+
+- A live audit installs pip packages published at least 3 days ago, down from 7.
+- The pass rates on [/pass-rates](/pass-rates), the guides and the fix pages come from the curated web leaderboard's
+  scorecards as audited at 17:00 UTC on 2026-12-19.
+
+### Fixed
+
+- `list_website_audits` returns the website board ranked by score, highest first, in the order the board on
+  [/scorecards](/scorecards) shows. Under `view: "all"`, its 100-row bound keeps the highest-scoring user-submitted
+  sites.
+
 ## 2026-12-19
 
 ### Added
