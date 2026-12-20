@@ -536,8 +536,8 @@ channels:
     paid_options: "paid upgrades exist; price not recorded"
     unit: U16
     review_window: "hand-reviewed; time not stated"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "Ahrefs DR 6 for mcpatlas.dev (Domain Rating by Ahrefs, https://ahrefs.com/, read 2026-12-20), below Brett's floor of DR 30 for listings he spends time on (Brett, 2026-12-20)"
     source_url: "https://mcpatlas.dev/submit"
     verified_on: "2026-12-12"
     rule_quote: "summary: form with name, repo URL, package, category (12), description, capabilities, email; hand-reviewed, free with paid upgrades"
@@ -572,8 +572,8 @@ channels:
     paid_options: null
     unit: U16
     review_window: "editorial; time not stated"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "Ahrefs DR 5 for mcp.pub (Domain Rating by Ahrefs, https://ahrefs.com/, read 2026-12-20), below Brett's floor of DR 30 for listings he spends time on (Brett, 2026-12-20)"
     source_url: "https://mcp.pub/submit/"
     verified_on: "2026-12-12"
     rule_quote: "summary: form with GitHub URL, contact email, notes; repo required; editorial"
@@ -662,8 +662,8 @@ channels:
     paid_options: null
     unit: U16
     review_window: "unknown"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "Ahrefs DR 22 for mcpstore.co (Domain Rating by Ahrefs, https://ahrefs.com/, read 2026-12-20), below Brett's floor of DR 30 for listings he spends time on (Brett, 2026-12-20)"
     source_url: "https://mcpstore.co"
     verified_on: "2026-12-12"
     rule_quote: "summary (S): GitHub or Google sign-in; scope unverified"
