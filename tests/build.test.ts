@@ -472,6 +472,31 @@ describe('emitShell — turnstile sitekey meta', () => {
   });
 });
 
+describe('emitShell — AllMCPs verification meta', () => {
+  const base = {
+    title: 'Agent Native',
+    description: 'Audit a site.',
+    canonicalPath: '/mcp-skill',
+    breadcrumb: 'MCP skill',
+    bodyHtml: '<article>body</article>',
+    themeInitJs: '/* theme init */',
+    baseUrl: undefined,
+  };
+  const verificationMeta =
+    '<meta name="allmcps-verification" content="allmcps-site-verification=agent-native-anc-dev:c7973b93-2700-4120-946c-e8920a2d9047" />';
+
+  test('the homepage head carries the verification meta', () => {
+    const html = emitShell({ ...base, canonicalPath: '/', isIndex: true });
+    const head = html.slice(0, html.indexOf('</head>'));
+    expect(head).toContain(verificationMeta);
+  });
+
+  test('no other page carries it', () => {
+    expect(emitShell(base)).not.toContain('allmcps-verification');
+    expect(emitShell({ ...base, turnstileSitekey: true })).not.toContain('allmcps-verification');
+  });
+});
+
 // -------------------------------------------------------------------
 // emitShell — OG image alt-text wiring (R10)
 // -------------------------------------------------------------------
