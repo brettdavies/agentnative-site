@@ -173,6 +173,11 @@ const MACHINE_ENTRY_POINTS = [
   { href: '/.well-known/api-catalog', note: 'RFC 9727 API catalog' },
 ];
 
+// AllMCPs' site check reads this tag from the homepage <head> and no other page;
+// the value pairs the listing id with the AllMCPs account id it issued.
+const ALLMCPS_VERIFICATION_META =
+  '    <meta name="allmcps-verification" content="allmcps-site-verification=agent-native-anc-dev:c7973b93-2700-4120-946c-e8920a2d9047" />\n';
+
 const DISCOVERY_HEAD_LINKS = MCP_DISCOVERY_DOCUMENTS.map(
   (d) => `<link rel="${d.rel}" type="${d.type}" href="${d.path}" title="${escHtml(d.label)}" />`,
 ).join('\n    ');
@@ -261,7 +266,7 @@ const FREE_OFFER = { '@type': 'Offer', price: 0, priceCurrency: 'USD' };
  *     args.askAi — the page's own question, asked in place of the lane's; a `both` page keys it by lane.
  * @param {string=} args.breadcrumb         — this page's label in its breadcrumb
  *     trail; required of every page that has one.
- * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey meta.
+ * @param {boolean=} args.isIndex            — true on '/', adds the Turnstile sitekey and AllMCPs verification metas.
  * @param {boolean=} args.turnstileSitekey   — true on form pages that acquire
  *     a token (`/` via isIndex, `/web-audit`). Emits the same placeholder meta.
  * @param {string=} args.baseUrl             — absolute base (default prod).
@@ -494,7 +499,7 @@ export function emitShell({
     ${DISCOVERY_HEAD_LINKS}
     <link rel="mcp" href="/mcp" />
     <link rel="help" href="/mcp-docs" title="MCP endpoint docs" />
-${isIndex || turnstileSitekey ? `    <meta name="turnstile-sitekey" content="{{TURNSTILE_SITEKEY}}" />\n` : ''}
+${isIndex || turnstileSitekey ? `    <meta name="turnstile-sitekey" content="{{TURNSTILE_SITEKEY}}" />\n` : ''}${isIndex ? ALLMCPS_VERIFICATION_META : ''}
 
     <meta property="og:type" content="article" />
     <meta property="og:title" content="${esc(title)}" />
