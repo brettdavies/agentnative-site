@@ -49,6 +49,7 @@ submission time (KTD3).
 | Glama connector page (once C21 lists it) | `https://glama.ai/mcp/connectors/dev.anc/anc` |
 | Glama score badge (C26) | `https://glama.ai/mcp/connectors/dev.anc/anc/badges/score.svg` |
 | Demo video (U12, release 2) | `https://anc.dev/media/anc-mcp-demo.mp4` |
+| Demo video on YouTube, unlisted, for a field that takes only a YouTube URL | `https://youtu.be/Znr6bS4BYA8` (Brett, 2026-12-20) |
 
 The terms, support and logo URLs answer once release 1 is live, and U9's gate holds every submission until then. The
 repository is named as it is on the day of submission (KTD13); `repo_url_keyed` in `channels.yaml` marks the listings
