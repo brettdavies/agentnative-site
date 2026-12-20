@@ -552,6 +552,18 @@ describe('/.well-known/openai-apps-challenge (built dist/)', () => {
   });
 });
 
+describe('/.well-known/manufact-verification.txt (built dist/)', () => {
+  test('a GET with no Accept answers 200 with the verification line as its whole body', async () => {
+    requireDistBuild(DIST_DIR);
+    const path = '/.well-known/manufact-verification.txt';
+    const line = await readFile(join(REPO_ROOT, 'public', path), 'utf8');
+    expect(line).toMatch(/^manufact-verification=[0-9a-f]{40}$/);
+    const res = await worker.fetch(req(`https://anc.dev${path}`), distAssetsEnv(DIST_DIR), {} as ExecutionContext);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(line);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Worker — OAuth metadata paths
 // ---------------------------------------------------------------------------

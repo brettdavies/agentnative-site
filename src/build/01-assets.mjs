@@ -98,6 +98,8 @@ export async function copyAssets({ repoRoot, distDir }) {
   const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
   await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
   await copyBinary(join(repoRoot, 'public', OPENAI_APPS_CHALLENGE_PATH), join(distDir, OPENAI_APPS_CHALLENGE_PATH));
+  const manufactVerificationFile = '.well-known/manufact-verification.txt';
+  await copyBinary(join(repoRoot, 'public', manufactVerificationFile), join(distDir, manufactVerificationFile));
 
   await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 
