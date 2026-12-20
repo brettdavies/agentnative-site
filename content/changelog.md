@@ -27,7 +27,7 @@ touched. Each date is the UTC day the release shipped.
 
 ### Fixed
 
-- `list_website_audits` returns the website board ranked by score, highest first, in the order the board on
+- `list_website_audits` returns the website board in descending order of score, the order the board on
   [/scorecards](/scorecards) shows. Under `view: "all"`, its 100-row bound keeps the highest-scoring user-submitted
   sites.
 
