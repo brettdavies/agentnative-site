@@ -807,8 +807,8 @@ channels:
     paid_options: null
     unit: null
     review_window: null
-    disposition: deferred
-    reason: "needs gemini-extension.json at a repo root plus a repo topic"
+    disposition: submit
+    reason: null
     source_url: "https://geminicli.com/docs/extensions/releasing/"
     verified_on: "2026-12-12"
     rule_quote: "You don't need to submit an issue or email us."
