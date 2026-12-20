@@ -7,6 +7,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
 import { CLI_OG_IMAGE_VERSIONED_PATH } from '../shared/og-image.gen.ts';
+import { OPENAI_APPS_CHALLENGE_PATH } from '../shared/openai-apps-challenge.ts';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 
 async function copyBinary(src, dest) {
@@ -96,6 +97,7 @@ export async function copyAssets({ repoRoot, distDir }) {
   // the host root and compares its body to the key, so the bytes ship as-is.
   const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
   await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
+  await copyBinary(join(repoRoot, 'public', OPENAI_APPS_CHALLENGE_PATH), join(distDir, OPENAI_APPS_CHALLENGE_PATH));
 
   await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 
