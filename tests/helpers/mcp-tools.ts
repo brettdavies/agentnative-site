@@ -47,14 +47,12 @@ export const EXPECTED_TOOL_TITLES: Record<string, string> = {
 // a cache entry that no reader could parse, so a repeat call changes nothing more.
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
-// score_cli reaches external systems and stores a scorecard only when none is
-// stored, so its write is additive: readOnlyHint and destructiveHint false.
-const AUDIT = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
-
-// audit_website replaces a site's stored scorecard and deletes the www. sibling's
-// record when the pair folds, and OpenAI's plugin guidelines (6.3) count
-// overwriting and deletion as destructive even when a rerun restores the record.
-const WEB_AUDIT = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
+// The audit tools reach external systems and replace stored records: audit_website
+// replaces a site's scorecard and deletes the www. sibling's record when the pair
+// folds, and a score_cli run on a branch target skips the cache and replaces that
+// branch's scorecard. OpenAI's plugin guidelines (6.3) count overwriting and
+// deletion as destructive even when a rerun restores the record.
+const AUDIT = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
 
 // The exact hints each tool declares on tools/list.
 export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[number], Record<string, boolean>> = {
@@ -68,7 +66,7 @@ export const EXPECTED_TOOL_ANNOTATIONS: Record<(typeof EXPECTED_TOOL_NAMES)[numb
   get_scorecard: READ_ONLY,
   score_cli: AUDIT,
   get_website_audit: READ_ONLY,
-  audit_website: WEB_AUDIT,
+  audit_website: AUDIT,
   list_website_audits: READ_ONLY,
   get_web_remediation: READ_ONLY,
 };
