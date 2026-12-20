@@ -33,6 +33,7 @@ import {
   mcpServerMetadata,
   SEP_1649_CARD_SEED_PATH,
 } from '../shared/mcp-discovery';
+import { MUSE_CHALLENGE_PATH } from '../shared/muse-challenge';
 import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_RE } from '../shared/og-card';
 import type { OgRenderedMessage } from '../shared/og-render';
 import { OPENAI_APPS_CHALLENGE_PATH } from '../shared/openai-apps-challenge';
@@ -610,12 +611,13 @@ async function handleSiteRequest(request: Request, env: Env, ctx: ExecutionConte
     return discoveryCatalogResponse(body, `${ARD_MANIFEST_TYPE}; charset=utf-8`);
   }
 
-  // OpenAI's plugin portal verifies the domain by comparing this path's body
-  // to the token it issued, which must be the bare token. The file has no
-  // extension, so Static Assets cannot type it, and without this branch a
-  // verifier read as a markdown agent negotiates to a twin that does not exist.
-  if (pathname === OPENAI_APPS_CHALLENGE_PATH && isRead) {
-    const asset = await env.ASSETS.fetch(new Request(new URL(OPENAI_APPS_CHALLENGE_PATH, url).toString()));
+  // OpenAI's plugin portal and Muse's connector platform verify the domain by
+  // comparing these paths' bodies to the challenge each issued, byte for byte.
+  // The files have no extension, so Static Assets cannot type them, and without
+  // this branch a verifier read as a markdown agent negotiates to a twin that
+  // does not exist.
+  if ((pathname === OPENAI_APPS_CHALLENGE_PATH || pathname === MUSE_CHALLENGE_PATH) && isRead) {
+    const asset = await env.ASSETS.fetch(new Request(new URL(pathname, url).toString()));
     if (!asset.ok) return new Response('not found\n', { status: 404, headers: { 'content-type': 'text/plain' } });
     return new Response((await asset.text()).trim(), {
       status: 200,
