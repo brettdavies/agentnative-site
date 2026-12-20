@@ -72,6 +72,12 @@ const LAUNCHMCP_BADGE_HTML =
 const ALLMCPS_BADGE_HTML =
   '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>';
 
+// Launch Llama keeps a free listing's link to anc.dev followed only while its
+// checker finds this badge on the listed URL, /mcp-skill. The link back is
+// followed too, which is the exchange, so it carries no nofollow.
+const LAUNCHLLAMA_BADGE_HTML =
+  '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -99,7 +105,11 @@ export const SUB_PAGES = [
   // `/mcp` (which is the Worker-served JSON-RPC endpoint). Operator-
   // facing material lives in the in-repo runbook at
   // `docs/runbooks/mcp-operator.md` and is not published.
-  { name: 'mcp-skill', breadcrumb: 'MCP skill', footerHtml: LAUNCHMCP_BADGE_HTML + ALLMCPS_BADGE_HTML },
+  {
+    name: 'mcp-skill',
+    breadcrumb: 'MCP skill',
+    footerHtml: LAUNCHMCP_BADGE_HTML + ALLMCPS_BADGE_HTML + LAUNCHLLAMA_BADGE_HTML,
+  },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
   // HTML and markdown negotiation as every other content page.
