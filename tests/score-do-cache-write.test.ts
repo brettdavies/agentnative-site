@@ -14,6 +14,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { buildCliEnvelope } from '../src/shared/audit-envelope';
+import { cliRunEnvelope, readCliTier, runCliAudit, validateCliInput } from '../src/worker/score/core';
 import type { InstallSpec } from '../src/worker/score/discover-binary';
 import { extractToolVersion, type ScoreSandboxEnv, writeCacheBestEffort } from '../src/worker/score/do';
 import { fetchDefaultBranch } from '../src/worker/score/github-accessibility';
@@ -442,5 +443,76 @@ describe('writeCacheBestEffort — default branch', () => {
     );
     expect(asked).toBe(false);
     expect(JSON.parse(writes[0].value)).not.toHaveProperty('default_branch');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A scoped package's record, read back by the command whose run wrote it
+// ---------------------------------------------------------------------------
+
+describe('a scoped install command reads the record its own run wrote', () => {
+  const ORIGIN = 'https://anc.dev';
+  const INDEXES = { registryIndex: { by_slug: {}, by_owner_repo: {} }, hintsIndex: { by_owner_repo: {} } };
+  // The package declares `hono`, so the scorecard names that and not the package.
+  const SCORECARD = { schema_version: '0.5', tool: { name: 'hono', binary: 'hono', version: '1.0.0' } };
+
+  async function written(command: string) {
+    const validated = validateCliInput(command, INDEXES);
+    if (validated.kind !== 'install-command') throw new Error(`not an install command: ${command}`);
+    let dispatched = 0;
+    const env = {
+      ...siteEnv(),
+      SCORE: {
+        idFromName: (name: string) => name,
+        get: () => ({
+          fetch: async () => {
+            dispatched += 1;
+            return new Response(JSON.stringify({ scorecard: SCORECARD, anc_version: ANC_VERSION }));
+          },
+        }),
+      } as unknown as DurableObjectNamespace,
+    };
+    await writeCacheBestEffort(env, validated.spec, { scorecard: SCORECARD, anc_version: ANC_VERSION });
+    const run = cliRunEnvelope({
+      tier: 'live',
+      spec: validated.spec,
+      scorecard: SCORECARD,
+      ancVersion: ANC_VERSION,
+      registry: INDEXES.registryIndex,
+      origin: ORIGIN,
+    });
+    return { env, validated, run, dispatched: () => dispatched };
+  }
+
+  test.each([
+    ['npm install -g @hono/cli', '@hono/cli'],
+    ['npm i -g @hono/cli@1.0.0', '@hono/cli@1.0.0'],
+    ['bun add -g @hono/cli', '@hono/cli'],
+  ])('%s: the unmetered tier hits, and links the page the run linked', async (command, target) => {
+    const { env, validated, run } = await written(command);
+    expect(env.SCORE_CACHE.objects.has(`scores/${target}/${SPEC_VERSION}.json`)).toBe(true);
+
+    const tier = await readCliTier(env, validated, INDEXES, { origin: ORIGIN, skipCache: false });
+
+    expect(tier.kind).toBe('cache');
+    if (tier.kind !== 'cache') return;
+    expect(tier.envelope.target).toBe(target);
+    expect(tier.envelope.scorecard_url).toBe(run.scorecard_url);
+  });
+
+  test('the post-discovery tier hits too, so no run is dispatched', async () => {
+    const { env, validated, dispatched } = await written('npm install -g @hono/cli');
+
+    const outcome = await runCliAudit({
+      env,
+      validated,
+      indexes: INDEXES,
+      inputHash: 'hash',
+      origin: ORIGIN,
+      skipCachePost: false,
+    });
+
+    expect(outcome.kind).toBe('cache');
+    expect(dispatched()).toBe(0);
   });
 });

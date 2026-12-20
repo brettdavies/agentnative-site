@@ -19,7 +19,12 @@ import { CLI_PHASES, type CliPhase } from '../../shared/audit-events';
 import { targetOfSpec } from '../../shared/audit-routes';
 import * as cache from './cache';
 import type { InstallSpec, ResolvedStep } from './discover-binary';
-import { type DiscoveryHintsIndex, lookupScorecard, type ScorecardLookupResult } from './registry-lookup';
+import {
+  type DiscoveryHintsIndex,
+  lookupScorecard,
+  namesBinaryRecord,
+  type ScorecardLookupResult,
+} from './registry-lookup';
 import { resolveSpec } from './resolve-spec';
 import type { ValidatedInput } from './validate';
 
@@ -217,7 +222,7 @@ export async function runFreshOnly(
   // A branch target is a snapshot: its record lives under its own key
   // and no transact tier serves it, so only a binary consults the cache
   // here. opts.skipCachePost is the operator escape hatch.
-  if (spec.pm !== 'git-clone' && !spec.binary.includes('/') && !opts.skipCachePost) {
+  if (spec.pm !== 'git-clone' && namesBinaryRecord(spec) && !opts.skipCachePost) {
     const cached = await cache.get(env, cache.keyFor(spec.binary, opts.specVersion));
     if (cached) {
       return {
