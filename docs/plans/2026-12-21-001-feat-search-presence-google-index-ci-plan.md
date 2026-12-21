@@ -37,7 +37,7 @@ The monitor reads Bing, Brave and the answer engines on its own, and leaves Goog
 
 The by-hand pass (`docs/runbooks/search-presence-monitor.md` § Google) needs a session with an OpenSEO key after each production release. Releases come faster than sessions do it: GitHub shows 8 production deployments on 2026-12-20 and 2 on 2026-12-21 (UTC). The last scripted pass was on 2026-12-19, and the monitor ran for 10 releases after it, so none of those 10 has a deploy queue. The CI snapshots of the same runs hold `request_indexing: {deploy: null, backlog: null}`.
 
-The 2026-12-19 pass shows what is missed. After release run 50514852707, Google held an old copy, or none, of all 159 pages the release had changed. Of the 258 sitemap pages, 116 were indexed, 96 were "Discovered - currently not indexed", 43 were unknown to Google and 3 were crawled and left out.
+The 2026-12-19 pass shows what is missed. After release run 50514852707, Google held an old copy, or none, of all 159 pages the release had changed. Of the 258 sitemap pages, 116 were indexed, 3 were crawled and left out, and 139 had not been crawled (96 "Discovered - currently not indexed", 43 unknown to Google).
 
 ### Does this belong in CI
 
@@ -46,7 +46,7 @@ Brett, 2026-12-20: "Ensure we only add things to CI that benefit from being in C
 | Test | Evidence |
 | --- | --- |
 | Runs at every deploy | The deploy queue compares Google's last crawl with one deployment's time. It exists only per release, and 10 releases have none |
-| Changes without a deploy | Between the 2026-12-10 and 2026-12-19 reads, 9 CLI scorecards became indexed, 35 moved from unknown to Discovered and 13 moved the other way. Google crawls and reindexes on its own schedule, so these moves need no deployment, though the site was also deployed in those days |
+| Changes without a deploy | Between the 2026-12-10 and 2026-12-19 reads, 9 CLI scorecards became indexed. Google crawls and indexes on its own schedule, so that needs no deployment, though the site was also deployed in those days. Moves between "Discovered" and "unknown to Google" are not counted: Google swaps those two labels within hours for a page it has never crawled |
 | Expires before a person looks | URL Inspection answers for the version in Google's index now and has no history parameter, so a state nobody read is gone |
 
 One limit to state plainly: the skill's `report.py worse` has no rule for Google coverage, so a page that drops out of the index appears in the report and does not fail the run (§ Scope Boundaries).
@@ -127,7 +127,7 @@ In scope: the skill's token reader, the workflow's sign-in, the monitor's pass-t
 
 Not in scope:
 
-- **A rule that fails the run when a page leaves Google's index.** `report.py worse` has none. It is a separate change to the skill and is worth doing once two or three weekly runs show how much the state moves by itself.
+- **A rule that fails the run when a page leaves Google's index.** `report.py worse` has none. It is a separate change to the skill, worth doing once two or three weekly runs show how much the state moves by itself, and it would have to read "Discovered" and "unknown to Google" as one state, not crawled.
 - **Requesting indexing.** Google offers no API for it.
 - **Leaving out pages already requested.** The request log lives outside the repository, so `queue.tsv` lists them too, as the by-hand list does.
 - **Search Analytics (G8).** Clicks, impressions and queries are private, and the artifacts are public (R8).
@@ -275,6 +275,7 @@ When a sign-in fails on a release, `indexnow` in `summary.json` decides what to 
 - `google-github-actions/auth`: <https://github.com/google-github-actions/auth>
 - Working precedents: <https://github.com/sebastienrousseau/pain001.github.io/pull/63>, <https://github.com/Tradeappo/Livdar-eSim/pull/25>
 - In this repository: `.github/workflows/search-presence-monitor.yml`, `scripts/search-presence/{measure,steps,monitor,report}.ts`, `docs/runbooks/search-presence-monitor.md`, monitor run 50514852707
+- `docs/solutions/best-practices/url-inspection-reports-discovered-and-unknown-to-google-interchangeably-for-never-crawled-urls.md` (§ Does this belong in CI)
 - `docs/solutions/security-issues/a-tool-installed-at-run-time-shares-the-runner-with-every-later-step-so-keep-it-out-of-the-job-that-holds-the-token.md` (KTD11), `docs/solutions/security-issues/a-cleanup-in-finally-does-not-run-when-actions-stops-a-step-so-gate-always-uploads-on-an-output-written-after-it.md`
 
 ---
@@ -588,4 +589,5 @@ To end the access for good, remove the account from the Search Console property,
 - 2026-12-21: `/plan-eng-review` round 1 ended: no P0, 2 P1, 4 P2 and 5 P3, all applied. The sign-in design holds, and only this workflow on `main` can obtain the token. The P1s: U1 set no limit on a slow Google, which could cost Bing's rows or the whole report, and the `Google:` line read a spent quota as a refusal and an outage as a success. The P2s: the read-only scope limits the token and not the identity (KTD11, OQ5), Google's error text can name the project, `--deployed-at` takes the newest deployment's time, and the cache keeps one name with and without a token.
 - 2026-12-21: `/compound-engineering:ce-doc-review` round 1 started on `cc84e506`, `mode:non-interactive`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone, under a 2400 s bound.
 - 2026-12-21: `/compound-engineering:ce-doc-review` round 1 ended: no P0, 1 P1, 9 P2 and 11 P3, all applied; the reviewer made eight of the edits. The P1: a release whose deploy queue Google never answered could still report `read`, on answers an earlier run had cached (KTD9). Two P2s change U1: a too-low permission reads as a refusal after one batch, and an outage never does. One P3 raises the deploy queue's cap to 300. One part of a P3 is not taken: OQ4 stays listed as resolved, as the coordinator asked.
+- 2026-12-21: evidence corrected by the author after the reviews: the CI-worthiness table no longer counts moves between "Discovered" and "unknown to Google". The verdict stands on the other evidence.
 - 2026-12-21: the plan's three reviews are done, one round each, with no P0 and no finding left open. OQ1, OQ2, OQ3 and OQ5 are open for Brett.
