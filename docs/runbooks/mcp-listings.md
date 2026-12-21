@@ -6,7 +6,7 @@ Unpublished by design: the published surface is `/mcp-skill`, the server cards a
 
 Every section here that writes outside the repository is marked **operator** when the operator runs it, and **agent**
 when an agent session may. A step with no mark is a read. The commands need `gh` signed in, `bun`, `openssl`, `xxd` and
-`jq`, and `~/.local/bin` on the `PATH`. DNS writes go through the Cloudflare MCP connector.
+`jq`, and `~/.local/bin` on the `PATH`. DNS writes go through the Cloudflare MCP connector where it is available.
 
 ## What the tooling does
 
@@ -14,6 +14,7 @@ when an agent session may. A step with no mark is a read. The commands need `gh`
 | --------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `scripts/mcp-registry/server-json.ts`   | Builds the registry's `server.json` from the module the handshake and the card read         |
 | Cloudflare MCP connector                | Reads the TXT records at a name and writes one by content prefix, touching no other record  |
+| `scripts/dns-txt/publish.sh`            | The same write with an API token, on a machine without the connector                        |
 | `mcp-publisher` (the registry's CLI)    | Validates the file, signs in with a DNS key, and publishes                                  |
 
 `server.json` is never committed: a committed copy would duplicate the server card. The generator refuses a path inside
@@ -82,6 +83,27 @@ async () => {
 };
 ```
 
+### Without the connector
+
+On a machine without the Cloudflare MCP connector, `scripts/dns-txt/publish.sh` makes the same write with an API token,
+under the same prefix rules:
+
+```sh
+CLOUDFLARE_API_TOKEN="$(~/.claude/skills/1password/scripts/read_field.sh '<title of the DNS-edit token item>' credential)" \
+CLOUDFLARE_ZONE_ID=<the zone id the dashboard shows for anc.dev> \
+  scripts/dns-txt/publish.sh <name> <prefix> <content>
+```
+
+The token needs `Zone DNS Edit` on `anc.dev`, the same permission `scripts/dns-aid/publish-anc-dev.sh` needs, and the
+operator names its 1Password item. Each refusal prints `reason:` and `next:` lines and exits non-zero.
+
+| Exit | `reason`          | Meaning                                         | What clears it                                                                                           |
+| ---- | ----------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 2    | `missing-input`   | A variable or an argument is absent             | Export the variable or pass the argument the message names                                               |
+| 2    | `invalid-input`   | The name is not a full record name, or the content does not start with the prefix | Pass the name as the dashboard shows it, and a prefix that begins the content |
+| 3    | `ambiguous-match` | More than one record starts with the prefix     | The operator keeps one record and deletes the others in the dashboard, since the script deletes nothing  |
+| 4    | `cloudflare-error`| The API refused a call, did not answer, or did not answer in JSON | Fix what the body names, or wait a minute for a gateway error, and rerun: the script lists the records before it writes, so a rerun is safe |
+
 ## The registry key (operator, once)
 
 An Ed25519 key proves the operator controls `anc.dev`. Its private half is 32 random bytes, which the registry's login
@@ -131,8 +153,8 @@ curl -sS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query
 
 A rotation publishes the new record before it removes the old one, because a stale record can break verification.
 The snippet in [Writing a TXT record](#writing-a-txt-record-agent) updates a matching record in place, so it cannot do
-this: create the new record with a plain `POST` through the connector's `execute`, publish with the new key, then
-delete the old record.
+this: create the new record with a plain `POST` through the connector's `execute`, or in the dashboard, publish with
+the new key, then delete the old record.
 
 ## Build, validate and publish
 
@@ -177,7 +199,7 @@ curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc'
 | The registry rejects the token           | The five-minute token expired                   | Log in again, then publish                                                                   |
 | "version already published"              | The registry never republishes a version        | Bump the patch version in `src/shared/mcp-discovery.ts` through a PR, release, then rebuild  |
 | `mcp-publisher validate` names a field   | The generator produced a value the schema bars  | Fix `scripts/mcp-registry/server-json.ts` and rebuild; never edit the generated file by hand |
-| Login fails on the domain proof          | The apex TXT is absent, stale, or not yet seen  | Read the record over DNS-over-HTTPS; rewrite it through the connector; wait for the resolver |
+| Login fails on the domain proof          | The apex TXT is absent, stale, or not yet seen  | Read the record over DNS-over-HTTPS; write it again as above; wait for the resolver          |
 
 ## Email Routing for the support and security addresses (operator)
 
