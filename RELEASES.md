@@ -760,7 +760,8 @@ bun x wrangler r2 bucket catalog get anc-telemetry-lake-staging
 `min_snapshots_to_keep` `10`.
 
 The catalog commands need an API token with the R2 Data Catalog permission, which the deploy token lacks; the lake's
-setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). The block exports it as
+setup token carries it (state: `docs/runbooks/sitewide-analytics.md` § Lake pipeline). No setup token is standing:
+a run of this block starts by minting one and storing it in the item the export line reads. The block exports it as
 `CLOUDFLARE_API_TOKEN` before `catalog enable`, and Wrangler reads that variable in place of its login, so the
 verify commands read the catalog with the same token when they run in the same shell. The
 `tests/wrangler-config.test.ts` drift-guard pins the exact literal catalog-enable commands above.
