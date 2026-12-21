@@ -79,7 +79,7 @@ Other routes, rejected:
 - R1. A release run lists each page the release changed that Google holds only as a copy crawled before the deployment, or not at all (G10).
 - R2. Every run reports Google's index coverage for the sitemap (G7): a release run inspects the changed pages and whatever is due, a weekly run rereads the whole sitemap.
 - R3. The report artifact holds `queue.tsv`, the same request-indexing list the runbook's step 4 makes, in the config's tier order with each page's inspection link.
-- R4. The report says whether Google was read, and if not, whether the switch is off or the sign-in failed. An absent list never reads as an empty one.
+- R4. The report says whether Google was read, and if not, whether the switch is off, the sign-in failed or Search Console refused the account. A list Google did not answer for never reads as an empty one.
 
 **What it may touch**
 
@@ -117,7 +117,7 @@ Other routes, rejected:
 - AE4 (R10, R11). Google's token service refuses the sign-in on a release. The `google-auth-failed` annotation names the fix, IndexNow still receives the release's pages, Bing and Brave are still read, the report reads `Google: not read, the sign-in failed`, and the job is red.
 - AE5 (R9). A by-hand pass has spent the day's 2,000 inspections. The run's first inspection answers 429, the reader marks the day spent in the run's ledger and stops, G7 says when the quota resets, and Bing is still read.
 - AE6 (R6). Someone pushes a branch that edits the workflow and dispatches it. GitHub refuses the environment. If they remove the `environment` line, the OIDC subject no longer matches and Google refuses the sign-in.
-- AE7 (R10). The service account is removed from the property. The sign-in still works, the reader's access check answers 403 or 404, G7 and G10 read `unknown` with the reason, and Bing is still read.
+- AE7 (R10). The service account is removed from the property. The sign-in still works, the reader's access check answers 403 or 404, G7 and G10 read `unknown` with the reason, and Bing is still read. The report reads `Google: not read, Search Console refused the account`, `steps.queue` is `skipped`, and there is no `queue.tsv`, even when the cache holds earlier answers.
 
 ### Scope Boundaries
 
@@ -145,7 +145,7 @@ Not in scope:
 
 - KTD3. **An access token in one variable is the whole contract between the workflow and the skill.** `[google] via = "access-token"` tells the skill to read `SEARCH_CONSOLE_ACCESS_TOKEN` and call the API itself. The skill never signs a JWT, reads a key file or learns that GitHub is involved, so it gains no dependency, and the same reader would serve a key-based setup. With the variable unset, the skill reports no Google identity and skips Google only, which is how it already treats a config whose `gog` account is missing.
 
-- KTD4. **A failed sign-in fails the job and does not stop the measuring.** The sign-in is its own step before `Monitor`. `Monitor` runs when `steps.bun.outcome == 'success'` and the run is not cancelled, instead of on the default "everything before me passed". So a Google outage costs the Google rows and a red run, never a release's IndexNow send. No `continue-on-error` is involved. A step right after the sign-in prints `google-auth-failed`, in the form `skill-checkout-failed` already uses.
+- KTD4. **A failed sign-in fails the job and does not stop the measuring.** The sign-in is its own step before `Monitor`. `Monitor` runs when `steps.bun.outcome == 'success'` and the run is not cancelled, instead of on the default "everything before me passed". So a Google outage costs the Google rows and a red run, never a release's IndexNow send. No `continue-on-error` is involved. A step right after the sign-in prints `google-auth-failed`, in the form `skill-checkout-failed` already uses. Its message: "Google was not read: the sign-in failed. Everything else in this run still ran. The 'Sign in to Google' step's log has the error. If this release's pages reached IndexNow, do not rerun: read its queue by hand (<runbook>#google). A server error or a timeout usually clears by the next run. Any other error needs the checks in <runbook>#google-auth-failed. To stop the red runs until then: `gh variable set SEARCH_PRESENCE_GOOGLE --env search-presence --repo brettdavies/agentnative-site --body off`".
 
 - KTD5. **The switch is an environment variable, `SEARCH_PRESENCE_GOOGLE`.** The workflow runs from `main`, so a switch in a file would need a release to flip. The sign-in step runs only when the variable is `on`; unset or anything else is off. Off means no token, and no token means the monitor passes no Google argument at all (KTD6), so the run is exactly the one that exists now.
 
@@ -156,7 +156,13 @@ Not in scope:
 
 - KTD8. **The reader inspects five pages at a time.** One inspection takes about 6.5 s. One at a time, the sitemap takes about 28 minutes, and Bing's part of the same `coverage` step takes about 34, which together meet the step's 3,600 s limit. Five at a time read 258 pages in 5 min 43 s on 2026-12-19 through OpenSEO, about 45 a minute, far below the 600 a minute Google allows. Google is read before Bing, so an hour's token covers it.
 
-- KTD9. **The report states Google's status from facts the run already has.** With a token the line reads `Google: read through the Search Console API (G7, G10)`; the rows say what Google answered. Without one it says the switch is off or the sign-in failed, from the sign-in step's outcome. `queue.tsv` is written only when the snapshot holds a Google list, and `summary.json` gains `steps.queue` with the usual `ran`, `failed` or `skipped`, so a script can tell an empty list from one that was never made.
+- KTD9. **The report states Google's status from what Google answered, not from the token.** The `Google:` line is one of four:
+  - `read (G7: <inspected> of <total> sitemap pages; G10: <inspected> of <total> changed pages)`, without the G10 part when the run built no deploy queue;
+  - `not read, Search Console refused the account: <the row's reason>`, with the runbook's `google-access-refused` link;
+  - `not read, the sign-in failed`, with the `google-auth-failed` link;
+  - `not read, SEARCH_PRESENCE_GOOGLE is not on`, with a link to the by-hand pass.
+
+  The snapshot carries request-indexing lists even when Google refused every call, filled from earlier cached answers, so the lists alone prove nothing. The monitor counts a list only when its own finding is present and not `unknown`: G10 for the deploy queue, G7 for the backlog. It writes `queue.tsv` when at least one list counts, and the line names the other if it does not. `summary.json` gains `steps.queue` with the usual `ran`, `failed` or `skipped`, so a script can tell an empty list from one that was never made.
 
 - KTD10. **The provider name and the service-account address are environment secrets.** Neither opens anything by itself. Actions masks a secret's value in the public log and prints a variable's, and both names carry the project's identifiers.
 
@@ -227,7 +233,11 @@ How each failure looks:
 | The token lapses or is revoked mid-run | The unread pages stay due, and the row says why | Bing and the rest |
 | One page's inspection errors | That page stays due | The other pages |
 
-When a sign-in fails on a release, do not rerun the job to get the deploy queue. The send has moved the baseline, so a rerun finds nothing changed, and it replaces the report. Read that release's queue by hand from the report it uploaded (runbook § Google); a rerun is right only when the report is already pulled.
+When a sign-in fails on a release, `indexnow` in `summary.json` decides what to do:
+
+- `sent`: do not rerun. The baseline has moved, so a rerun finds nothing changed, and its report replaces this one. Pull the report and read that release's queue by hand (runbook § Google).
+- `not-sent`: fix the cause and rerun. The rerun sends the pages and reads Google.
+- `nothing-to-send`: there is no deploy queue to recover.
 
 ### Assumptions
 
@@ -283,7 +293,7 @@ When a sign-in fails on a release, do not rerun the job to get the deploy queue.
 
 **Tests:** a stub server in the style of `tests/openseo_stub.py`. Cases: a verified property with mixed verdicts; the property missing; a 403 on inspect; a 429 midway, with the ledger marked and Bing still read; a 401 midway; one page's 500; a redirect refused; the token absent from stdout, stderr and the cache; the variable unset; no more than five requests at once. Each negative case is seen failing against the code without its handling.
 
-**Verification:** against the real property, with a token from part 1's method: `coverage.py` over a handful of pages returns the verdicts Search Console shows for them.
+**Verification:** Brett runs `coverage.py` from the pull request over a handful of pages, on their own machine, and compares the verdicts with Search Console's. They mint the token with step 5's request, `"lifetime": "3600s"` in place of `"600s"`, and read it in with `read -rs SEARCH_CONSOLE_ACCESS_TOKEN && export SEARCH_CONSOLE_ACCESS_TOKEN`. It goes in no message and no file. Then they remove the test grant (step 6).
 
 ### U2. The monitor signs in and passes the token on
 
@@ -295,12 +305,17 @@ When a sign-in fails on a release, do not rerun the job to get the deploy queue.
 
 - `.github/workflows/search-presence-monitor.yml`: `id-token: write`; `id: bun`; the sign-in step; the `google-auth-failed` step; `Monitor`'s condition and its two new variables; the header comment names Google.
 - `scripts/search-presence/steps.ts`: `SEARCH_CONSOLE_ACCESS_TOKEN` goes to the `fleet` step and to the redactor. It is not one of `LANE_KEYS`, whose members each have a 1Password source and a "set it" line in the report; a token from the sign-in has neither. A `queue` step with no keys.
-- `scripts/search-presence/measure.ts`: `--deployed-at` under KTD6's conditions; after `render`, `report.py queue <snapshot> --config <config>` into `queue.tsv` when the snapshot's `request_indexing` holds a Google list.
+- `scripts/search-presence/measure.ts`: `--deployed-at` under KTD6's conditions; after `render`, `report.py queue <snapshot> --config <config>` into `queue.tsv` when a list counts under KTD9.
 - `scripts/search-presence/monitor.ts`: passes `release.deployed_at` and the token's presence to `measure`, and adds the token to the redactor's values.
 - `scripts/search-presence/report.ts`: the Google line (KTD9) and `steps.queue`.
+- `scripts/search-presence/args.ts`: `queue.tsv` in the help's list of files.
 - `search-presence.toml`: `via = "access-token"` under `[google]`.
-- `docs/runbooks/search-presence-monitor.md`: § What runs when, § Outputs (`queue.tsv`; the state artifact holds Google's per-page answers), § When a run fails (`google-auth-failed`, and the rule against rerunning a release for its queue), § Secrets (the two new ones, and why they are secrets), § Settings (the switch, with its on and off commands), § Budgets (the inspection row and the new run times), § Google (the workflow reads it; the by-hand pass is the fallback, and its config command replaces the `via` line instead of adding one), § Run it locally.
-- `RELEASES.md`: after a release, a session pulls the report, hands `queue.tsv` on and does the Brave submissions; it runs the Google pass only when the report says Google was not read.
+- `docs/runbooks/search-presence-monitor.md`: § What runs when, § Outputs (`queue.tsv`; the state artifact holds Google's per-page answers), § When a run fails (the entries below), § Secrets (the two new ones, the 1Password item and field of each, and why they are secrets), § Settings (the switch, with its on and off commands), § Budgets (the inspection row and the new run times), § Google (the workflow reads it; the by-hand pass is the fallback, and its config command replaces the `via` line instead of adding one), § Run it locally.
+- The runbook's § When a run fails gains:
+  - `google-auth-failed`: step 10's read-back commands and what each must show, `gcloud iam workload-identity-pools providers update-oidc` for a wrong condition, step 9's command for a wrong subject (a renamed repository), step 11's commands for an empty or wrong secret, and the rerun rule from § High-Level Technical Design.
+  - `google-access-refused`: the sign-in worked and Search Console refused the account. In Search Console, Settings, Users and permissions, check that the account is listed at the level part 1 found, and add it again if it is not. Until then, turn the switch off and use the by-hand pass. The first such run is green and a second in a row fails as `Not measured`.
+  - `step-failed` names `queue` among its values, and the section's opening says a workflow step can fail the job while the monitor exits 0.
+- `RELEASES.md`: after a release, a session pulls the report, hands `queue.tsv` on and does the Brave submissions; it runs the Google pass only when the report says Google was not read. The "When the run failed" sentence adds that a failed Google sign-in takes the by-hand pass, not a rerun, unless `indexnow` is `not-sent`.
 - `tests/search-presence-workflow.test.ts`, `tests/search-presence-monitor.test.ts`: below.
 
 No `REASONS` or `ACTIONS` value is added: a failed queue export is a `step-failed`.
@@ -308,30 +323,37 @@ No `REASONS` or `ACTIONS` value is added: a failed queue export is a `step-faile
 **Tests:**
 
 - The workflow test pins the four permissions, the sign-in step's condition, scope, `create_credentials_file: false` and `export_environment_variables: false`, that no step has `continue-on-error`, the two secrets on that step alone, and `Monitor`'s condition.
-- `google-auth-failed` prints a command that turns the switch off and the runbook link.
+- `google-auth-failed` prints KTD4's message: the step whose log has the error, both runbook links, and the command that turns the switch off.
 - A release run with a token and a submit report passes `--deployed-at` with the deployment's time. A release run without a token passes nothing new, which keeps the existing `not.toContain('--deployed-at')` case; so do a weekly run and a release with nothing to send.
 - `submit`, `worse`, `render` and `queue` never see the token, and no child sees `ACTIONS_ID_TOKEN_REQUEST_TOKEN`.
 - A token printed by a script is `<redacted>` in both directories.
-- `queue.tsv` exists when the snapshot holds a Google list, an empty one included, and is absent when it holds none; `steps.queue` says which.
-- The Google line in each of its three states.
+- `queue.tsv` exists when a list counts, an empty one included. It is absent when the snapshot holds no list, and when G7 and G10 are `unknown` beside lists that are not null. `steps.queue` says which.
+- The Google line in each of its four forms, with a partial count, and with one list missing.
 
 Each new negative case is run once against the unfixed code and its failure quoted in the PR.
 
 **Reviews:** `ce-code-review`; `/devex-review`, for the runbook commands and the report; and a security audit, because the change adds a credential and a new outbound call. The audit's questions: who can satisfy the provider's condition; what reads the token on the runner; what reaches the public artifacts.
 
-**Verification:** `bun run build`, `bun test`, `actionlint`, and the monitor run locally with a token from part 1's method, dry run, into a scratch directory: `queue.tsv` matches a by-hand pass from the same day. The sign-in itself cannot be exercised before the release, because the environment admits `main` only; U3 is its test.
+**Verification:** `bun run build`, `bun test`, `actionlint`, and one local dry run of the monitor with no token, whose report must match today's but for the Google line. Neither the sign-in nor the read can be exercised before the release, because the environment admits `main` only. U3 is their test, which is why the change ships switched off.
 
 ### U3. Switch it on
 
-**Depends on:** U2 released to `main`, and parts 2 and 3 of § Operator steps.
+**Depends on:** U2 released to `main`, step 6 done, and parts 2 and 3 of § Operator steps.
 
 1. Brett sets the switch: `gh variable set SEARCH_PRESENCE_GOOGLE --env search-presence --repo brettdavies/agentnative-site --body on`.
-2. A session dispatches a weekly run, watches it, and reads its report: `gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site -f mode=weekly`. Expect about 45 minutes, most of it Bing reread once.
-3. The check that it works: the run is green, G7 counts every sitemap page, `queue.tsv` is in the report, the job's public log shows `***` where the provider and the account are named, and neither artifact holds `ya29.`, the opening of a Google access token.
+2. A session dispatches a weekly run, watches it, and reads its report: `gh workflow run search-presence-monitor.yml --repo brettdavies/agentnative-site --ref main -f mode=weekly`. Expect about 45 minutes, most of it Bing reread once.
+3. The check that it works: the run is green, G7 counts every sitemap page, `queue.tsv` is in the report, and the job's public log shows `***` where the provider and the account are named. No Google access token, which opens with `ya29.`, is in the log or either artifact; both searches print nothing:
+
+   ```bash
+   gh run view <run-id> --repo brettdavies/agentnative-site --log | rg 'ya29\.'
+   gh run download <run-id> --repo brettdavies/agentnative-site --dir /tmp/search-presence-<run-id>
+   rg -l 'ya29\.' /tmp/search-presence-<run-id>
+   ```
+
 4. The check that the switch works: set it to `off`, dispatch a release dry run, read `Google: not read` and a green run, and set it back to `on`.
 5. The next release's report holds G10. From then on nobody runs the Google pass after a release.
 
-If step 2 is red, set the switch to `off` first and diagnose second; the by-hand pass covers the gap.
+If step 2 shows `google-auth-failed`, or G7 reads `unknown`, set the switch to `off` first and diagnose second; the by-hand pass covers the gap. Any other red is not Google's and follows the runbook.
 
 ---
 
@@ -341,7 +363,7 @@ If step 2 is red, set the switch to `off` first and diagnose second; the by-hand
 | --- | --- |
 | R1, R3 | U3 step 5: a release report with G10 and `queue.tsv` |
 | R2 | U3 step 3: G7 over the whole sitemap |
-| R4 | U2 tests of the three Google lines and of `steps.queue`; U3 step 4 |
+| R4 | U2 tests of the four Google lines and of `steps.queue`; U3 step 4 |
 | R5 | `gcloud iam service-accounts keys list --managed-by=user` for the account is empty; the sign-in step's scope is pinned by test |
 | R6 | The provider's condition and the binding read back with `gcloud` (part 2), and the audit's reading of them |
 | R7 | U3 step 3's scan of the log and both artifacts; U2's redaction test |
@@ -359,21 +381,22 @@ If step 2 is red, set the switch to `off` first and diagnose second; the by-hand
 - One weekly run and one release run read Google with nobody's help, and their reports match § Acceptance Examples.
 - The switch has been turned off and on once.
 - `RELEASES.md` and the runbook describe the by-hand pass as the fallback.
-- No service-account key exists, and the temporary grant from part 1 is gone.
+- No service-account key exists, and the test grant from step 4 is gone.
 
 ## Open Questions
 
-For Brett, sent through agentnative-site-prime. None blocks this plan's reviews; OQ1 and OQ2 block the build.
+For Brett, sent through agentnative-site-prime. None is decided. OQ1 and OQ2 block the build.
 
 - **OQ1. Read Google in the workflow with a keyless service account, in place of the machine timer the 2026-12-08 plan chose (C4)?** Recommended: yes. It needs no machine awake and puts Google's answer in the release's own report.
 - **OQ2. May Google's per-page index state be public?** The job summary, `queue.tsv` and the state artifact would show each page's verdict, last crawl time and an inspection link that opens only for someone with access to the property. The monitor's report is public by an earlier decision made while Google was outside it. Recommended: yes. Anyone can approximate it with a `site:` search, and clicks, impressions and queries stay out (R8).
-- **OQ3. If Search Console refuses the new account, what then?** Recommended: stay on the by-hand pass and retry the add monthly, at most until the end of March 2027, then take up the machine timer. Not recommended: making the account a verified owner through the Site Verification API, which works around the fault by giving a CI identity owner rights over the property.
+- **OQ3. If Search Console refuses the new account, or part 1 fails at Full, what then?** Recommended: stay on the by-hand pass and try part 1 again monthly for three months, then take up the machine timer. Not recommended: making the account a verified owner through the Site Verification API, which works around the fault by giving a CI identity owner rights over the property.
+- **OQ4. Which 1Password item holds the project id, the service-account address, and the pool and provider names?** GitHub does not show a secret again, and a later repair needs all four. The runbook would name the item's title, as it does for the other secrets. Recommended: a new item titled `Google Service Account - search-presence index read (anc.dev)`.
 
 ---
 
 ## Operator steps
 
-All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.com>), signed in as an owner of the Search Console property. Run each part in one Cloud Shell session: a session ends after 40 minutes without use and forgets its variables. Part 1 takes the decision; parts 2 and 3 wait for OQ1 and OQ2.
+All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.com>), signed in as an owner of the Search Console property. Run each part in one Cloud Shell session: a session ends after 40 minutes without use and forgets its variables. Part 1 needs OQ4's answer and settles whether anything is built; parts 2 and 3 wait for OQ1 and OQ2.
 
 ### Part 1: can Search Console take the account (before anything is built)
 
@@ -382,10 +405,12 @@ All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.co
    ```bash
    PROJECT_ID=<project-id>
    SA_NAME=<service-account-name>
-   gcloud projects create "$PROJECT_ID"
-   gcloud services enable searchconsole.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
-     sts.googleapis.com --project "$PROJECT_ID"
+   gcloud projects create "$PROJECT_ID" &&
+     gcloud services enable searchconsole.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
+       sts.googleapis.com --project "$PROJECT_ID"
    ```
+
+   A project id is 6 to 30 characters: lowercase letters, digits and hyphens, starting with a letter. If the id is taken, choose another and start again. If a command asks for billing, stop and tell agentnative-site-prime.
 
 2. Create the service account. Give it no role on the project and create no key:
 
@@ -395,38 +420,54 @@ All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.co
    echo "$SA_EMAIL"
    ```
 
-3. In Search Console, open the `anc.dev` domain property, then Settings, Users and permissions, Add user. Enter the address and choose **Restricted**.
-   - If it says the address was not found, that is the known fault with new accounts. Wait a day and try again once. If it is refused again, stop here and answer OQ3. A service account you already had before April 2026 would also do, if one exists with no other use.
+   Save the project id and the address in the 1Password item OQ4 names.
 
-4. Let yourself sign in as the account, for this test only:
+3. In Search Console, open the `anc.dev` domain property, then Settings, Users and permissions, Add user. Enter the address and choose **Restricted**.
+   - If it says the address was not found, that is the known fault with new accounts. Wait a day and try again once. If it is refused again, stop here and answer OQ3.
+   - A service account you already had before April 2026 would also do, if one exists with no other use. Take its project and name for the steps below, and first run step 1's `gcloud services enable` for that project.
+
+4. Let yourself sign in as the account, for this test only. The block sets the names again, because step 3 may have taken a day:
 
    ```bash
+   PROJECT_ID=<project-id>
+   SA_NAME=<service-account-name>
+   SA_EMAIL="$SA_NAME@$PROJECT_ID.iam.gserviceaccount.com"
    gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" --project "$PROJECT_ID" \
      --member "user:$(gcloud config get-value account)" --role roles/iam.serviceAccountTokenCreator
    ```
 
-   The grant can take a few minutes to work.
-
 5. Ask for the same token the workflow will ask for, and inspect one page:
 
    ```bash
-   TOKEN="$(curl -sS -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+   RESPONSE="$(curl -sS -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" \
      -H 'Content-Type: application/json' \
      -d '{"scope": ["https://www.googleapis.com/auth/webmasters.readonly"], "lifetime": "600s"}' \
-     "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/$SA_EMAIL:generateAccessToken" |
-     jq -r .accessToken)"
-   curl -sS -w '\n%{http_code}\n' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-     -d '{"inspectionUrl": "https://anc.dev/", "siteUrl": "sc-domain:anc.dev"}' \
-     https://searchconsole.googleapis.com/v1/urlInspection/index:inspect
+     "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/$SA_EMAIL:generateAccessToken")"
+   TOKEN="$(jq -r '.accessToken // empty' <<<"$RESPONSE")"
+   if [ -z "$TOKEN" ]; then
+     echo 'no token:'; jq .error <<<"$RESPONSE"
+   else
+     curl -sS -w '\n%{http_code}\n' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+       -d '{"inspectionUrl": "https://anc.dev/", "siteUrl": "sc-domain:anc.dev"}' \
+       https://searchconsole.googleapis.com/v1/urlInspection/index:inspect
+   fi
    ```
 
-   - `200` and an `inspectionResult`: it passes at Restricted.
-   - `403`: change the user to **Full** in Search Console, wait a few minutes, and run the block again. If Full answers 200, Full is the level. A Full user can also submit sitemaps and request indexing, and the workflow's read-only scope still forbids the first.
-   - Anything else: stop and send the status and the error's `message` to agentnative-site-prime.
+   | It prints | What to do |
+   | --- | --- |
+   | `200` and an `inspectionResult` | It passes, at the level the user has now |
+   | `no token:` with a 403 | Step 4's grant is not active yet. Wait 10 minutes and run the block again; after 30 minutes, treat it as "anything else" |
+   | `403` saying the API has not been used or is disabled | Step 1 is not active yet. Wait 10 minutes and run the block again. Do not change the permission |
+   | Any other `403`, at Restricted | Change the user to **Full** in Search Console, wait a few minutes and run the block again. `200` means Full is the level. A Full user can also submit sitemaps, which the workflow's read-only scope forbids |
+   | Any other `403`, at Full | Part 1 has failed. Do step 6 and answer OQ3 |
+   | Anything else | Do step 6, then send agentnative-site-prime the status and the error's reason, without any project number or address |
 
-6. Remove the test grant:
+6. Remove the test grant. If part 1 failed, do it now. If it passed, keep the grant for U1's check and do it after that:
 
    ```bash
+   PROJECT_ID=<project-id>
+   SA_NAME=<service-account-name>
+   SA_EMAIL="$SA_NAME@$PROJECT_ID.iam.gserviceaccount.com"
    gcloud iam service-accounts remove-iam-policy-binding "$SA_EMAIL" --project "$PROJECT_ID" \
      --member "user:$(gcloud config get-value account)" --role roles/iam.serviceAccountTokenCreator
    ```
@@ -435,13 +476,20 @@ All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.co
 
 ### Part 2: let the workflow sign in (after part 1 passes and the plan is approved)
 
-8. Create the identity pool and its provider. Cloud Shell forgets variables between sessions, so this block sets part 1's again; give it the same values. It also prints the repository's numeric id:
+8. Set the names again, from the 1Password item, and read the repository's numeric id:
 
    ```bash
    PROJECT_ID=<project-id>
    SA_NAME=<service-account-name>
    SA_EMAIL="$SA_NAME@$PROJECT_ID.iam.gserviceaccount.com"
    REPO_ID="$(curl -sS https://api.github.com/repos/brettdavies/agentnative-site | jq -r .id)"; echo "$REPO_ID"
+   ```
+
+   It must print a number. If it prints `null` or nothing, wait and run the last line again before going on.
+
+   Then create the identity pool and its provider. Neither id may start with `gcp-`:
+
+   ```bash
    POOL_ID=<pool-id>
    PROVIDER_ID=<provider-id>
    gcloud iam workload-identity-pools create "$POOL_ID" --project "$PROJECT_ID" --location global
@@ -460,21 +508,29 @@ All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.co
      --member "principal://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL_ID/subject/repo:brettdavies/agentnative-site:environment:search-presence"
    ```
 
-10. Read both back. The binding list must hold that one member and no other:
+10. Read them back:
 
     ```bash
     gcloud iam workload-identity-pools providers describe "$PROVIDER_ID" --project "$PROJECT_ID" --location global \
       --workload-identity-pool "$POOL_ID" --format 'yaml(attributeCondition,attributeMapping,name)'
     gcloud iam service-accounts get-iam-policy "$SA_EMAIL" --project "$PROJECT_ID"
     gcloud iam service-accounts keys list --iam-account "$SA_EMAIL" --project "$PROJECT_ID" --managed-by=user
+    echo "$SA_EMAIL"
     ```
+
+    `attributeCondition` must hold the number from step 8, `refs/heads/main` and the workflow file; correct it with `gcloud iam workload-identity-pools providers update-oidc`. The policy must hold step 9's one member, and no `roles/iam.serviceAccountTokenCreator` once step 6 is done. The key list must be empty. Then save the provider's `name:` value and the pool and provider ids in the 1Password item.
 
 ### Part 3: hand the two names to GitHub, then switch on
 
-11. On your own machine, set the two secrets. Each command asks for its value, so nothing lands in the shell history. The provider's value is the `name:` line from step 10, `projects/<number>/locations/global/workloadIdentityPools/<pool-id>/providers/<provider-id>`:
+11. On your own machine, set the two secrets. Each command waits for its value, so nothing lands in the shell history. Run one, paste the value, then run the other. The provider's value is the `name:` line from step 10, `projects/<number>/locations/global/workloadIdentityPools/<pool-id>/providers/<provider-id>`:
 
     ```bash
     gh secret set GOOGLE_WORKLOAD_IDENTITY_PROVIDER --env search-presence --repo brettdavies/agentnative-site
+    ```
+
+    The account's value is its address:
+
+    ```bash
     gh secret set GOOGLE_SERVICE_ACCOUNT --env search-presence --repo brettdavies/agentnative-site
     ```
 
@@ -490,5 +546,6 @@ To end the access for good, remove the account from the Search Console property,
 
 ## Review log
 
-- 2026-12-21: plan written from `dev` at `2cf85f60`. OQ1 to OQ3 are with agentnative-site-prime, which puts them to Brett once the three reviews are done.
+- 2026-12-21: plan written from `dev` at `2cf85f60`. The open questions go to Brett through agentnative-site-prime once the three reviews are done.
 - 2026-12-21: `/plan-devex-review` round 1 started on `4e9de6f7`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone, under a 2400 s bound.
+- 2026-12-21: `/plan-devex-review` round 1 ended: no P0, 4 P1, 5 P2 and 4 P3, all applied. The P1s: the report could say Google was read, and write an out-of-date `queue.tsv`, when Search Console had refused the account (KTD9); step 3's day of waiting lost the shell's variables; step 5 hid the token error and answered a not-yet-active API by raising the permission; and U1 and U2 needed a token that step 6 had already made impossible to mint. One change differs from the finding: U2 is proven by its tests and by U3, so Brett mints one token, for U1's check. The review adds OQ4.
