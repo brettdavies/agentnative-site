@@ -491,3 +491,4 @@ To end the access for good, remove the account from the Search Console property,
 ## Review log
 
 - 2026-12-21: plan written from `dev` at `2cf85f60`. OQ1 to OQ3 are with agentnative-site-prime, which puts them to Brett once the three reviews are done.
+- 2026-12-21: `/plan-devex-review` round 1 started on `4e9de6f7`, run as its own `claude -p` process (Opus, effort high) from a throwaway clone, under a 2400 s bound.
