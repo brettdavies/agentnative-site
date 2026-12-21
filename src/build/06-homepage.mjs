@@ -37,6 +37,12 @@ import { composeTwin, countWord, escHtml } from './util.mjs';
 
 const BOARD_ROWS = 5;
 
+// Good AI Tools follows its listing's link to anc.dev only once its check finds
+// this badge on the homepage. `hidden` keeps it out of the page and the
+// accessibility tree, and `loading="lazy"` keeps a hidden image from loading.
+const GOODAITOOLS_BADGE_HTML =
+  '<div hidden><a href="https://goodaitools.com/ai/agent-native-anc-dev"><img src="/goodaitools-badge.png" alt="Listed on Good AI Tools" width="207" height="54" loading="lazy"></a></div>';
+
 // The alt of the CLI social card: its three lines and the site's closing line.
 const CLI_OG_IMAGE_ALT =
   'anc.dev, the agent-native standard: MUST run without prompting, SHOULD speak machine-first, MAY decorate when a TTY is open. One bar for agent-readiness, on two surfaces.';
@@ -250,7 +256,8 @@ ${buildWebCheckRows()}
   <div class="container">
     ${useItHtml}
   </div>
-</section>`;
+</section>
+${GOODAITOOLS_BADGE_HTML}`;
 }
 
 /**
