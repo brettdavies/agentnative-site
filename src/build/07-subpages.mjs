@@ -94,6 +94,11 @@ const TOOLPILOT_BADGE_HTML =
 const NEEED_BADGE_HTML =
   '<p><a href="https://neeed.directory" target="_blank" rel="noopener"><img src="/neeed-badge.svg" alt="Featured on neeed.directory" width="139" height="44"></a></p>';
 
+// tools.cafe keeps a free listing's launch slot only while this badge is on the
+// site, and its link to anc.dev turns followed once the badge is verified.
+const TOOLSCAFE_BADGE_HTML =
+  '<p><a href="https://tools.cafe/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/toolscafe-badge.svg" alt="Listed on tools.cafe" width="180" height="54"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -130,7 +135,8 @@ export const SUB_PAGES = [
       LAUNCHLLAMA_BADGE_HTML +
       THEAITOOLSDIR_BADGE_HTML +
       TOOLPILOT_BADGE_HTML +
-      NEEED_BADGE_HTML,
+      NEEED_BADGE_HTML +
+      TOOLSCAFE_BADGE_HTML,
   },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
