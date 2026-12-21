@@ -1527,8 +1527,8 @@ channels:
     paid_options: "not read"
     unit: null
     review_window: null
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "Every product page carries followed sidebar links to unrelated sites (pokemonlore.com, aitrendtemplates.com), a link-exchange pattern; Brett chose to skip it (2026-12-20)."
     source_url: "https://agentwork.tools/submit"
     verified_on: "2026-12-21"
     rule_quote: "summary: states free listings carry dofollow links; product pages link 'Visit Website' with no rel on index, follow pages (sample /product/devtoolry). Every product page also carries followed sidebar links to unrelated sites, which reads as a link exchange. Ahrefs DR 57 (Domain Rating by Ahrefs, https://ahrefs.com/)"
@@ -1568,4 +1568,256 @@ channels:
     source_url: "https://everydev.ai/tools/new"
     verified_on: "2026-12-21"
     rule_quote: "summary: tool pages link 'Visit Website' with rel=\"noopener noreferrer\" (sample /tools/opensky); /tools/new answered 429 to a plain fetch. Ahrefs DR 36 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C88
+    name: "TheAIToolsDir"
+    url: "https://theaitoolsdir.com"
+    tier: null
+    mechanism: form
+    sign_in: "none"
+    captcha: "none (honeypot field only)"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "$19 a year or $49 once, no badge needed"
+    unit: null
+    review_window: "live once the badge is found; removed after 21 days without it"
+    disposition: submit
+    reason: null
+    source_url: "https://theaitoolsdir.com/submit/"
+    verified_on: "2026-12-21"
+    rule_quote: "It can go on your homepage (the footer is fine) or on a separate page your homepage links to, such as a \"Featured on\" page. Sample listings (/product/themcpdir/) link \"Visit Website\" with rel=\"noopener\"; Ahrefs DR 65 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C89
+    name: "Toolpilot"
+    url: "https://www.toolpilot.ai"
+    tier: null
+    mechanism: form
+    sign_in: "none (Shopify contact form)"
+    captcha: "reCAPTCHA or hCaptcha (Brett)"
+    needs: ["BACK"]
+    cost: "free with a badge linking to toolpilot.ai"
+    paid_options: "paid listings exist, not read"
+    unit: null
+    review_window: "not stated; a person checks the badge URL the request names"
+    disposition: submit
+    reason: null
+    source_url: "https://www.toolpilot.ai/pages/submit-your-ai-tool"
+    verified_on: "2026-12-21"
+    rule_quote: "A link back to our site is now mandatory for all free listings. Please add one of our badges or logos to your site from the options provided, and then fill in the URL or email us to confirm. Sample /products/itkdocuments links \"Visit Site\" with no rel; Ahrefs DR 80 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C90
+    name: "Neeed Directory"
+    url: "https://neeed.directory"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (email sign-in)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "$29 once, followed with no badge"
+    unit: null
+    review_window: "not stated"
+    disposition: submit
+    reason: null
+    source_url: "https://neeed.directory/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "$0 with our badge ... Add our badge to yours and the link becomes dofollow. Sample /products/angelbridge links \"Visit Site\" with rel=\"noopener\"; Ahrefs DR 77 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C91
+    name: "Good AI Tools"
+    url: "https://goodaitools.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (Google or an account)"
+    captcha: "unknown"
+    needs: []
+    cost: "not read behind the sign-in"
+    paid_options: "not read"
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://goodaitools.com/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: /submit redirects to a login page; terms not visible before sign-in. Samples /ai/ai-agents-marketplace and /ai/davinci-ai link \"Visit Website\" with rel=\"noopener noreferrer\"; Ahrefs DR 76 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C92
+    name: "LaunchStag"
+    url: "https://launchstag.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (email account)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "$19 to skip the queue; Premium and Growth need no badge"
+    unit: null
+    review_window: "queued launch date; next free slot Jan 20 (read 2026-12-20)"
+    disposition: submit
+    reason: null
+    source_url: "https://launchstag.com/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "Dofollow backlink - badge required before your listing goes live. Samples /p/anyvids and /p/jour-cards-store link \"Visit\" with rel=\"noopener noreferrer\"; Ahrefs DR 73 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C93
+    name: "tools.cafe"
+    url: "https://tools.cafe"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (magic-link email)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "paid plans: followed at once, no badge, queue skip"
+    unit: null
+    review_window: "30-day queue"
+    disposition: submit
+    reason: null
+    source_url: "https://tools.cafe/pricing"
+    verified_on: "2026-12-21"
+    rule_quote: "Free listings become dofollow once we find the tools.cafe badge on your site; until then the link is nofollow. Sample /p/kivlet links \"Visit\" with rel=\"noopener noreferrer\"; Ahrefs DR 71 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C94
+    name: "AltErn"
+    url: "https://altern.ai"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (GitHub or Google)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free; the paid line \"No badge required\" implies a badge"
+    paid_options: "$19.99, $39.99 and $99 tiers"
+    unit: null
+    review_window: "a person reviews each submission, usually within a few days"
+    disposition: submit
+    reason: null
+    source_url: "https://altern.ai/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "A human checks every submission, usually within a few days - we only add tools we think genuinely earn a spot. Samples /ai/activepieces and /ai/geotest link \"Visit\" with rel=\"noopener noreferrer\"; Ahrefs DR 69 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C95
+    name: "AI Tool Seekers"
+    url: "https://aitoolseekers.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (account made in the form)"
+    captcha: "reCAPTCHA (Brett)"
+    needs: []
+    cost: "free"
+    paid_options: "a paid tier reviews in 24 hours, same link"
+    unit: null
+    review_window: "7-day queue"
+    disposition: submit
+    reason: null
+    source_url: "https://aitoolseekers.com/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "Get a permanent page, a dofollow link, and a real human review, at no cost. We do not sneak nofollow attributes onto free listings. Ahrefs DR 66 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C96
+    name: "Console"
+    url: "https://console.dev"
+    tier: null
+    mechanism: none
+    sign_in: "none"
+    captcha: "none"
+    needs: []
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: "editorial; 2-3 tools a week"
+    disposition: deferred
+    reason: "Editorial pick with no form: it features developer tools it chooses against published criteria and prefers beta and pre-1.0 releases, so a listing is a pitch with no guarantee."
+    source_url: "https://console.dev/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "Each week we feature and review 2-3 interesting developer tools ... We do not do sponsored reviews. Ahrefs DR 62 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C97
+    name: "Fazier"
+    url: "https://fazier.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (account)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "paid launches: guaranteed followed link, no backlink needed"
+    unit: null
+    review_window: "within 30 days"
+    disposition: skip
+    reason: "A free launch gets a followed link only when it ranks in the top 3 of its day, and the badge must sit on the homepage or footer."
+    source_url: "https://www.fazier.com/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "A backlink to our site is required (on your homepage or footer) ... High-authority backlink for top 3 daily products. Ahrefs DR 86 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C98
+    name: "LaunchIgniter"
+    url: "https://launchigniter.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (account)"
+    captcha: "none seen"
+    needs: ["BACK"]
+    cost: "free with the badge"
+    paid_options: "featured week and a submission service, not read"
+    unit: null
+    review_window: "admin review before going live"
+    disposition: skip
+    reason: "A free launch gets a followed link only in the weekly top 3, and the badge must sit on the product homepage."
+    source_url: "https://launchigniter.com/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "Dofollow backlink (Top 3 only) ... Free launches require displaying the LaunchIgniter badge on your product homepage. Ahrefs DR 76 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C99
+    name: "TinyLaunch"
+    url: "https://www.tinylaunch.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (account)"
+    captcha: "unknown"
+    needs: []
+    cost: "free"
+    paid_options: "guaranteed followed link and queue skip, not read"
+    unit: null
+    review_window: "standard launch queue"
+    disposition: skip
+    reason: "A free launch gets a followed link only when it ranks in the top 3."
+    source_url: "https://www.tinylaunch.com/pricing"
+    verified_on: "2026-12-21"
+    rule_quote: "Badge for top 3 ranking products ... High authority backlink for top 3 ranking products. Ahrefs DR 75 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C100
+    name: "Dofollow.Tools"
+    url: "https://dofollow.tools"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (account)"
+    captcha: "none seen"
+    needs: []
+    cost: "free"
+    paid_options: "$19 lifetime (permanent followed link), $25.90, $99"
+    unit: null
+    review_window: "7 days"
+    disposition: deferred
+    reason: "The free terms never promise a followed link, and the paid line \"Never downgraded to nofollow\" suggests free links are later switched to nofollow."
+    source_url: "https://dofollow.tools"
+    verified_on: "2026-12-21"
+    rule_quote: "Free submissions include a basic directory listing with a 7-day review time. Paid: Permanent dofollow backlink, Never downgraded to nofollow. Ahrefs DR 75 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C101
+    name: "Microlaunch"
+    url: "https://microlaunch.net"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (signup)"
+    captcha: "unknown"
+    needs: []
+    cost: "free"
+    paid_options: "Premium: DR 65+ followed links, reviews and badge"
+    unit: null
+    review_window: "weeklong launches"
+    disposition: deferred
+    reason: "The free launch's link terms are stated nowhere public; signed out, /submit redirects to the premium pricing."
+    source_url: "https://microlaunch.net"
+    verified_on: "2026-12-21"
+    rule_quote: "Free, weeklong product launches with lasting exposure and SEO boost. Ahrefs DR 65 (Domain Rating by Ahrefs, https://ahrefs.com/)"
     repo_url_keyed: false
