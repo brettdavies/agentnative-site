@@ -3305,6 +3305,15 @@ describe('emitHomepage — index.md twin frontmatter', () => {
     expect(indexHtml).not.toMatch(/^url: /m);
   });
 
+  test('index.html carries the Good AI Tools badge hidden and served from anc.dev; index.md carries none', async () => {
+    const indexHtml = await readFile(join(distDir, 'index.html'), 'utf8');
+    expect(indexHtml).toContain(
+      '<div hidden><a href="https://goodaitools.com/ai/agent-native-anc-dev"><img src="/goodaitools-badge.png" alt="Listed on Good AI Tools" width="207" height="54" loading="lazy"></a></div>',
+    );
+    const indexMd = (await readFile(join(distDir, 'index.md'), 'utf8')).toLowerCase();
+    expect(indexMd).not.toContain('goodaitools');
+  });
+
   test('index.html bakes the web hero from hero-anc.dev.json (no Worker placeholder)', async () => {
     const indexHtml = await readFile(join(distDir, 'index.html'), 'utf8');
     expect(indexHtml).not.toContain('{{WEB_HERO_CARD}}');
@@ -3670,14 +3679,14 @@ describe('llms.txt scorecard links', () => {
   });
 });
 
-describe('copyAssets — the /mcp-skill directory badges', () => {
+describe('copyAssets — the directory badges', () => {
   const distDir = join(tmpdir(), `assets-badges-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   afterAll(async () => {
     await rm(distDir, { recursive: true, force: true });
   });
 
-  test('ships the TheAIToolsDir, Toolpilot, Neeed, tools.cafe and LaunchStag badges that /mcp-skill shows', async () => {
+  test('ships the TheAIToolsDir, Toolpilot, Neeed, tools.cafe and LaunchStag badges that /mcp-skill shows, and the Good AI Tools badge the homepage hides', async () => {
     await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
     for (const badge of [
       'theaitoolsdir-badge.svg',
@@ -3685,6 +3694,7 @@ describe('copyAssets — the /mcp-skill directory badges', () => {
       'neeed-badge.svg',
       'toolscafe-badge.svg',
       'launchstag-badge.svg',
+      'goodaitools-badge.png',
     ]) {
       expect((await stat(join(distDir, badge))).size).toBeGreaterThan(0);
     }
