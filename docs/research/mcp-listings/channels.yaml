@@ -1502,15 +1502,15 @@ channels:
     url: "https://aiagentstore.ai"
     tier: null
     mechanism: form
-    sign_in: "Brett (an aiagentstore.ai account; /new-agent is behind sign-in)"
-    captcha: "unknown"
-    needs: ["REG"]
-    cost: "not read (behind sign-in)"
-    paid_options: "advertising (/advertise); price not read"
+    sign_in: "agent (an aiagentstore.ai account on support@anc.dev, email and password, confirmed by a reset link)"
+    captcha: "none on sign-up"
+    needs: ["REG", "MAIL"]
+    cost: "paid only: a listing is $49.99 one-time; no free tier"
+    paid_options: "listing $49.99 one-time; \"Double for Dofollow Link\" $99.98; priority placement subscription; advertising (/advertise)"
     unit: null
-    review_window: null
-    disposition: submit
-    reason: null
+    review_window: "48 hours after payment"
+    disposition: skip
+    reason: "no free listing: the form after sign-in ends in \"Pay and Finish\" at $49.99, and a followed link costs $99.98"
     source_url: "https://aiagentstore.ai/new-agent"
     verified_on: "2026-12-21"
     rule_quote: "summary: listing pages link the product's site as 'Visit website' with rel=\"noopener noreferrer\" (sample /ai-agent/trafficpaywall); Ahrefs DR 61 (Domain Rating by Ahrefs, https://ahrefs.com/)"
