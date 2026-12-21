@@ -96,6 +96,12 @@ export async function copyAssets({ repoRoot, distDir }) {
     join(repoRoot, 'public/launchllama-featured-badge.png'),
     join(distDir, 'launchllama-featured-badge.png'),
   );
+  await copyBinary(join(repoRoot, 'public/theaitoolsdir-badge.svg'), join(distDir, 'theaitoolsdir-badge.svg'));
+  // Toolpilot's largest badge file is 300 px wide, shown at 200.
+  await copyBinary(
+    join(repoRoot, 'public/toolpilot-featured-badge.png'),
+    join(distDir, 'toolpilot-featured-badge.png'),
+  );
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
