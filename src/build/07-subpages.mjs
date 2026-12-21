@@ -104,6 +104,12 @@ const TOOLSCAFE_BADGE_HTML =
 const LAUNCHSTAG_BADGE_HTML =
   '<p><a href="https://launchstag.com/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/launchstag-badge.svg" alt="Featured on Launchstag" width="198" height="62"></a></p>';
 
+// Nick Launches keeps a free launch live, and follows its link to anc.dev, only
+// while its check finds this badge on the site. The file is twice the display
+// width.
+const NICKLAUNCHES_BADGE_HTML =
+  '<p><a href="https://nicklaunches.com/products/agent-native-anc-dev/" target="_blank" rel="noopener"><img src="/nicklaunches-badge.png" alt="Agent Native (anc.dev) on Nick Launches" width="244" height="56"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -142,7 +148,8 @@ export const SUB_PAGES = [
       TOOLPILOT_BADGE_HTML +
       NEEED_BADGE_HTML +
       TOOLSCAFE_BADGE_HTML +
-      LAUNCHSTAG_BADGE_HTML,
+      LAUNCHSTAG_BADGE_HTML +
+      NICKLAUNCHES_BADGE_HTML,
   },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same

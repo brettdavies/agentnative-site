@@ -105,6 +105,8 @@ export async function copyAssets({ repoRoot, distDir }) {
   await copyBinary(join(repoRoot, 'public/neeed-badge.svg'), join(distDir, 'neeed-badge.svg'));
   await copyBinary(join(repoRoot, 'public/toolscafe-badge.svg'), join(distDir, 'toolscafe-badge.svg'));
   await copyBinary(join(repoRoot, 'public/launchstag-badge.svg'), join(distDir, 'launchstag-badge.svg'));
+  // Nick Launches' badge at twice its 244 px display width.
+  await copyBinary(join(repoRoot, 'public/nicklaunches-badge.png'), join(distDir, 'nicklaunches-badge.png'));
   await copyBinary(join(repoRoot, 'public/goodaitools-badge.png'), join(distDir, 'goodaitools-badge.png'));
 
   // 6. robots.txt.
