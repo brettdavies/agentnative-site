@@ -450,8 +450,8 @@ both command families (`wrangler pipelines`, `wrangler r2 bucket catalog`, and `
     the sink's catalog token and as the catalog's maintenance credential;
   - one read-only **lake reader**, expiring after one year, with Workers R2 SQL Read, Workers R2 Data Catalog Read,
     and Workers R2 Storage Bucket Item Read, which runs the canonical queries and the export audit from the command
-    line once the setup token lapses. The runbook's Credentials section marks it pending until the item exists and
-    has run a count query on each lake.
+    line after the setup token is revoked. The runbook's Credentials section records its permissions and scope as
+    created.
 
   A writer is minted through the API with one policy that pairs Workers R2 Data Catalog Write with Workers R2 Storage
   Bucket Item Write on the environment's bucket resource (`com.cloudflare.edge.r2.bucket.<account>_default_<bucket>`),
