@@ -6,14 +6,14 @@ Unpublished by design: the published surface is `/mcp-skill`, the server cards a
 
 Every section here that writes outside the repository is marked **operator** when the operator runs it, and **agent**
 when an agent session may. A step with no mark is a read. The commands need `gh` signed in, `bun`, `openssl`, `xxd` and
-`jq`, and `~/.local/bin` on the `PATH`.
+`jq`, and `~/.local/bin` on the `PATH`. DNS writes go through the Cloudflare MCP connector.
 
 ## What the tooling does
 
 | Piece                                   | What it does                                                                                |
 | --------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `scripts/mcp-registry/server-json.ts`   | Builds the registry's `server.json` from the module the handshake and the card read         |
-| `scripts/dns-txt/publish.sh`            | Writes one TXT record at a name, matched by content prefix, touching no other record        |
+| Cloudflare MCP connector                | Reads the TXT records at a name and writes one by content prefix, touching no other record  |
 | `mcp-publisher` (the registry's CLI)    | Validates the file, signs in with a DNS key, and publishes                                  |
 
 `server.json` is never committed: a committed copy would duplicate the server card. The generator refuses a path inside
@@ -45,6 +45,42 @@ dir="$(mktemp -d)" &&
 
 On macOS use `shasum -a 256 --check -` in place of `sha256sum --check -`. Each command runs only when the one before it
 succeeded, so a digest that does not read `OK` stops the install.
+
+## Writing a TXT record (agent)
+
+TXT records on `anc.dev` are written through the Cloudflare MCP connector, which acts with the session's own Cloudflare
+authorization, so no API token or zone id is handled. The connector writes only after the operator agrees to the
+change. Read the records at the name first with its `dns_records` tool (`zone: anc.dev`, `type: TXT`, and the name),
+then write with its `execute` tool. The code below acts only on the TXT records at `name` whose content, with
+surrounding double quotes removed, starts with `prefix`:
+
+- none: it creates one record carrying `content`;
+- one: it updates that record, by id;
+- more than one: it stops, and the operator keeps one record and deletes the others in the dashboard.
+
+It deletes nothing and leaves every other record at the name alone. `name` is the record's full name as the dashboard
+shows it, and `content` starts with `prefix`, so a rerun finds the record the last run wrote. A refused call throws
+with the HTTP status and Cloudflare's errors; the code reads before it writes, so a rerun is safe.
+
+```js
+async () => {
+  const name = 'anc.dev';
+  const prefix = 'v=MCPv1;';
+  const content = 'v=MCPv1; k=ed25519; p=<public key>';
+  if (!content.startsWith(prefix)) throw new Error('content must start with prefix');
+  const zones = await cloudflare.request({ method: 'GET', path: '/zones', query: { name: 'anc.dev' } });
+  const zone = zones.result[0].id;
+  const query = { type: 'TXT', name };
+  const listed = await cloudflare.request({ method: 'GET', path: `/zones/${zone}/dns_records`, query });
+  const matches = listed.result.filter((r) => r.content.replace(/^"|"$/g, '').startsWith(prefix));
+  if (matches.length > 1) throw new Error(`${matches.length} TXT records at ${name} start with ${prefix}`);
+  const body = { type: 'TXT', name, content: `"${content}"`, ttl: 1 };
+  const written = matches.length
+    ? await cloudflare.request({ method: 'PATCH', path: `/zones/${zone}/dns_records/${matches[0].id}`, body })
+    : await cloudflare.request({ method: 'POST', path: `/zones/${zone}/dns_records`, body });
+  return { action: matches.length ? 'updated' : 'created', name, content: written.result.content };
+};
+```
 
 ## The registry key (operator, once)
 
@@ -78,20 +114,12 @@ the moment they run, readable by the operator's own processes and no one else's.
 not a shared host. `shred` overwrites the file, which a snapshotting or flash volume does not promise to erase, and
 `trash` would keep a plaintext copy in the Trash.
 
-Publish the proof record at the apex. The prefix `v=MCPv1;` selects the registry's record and no other:
+Publish the proof record at the apex as [Writing a TXT record](#writing-a-txt-record-agent) describes, with `name`
+`anc.dev`, `prefix` `v=MCPv1;`, which selects the registry's record and no other, and `content`
+`v=MCPv1; k=ed25519; p=<public key>`.
 
-```sh
-CLOUDFLARE_API_TOKEN="$(~/.claude/skills/1password/scripts/read_field.sh '<title of the DNS-edit token item>' credential)" \
-CLOUDFLARE_ZONE_ID=<the zone id the dashboard shows for anc.dev> \
-  scripts/dns-txt/publish.sh anc.dev 'v=MCPv1;' 'v=MCPv1; k=ed25519; p=<public key>'
-```
-
-The token needs `Zone DNS Edit` on `anc.dev`, the same permission `scripts/dns-aid/publish-anc-dev.sh` needs, and the
-operator names its 1Password item. The name is the record's full name as the dashboard shows it, and the content starts
-with the prefix, so a rerun finds the record this run wrote.
-
-The apex also holds a site-verification TXT, and Email Routing later adds an SPF TXT. `publish.sh` matches only the
-prefix, so it leaves both alone. Read the record back over DNS-over-HTTPS and confirm the `AD` flag, which says the
+The apex also holds site-verification TXT records and the SPF TXT Email Routing adds. The snippet matches only the
+prefix, so it leaves them alone. Read the record back over DNS-over-HTTPS and confirm the `AD` flag, which says the
 answer validated under DNSSEC. The answer also lists the RRSIG record that signs the TXT set:
 
 ```sh
@@ -99,22 +127,12 @@ curl -sS -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query
   jq '{AD, answers: [.Answer[]?.data]}'
 ```
 
-### `publish.sh` refusals
-
-Each refusal prints `reason:` and `next:` lines and exits non-zero.
-
-| Exit | `reason`          | Meaning                                         | What clears it                                                                                           |
-| ---- | ----------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 2    | `missing-input`   | A variable or an argument is absent             | Export the variable or pass the argument the message names                                               |
-| 2    | `invalid-input`   | The name is not a full record name, or the content does not start with the prefix | Pass the name as the dashboard shows it, and a prefix that begins the content |
-| 3    | `ambiguous-match` | More than one record starts with the prefix     | The operator keeps one record and deletes the others in the dashboard, since the script deletes nothing  |
-| 4    | `cloudflare-error`| The API refused a call, did not answer, or did not answer in JSON | Fix what the body names, or wait a minute for a gateway error, and rerun: the script lists the records before it writes, so a rerun is safe |
-
 ### Rotating the key (operator)
 
 A rotation publishes the new record before it removes the old one, because a stale record can break verification.
-`publish.sh` updates a matching record in place, so it cannot do this: create the new record in the dashboard, publish
-with the new key, then delete the old record.
+The snippet in [Writing a TXT record](#writing-a-txt-record-agent) updates a matching record in place, so it cannot do
+this: create the new record with a plain `POST` through the connector's `execute`, publish with the new key, then
+delete the old record.
 
 ## Build, validate and publish
 
@@ -159,7 +177,7 @@ curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers?search=dev.anc'
 | The registry rejects the token           | The five-minute token expired                   | Log in again, then publish                                                                   |
 | "version already published"              | The registry never republishes a version        | Bump the patch version in `src/shared/mcp-discovery.ts` through a PR, release, then rebuild  |
 | `mcp-publisher validate` names a field   | The generator produced a value the schema bars  | Fix `scripts/mcp-registry/server-json.ts` and rebuild; never edit the generated file by hand |
-| Login fails on the domain proof          | The apex TXT is absent, stale, or not yet seen  | Read the record over DNS-over-HTTPS; republish it with `publish.sh`; wait for the resolver   |
+| Login fails on the domain proof          | The apex TXT is absent, stale, or not yet seen  | Read the record over DNS-over-HTTPS; rewrite it through the connector; wait for the resolver |
 
 ## Email Routing for the support and security addresses (operator)
 
@@ -198,14 +216,9 @@ The `glama.ai` directory lists the server from the registry. Claiming the listin
 
 1. Once the directory lists the connector, the operator signs in to `glama.ai`, opens the connector page, and starts the
    claim, which issues a token.
-2. An agent publishes the record with the token, matched by the leading part of the claim's content that stays the
-   same, so a new token replaces the old one:
-
-   ```sh
-   CLOUDFLARE_API_TOKEN="$(~/.claude/skills/1password/scripts/read_field.sh '<title of the DNS-edit token item>' credential)" \
-   CLOUDFLARE_ZONE_ID=<the zone id the dashboard shows for anc.dev> \
-     scripts/dns-txt/publish.sh _glama-claim.anc.dev '<the leading part of the content, which stays the same>' '<the content the claim page shows>'
-   ```
+2. An agent publishes the record as [Writing a TXT record](#writing-a-txt-record-agent) describes, with `name`
+   `_glama-claim.anc.dev`, `prefix` the leading part of the claim's content that stays the same, so a new token
+   replaces the old one, and `content` the content the claim page shows.
 
 3. The operator confirms the claim on `glama.ai`. Leave the option `Use Glama listing details as the source of truth` off,
    so the registry stays the source.
