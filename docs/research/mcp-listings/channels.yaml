@@ -518,8 +518,8 @@ channels:
     paid_options: "fast track; remote-server form (S): $69 (S)"
     unit: U16
     review_window: "(S) 4 to 6 weeks"
-    disposition: submit
-    reason: null
+    disposition: skip
+    reason: "A free listing links only to GitHub and npm; the one link to a project's own site, \"Try Now\", carries rel=\"noopener sponsored\" (read on /server/firecrawl, /server/elevenlabs-1 and /server/atuin, 2026-12-20). Brett lists only where the link to anc.dev is followed (Brett, 2026-12-20). Ahrefs DR 64 for mcpmarket.com (Domain Rating by Ahrefs, https://ahrefs.com/, read 2026-12-20)."
     source_url: "https://mcpmarket.com/submit"
     verified_on: "2026-12-12"
     rule_quote: "summary (S): GitHub repo form with a free review queue of 4 to 6 weeks per roundups; the page blocked automated fetch (Vercel checkpoint, HTTP 429)"
