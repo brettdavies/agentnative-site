@@ -3397,7 +3397,7 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
-  test('/mcp-skill HTML ends with the Launch MCP, AllMCPs, Launch Llama, TheAIToolsDir, Toolpilot, Neeed and tools.cafe badges served from anc.dev; its twin, the agent skill, carries none', async () => {
+  test('/mcp-skill HTML ends with the Launch MCP, AllMCPs, Launch Llama, TheAIToolsDir, Toolpilot, Neeed, tools.cafe and LaunchStag badges served from anc.dev; its twin, the agent skill, carries none', async () => {
     const html = await readFile(join(distDir, 'mcp-skill.html'), 'utf8');
     const article = html.slice(html.indexOf('<article'), html.indexOf('</article>'));
     expect(article).toEndWith(
@@ -3407,7 +3407,8 @@ describe('emitSubPages — twin frontmatter', () => {
         '<p><a href="https://theaitoolsdir.com/product/agent-native-ancdev?ref=badge" rel="dofollow"><img src="/theaitoolsdir-badge.svg" alt="Featured on TheAIToolsDir" width="182" height="46"></a></p>' +
         '<p><a href="https://www.toolpilot.ai/"><img src="/toolpilot-featured-badge.png" alt="Featured on ToolPilot" width="200" height="44"></a></p>' +
         '<p><a href="https://neeed.directory" target="_blank" rel="noopener"><img src="/neeed-badge.svg" alt="Featured on neeed.directory" width="139" height="44"></a></p>' +
-        '<p><a href="https://tools.cafe/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/toolscafe-badge.svg" alt="Listed on tools.cafe" width="180" height="54"></a></p>',
+        '<p><a href="https://tools.cafe/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/toolscafe-badge.svg" alt="Listed on tools.cafe" width="180" height="54"></a></p>' +
+        '<p><a href="https://launchstag.com/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/launchstag-badge.svg" alt="Featured on Launchstag" width="198" height="62"></a></p>',
     );
     const twin = (await readFile(join(distDir, 'mcp-skill.md'), 'utf8')).toLowerCase();
     expect(twin).not.toContain('launchmcp');
@@ -3417,6 +3418,7 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(twin).not.toContain('toolpilot');
     expect(twin).not.toContain('neeed');
     expect(twin).not.toContain('tools.cafe');
+    expect(twin).not.toContain('launchstag');
   });
 
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {
@@ -3675,13 +3677,14 @@ describe('copyAssets — the /mcp-skill directory badges', () => {
     await rm(distDir, { recursive: true, force: true });
   });
 
-  test('ships the TheAIToolsDir, Toolpilot, Neeed and tools.cafe badges that /mcp-skill shows', async () => {
+  test('ships the TheAIToolsDir, Toolpilot, Neeed, tools.cafe and LaunchStag badges that /mcp-skill shows', async () => {
     await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
     for (const badge of [
       'theaitoolsdir-badge.svg',
       'toolpilot-featured-badge.png',
       'neeed-badge.svg',
       'toolscafe-badge.svg',
+      'launchstag-badge.svg',
     ]) {
       expect((await stat(join(distDir, badge))).size).toBeGreaterThan(0);
     }
