@@ -3397,18 +3397,22 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
-  test('/mcp-skill HTML ends with the Launch MCP, AllMCPs and Launch Llama badges served from anc.dev; its twin, the agent skill, carries none', async () => {
+  test('/mcp-skill HTML ends with the Launch MCP, AllMCPs, Launch Llama, TheAIToolsDir and Toolpilot badges served from anc.dev; its twin, the agent skill, carries none', async () => {
     const html = await readFile(join(distDir, 'mcp-skill.html'), 'utf8');
     const article = html.slice(html.indexOf('<article'), html.indexOf('</article>'));
     expect(article).toEndWith(
       '<p><a href="https://launchmcp.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="/launchmcp-featured-badge.png" alt="Featured on Launch MCP" width="200" height="33"></a></p>' +
         '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>' +
-        '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>',
+        '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>' +
+        '<p><a href="https://theaitoolsdir.com/product/agent-native-ancdev?ref=badge" rel="dofollow"><img src="/theaitoolsdir-badge.svg" alt="Featured on TheAIToolsDir" width="182" height="46"></a></p>' +
+        '<p><a href="https://www.toolpilot.ai/"><img src="/toolpilot-featured-badge.png" alt="Featured on ToolPilot" width="200" height="44"></a></p>',
     );
     const twin = (await readFile(join(distDir, 'mcp-skill.md'), 'utf8')).toLowerCase();
     expect(twin).not.toContain('launchmcp');
     expect(twin).not.toContain('allmcps');
     expect(twin).not.toContain('launchllama');
+    expect(twin).not.toContain('theaitoolsdir');
+    expect(twin).not.toContain('toolpilot');
   });
 
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {
@@ -3657,6 +3661,21 @@ describe('llms.txt scorecard links', () => {
         ].join('\n'),
       ),
     ).toBe(true);
+  });
+});
+
+describe('copyAssets — the /mcp-skill directory badges', () => {
+  const distDir = join(tmpdir(), `assets-badges-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+  afterAll(async () => {
+    await rm(distDir, { recursive: true, force: true });
+  });
+
+  test('ships the TheAIToolsDir and Toolpilot badges that /mcp-skill shows', async () => {
+    await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
+    for (const badge of ['theaitoolsdir-badge.svg', 'toolpilot-featured-badge.png']) {
+      expect((await stat(join(distDir, badge))).size).toBeGreaterThan(0);
+    }
   });
 });
 

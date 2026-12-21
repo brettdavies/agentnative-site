@@ -78,6 +78,17 @@ const ALLMCPS_BADGE_HTML =
 const LAUNCHLLAMA_BADGE_HTML =
   '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>';
 
+// TheAIToolsDir keeps a free listing live, with a followed link to anc.dev,
+// only while this badge sits on the homepage or a page it links to. Its
+// snippet asks for rel="dofollow", which browsers ignore and its checker reads.
+const THEAITOOLSDIR_BADGE_HTML =
+  '<p><a href="https://theaitoolsdir.com/product/agent-native-ancdev?ref=badge" rel="dofollow"><img src="/theaitoolsdir-badge.svg" alt="Featured on TheAIToolsDir" width="182" height="46"></a></p>';
+
+// Toolpilot takes a free listing only with a badge linking back to it, which a
+// person checks at the URL the request names.
+const TOOLPILOT_BADGE_HTML =
+  '<p><a href="https://www.toolpilot.ai/"><img src="/toolpilot-featured-badge.png" alt="Featured on ToolPilot" width="200" height="44"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -108,7 +119,12 @@ export const SUB_PAGES = [
   {
     name: 'mcp-skill',
     breadcrumb: 'MCP skill',
-    footerHtml: LAUNCHMCP_BADGE_HTML + ALLMCPS_BADGE_HTML + LAUNCHLLAMA_BADGE_HTML,
+    footerHtml:
+      LAUNCHMCP_BADGE_HTML +
+      ALLMCPS_BADGE_HTML +
+      LAUNCHLLAMA_BADGE_HTML +
+      THEAITOOLSDIR_BADGE_HTML +
+      TOOLPILOT_BADGE_HTML,
   },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
