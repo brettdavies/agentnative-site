@@ -310,7 +310,7 @@ When a sign-in fails on a release, `indexnow` in `summary.json` decides what to 
 - `scripts/search-presence/report.ts`: the Google line (KTD9) and `steps.queue`.
 - `scripts/search-presence/args.ts`: `queue.tsv` in the help's list of files.
 - `search-presence.toml`: `via = "access-token"` under `[google]`.
-- `docs/runbooks/search-presence-monitor.md`: § What runs when, § Outputs (`queue.tsv`; the state artifact holds Google's per-page answers), § When a run fails (the entries below), § Secrets (the two new ones, the 1Password item and field of each, and why they are secrets), § Settings (the switch, with its on and off commands), § Budgets (the inspection row and the new run times), § Google (the workflow reads it; the by-hand pass is the fallback, and its config command replaces the `via` line instead of adding one), § Run it locally.
+- `docs/runbooks/search-presence-monitor.md`: § What runs when, § Outputs (`queue.tsv`; the state artifact holds Google's per-page answers), § When a run fails (the entries below), § Secrets (the two new ones, their fields in the 1Password item `Google Service Account - Search Presence Index Read (agentnative-site)`, and why they are secrets), § Settings (the switch, with its on and off commands), § Budgets (the inspection row and the new run times), § Google (the workflow reads it; the by-hand pass is the fallback, and its config command replaces the `via` line instead of adding one), § Run it locally.
 - The runbook's § When a run fails gains:
   - `google-auth-failed`: step 10's read-back commands and what each must show, `gcloud iam workload-identity-pools providers update-oidc` for a wrong condition, step 9's command for a wrong subject (a renamed repository), step 11's commands for an empty or wrong secret, and the rerun rule from § High-Level Technical Design.
   - `google-access-refused`: the sign-in worked and Search Console refused the account. In Search Console, Settings, Users and permissions, check that the account is listed at the level part 1 found, and add it again if it is not. Until then, turn the switch off and use the by-hand pass. The first such run is green and a second in a row fails as `Not measured`.
@@ -385,18 +385,18 @@ If step 2 shows `google-auth-failed`, or G7 reads `unknown`, set the switch to `
 
 ## Open Questions
 
-For Brett, sent through agentnative-site-prime. None is decided. OQ1 and OQ2 block the build.
+OQ1 to OQ3 are Brett's, sent through agentnative-site-prime, and none is decided. OQ1 and OQ2 block the build.
 
 - **OQ1. Read Google in the workflow with a keyless service account, in place of the machine timer the 2026-12-08 plan chose (C4)?** Recommended: yes. It needs no machine awake and puts Google's answer in the release's own report.
 - **OQ2. May Google's per-page index state be public?** The job summary, `queue.tsv` and the state artifact would show each page's verdict, last crawl time and an inspection link that opens only for someone with access to the property. The monitor's report is public by an earlier decision made while Google was outside it. Recommended: yes. Anyone can approximate it with a `site:` search, and clicks, impressions and queries stay out (R8).
 - **OQ3. If Search Console refuses the new account, or part 1 fails at Full, what then?** Recommended: stay on the by-hand pass and try part 1 again monthly for three months, then take up the machine timer. Not recommended: making the account a verified owner through the Site Verification API, which works around the fault by giving a CI identity owner rights over the property.
-- **OQ4. Which 1Password item holds the project id, the service-account address, and the pool and provider names?** GitHub does not show a secret again, and a later repair needs all four. The runbook would name the item's title, as it does for the other secrets. Recommended: a new item titled `Google Service Account - search-presence index read (anc.dev)`.
+- **OQ4, resolved by the coordinator (agentnative-site-prime).** One 1Password item, `Google Service Account - Search Presence Index Read (agentnative-site)`, holds the project id, the service-account address, and the pool and provider names. GitHub does not show a secret again, and a later repair needs all four. The title follows the vault's `<Kind> - <Purpose> (<repo>)` pattern.
 
 ---
 
 ## Operator steps
 
-All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.com>), signed in as an owner of the Search Console property. Run each part in one Cloud Shell session: a session ends after 40 minutes without use and forgets its variables. Part 1 needs OQ4's answer and settles whether anything is built; parts 2 and 3 wait for OQ1 and OQ2.
+All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.com>), signed in as an owner of the Search Console property. Run each part in one Cloud Shell session: a session ends after 40 minutes without use and forgets its variables. Part 1 settles whether anything is built; parts 2 and 3 wait for OQ1 and OQ2.
 
 ### Part 1: can Search Console take the account (before anything is built)
 
@@ -420,7 +420,7 @@ All are Brett's, in a browser and in Cloud Shell (<https://shell.cloud.google.co
    echo "$SA_EMAIL"
    ```
 
-   Save the project id and the address in the 1Password item OQ4 names.
+   Save the project id and the address in a new 1Password item titled `Google Service Account - Search Presence Index Read (agentnative-site)`.
 
 3. In Search Console, open the `anc.dev` domain property, then Settings, Users and permissions, Add user. Enter the address and choose **Restricted**.
    - If it says the address was not found, that is the known fault with new accounts. Wait a day and try again once. If it is refused again, stop here and answer OQ3.
