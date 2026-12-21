@@ -1821,3 +1821,39 @@ channels:
     verified_on: "2026-12-21"
     rule_quote: "Free, weeklong product launches with lasting exposure and SEO boost. Ahrefs DR 65 (Domain Rating by Ahrefs, https://ahrefs.com/)"
     repo_url_keyed: false
+  - id: C102
+    name: "PeerPush"
+    url: "https://peerpush.com"
+    tier: null
+    mechanism: mcp
+    sign_in: "agent (6-digit code emailed to support@)"
+    captcha: "on the website's URL step; none on the MCP path"
+    needs: []
+    cost: "free launch in the queue"
+    paid_options: "paid launches publish at once or on a chosen date; promotion add-ons"
+    unit: null
+    review_window: "free queue behind paid launches"
+    disposition: submit
+    reason: null
+    source_url: "https://peerpush.com/llms-full.txt"
+    verified_on: "2026-12-21"
+    rule_quote: "Free launch: $0. The product joins the launch queue behind paid launches and is not visible until its launch slot comes up. Samples /p/venturos, /p/haulcomply and /p/chilcy-ai link the product with rel=\"noopener\"; Ahrefs DR 79 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C103
+    name: "LaunchesYou"
+    url: "https://launchesyou.com"
+    tier: null
+    mechanism: form
+    sign_in: "emailed link"
+    captcha: "unknown"
+    needs: []
+    cost: "free; the badge makes the link followed"
+    paid_options: "Fast-track and Skip the line"
+    unit: null
+    review_window: "next open day in the free line"
+    disposition: skip
+    reason: "Ahrefs DR 17, under the DR 30 floor (Brett, 2026-12-20)."
+    source_url: "https://launchesyou.com"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: cold invite to support@ (2026-12-21): free launches get the next open day, and the badge on your site makes your link dofollow. Ahrefs DR 17 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
