@@ -1461,3 +1461,111 @@ channels:
     verified_on: "2026-12-20"
     rule_quote: "summary: Launch Llama's form offers 'Submit to partners (free)' with SaaS City (DA 72) and Nick Launches (DA 77)"
     repo_url_keyed: false
+  - id: C82
+    name: "Not Human Search"
+    url: "https://nothumansearch.ai"
+    tier: null
+    mechanism: mcp
+    sign_in: "none"
+    captcha: "none"
+    needs: []
+    cost: "free"
+    paid_options: "priority API key, $9.99/month; a site fix service, $199"
+    unit: null
+    review_window: "immediate: submit_site crawls and indexes on the call"
+    disposition: submit
+    reason: null
+    source_url: "https://nothumansearch.ai/llms.txt"
+    verified_on: "2026-12-21"
+    rule_quote: "Submit a URL for NHS to crawl and score. ... Organic rank is based on readiness, never payment."
+    repo_url_keyed: false
+  - id: C83
+    name: "llms.txt hub"
+    url: "https://llmstxthub.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (GitHub sign-in on the site), or an open-source PR to thedaviddias/llms-txt-hub"
+    captcha: "unknown"
+    needs: ["live /llms.txt"]
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: null
+    disposition: deferred
+    reason: "Each submission becomes a PR to thedaviddias/llms-txt-hub, and an entry goes live only once its PR merges: an open submission's page (/websites/picbrisk-llms-txt, PR 3529) renders the same generic page as a made-up slug, while a merged one (/websites/plym-llms-txt) shows a followed link. 2,034 PRs are open and the last merge was 2026-09-25 (read 2026-12-21). A merged entry links the site with rel=\"noopener noreferrer\" on an index, follow page. Ahrefs DR 56 for llmstxthub.com (Domain Rating by Ahrefs, https://ahrefs.com/, read 2026-12-21). Recheck for merges resuming."
+    source_url: "https://github.com/thedaviddias/llms-txt-hub/pulls"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: submissions open a PR that adds packages/content/data/websites/<slug>-llms-txt.mdx"
+    repo_url_keyed: false
+  - id: C84
+    name: "AI Agent Store"
+    url: "https://aiagentstore.ai"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (an aiagentstore.ai account; /new-agent is behind sign-in)"
+    captcha: "unknown"
+    needs: ["REG"]
+    cost: "not read (behind sign-in)"
+    paid_options: "advertising (/advertise); price not read"
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://aiagentstore.ai/new-agent"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: listing pages link the product's site as 'Visit website' with rel=\"noopener noreferrer\" (sample /ai-agent/trafficpaywall); Ahrefs DR 61 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C85
+    name: "AgentWork.Tools"
+    url: "https://agentwork.tools"
+    tier: null
+    mechanism: form
+    sign_in: "unknown"
+    captcha: "unknown"
+    needs: ["BACK if asked"]
+    cost: "free"
+    paid_options: "not read"
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://agentwork.tools/submit"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: states free listings carry dofollow links; product pages link 'Visit Website' with no rel on index, follow pages (sample /product/devtoolry). Every product page also carries followed sidebar links to unrelated sites, which reads as a link exchange. Ahrefs DR 57 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C86
+    name: "Free Public APIs"
+    url: "https://www.freepublicapis.com"
+    tier: null
+    mechanism: form
+    sign_in: "Brett (an account with a confirmed email; support@anc.dev)"
+    captcha: "unknown"
+    needs: ["REG", "MAIL"]
+    cost: "free"
+    paid_options: "sponsor placement (/sponsor); price not read"
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://www.freepublicapis.com/new"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: lists APIs that work without a key and tests their endpoints; entries link the API docs with ?ref=freepublicapis.com and no rel (sample /liftradar). Ahrefs DR 40 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C87
+    name: "EveryDev.ai"
+    url: "https://everydev.ai"
+    tier: null
+    mechanism: form
+    sign_in: "Brett, likely (an everydev.ai account)"
+    captcha: "unknown"
+    needs: ["REG"]
+    cost: "not read"
+    paid_options: "not read"
+    unit: null
+    review_window: null
+    disposition: submit
+    reason: null
+    source_url: "https://everydev.ai/tools/new"
+    verified_on: "2026-12-21"
+    rule_quote: "summary: tool pages link 'Visit Website' with rel=\"noopener noreferrer\" (sample /tools/opensky); /tools/new answered 429 to a plain fetch. Ahrefs DR 36 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
