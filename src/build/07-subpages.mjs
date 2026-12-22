@@ -110,6 +110,11 @@ const LAUNCHSTAG_BADGE_HTML =
 const NICKLAUNCHES_BADGE_HTML =
   '<p><a href="https://nicklaunches.com/products/agent-native-anc-dev/" target="_blank" rel="noopener"><img src="/nicklaunches-badge.png" alt="Agent Native (anc.dev) on Nick Launches" width="244" height="56"></a></p>';
 
+// Altern's free plan asks for this badge; its paid plans read "No badge required".
+// The file is 430x151, and the display size keeps that ratio.
+const ALTERN_BADGE_HTML =
+  '<p><a href="https://altern.ai/ai/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/altern-badge.png" alt="Featured on Altern" width="150" height="53"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -149,7 +154,8 @@ export const SUB_PAGES = [
       NEEED_BADGE_HTML +
       TOOLSCAFE_BADGE_HTML +
       LAUNCHSTAG_BADGE_HTML +
-      NICKLAUNCHES_BADGE_HTML,
+      NICKLAUNCHES_BADGE_HTML +
+      ALTERN_BADGE_HTML,
   },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
