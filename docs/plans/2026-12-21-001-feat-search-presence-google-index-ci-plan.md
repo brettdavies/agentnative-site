@@ -4,7 +4,7 @@ execution: code
 product_contract_source: brief
 title: "Google index state read inside the search-presence monitor, with a keyless Google service account - Plan"
 type: feat
-status: proposed
+status: declined
 date: 2026-12-21
 topic: search-presence-google-index-ci
 ---
@@ -413,12 +413,12 @@ If step 2 shows `google-auth-failed`, or G7 reads `unknown`, set the switch to `
 
 ## Open Questions
 
-OQ1 to OQ3 and OQ5 are Brett's, sent through agentnative-site-prime, and none is decided. OQ1 and OQ2 block the build. OQ3 and OQ5 apply only to some results of part 1.
+Brett answered on 2026-12-22, through agentnative-site-prime. OQ2 is no, so no Google index data appears in public output, and on OQ1 he chose the machine timer of `docs/plans/2026-12-08-0117-feat-search-presence-monitor-plan.md` (its C4 and KTD8) over this plan's route. Nothing in this plan is built, and the 2026-12-08 plan's C1, C4, KTD8 and unit D3 stand. His answers to OQ3 and OQ5 apply only if a service account is tried again.
 
-- **OQ1. Read Google in the workflow with a keyless service account, in place of the machine timer the 2026-12-08 plan chose (C4)?** Recommended: yes. It needs no machine awake and puts Google's answer in the release's own report.
-- **OQ2. May Google's per-page index state be public?** The job summary, `queue.tsv` and the state artifact would show each page's verdict, last crawl time and an inspection link that opens only for someone with access to the property. The monitor's report is public by an earlier decision made while Google was outside it. Recommended: yes. Anyone can approximate it with a `site:` search, and clicks, impressions and queries stay out (R8).
-- **OQ3. If Search Console refuses the new account, or part 1 fails at Full, what then?** Recommended: stay on the by-hand pass and try part 1 again monthly for three months, then take up the machine timer. Not recommended: making the account a verified owner through the Site Verification API, which works around the fault by giving a CI identity owner rights over the property.
-- **OQ5. If part 1 passes only at Full, is that permission acceptable?** At Full, a compromised dependency in this job could submit sitemaps for the property as well as read it (KTD11). Recommended: yes. The account has no other access, a submitted sitemap can be removed, and taking the account off the property ends it in one step.
+- **OQ1. Read Google in the workflow with a keyless service account, in place of the machine timer the 2026-12-08 plan chose (C4)?** Recommended: yes. It needs no machine awake and puts Google's answer in the release's own report. **Answer (Brett, 2026-12-22): the machine timer.** He asked first where each route's results land; with OQ2's answer, the timer keeps them in the local `.context/search-presence/` folder and the private Fleet page.
+- **OQ2. May Google's per-page index state be public?** The job summary, `queue.tsv` and the state artifact would show each page's verdict, last crawl time and an inspection link that opens only for someone with access to the property. The monitor's report is public by an earlier decision made while Google was outside it. Recommended: yes. Anyone can approximate it with a `site:` search, and clicks, impressions and queries stay out (R8). **Answer (Brett, 2026-12-22): no.** No Google index data in public output.
+- **OQ3. If Search Console refuses the new account, or part 1 fails at Full, what then?** Recommended: stay on the by-hand pass and try part 1 again monthly for three months, then take up the machine timer. Not recommended: making the account a verified owner through the Site Verification API, which works around the fault by giving a CI identity owner rights over the property. **Answer (Brett, 2026-12-22): stay by hand for good.** No monthly retry and no fallback build.
+- **OQ5. If part 1 passes only at Full, is that permission acceptable?** At Full, a compromised dependency in this job could submit sitemaps for the property as well as read it (KTD11). Recommended: yes. The account has no other access, a submitted sitemap can be removed, and taking the account off the property ends it in one step. **Answer (Brett, 2026-12-22): Full is acceptable.**
 - **OQ4, resolved by the coordinator (agentnative-site-prime): the 1Password item.** KTD10 names it.
 
 ---
@@ -591,3 +591,4 @@ To end the access for good, remove the account from the Search Console property,
 - 2026-12-21: `/compound-engineering:ce-doc-review` round 1 ended: no P0, 1 P1, 9 P2 and 11 P3, all applied; the reviewer made eight of the edits. The P1: a release whose deploy queue Google never answered could still report `read`, on answers an earlier run had cached (KTD9). Two P2s change U1: a too-low permission reads as a refusal after one batch, and an outage never does. One P3 raises the deploy queue's cap to 300. One part of a P3 is not taken: OQ4 stays listed as resolved, as the coordinator asked.
 - 2026-12-21: evidence corrected by the author after the reviews: the CI-worthiness table no longer counts moves between "Discovered" and "unknown to Google". The verdict stands on the other evidence.
 - 2026-12-21: the plan's three reviews are done, one round each, with no P0 and no finding left open. OQ1, OQ2, OQ3 and OQ5 are open for Brett.
+- 2026-12-22: Brett answered OQ1, OQ2, OQ3 and OQ5 (§ Open Questions). He chose the 2026-12-08 plan's machine timer, so this plan is declined and nothing in it is built.

@@ -58,6 +58,7 @@ Settled by Brett. Not reopened here.
 | C5     | Brett (2026-12-13) picked the option "No, IndexNow covers Bing (Recommended)": the workflow has no Bing URL Submission step. | § What exists (what the workflow does not use), § Not in scope |
 | C6     | Brett (2026-12-13): Brave does not change; the brave-submit session submits by hand (B9). | § Brave submissions                  |
 | C7     | Brett (2026-12-13), on how the host's pass updates the Fleet page: "I think 1, but I want to see a side by side of what this job would publish vs what is already there. Does the job read the existing report before making changes and republishing at the same link? The artifact can be revamped given the other websites are all at null. Perhaps we also rewrite a bit to leverage an external csv file that the artifact reads, that way we only need to update the dataset, not the page itself." | KTD8, PG1, D4 |
+| C8     | Brett (2026-12-22), on `docs/plans/2026-12-21-001-feat-search-presence-google-index-ci-plan.md`: he chose the machine timer (C4) over a keyless service account read in the workflow, and answered no to Google index data in public output, so no Google index state, queue or inspection link reaches a job summary, artifact or committed file. | KTD7, KTD8, D3 |
 
 Two notes on how these combine:
 
@@ -945,3 +946,4 @@ Read-only probes run while planning. None sent a submission, ran an answer-engin
 - 2026-12-19: /compound-engineering:ce-code-review round 1 (S1, #746) started on 2da0671.
 - 2026-12-19: /compound-engineering:ce-code-review round 1 (S1, #746) ended on 7e8c8a1: ready with fixes, no P0 or P1,
   one P2 and two P3, all applied in 97988cb. No second round.
+- 2026-12-22: agentnative-site-prime added C8, Brett's choice of the machine timer over the Google index plan of 2026-12-21, which is declined.
