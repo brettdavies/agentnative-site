@@ -4,7 +4,8 @@ execution: code
 product_contract_source: brief
 title: "Google index state read inside the search-presence monitor, with a keyless Google service account - Plan"
 type: feat
-status: declined
+status: dropped
+dropped_reason: "Brett chose the 2026-12-08 monitor plan's machine timer (its C4 and C8) and kept Google index data out of public output (2026-12-22)"
 date: 2026-12-21
 topic: search-presence-google-index-ci
 ---
