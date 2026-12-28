@@ -20,8 +20,8 @@
     "head-dates": "bun src/build/refresh-head-dates.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "@cloudflare/workers-types": "^5.20261217.1",
+    "@biomejs/biome": "^2.6.12",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@lhci/cli": "^0.18.0",
     "@playwright/test": "1.61.1",
     "@types/accepts": "^1.3.7",
@@ -30,11 +30,11 @@
     "axe-playwright": "^2.2.2",
     "bun-types": "^1.5.0",
     "html-minifier-terser": "^7.2.0",
-    "knip": "^6.57.0",
+    "knip": "^6.58.0",
     "markdownlint-cli2": "^0.25.0",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7",
@@ -42,9 +42,9 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@modelcontextprotocol/server": "2.6.0",
     "@resvg/resvg-wasm": "^2.6.2",
-    "@shikijs/rehype": "^4.7.0",
+    "@shikijs/rehype": "^4.8.2",
     "accepts": "^1.3.9",
-    "agents": "^0.37.1",
+    "agents": "^0.38.1",
     "badge-maker": "^6.0.0",
     "gifenc": "1.0.3",
     "js-yaml": "^5.6.1",
