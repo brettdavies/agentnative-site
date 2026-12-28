@@ -42,7 +42,8 @@ Each row reads PASS, NONCOMPLIANT (it works but breaks a detail of its specifica
 MISSING, or N/A, and ERROR or SKIP when the check did not finish. A row reads N/A (`n_a` in the JSON) when it holds no
 score, and it names the reason, such as a site with no MCP server, an optional (MAY) surface that is not there, an MCP
 endpoint that asks for a credential the audit does not hold, or a declared host the audit could not reach. An N/A row
-leaves the relative score and stays in the global one, where it earns nothing.
+leaves the relative score and stays in the global one, where it earns nothing. The three sign-in checks are the
+exception: on an MCP server that does not ask for sign-in, they leave both scores.
 
 The scorecard for [react.dev](/score/react.dev), scored on 2026-12-27, reads 79% relative and 22% global. react.dev
 serves no MCP server and shows no API, so the MCP and API rows read N/A: they leave its relative score and hold its
