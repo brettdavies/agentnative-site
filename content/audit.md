@@ -3,6 +3,9 @@
 Audit a website by entering its domain in the form: the audit runs live and lands on a shareable scorecard with the fix
 for each failing check. A CLI tool takes the same form, or `anc audit .` on your own machine.
 
+[How do I check if my website is ready for AI agents?](/guides/website-readiness) explains how to read a website's
+scorecard and what to fix first.
+
 {{AUDIT_FORM}}
 
 ## Audit a CLI tool

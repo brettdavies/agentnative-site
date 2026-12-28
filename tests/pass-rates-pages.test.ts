@@ -33,7 +33,7 @@ const loaded = await loadGuides({
   contentDir: join(REPO_ROOT, 'content'),
 });
 const snapshot = parsePassRateSnapshot(JSON.parse(await readFile(SNAPSHOT_PATH, 'utf8')), SNAPSHOT_PATH);
-const WEB_GUIDES = loaded.guides.filter((guide: { lane: string }) => guide.lane === 'web');
+const RATED_GUIDES = loaded.guides.filter((guide: { checks: string[] }) => guide.checks.length > 0);
 const GUIDE_ID = 'llms-txt';
 const GUIDE_CHECKS: string[] = loaded.guides.find((guide: { slug: string }) => guide.slug === GUIDE_ID)?.checks ?? [];
 
@@ -123,7 +123,7 @@ describe('loadPassRates', () => {
     expect(rates.warnings).toHaveLength(1);
     expect(rates.warnings[0]).toContain(`"${GHOST}"`);
     const dist = await emitFixtureGuides(rates);
-    for (const guide of WEB_GUIDES) expect(await read(dist, `guides/${guide.slug}.md`)).not.toContain(GHOST);
+    for (const guide of RATED_GUIDES) expect(await read(dist, `guides/${guide.slug}.md`)).not.toContain(GHOST);
   });
 
   test('a measured check names the set and the audit days, and an unmeasured one names neither', async () => {
@@ -182,7 +182,7 @@ describe('a guide', () => {
       baseUrl: 'https://anc.dev',
     });
     const forGuide = inputs.filter((paths) => paths.includes(passRates.path));
-    expect(forGuide).toHaveLength(WEB_GUIDES.length);
+    expect(forGuide).toHaveLength(RATED_GUIDES.length);
     for (const paths of forGuide) for (const input of passRates.inputs) expect(paths).toContain(input);
   });
 });
@@ -258,6 +258,27 @@ describe('the /pass-rates slot', () => {
     expect(widget.html).toBe(`<div class="pass-rates">\n\n${widget.md}\n\n</div>`);
   });
 
+  test('holds no table for a guide with no checks', async () => {
+    const unchecked = {
+      slug: 'start',
+      label: 'Start',
+      lane: 'web' as const,
+      question: 'Where do I start?',
+      checks: [],
+      contentPath: '',
+      source: '',
+      description: '',
+    };
+    const { md } = await passRatesWidget({
+      loaded: { ...loaded, guides: [unchecked, ...loaded.guides] },
+      remediationPath: REMEDIATION_PATH,
+      passRates: await fixtureRates(),
+    });
+    expect(md).not.toContain(unchecked.question);
+    const headings = [...md.matchAll(/^### \[([^\]]+)\]/gm)].map((match) => match[1]);
+    expect(headings).toEqual(RATED_GUIDES.map((guide: { question: string }) => guide.question));
+  });
+
   test('prints each check the way its guide does', async () => {
     const passRates = await fixtureRates();
     const { md } = await passRatesWidget({ loaded, remediationPath: REMEDIATION_PATH, passRates });
@@ -292,7 +313,7 @@ describe('the built site', () => {
   test('/pass-rates groups the checks by web guide in registry order', async () => {
     const twin = await dist('pass-rates.md');
     const headings = [...twin.matchAll(/^### \[([^\]]+)\]/gm)].map((match) => match[1]);
-    expect(headings).toEqual(WEB_GUIDES.map((guide: { question: string }) => guide.question));
+    expect(headings).toEqual(RATED_GUIDES.map((guide: { question: string }) => guide.question));
   });
 
   test('the same check reads the same on /pass-rates, its guide and its fix page', async () => {
@@ -301,7 +322,7 @@ describe('the built site', () => {
         (m) => [m[1], m[2]],
       ),
     );
-    for (const guide of WEB_GUIDES as Array<{ slug: string; checks: string[] }>) {
+    for (const guide of RATED_GUIDES as Array<{ slug: string; checks: string[] }>) {
       const guideTwin = await dist(`guides/${guide.slug}.md`);
       for (const id of guide.checks) {
         const rate = table.get(id);

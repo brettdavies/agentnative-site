@@ -36,6 +36,7 @@ import { emitShell } from './shell.mjs';
 import { composeTwin, countWord, escHtml } from './util.mjs';
 
 const BOARD_ROWS = 5;
+const READINESS_GUIDE_PATH = `${GUIDES_PATH}/website-readiness`;
 
 // Good AI Tools follows its listing's link to anc.dev only once its check finds
 // this badge on the homepage. `hidden` keeps it out of the page and the
@@ -248,7 +249,7 @@ ${buildSpecRows(principles)}
       <ol class="spec" data-s="web" aria-label="The ${countWord(WEB_CHECKS.length)} areas of web checks">
 ${buildWebCheckRows()}
       </ol>
-      <p class="spec-section__more">Read the <a href="${GUIDES_PATH}">guides</a> for the fix behind each check. For CLI tools, read <a href="${CLI_GUIDE_PATH}">how to build agent-friendly CLI tools</a>.</p>
+      <p class="spec-section__more">Read <a href="${READINESS_GUIDE_PATH}">how to check if your website is ready for AI agents</a>, and the <a href="${GUIDES_PATH}">guides</a> for the fix behind each check. For CLI tools, read <a href="${CLI_GUIDE_PATH}">how to build agent-friendly CLI tools</a>.</p>
     </div>
   </section>
 </div>
@@ -403,6 +404,7 @@ export async function emitHomepage({
     '',
     '## Guides',
     '',
+    `- [How do I check if my website is ready for AI agents?](${READINESS_GUIDE_PATH}): run the audit, read the scorecard, and choose what to fix first.`,
     `- [All guides](${GUIDES_PATH}): one answer per topic, each linking its checks and fixes.`,
     '',
     '## CLI standard',

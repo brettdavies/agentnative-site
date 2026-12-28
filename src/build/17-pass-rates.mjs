@@ -50,15 +50,15 @@ export async function loadPassRates({ path, checkIds }) {
 
 /**
  * The slot that fills /pass-rates: the set and the audit days, then one table
- * per web guide with each check linked to its fix page. The HTML page and the
- * twin carry the same markdown.
+ * per guide that holds checks, each check linked to its fix page. The HTML
+ * page and the twin carry the same markdown.
  *
  * @param {{ loaded: Awaited<ReturnType<typeof import('./16-guides.mjs').loadGuides>>, remediationPath: string, passRates: Awaited<ReturnType<typeof loadPassRates>> }} opts
  */
 export async function passRatesWidget({ loaded, remediationPath, passRates }) {
   const remediation = await readRemediation(remediationPath, loaded);
   const tables = loaded.guides
-    .filter((guide) => guide.lane === 'web')
+    .filter((guide) => guide.checks.length > 0)
     .map((guide) => {
       const rows = guide.checks.map(
         (id) => `| [${remediation[id].question}](${fixPath(id)}) (\`${id}\`) | ${passRates.rate(id)} |`,
