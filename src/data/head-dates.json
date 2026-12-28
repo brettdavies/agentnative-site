@@ -52,7 +52,7 @@
   "/fix/mcp-modern-resources-miss": { "head": "456f5cb6e9295bc0", "day": "2026-12-17" },
   "/fix/mcp-modern-tools-list": { "head": "bc361043dfe58607", "day": "2026-12-17" },
   "/fix/mcp-modern-unknown-method": { "head": "133f5415f7cdccbd", "day": "2026-12-17" },
-  "/fix/mcp-modern-version-reject": { "head": "b4068996642ce445", "day": "2026-12-17" },
+  "/fix/mcp-modern-version-reject": { "head": "e74f1a9f7ee191d5", "day": "2026-12-28" },
   "/fix/mcp-resources-list": { "head": "0d626241db304112", "day": "2026-12-17" },
   "/fix/mcp-server-card": { "head": "964b014c5bfa68de", "day": "2026-12-17" },
   "/fix/mcp-server-discover": { "head": "16f8cd1c99dcfb84", "day": "2026-12-17" },
