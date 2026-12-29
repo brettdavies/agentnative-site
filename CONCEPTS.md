@@ -284,10 +284,10 @@ covers what an agent at that vantage can verify, and the public board lists anc.
 ### Guide
 
 A topic page that answers the one question a site owner or tool builder asks, such as how to allow or block AI crawlers,
-and links the pages that carry the answer. A web guide groups web-audit checks and links the **Fix skill** page of each;
-every live check belongs to exactly one web guide, so the guides together cover the whole audit and no check is
-explained twice, and a check listed in none or in two fails the build. The CLI guide holds no checks: it walks the CLI
-standard's principles in the order a tool is built.
+and links the pages that carry the answer. A web guide groups web-audit checks and links the **Fix skill** page of each,
+except a guide that walks the audit as a whole, which holds none; every live check belongs to exactly one web guide, so
+the guides together cover the whole audit and no check is explained twice, and a check listed in none or in two fails
+the build. The CLI guide holds no checks: it walks the CLI standard's principles in the order a tool is built.
 
 ### Fix skill
 
