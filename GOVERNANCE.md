@@ -14,9 +14,12 @@ the project takes on, which changes merge, and when each release ships.
 
 ## Checks, scores, and the spec
 
-Each check applies one rule to every website or tool it grades. A disputed result is settled by whether the rule was
-applied correctly, and a rule changes for everyone or not at all. The [methodology](https://anc.dev/methodology) states
-how scores are calculated.
+Each check has one rule. A CLI tool in a category that some checks do not fit, such as a full-screen terminal app, is
+graded under an [audit profile][audit-profiles] that leaves those checks out, and its scorecard names the profile. A
+disputed result is settled by whether the rule was applied correctly. The [methodology](https://anc.dev/methodology)
+states how scores are calculated.
+
+[audit-profiles]: https://anc.dev/methodology#audit-profiles-scoping-the-standard-to-a-tools-category
 
 The CLI spec in [`src/data/spec/`](./src/data/spec) is frozen at 0.8.0 and takes no changes.
 
@@ -26,4 +29,4 @@ The CLI spec in [`src/data/spec/`](./src/data/spec) is frozen at 0.8.0 and takes
 
 ## New maintainers
 
-There is no process for adding maintainers. This file will describe one before a second maintainer joins.
+There is no process for adding maintainers.
