@@ -3,26 +3,27 @@
 # /llms-full.txt and every /fix/ page's link to its guide read it.
 #
 # Each guide's prose is content/guides/<slug>.md, and the build writes the H1
-# from `question`, so the file carries none. A web guide holds the line
-# {{GUIDE_CHECKS}} once, where its check list goes. The list states each
-# check's question and goal from src/data/web-audit/remediation.yaml. The
-# first paragraph answers the question in 25 to 160 characters, ending a
-# sentence: it is the page's meta description.
+# from `question`, so the file carries none. A guide that lists checks holds
+# the line {{GUIDE_CHECKS}} once, where its check list goes, and a guide with
+# none holds no such line. The list states each check's question and goal from
+# src/data/web-audit/remediation.yaml. The first paragraph answers the question
+# in 25 to 160 characters, ending a sentence: it is the page's meta
+# description.
 #
 # Keys per guide. Any other key stops the build.
 #   slug      required. The page's path under /guides/ and its content file's
 #             name
 #   label     required. The page's name in its breadcrumb
-#   lane      required. web or cli. A web guide needs `checks` and the
-#             placeholder, and the CLI guide takes neither. The lane also sets
-#             the guide's heading on /guides, its place in /llms.txt and the
-#             surface the footer's Ask an AI block asks about.
+#   lane      required. web or cli. The CLI guide takes no `checks`. The lane
+#             also sets the guide's heading on /guides, its place in /llms.txt
+#             and the surface the footer's Ask an AI block asks about.
 #   question  required. The page's H1 and <title>: one line ending in "?", at
 #             most 56 characters, and different from every other guide's
 #             question and every fix page's question.
 #   checks    web guides only. Ids from src/data/web-audit/registry.yaml, in the
-#             order the page walks them, at least one. The CLI guide, which
-#             walks the principles, omits the key.
+#             order the page walks them, at least one when the key is present.
+#             A web guide that walks no checks omits the key, and so does the
+#             CLI guide, which walks the principles.
 #
 # Entry order sets the order of the guides on /guides within each lane.
 #
@@ -38,6 +39,10 @@
 # page's title and description. `bun test` fails until that record is written.
 
 guides:
+  - slug: website-readiness
+    label: Readiness
+    lane: web
+    question: How do I check if my website is ready for AI agents?
   - slug: llms-txt
     label: llms.txt
     lane: web

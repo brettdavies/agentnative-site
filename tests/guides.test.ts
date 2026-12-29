@@ -78,6 +78,14 @@ describe('the guide registry', () => {
     ]);
   });
 
+  test('accepts a web guide that omits checks, and leaves every check in the guides that list it', () => {
+    const start = { slug: 'start', label: 'Start', lane: 'web', question: 'Where do I start?' };
+    expect(normalize(start, web('one', ['a', 'b'])).map((g) => [g.slug, g.checks])).toEqual([
+      ['start', []],
+      ['one', ['a', 'b']],
+    ]);
+  });
+
   test.each([
     ['a live check in no guide', [web('one', ['a'])], 'live check "b" in no guide'],
     [
@@ -125,7 +133,7 @@ describe('the guide registry', () => {
       [{ ...web('one', ['a', 'b']), question: `${'w'.repeat(QUESTION_MAX)}?` }],
       `over ${QUESTION_MAX}`,
     ],
-    ['a web guide with no checks', [web('one', [])], 'lists no checks'],
+    ['a web guide with an empty checks list', [web('one', [])], 'lists no checks'],
     [
       'a CLI guide with checks',
       [{ ...web('cli', ['a', 'b']), lane: 'cli' }],
@@ -155,12 +163,17 @@ describe('the guide registry', () => {
 });
 
 const ANSWER = 'An llms.txt file holds a title, a short summary, and links to the pages an agent needs first.';
-const webGuide = { slug: 'one', lane: 'web', question: 'What is one?' };
+const webGuide = { slug: 'one', lane: 'web', question: 'What is one?', checks: ['a'] };
+const uncheckedGuide = { slug: 'start', lane: 'web', question: 'Where do I start?', checks: [] };
 const cliGuide = { slug: 'cli', lane: 'cli', question: 'What is a CLI?' };
 
 describe("a guide's prose", () => {
   test('gives the description from the first paragraph', () => {
     expect(checkGuideSource(webGuide, `${ANSWER}\n\n${GUIDE_CHECKS_PLACEHOLDER}\n`)).toBe(ANSWER);
+  });
+
+  test('a web guide with no checks holds no check list', () => {
+    expect(checkGuideSource(uncheckedGuide, `${ANSWER}\n`)).toBe(ANSWER);
   });
 
   test('keeps a # line inside fenced code, which is not a heading', () => {
@@ -194,6 +207,12 @@ describe("a guide's prose", () => {
       webGuide,
       `${ANSWER}\n\n${GUIDE_CHECKS_PLACEHOLDER}\n\n${GUIDE_CHECKS_PLACEHOLDER}\n`,
       'holds {{GUIDE_CHECKS}} 2 times',
+    ],
+    [
+      'a check list on a web guide with no checks',
+      uncheckedGuide,
+      `${ANSWER}\n\n${GUIDE_CHECKS_PLACEHOLDER}\n`,
+      'but guide "start" lists no checks in src/data/guides.yaml; remove the placeholder or add its checks',
     ],
     [
       'a check list on the CLI guide',

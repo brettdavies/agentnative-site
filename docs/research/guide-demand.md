@@ -12,6 +12,7 @@ question is worded as it is. The catalog that maps checks to guides is the sourc
 | Search Console     | Queries that showed anc.dev in Google in the six months to 2026-12-14. None of them is about a guide topic, so no guide cites it.                               |
 | Answer engines     | Runs of fixed question sets on 2026-12-12 through Claude, Brave and ChatGPT, and the pages they cited.                                                                      |
 | Web search results | The pages a search returns for the guide's question, read through Context.dev on 2026-12-17. They show what a reader finds today, not that any claim is true. |
+| Engine read        | One question put on 2026-12-28 to twelve search and AI answer engines (ChatGPT, Gemini, Meta AI, Google AI Mode, Google, Bing, Bing AI, DuckDuckGo, Perplexity, Exa, You.com, Brave): three runs on each engine that writes an answer and one on each results page, 26 answers in all, and the pages they cited. |
 
 ## Volumes
 
@@ -50,6 +51,17 @@ Google also reads `llms txt generator` at 320 a month, `agent readiness` at 50, 
 `agent friendly cli`, and `cli for ai agents`.
 
 ## Guides
+
+### website-readiness
+
+"How do I check if my website is ready for AI agents?"
+
+- Volume: `agent readiness` at 50 a month on Google; Bing returns no data for `agent ready website`.
+- Engine read: none of the 26 answers cites anc.dev. The pages cited most are blog.cloudflare.com/agent-readiness (15
+  of 26), isitagentready.com (12), roe-ai.com/guides/ai-agent-ready-website (11), frase.io/tools/agent-readiness (6),
+  and elementor.com/agent-ready (5). Three of the five run a check on a site.
+- Wording: the engines' question with "if" for "whether", which brings it under the 56-character limit. The guide owns
+  telling whether a site is ready; `/audit` owns running the audit, and `/guides` making a site work.
 
 ### llms-txt
 
