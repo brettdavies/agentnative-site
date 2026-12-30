@@ -1857,3 +1857,39 @@ channels:
     verified_on: "2026-12-21"
     rule_quote: "summary: cold invite to support@ (2026-12-21): free launches get the next open day, and the badge on your site makes your link dofollow. Ahrefs DR 17 (Domain Rating by Ahrefs, https://ahrefs.com/)"
     repo_url_keyed: false
+  - id: C104
+    name: "WordPress.org Plugin Directory"
+    url: "https://wordpress.org/plugins/"
+    tier: null
+    mechanism: form
+    sign_in: "WordPress.org account"
+    captcha: "unknown"
+    needs: []
+    cost: "free"
+    paid_options: null
+    unit: null
+    review_window: "1 to 10 days"
+    disposition: skip
+    reason: "Lists WordPress plugins only, and author links are nofollow (Brett, 2026-12-25)."
+    source_url: "https://wordpress.org/plugins/developers/add/"
+    verified_on: "2026-12-29"
+    rule_quote: "summary: a plugin zip goes through manual review; links on plugin pages to the author's site carry rel=\"nofollow ugc\". Ahrefs DR 97 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
+  - id: C105
+    name: "LaunchScaler"
+    url: "https://www.launchscaler.com"
+    tier: null
+    mechanism: form
+    sign_in: "email and password, or Google"
+    captcha: "Cloudflare Turnstile on sign-up (Brett)"
+    needs: ["BACK"]
+    cost: "free with the badge and a passing scan"
+    paid_options: "$9 once to skip the badge; Premium launch $29 once"
+    unit: null
+    review_window: "the maker picks the launch day"
+    disposition: submit
+    reason: null
+    source_url: "https://www.launchscaler.com/blog/launch-badges-seo"
+    verified_on: "2026-12-29"
+    rule_quote: "On the free route the listing's link is followed while the badge stays up, or after the $9 skip; take the badge down and the link goes back to nofollow, while the listing stays. Sample listings link with rel=\"noopener\"; Ahrefs DR 50 (Domain Rating by Ahrefs, https://ahrefs.com/)"
+    repo_url_keyed: false
