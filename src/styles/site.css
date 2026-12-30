@@ -54,6 +54,10 @@ h3 {
 p {
   text-wrap: pretty;
 }
+/* The browser's default link blue follows the OS scheme, not data-theme, so it is unreadable when the two differ. */
+a {
+  color: var(--accent);
+}
 
 /* ================================================================
  * Instrument layer tokens — spacing, radius, motion, elevation.
