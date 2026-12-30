@@ -115,6 +115,12 @@ const NICKLAUNCHES_BADGE_HTML =
 const ALTERN_BADGE_HTML =
   '<p><a href="https://altern.ai/ai/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/altern-badge.png" alt="Featured on Altern" width="150" height="53"></a></p>';
 
+// LaunchScaler launches a free listing, and follows its link to anc.dev, only
+// while its crawl finds this badge on the site. The artwork prints the launch
+// day, so the file has to be fetched again when the listing's state changes.
+const LAUNCHSCALER_BADGE_HTML =
+  '<p><a href="https://www.launchscaler.com/v/anc.dev?t=6dSXiJqaNgpBfzE7l0OFmF-zSbIqeFi6NKs5ilPSa3s&amp;utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener"><img src="/launchscaler-badge.svg" alt="anc.dev on LaunchScaler" width="272" height="58"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -155,7 +161,8 @@ export const SUB_PAGES = [
       TOOLSCAFE_BADGE_HTML +
       LAUNCHSTAG_BADGE_HTML +
       NICKLAUNCHES_BADGE_HTML +
-      ALTERN_BADGE_HTML,
+      ALTERN_BADGE_HTML +
+      LAUNCHSCALER_BADGE_HTML,
   },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
