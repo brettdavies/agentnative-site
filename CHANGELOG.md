@@ -2,6 +2,45 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1798638701-g465b4b5] - 2026-12-30
+
+### Added
+
+- Serve OpenAI's domain-verification token at `/.well-known/openai-apps-challenge`. by @brettdavies in [#769](https://github.com/brettdavies/agentnative-site/pull/769)
+- Name the MCP server's registry entry and link its Glama connector page from the support page. by @brettdavies in [#771](https://github.com/brettdavies/agentnative-site/pull/771)
+- Serve the Manufact domain-verification file at `/.well-known/manufact-verification.txt`. by @brettdavies in [#773](https://github.com/brettdavies/agentnative-site/pull/773)
+- Serve the Muse domain-challenge file at its extensionless `/.well-known/muse-challenge/<token>` path. by @brettdavies in [#774](https://github.com/brettdavies/agentnative-site/pull/774)
+- Add AllMCPs' site-verification meta tag to the homepage `<head>`, which AllMCPs reads to verify anc.dev for its listing's website link. by @brettdavies in [#776](https://github.com/brettdavies/agentnative-site/pull/776)
+- Add the Launch Llama badge at the bottom of `/mcp-skill`, beside the Launch MCP and AllMCPs badges. by @brettdavies in [#777](https://github.com/brettdavies/agentnative-site/pull/777)
+- Add the TheAIToolsDir and Toolpilot badges at the bottom of `/mcp-skill`, beside the other directory badges. by @brettdavies in [#778](https://github.com/brettdavies/agentnative-site/pull/778)
+- Add the Neeed, tools.cafe and LaunchStag badges at the bottom of `/mcp-skill`, beside the other directory badges. by @brettdavies in [#779](https://github.com/brettdavies/agentnative-site/pull/779)
+- Add the Nick Launches badge at the bottom of `/mcp-skill`, beside the other directory badges. by @brettdavies in [#783](https://github.com/brettdavies/agentnative-site/pull/783)
+- Add the Altern badge at the bottom of `/mcp-skill`, beside the other directory badges. by @brettdavies in [#785](https://github.com/brettdavies/agentnative-site/pull/785)
+- Add a guide at `/guides/website-readiness` that answers how to check whether a website is ready for AI agents: run the free audit, read the relative and global scores and N/A rows, fix rows by tier, and audit again. The homepage and `/audit` link it. by @brettdavies in [#788](https://github.com/brettdavies/agentnative-site/pull/788)
+- Add a Sponsor button to the GitHub repository page. by @brettdavies in [#791](https://github.com/brettdavies/agentnative-site/pull/791)
+- Add the LaunchScaler badge at the bottom of `/mcp-skill`, beside the other directory badges. by @brettdavies in [#796](https://github.com/brettdavies/agentnative-site/pull/796)
+
+### Changed
+
+- Change `audit_website` to declare `destructiveHint: true`, since a fresh audit replaces the site's stored scorecard and can delete its `www.` sibling's record; clients that read the hint now ask before running it. by @brettdavies in [#770](https://github.com/brettdavies/agentnative-site/pull/770)
+- Change `score_cli` to declare `destructiveHint: true`, since an audit of a branch target replaces that branch's stored scorecard; clients that read the hint now ask before running it.
+- Change the pass rates on `/pass-rates`, the guides and the `/fix/` pages to the 2026-12-30 audits. by @brettdavies in [#798](https://github.com/brettdavies/agentnative-site/pull/798)
+
+### Fixed
+
+- Fix repeat audits of a scoped npm or bun package (`@scope/name`) running again instead of returning the stored scorecard, which spent a fresh audit each time. by @brettdavies in [#775](https://github.com/brettdavies/agentnative-site/pull/775)
+- Fix the title of `/fix/mcp-modern-version-reject` so it names MCP error -32022, opens with what the code means, and tells a client that receives it to retry with a version from `error.data.supported`. by @brettdavies in [#788](https://github.com/brettdavies/agentnative-site/pull/788)
+- Fix links on the `/fix/` and `/score/` pages that were hard to read when the site's theme differed from the system's. by @brettdavies in [#797](https://github.com/brettdavies/agentnative-site/pull/797)
+
+### Documentation
+
+- Add `SECURITY.md`, with how to report a vulnerability in private and what the policy covers. by @brettdavies in [#790](https://github.com/brettdavies/agentnative-site/pull/790)
+- Add `GOVERNANCE.md`, with who decides and how a change is made.
+- Fix `GOVERNANCE.md` to say that some CLI tools are graded under an audit profile. by @brettdavies in [#793](https://github.com/brettdavies/agentnative-site/pull/793)
+- Fix `SECURITY.md` and the web audit issue form to say which repository takes CLI scoring bugs and incomplete `anc web` runs. by @brettdavies in [#795](https://github.com/brettdavies/agentnative-site/pull/795)
+
+**Full Changelog**: [v0.0.1797726064-g6f8b7d2...v0.0.1798638701-g465b4b5](https://github.com/brettdavies/agentnative-site/compare/v0.0.1797726064-g6f8b7d2...v0.0.1798638701-g465b4b5)
+
 ## [0.0.1797726064-g6f8b7d2] - 2026-12-20
 
 ### Added
