@@ -85,14 +85,7 @@ export type DiscoveryDiagnostics = {
 };
 
 export type ResolvedStep =
-  | '0.5-hints'
-  | '2-releases-asset'
-  | '3-brew'
-  | '3-crates'
-  | '3-npm'
-  | '3-pypi'
-  | '3-go'
-  | '4-readme-parse';
+  '0.5-hints' | '2-releases-asset' | '3-brew' | '3-crates' | '3-npm' | '3-pypi' | '3-go' | '4-readme-parse';
 
 export type ExhaustedSteps = {
   hints: { hit: false };

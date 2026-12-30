@@ -13,12 +13,7 @@ const SELF_ZONE = new URL(CANONICAL_SITE_URL).hostname;
 const CANONICAL_SELF_ENDPOINT = normalizeEndpointUrl(`${CANONICAL_SITE_URL}/mcp`);
 
 export type TrailOutcome =
-  | 'followed'
-  | 'reciprocity-refused'
-  | 'not-followed'
-  | 'blocked'
-  | 'unreachable'
-  | 'budget-exceeded';
+  'followed' | 'reciprocity-refused' | 'not-followed' | 'blocked' | 'unreachable' | 'budget-exceeded';
 export type BudgetCause = 'per-audit-cap' | 'slice' | 'domain-budget';
 export const NOT_FOLLOWED_REASONS = [
   'templated-url',

@@ -17,8 +17,7 @@ const FRESHNESS_UNKNOWN = 'Scoring time unavailable; a fresh audit may still be 
 const FRESHNESS_QUALIFIER = 'This is cache-reuse eligibility; a fresh audit is still subject to service limits.';
 
 export type FreshnessState =
-  | { state: 'unknown' }
-  | { state: 'future' | 'expired'; scoredAt: string; refreshAfter: string };
+  { state: 'unknown' } | { state: 'future' | 'expired'; scoredAt: string; refreshAfter: string };
 
 /** A render without freshness reports an unknown instant, never a fabricated one. */
 export function resolveFreshness(freshness: WebAuditFreshness | undefined): WebAuditFreshness {

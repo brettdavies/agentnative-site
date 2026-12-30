@@ -29,8 +29,7 @@ const OWN_GITHUB_OWNER = 'brettdavies';
 const ORGANIZATION_REF = { '@id': `${CANONICAL_SITE_URL}/#organization` } as const;
 
 export type ReviewedItem =
-  | { lane: 'cli'; name: string; url: string | null }
-  | { lane: 'web'; name: string; url: string };
+  { lane: 'cli'; name: string; url: string | null } | { lane: 'web'; name: string; url: string };
 
 export type ReviewInput = {
   indexable: boolean;

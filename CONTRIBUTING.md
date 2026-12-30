@@ -142,6 +142,7 @@ Examples:
 
 Do not file security issues in the public tracker. Use the
 [GitHub private security advisories channel](https://github.com/brettdavies/agentnative-site/security/advisories/new).
+[`SECURITY.md`](./SECURITY.md) has the email address and what the policy covers.
 The Sandbox container, the Worker, and the R2 cache are the primary surfaces of concern.
 
 ## License

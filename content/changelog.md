@@ -8,6 +8,30 @@ The standard's own version history lives in the
 moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
 touched. Each date is the UTC day the release shipped.
 
+## 2026-12-30
+
+### Added
+
+- A guide on [checking whether a website is ready for AI agents](/guides/website-readiness): run the audit, read its
+  two scores and its N/A rows, fix rows by tier, and audit again.
+- [/support](/support) names the MCP server's registry entry and links its Glama connector page.
+- [/mcp-skill](/mcp-skill) shows nine more directory badges at the bottom of the page.
+
+### Changed
+
+- The MCP tools `audit_website` and `score_cli` declare `destructiveHint: true`, because a fresh audit replaces a stored
+  scorecard. A client that reads the hint can ask before running either one.
+- The pass rates on [/pass-rates](/pass-rates), the guides and the fix pages come from the curated web leaderboard's
+  scorecards as audited on 2026-12-30.
+
+### Fixed
+
+- A repeat audit of a scoped npm or bun package (`@scope/name`) returns the stored scorecard instead of running again.
+- [/fix/mcp-modern-version-reject](/fix/mcp-modern-version-reject) names MCP error -32022 in its title and says how a
+  client that receives it should retry.
+- Links on the fix pages and in the notes on scorecard pages use the site's link color, so they stay readable when the
+  site's theme differs from the system's.
+
 ## 2026-12-20
 
 ### Added
@@ -27,7 +51,7 @@ touched. Each date is the UTC day the release shipped.
 
 ### Fixed
 
-- `list_website_audits` returns the website board ranked by score, highest first, in the order the board on
+- `list_website_audits` returns the website board in descending order of score, the order the board on
   [/scorecards](/scorecards) shows. Under `view: "all"`, its 100-row bound keeps the highest-scoring user-submitted
   sites.
 

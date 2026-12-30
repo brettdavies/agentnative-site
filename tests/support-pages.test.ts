@@ -46,6 +46,14 @@ describe('terms and support pages (built dist/)', () => {
     }
   });
 
+  test('/support links the Glama connector and names the registry entry, in its HTML and its twin', async () => {
+    for (const file of ['support.html', 'support.md']) {
+      const page = await dist(file);
+      expect(page).toContain('https://glama.ai/mcp/connectors/dev.anc/anc');
+      expect(page).toContain('dev.anc/anc');
+    }
+  });
+
   test('every page footer links both pages', async () => {
     const html = await dist('index.html');
     expect(html).toContain('<a href="/terms">Terms</a>');

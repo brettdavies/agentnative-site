@@ -5,8 +5,10 @@
 
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MUSE_CHALLENGE_PATH } from '../shared/muse-challenge.ts';
 import { SITE_OG_IMAGE_PATH, SITE_OG_IMAGE_VERSIONED_PATH } from '../shared/og-card.ts';
 import { CLI_OG_IMAGE_VERSIONED_PATH } from '../shared/og-image.gen.ts';
+import { OPENAI_APPS_CHALLENGE_PATH } from '../shared/openai-apps-challenge.ts';
 import { WEBMCP_SCRIPT } from '../shared/webmcp-script.ts';
 
 async function copyBinary(src, dest) {
@@ -88,6 +90,26 @@ export async function copyAssets({ repoRoot, distDir }) {
     join(distDir, 'launchmcp-featured-badge.png'),
   );
   await copyBinary(join(repoRoot, 'public/allmcps-badge.svg'), join(distDir, 'allmcps-badge.svg'));
+  // Launch Llama's badge at twice its 200 px display width, served from anc.dev
+  // for the same CSP reason.
+  await copyBinary(
+    join(repoRoot, 'public/launchllama-featured-badge.png'),
+    join(distDir, 'launchllama-featured-badge.png'),
+  );
+  await copyBinary(join(repoRoot, 'public/theaitoolsdir-badge.svg'), join(distDir, 'theaitoolsdir-badge.svg'));
+  // Toolpilot's largest badge file is 300 px wide, shown at 200.
+  await copyBinary(
+    join(repoRoot, 'public/toolpilot-featured-badge.png'),
+    join(distDir, 'toolpilot-featured-badge.png'),
+  );
+  await copyBinary(join(repoRoot, 'public/neeed-badge.svg'), join(distDir, 'neeed-badge.svg'));
+  await copyBinary(join(repoRoot, 'public/toolscafe-badge.svg'), join(distDir, 'toolscafe-badge.svg'));
+  await copyBinary(join(repoRoot, 'public/launchstag-badge.svg'), join(distDir, 'launchstag-badge.svg'));
+  // Nick Launches' badge at twice its 244 px display width.
+  await copyBinary(join(repoRoot, 'public/nicklaunches-badge.png'), join(distDir, 'nicklaunches-badge.png'));
+  await copyBinary(join(repoRoot, 'public/goodaitools-badge.png'), join(distDir, 'goodaitools-badge.png'));
+  await copyBinary(join(repoRoot, 'public/altern-badge.png'), join(distDir, 'altern-badge.png'));
+  await copyBinary(join(repoRoot, 'public/launchscaler-badge.svg'), join(distDir, 'launchscaler-badge.svg'));
 
   // 6. robots.txt.
   await copyBinary(join(repoRoot, 'public/robots.txt'), join(distDir, 'robots.txt'));
@@ -96,6 +118,10 @@ export async function copyAssets({ repoRoot, distDir }) {
   // the host root and compares its body to the key, so the bytes ship as-is.
   const indexNowKeyFile = 'db83285bafcf4c99982c98f1041db7be.txt';
   await copyBinary(join(repoRoot, 'public', indexNowKeyFile), join(distDir, indexNowKeyFile));
+  await copyBinary(join(repoRoot, 'public', OPENAI_APPS_CHALLENGE_PATH), join(distDir, OPENAI_APPS_CHALLENGE_PATH));
+  const manufactVerificationFile = '.well-known/manufact-verification.txt';
+  await copyBinary(join(repoRoot, 'public', manufactVerificationFile), join(distDir, manufactVerificationFile));
+  await copyBinary(join(repoRoot, 'public', MUSE_CHALLENGE_PATH), join(distDir, MUSE_CHALLENGE_PATH));
 
   await copyBinary(join(repoRoot, 'public/media/anc-mcp-demo.mp4'), join(distDir, 'media/anc-mcp-demo.mp4'));
 

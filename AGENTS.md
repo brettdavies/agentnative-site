@@ -51,8 +51,8 @@ anchors, and semantic HTML. Keep this framing in every decision.
 - `/fix/<id>`: one page per web-audit check (HTML + `.md` twin), built from `src/data/web-audit/remediation.yaml`: the
   check's question, the answer, the fix, an example, how to verify, and a copy-paste prompt. The `goal`, `fix`, and
   `resources` of the same entry reach `get_web_remediation`, `audit_website` rows, the result page, and WebMCP
-- `/guides`, `/guides/<slug>`: topic guides over the web-audit checks, each check in exactly one guide; `/guides/cli` is
-  the CLI standard's home
+- `/guides`, `/guides/<slug>`: topic guides over the web-audit checks, each check in exactly one guide;
+  `/guides/website-readiness` holds none, and `/guides/cli` is the CLI standard's home
 - `/agent-traffic`: each client class's and agent's share of the requests for the agent-facing resources, over complete
   UTC days (at most the latest 30, from the day after counting began; a resource kind under 15 requests reports none). A
   built page whose one `{{AGENT_TRAFFIC}}` placeholder the Worker fills from the `agent-resource` counts

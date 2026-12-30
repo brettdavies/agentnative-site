@@ -121,9 +121,7 @@ export const DISCOVERY_BUDGET_MS = 12_000;
 const CARD_REQUEST_HEADERS = { accept: MCP_SERVER_CARD_TYPE };
 
 type CatalogSlot =
-  | { index: number; read: CardRead }
-  | { index: number; declaration: McpDeclaration }
-  | { index: number };
+  { index: number; read: CardRead } | { index: number; declaration: McpDeclaration } | { index: number };
 
 function pathOf(url: string): string {
   const u = new URL(url);

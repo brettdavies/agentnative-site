@@ -472,6 +472,31 @@ describe('emitShell — turnstile sitekey meta', () => {
   });
 });
 
+describe('emitShell — AllMCPs verification meta', () => {
+  const base = {
+    title: 'Agent Native',
+    description: 'Audit a site.',
+    canonicalPath: '/mcp-skill',
+    breadcrumb: 'MCP skill',
+    bodyHtml: '<article>body</article>',
+    themeInitJs: '/* theme init */',
+    baseUrl: undefined,
+  };
+  const verificationMeta =
+    '<meta name="allmcps-verification" content="allmcps-site-verification=agent-native-anc-dev:c7973b93-2700-4120-946c-e8920a2d9047" />';
+
+  test('the homepage head carries the verification meta', () => {
+    const html = emitShell({ ...base, canonicalPath: '/', isIndex: true });
+    const head = html.slice(0, html.indexOf('</head>'));
+    expect(head).toContain(verificationMeta);
+  });
+
+  test('no other page carries it', () => {
+    expect(emitShell(base)).not.toContain('allmcps-verification');
+    expect(emitShell({ ...base, turnstileSitekey: true })).not.toContain('allmcps-verification');
+  });
+});
+
 // -------------------------------------------------------------------
 // emitShell — OG image alt-text wiring (R10)
 // -------------------------------------------------------------------
@@ -3280,6 +3305,15 @@ describe('emitHomepage — index.md twin frontmatter', () => {
     expect(indexHtml).not.toMatch(/^url: /m);
   });
 
+  test('index.html carries the Good AI Tools badge hidden and served from anc.dev; index.md carries none', async () => {
+    const indexHtml = await readFile(join(distDir, 'index.html'), 'utf8');
+    expect(indexHtml).toContain(
+      '<div hidden><a href="https://goodaitools.com/ai/agent-native-anc-dev"><img src="/goodaitools-badge.png" alt="Listed on Good AI Tools" width="207" height="54" loading="lazy"></a></div>',
+    );
+    const indexMd = (await readFile(join(distDir, 'index.md'), 'utf8')).toLowerCase();
+    expect(indexMd).not.toContain('goodaitools');
+  });
+
   test('index.html bakes the web hero from hero-anc.dev.json (no Worker placeholder)', async () => {
     const indexHtml = await readFile(join(distDir, 'index.html'), 'utf8');
     expect(indexHtml).not.toContain('{{WEB_HERO_CARD}}');
@@ -3372,16 +3406,35 @@ describe('emitSubPages — twin frontmatter', () => {
     expect(datedInputs.get(join(CONTENT_DIR, 'privacy.md'))).toEqual([join(CONTENT_DIR, 'privacy.md')]);
   });
 
-  test('/mcp-skill HTML ends with the Launch MCP and AllMCPs badges served from anc.dev; its twin, the agent skill, carries neither', async () => {
+  test('/mcp-skill HTML ends with the Launch MCP, AllMCPs, Launch Llama, TheAIToolsDir, Toolpilot, Neeed, tools.cafe, LaunchStag, Nick Launches, Altern and LaunchScaler badges served from anc.dev; its twin, the agent skill, carries none', async () => {
     const html = await readFile(join(distDir, 'mcp-skill.html'), 'utf8');
     const article = html.slice(html.indexOf('<article'), html.indexOf('</article>'));
     expect(article).toEndWith(
       '<p><a href="https://launchmcp.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="nofollow noopener noreferrer"><img src="/launchmcp-featured-badge.png" alt="Featured on Launch MCP" width="200" height="33"></a></p>' +
-        '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>',
+        '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>' +
+        '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>' +
+        '<p><a href="https://theaitoolsdir.com/product/agent-native-ancdev?ref=badge" rel="dofollow"><img src="/theaitoolsdir-badge.svg" alt="Featured on TheAIToolsDir" width="182" height="46"></a></p>' +
+        '<p><a href="https://www.toolpilot.ai/"><img src="/toolpilot-featured-badge.png" alt="Featured on ToolPilot" width="200" height="44"></a></p>' +
+        '<p><a href="https://neeed.directory" target="_blank" rel="noopener"><img src="/neeed-badge.svg" alt="Featured on neeed.directory" width="139" height="44"></a></p>' +
+        '<p><a href="https://tools.cafe/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/toolscafe-badge.svg" alt="Listed on tools.cafe" width="180" height="54"></a></p>' +
+        '<p><a href="https://launchstag.com/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/launchstag-badge.svg" alt="Featured on Launchstag" width="198" height="62"></a></p>' +
+        '<p><a href="https://nicklaunches.com/products/agent-native-anc-dev/" target="_blank" rel="noopener"><img src="/nicklaunches-badge.png" alt="Agent Native (anc.dev) on Nick Launches" width="244" height="56"></a></p>' +
+        '<p><a href="https://altern.ai/ai/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/altern-badge.png" alt="Featured on Altern" width="150" height="53"></a></p>' +
+        '<p><a href="https://www.launchscaler.com/v/anc.dev?t=6dSXiJqaNgpBfzE7l0OFmF-zSbIqeFi6NKs5ilPSa3s&amp;utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener"><img src="/launchscaler-badge.svg" alt="anc.dev on LaunchScaler" width="272" height="58"></a></p>',
     );
     const twin = (await readFile(join(distDir, 'mcp-skill.md'), 'utf8')).toLowerCase();
     expect(twin).not.toContain('launchmcp');
     expect(twin).not.toContain('allmcps');
+    expect(twin).not.toContain('launchllama');
+    expect(twin).not.toContain('theaitoolsdir');
+    expect(twin).not.toContain('toolpilot');
+    expect(twin).not.toContain('neeed');
+    expect(twin).not.toContain('tools.cafe');
+    expect(twin).not.toContain('launchstag');
+    expect(twin).not.toContain('nicklaunches');
+    expect(twin).not.toContain('altern.ai');
+    expect(twin).not.toContain('altern-badge');
+    expect(twin).not.toContain('launchscaler');
   });
 
   test('/audit HTML carries the Turnstile sitekey meta, because its form transacts', async () => {
@@ -3630,6 +3683,31 @@ describe('llms.txt scorecard links', () => {
         ].join('\n'),
       ),
     ).toBe(true);
+  });
+});
+
+describe('copyAssets — the directory badges', () => {
+  const distDir = join(tmpdir(), `assets-badges-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+  afterAll(async () => {
+    await rm(distDir, { recursive: true, force: true });
+  });
+
+  test('ships the TheAIToolsDir, Toolpilot, Neeed, tools.cafe, LaunchStag, Nick Launches, Altern and LaunchScaler badges that /mcp-skill shows, and the Good AI Tools badge the homepage hides', async () => {
+    await copyAssets({ repoRoot: join(import.meta.dir, '..'), distDir });
+    for (const badge of [
+      'theaitoolsdir-badge.svg',
+      'toolpilot-featured-badge.png',
+      'neeed-badge.svg',
+      'toolscafe-badge.svg',
+      'launchstag-badge.svg',
+      'goodaitools-badge.png',
+      'nicklaunches-badge.png',
+      'altern-badge.png',
+      'launchscaler-badge.svg',
+    ]) {
+      expect((await stat(join(distDir, badge))).size).toBeGreaterThan(0);
+    }
   });
 });
 

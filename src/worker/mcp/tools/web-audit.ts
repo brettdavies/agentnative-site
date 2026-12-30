@@ -311,7 +311,9 @@ export function registerWebAuditTools(server: McpServer, env: WebAuditToolsEnv, 
         },
         { error: refuseListingArgument },
       ),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      // A fresh audit replaces the site's stored scorecard and can delete the www.
+      // sibling's record, which is overwriting and deletion, not an additive write.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
       _meta: resultSizeMeta('website'),
     },
     async ({ url, site_type, follow_declarations, include_summary_html }, extra) => {
