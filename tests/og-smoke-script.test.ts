@@ -1,6 +1,6 @@
 // scripts/og/smoke.sh against a stubbed bunx on PATH: a help request or a
 // base URL that is not one prints usage and stops before the fixture Worker
-// deploys on anc.dev.
+// deploys on anc.dev, and a fresh Worker's 10007 read-back is deployed again.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ let stub: string;
 
 function smoke(...args: string[]): { status: number | null; stdout: string; stderr: string; calls: string[] } {
   const proc = Bun.spawnSync(['bash', SMOKE, ...args], {
-    env: { ...process.env, PATH: `${join(stub, 'bin')}:${process.env.PATH}` },
+    env: { ...process.env, PATH: `${join(stub, 'bin')}:${process.env.PATH}`, OG_DEPLOY_RETRY_WAITS: '0 0 0' },
   });
   const calls = existsSync(join(stub, 'calls')) ? readFileSync(join(stub, 'calls'), 'utf8').trim().split('\n') : [];
   return { status: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), calls };
@@ -57,5 +57,16 @@ describe('scripts/og/smoke.sh', () => {
   test('an http(s) base URL reaches the fixture deploy', () => {
     const run = smoke('http://localhost:8787');
     expect(run.calls[0]).toStartWith('wrangler deploy --config');
+  });
+
+  test("the fixture's first deploy answering 10007 is deployed again", () => {
+    writeFileSync(
+      join(stub, 'bin', 'bunx'),
+      `#!/usr/bin/env bash\necho "$*" >>"${stub}/calls"\necho "This Worker does not exist on your account. [code: 10007]" >&2\nexit 1\n`,
+    );
+    const run = smoke('http://localhost:8787');
+    expect(run.status).toBe(1);
+    expect(run.calls.filter((call) => call.startsWith('wrangler deploy'))).toHaveLength(4);
+    expect(run.calls.at(-1)).toStartWith('wrangler delete');
   });
 });

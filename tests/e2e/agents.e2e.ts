@@ -147,8 +147,10 @@ test.describe('llms.txt + llms-full.txt — live', () => {
     expect(bullets.length).toBe(PRINCIPLE_COUNT);
     expect(body).toContain('## Pages');
     const expectedPages = SUB_PAGE_NAMES;
-    const pagesSection = body.slice(body.indexOf('## Pages')).split(/\n## /)[0];
-    const pageLinks = pagesSection.match(/^-\s+\[[^\]]+\]\([^)]*\/([a-z-]+)\.md\)$/gm) ?? [];
+    const section = (heading: string) => body.slice(body.indexOf(`## ${heading}`)).split(/\n## /)[0];
+    // The pages of measured figures are sub-pages too, listed under "Data".
+    const pageLinks =
+      `${section('Data')}\n${section('Pages')}`.match(/^-\s+\[[^\]]+\]\([^)]*\/([a-z-]+)\.md\)$/gm) ?? [];
     const linkedPageNames = new Set(pageLinks.map((line) => line.match(/\/([a-z-]+)\.md\)/)?.[1]).filter(Boolean));
     for (const name of expectedPages) {
       expect(linkedPageNames).toContain(name);

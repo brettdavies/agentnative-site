@@ -111,7 +111,7 @@ test.describe('MCP endpoint — GET is protocol-only', () => {
     const res = await request.get('/mcp-docs.md');
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('text/markdown');
-    expect(await res.text()).toMatch(/405 Method Not\s+Allowed/);
+    expect(await res.text()).toMatch(/405\s+Method\s+Not\s+Allowed/);
   });
 
   test('llms.txt names the endpoint beside its docs link, and the docs link resolves', async ({ request, baseURL }) => {
