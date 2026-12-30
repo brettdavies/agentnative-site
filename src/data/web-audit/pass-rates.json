@@ -1,7 +1,7 @@
 {
-  "read_on": "2026-12-19",
-  "audited_from": "2026-12-19T17:03:44.347Z",
-  "audited_to": "2026-12-19T17:08:39.684Z",
+  "read_on": "2026-12-30",
+  "audited_from": "2026-12-30T06:44:30.585Z",
+  "audited_to": "2026-12-30T06:48:27.463Z",
   "skipped": [],
   "checks": {
     "a2a-agent-card": {
@@ -17,7 +17,7 @@
       "rate": 15
     },
     "agent-skills": {
-      "rate": 83
+      "rate": 82
     },
     "agent-ua-reachable": {
       "rate": 77
@@ -26,7 +26,7 @@
       "rate": 87
     },
     "ard": {
-      "rate": 47
+      "rate": 53
     },
     "auth-md": {
       "rate": 70
@@ -35,7 +35,7 @@
       "rate": 41
     },
     "content-without-js": {
-      "rate": 96
+      "rate": 94
     },
     "dns-aid": {
       "too_few": true
@@ -86,10 +86,10 @@
       "rate": 29
     },
     "mcp-accept-json": {
-      "rate": 87
+      "rate": 81
     },
     "mcp-accept-unsatisfiable": {
-      "rate": 80
+      "rate": 75
     },
     "mcp-auth-challenge": {
       "too_few": true
@@ -101,28 +101,28 @@
       "too_few": true
     },
     "mcp-batch-reject": {
-      "rate": 69
+      "rate": 65
     },
     "mcp-capabilities": {
-      "rate": 100
+      "rate": 94
     },
     "mcp-card-legacy-aliases": {
       "rate": 7
     },
     "mcp-cors-actual": {
-      "too_few": true
+      "rate": 90
     },
     "mcp-cors-preflight": {
-      "too_few": true
+      "rate": 100
     },
     "mcp-get-fast-fail": {
       "rate": 96
     },
     "mcp-initialize": {
-      "rate": 100
+      "rate": 94
     },
     "mcp-malformed-body": {
-      "rate": 100
+      "rate": 93
     },
     "mcp-modern-clientcaps": {
       "rate": 90
@@ -149,22 +149,22 @@
       "rate": 100
     },
     "mcp-server-discover": {
-      "rate": 57
+      "rate": 53
     },
     "mcp-tools-list": {
-      "rate": 100
+      "rate": 94
     },
     "mcp-unknown-method": {
-      "rate": 93
+      "rate": 88
     },
     "mcp-unknown-tool": {
-      "rate": 71
+      "rate": 67
     },
     "mcp-usage-doc": {
       "too_few": true
     },
     "noscript-fallback": {
-      "rate": 46
+      "rate": 44
     },
     "oauth-discovery": {
       "rate": 100
@@ -188,7 +188,7 @@
       "rate": 81
     },
     "root-meta-description": {
-      "rate": 90
+      "rate": 88
     },
     "schema-org-jsonld": {
       "rate": 100
