@@ -23,8 +23,10 @@ One person maintains this project, so there is no guaranteed response time.
 Report a vulnerability in the `anc` command-line tool to
 [its own repository](https://github.com/brettdavies/agentnative-cli/security/advisories/new).
 
-A wrong score or a check that graded something incorrectly is a bug, not a vulnerability. The
-[issue forms](https://github.com/brettdavies/agentnative-site/issues/new/choose) take those.
+A wrong score or a check that graded something incorrectly is a bug, not a vulnerability. For a website audit, use this
+repository's [issue forms](https://github.com/brettdavies/agentnative-site/issues/new/choose). For a CLI tool, including
+a scorecard shown on `anc.dev`, use the
+[`agentnative-cli` forms](https://github.com/brettdavies/agentnative-cli/issues/new/choose).
 
 ## Which versions get fixes
 
