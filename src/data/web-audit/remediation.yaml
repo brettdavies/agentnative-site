@@ -384,14 +384,16 @@ remediation:
       - { label: MCP lifecycle (2026-07-28), url: "https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle" }
   mcp-modern-version-reject:
     title: an unsupported protocol version is rejected -32022 with data.supported
-    question: How do I reject an unsupported MCP version?
-    description: Answer an unsupported MCP-Protocol-Version with error -32022 and list the revisions you serve.
+    question: What does MCP error -32022 mean, and how do I return it?
+    description: MCP error -32022 means the server does not support the protocol version the client asked for; return it with the versions you serve in error.data.supported.
     what: |
-      A client names the revision it speaks in the `MCP-Protocol-Version` header. The audit claims
-      `2025-03-26` on a `2026-07-28` request and expects `-32022`, with the revisions you serve in
-      `error.data.supported`.
+      `-32022` (UnsupportedProtocolVersion) is the JSON-RPC error a server returns for a request that
+      claims a protocol revision the server does not serve, with the revisions it does serve in
+      `error.data.supported`. A client names the revision it speaks in the `MCP-Protocol-Version`
+      header. The audit claims `2025-03-26` on a `2026-07-28` request and expects `-32022`.
     why: |
-      The list is what lets a typed client fall back to a revision you both speak.
+      The list is what lets a typed client fall back to a revision you both speak. If your client
+      received `-32022`, resend the request claiming a version from `error.data.supported`.
     goal: Refuse unsupported protocol version claims with -32022 and advertise the served revisions
     fix: |
       Reject a request claiming an unsupported `MCP-Protocol-Version` with `error.code: -32022`

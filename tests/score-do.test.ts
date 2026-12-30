@@ -34,8 +34,7 @@ import { validScorecard } from './helpers/scorecard-fixture';
 // ---------------------------------------------------------------------------
 
 type Call =
-  | { kind: 'setOutboundHandler'; name: string; params?: unknown }
-  | { kind: 'exec'; command: string; timeout?: number };
+  { kind: 'setOutboundHandler'; name: string; params?: unknown } | { kind: 'exec'; command: string; timeout?: number };
 
 type ExecResponder = (command: string) => ExecLike;
 

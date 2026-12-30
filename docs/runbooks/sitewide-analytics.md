@@ -27,8 +27,8 @@ expiration. The setup commands live in
 Both buckets were created on 2026-09-02 and have Basin Catalog enabled (2026-12-15). Each catalog runs compaction at a
 128 MB target and snapshot expiration for snapshots older than 7 days, keeping the last 10, with its environment's lake
 writer as the catalog's service credential. The `wrangler r2 bucket catalog` commands need an API token with Workers R2
-Data Catalog Write, which `CLOUDFLARE_API_TOKEN` does not carry, so they run with the setup token (see
-[Credentials](#credentials)).
+Data Catalog Write, which `CLOUDFLARE_API_TOKEN` does not carry, so they run with a setup token minted for the run
+(see [Credentials](#credentials)).
 
 Basin Catalog turns compaction on at 128 MB when a catalog is enabled, with no credential
 (`credential_status: absent`), so a fresh catalog reads compaction `enabled` while nothing can run. The maintenance
@@ -203,10 +203,9 @@ positive control: the control field is a log line, and an exception cannot be fo
 On a finding, in this order:
 
 1. Set the environment's job `enabled` to false and read it back disabled, so no further line lands. This needs Logs
-   Write, which the setup token and the config export token hold.
+   Write, which the config export token holds.
 2. Delete the environment's pipeline and sink, so nothing writes the table while it is purged. This needs Pipelines
-   Write, which only the setup token holds; once that token is revoked or lapses (2027-01-14), a purge starts with a
-   new token that holds it.
+   Write, which no standing token holds, so a purge starts with a new token that holds it.
 3. Purge the affected rows through the catalog's Iceberg REST endpoint with that environment's writer
    ([Credentials](#credentials)), never by deleting objects and never with the other environment's writer.
 4. Record the purge and what remains in this section.
@@ -479,7 +478,7 @@ item name through the 1Password skill's scripts, never on a command line or in a
 
 | Credential         | 1Password item                                                   | Permission set                                                                                                                              | Scope                                                                     | Expiry     | Consumer                                                                                              |
 | ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
-| Setup token        | `CF Token - Telemetry Lake Setup (agentnative-site)`             | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read)                    | 2027-01-14 | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
+| Setup token (revoked) | `CF Token - Telemetry Lake Setup (agentnative-site)`             | Workers R2 Data Catalog Write, Pipelines Write, Logs Write, Workers Scripts Write, Workers R2 SQL Read; Workers R2 Storage Bucket Item Read | account (first five); both lake buckets (storage read)                    | revoked | catalog, maintenance, Logpush, pipeline, script-settings, and Basin SQL calls during setup and audits |
 | Writer, staging    | `CF Token - Telemetry Lake Writer Staging (agentnative-site)`    | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake-staging`                                       | none       | the staging catalog's maintenance credential                                                          |
 | Writer, production | `CF Token - Telemetry Lake Writer Production (agentnative-site)` | one policy: Workers R2 Data Catalog Write, Workers R2 Storage Bucket Item Write                                                             | bucket `anc-telemetry-lake`                                               | none       | the production catalog's maintenance credential                                                       |
 | Sink, staging      | `CF Token - Telemetry Lake Sink Staging (agentnative-site)`      | Workers R2 Data Catalog Write; Workers R2 Storage Bucket Item Write                                                                         | account (catalog write); bucket `anc-telemetry-lake-staging` (item write) | none       | the staging sink's catalog token                                                                      |
@@ -487,10 +486,12 @@ item name through the 1Password skill's scripts, never on a command line or in a
 | Send, staging | `CF Token - Telemetry Pipelines Send Staging (agentnative-site)` | Pipelines Send | account | none | the header token in the staging Logpush job's destination |
 | Send, production | `CF Token - Telemetry Pipelines Send Production (agentnative-site)` | Pipelines Send | account | none | the header token in the production Logpush job's destination |
 | Config export | `CF Token - Cloudflare Config Export (agentnative-site)` | account: Pipelines Read, Workers Scripts Read, Workers R2 Data Catalog Read, Turnstile Sites Read, Logs Write; zone `anc.dev`: Zone Read, DNS Read, Zone Settings Read, Bot Management Read | account; zone `anc.dev` (zone permissions) | none | every config export refresh; it outlives the setup token |
-| Lake reader (pending) | `CF Token - Telemetry Lake Reader (agentnative-site)` | Workers R2 SQL Read, Workers R2 Data Catalog Read, Workers R2 Storage Bucket Item Read | both lake buckets | 2027-12-17 | the canonical queries and the export audit after the setup token lapses |
+| Lake reader | `CF Token - Telemetry Lake Reader (agentnative-site)` | Workers R2 SQL Read, Workers R2 Data Catalog Read, Workers R2 Storage Bucket Item Read | account (SQL Read, Data Catalog Read); both lake buckets (Storage Bucket Item Read) | 2027-12-17 | the canonical queries and the export audit |
 
-The lake reader token is pending: the operator creates it in the dashboard, and its row keeps the pending mark until
-the item exists and has run one count query on each lake. Its permissions and scope are then recorded as created.
+The lake reader holds read permissions only, and it answered one count query on each lake on 2026-12-21. The setup
+token is revoked: on 2026-12-21 `GET /user/tokens/verify` and `GET /accounts/<account_id>/tokens/verify` each
+answered HTTP 401 with error 1000 for it, and its item still holds the dead value. No setup token is standing; a
+run that needs one mints a token with the setup permission set and stores it in that item.
 
 The API names no resource string for a Basin Catalog Object, so a writer is bound to its bucket resource
 (`com.cloudflare.edge.r2.bucket.<account_id>_default_<bucket>`) instead of to its catalog object. The writers are the
@@ -572,9 +573,8 @@ WRANGLER_BASIN_SQL_AUTH_TOKEN="$("$RF" '<token item>' credential)" \
   wrangler basin sql query "${CLOUDFLARE_ACCOUNT_ID}_anc-telemetry-lake" "$(cat query.sql)"
 ```
 
-`<token item>` is `CF Token - Telemetry Lake Setup (agentnative-site)` until the lake reader token exists, then
-`CF Token - Telemetry Lake Reader (agentnative-site)` ([Credentials](#credentials)). The staging lake's bucket is
-`anc-telemetry-lake-staging`.
+`<token item>` is `CF Token - Telemetry Lake Reader (agentnative-site)` ([Credentials](#credentials)). The staging
+lake's bucket is `anc-telemetry-lake-staging`.
 
 Each `Logs` element is a JSON string, `{"Level", "Message": [<record>], "TimestampMs"}`, and the emitter's record
 sits inside `Message` as a second JSON string, so a quote inside the record reads `\"` in the column. The queries

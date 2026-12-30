@@ -76,8 +76,7 @@ describe('requestRender', () => {
 });
 
 type Settled =
-  | { body: OgRenderedMessage; outcome: 'ack' }
-  | { body: OgRenderedMessage; outcome: 'retry'; delaySeconds?: number };
+  { body: OgRenderedMessage; outcome: 'ack' } | { body: OgRenderedMessage; outcome: 'retry'; delaySeconds?: number };
 
 function batch(messages: OgRenderedMessage[], attempts = 1) {
   const settled: Settled[] = [];

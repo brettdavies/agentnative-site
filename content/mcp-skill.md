@@ -636,11 +636,13 @@ request.
 `inputSchema`, plus an `annotations` object describing the tool's posture. The eleven read tools carry
 `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, and `openWorldHint: false`, because they return
 anc's own data without altering any record a client can read, and they send no request to an outside host. The two tools
-that run fresh work, `score_cli` and `audit_website`, carry `readOnlyHint: false` with `destructiveHint: false`,
-`idempotentHint: false`, and `openWorldHint: true`, because they reach external systems and write cache and leaderboard
-state. Annotations are hints for client UX and consent prompts, not a security boundary. Every tool's `inputSchema`
-carries `additionalProperties: false`: a call with an argument the tool does not declare is refused with `isError: true`
-and an `Input validation error` message naming the key, before the tool runs.
+that run fresh work, `score_cli` and `audit_website`, carry `readOnlyHint: false`, `idempotentHint: false`, and
+`openWorldHint: true`, because they reach external systems and write cache and leaderboard state. Both carry
+`destructiveHint: true`: a `score_cli` audit of a branch target replaces that branch's stored scorecard, and a fresh
+`audit_website` run replaces the site's stored scorecard and can delete the `www.` sibling's record. Annotations are
+hints for client UX and consent prompts, not a security boundary. Every tool's `inputSchema` carries
+`additionalProperties: false`: a call with an argument the tool does not declare is refused with `isError: true` and an
+`Input validation error` message naming the key, before the tool runs.
 
 **Accept-header negotiation.** Server picks between `application/json` and `text/event-stream`. JSON wins ties; q-values
 resolve unequal preferences. Absent or `*/*` Accept → JSON. Only a request that accepts neither MIME type returns `406`.

@@ -41,8 +41,7 @@ export type AntecedentOutcome = 'apply' | 'n_a' | 'error';
  * URL as its evidence.
  */
 export type AntecedentResolution =
-  | AntecedentOutcome
-  | { outcome: 'n_a'; reason: NaReason; host?: string; evidence?: string };
+  AntecedentOutcome | { outcome: 'n_a'; reason: NaReason; host?: string; evidence?: string };
 
 /** Resolves one antecedent token against the wave-1 context. */
 export type AntecedentResolver = (ctx: AntecedentContext) => AntecedentResolution;

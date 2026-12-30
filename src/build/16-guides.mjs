@@ -116,7 +116,7 @@ function checkShape(guide, position) {
       `guide "${slug}" has lane cli and lists checks; remove them, since it walks the principles, or set the lane to web`,
     );
   }
-  if (guide.lane === 'web' && checks.length === 0) {
+  if (guide.lane === 'web' && Object.hasOwn(guide, 'checks') && checks.length === 0) {
     fail(REGISTRY_FILE, `web guide "${slug}" lists no checks; add its check ids or remove the guide`);
   }
   return { slug, label: guide.label, lane: guide.lane, question: guide.question, checks };
@@ -253,20 +253,26 @@ export function checkGuideSource(guide, source) {
     fail(file, `carries its own H1; delete it, since the build writes the H1 from the question in ${REGISTRY_FILE}`);
   }
   const { total, alone } = placeholderUse(source);
-  if (guide.lane === 'web' && total !== 1) {
+  const listsChecks = (guide.checks ?? []).length > 0;
+  if (listsChecks && total !== 1) {
     fail(
       file,
       `holds ${GUIDE_CHECKS_PLACEHOLDER} ${total} times; a web guide holds it once, where its check list goes`,
     );
   }
-  if (guide.lane === 'web' && alone !== 1) {
+  if (listsChecks && alone !== 1) {
     fail(
       file,
       `holds ${GUIDE_CHECKS_PLACEHOLDER} inside a sentence, an indent or a code fence; put it alone on its own line, where its check list goes`,
     );
   }
-  if (guide.lane === 'cli' && total !== 0) {
-    fail(file, `holds ${GUIDE_CHECKS_PLACEHOLDER}; the CLI guide lists no checks, so remove it`);
+  if (!listsChecks && total !== 0) {
+    fail(
+      file,
+      guide.lane === 'cli'
+        ? `holds ${GUIDE_CHECKS_PLACEHOLDER}; the CLI guide lists no checks, so remove it`
+        : `holds ${GUIDE_CHECKS_PLACEHOLDER}, but guide "${guide.slug}" lists no checks in ${REGISTRY_FILE}; remove the placeholder or add its checks`,
+    );
   }
   return answerDescription(file, `# ${guide.question}\n\n${source}`);
 }

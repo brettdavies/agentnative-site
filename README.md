@@ -84,6 +84,8 @@ Feature branches PR to `dev`. Production cuts via `release/v<version>`, built as
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | [`AGENTS.md`](./AGENTS.md)                                                          | Agent-facing project brief: scope, voice, structure, surfaces |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md)                                              | Contribution tiers, dev setup, pre-push hook, PR conventions  |
+| [`GOVERNANCE.md`](./GOVERNANCE.md)                                                  | Who decides, and how a change is made                         |
+| [`SECURITY.md`](./SECURITY.md)                                                      | How to report a vulnerability, and what the policy covers     |
 | [`DESIGN.md`](./DESIGN.md)                                                          | Visual and structural design contract                         |
 | [`BRAND.md`](./BRAND.md)                                                            | Voice, positioning, naming                                    |
 | [`PRODUCT.md`](./PRODUCT.md)                                                        | Product framing and roadmap context                           |

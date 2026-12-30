@@ -25,8 +25,7 @@ export type WebTarget = {
 };
 
 export type WebTargetRefusal =
-  | { ok: false; refused: 'url'; reason: string }
-  | { ok: false; refused: 'host'; reason: string; url: URL };
+  { ok: false; refused: 'url'; reason: string } | { ok: false; refused: 'host'; reason: string; url: URL };
 
 /**
  * The website lane's server-side target: the shared classifier's host,

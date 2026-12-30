@@ -1,4 +1,4 @@
-// Contract tests for the stylesheets that ship in dist/. Three invariants:
+// Contract tests for the stylesheets that ship in dist/. Four invariants:
 //
 //   1. Every custom property referenced without a fallback in shipped CSS
 //      is defined by some shipped stylesheet (or by the Shiki inline-style
@@ -14,6 +14,11 @@
 //      The user-agent [hidden] rule loses to any author rule that sets
 //      display (.btn, a grid row), so without it an element the page marks
 //      hidden stays on screen.
+//
+//   4. A shipped stylesheet colours bare `a` with var(--accent). Without it a
+//      link outside every styled container takes the browser's default blue,
+//      which follows the OS scheme and not data-theme, so it drops to about
+//      2:1 when the theme toggle and the OS disagree.
 //
 // Fallback policy: var(--x, fallback) may reference an undefined property.
 // The fallback is the author's declared recovery value, so the reference
@@ -84,6 +89,15 @@ function hasGlobalHiddenRule(css: string): boolean {
     const selectors = m[1].split(',').map((s) => s.trim());
     if (!selectors.includes('[hidden]')) continue;
     if (/(?:^|;)\s*display\s*:\s*none\s*!\s*important\s*(?:;|$)/.test(m[2].trim())) return true;
+  }
+  return false;
+}
+
+function hasBaseLinkColour(css: string): boolean {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of stripped.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = m[1].split(',').map((s) => s.trim());
+    if (selectors.includes('a') && /(?:^|;)\s*color\s*:\s*var\(--accent\)\s*(?:;|$)/.test(m[2].trim())) return true;
   }
   return false;
 }
@@ -193,5 +207,17 @@ describe('hidden attribute contract (shipped stylesheets)', () => {
 
   test('self-test: a global rule without !important is not enough', () => {
     expect(hasGlobalHiddenRule('[hidden]{display:none}')).toBe(false);
+  });
+});
+
+describe('base link colour contract (shipped stylesheets)', () => {
+  test('a shipped stylesheet colours every link with the accent token', async () => {
+    const sheets = await distStylesheets(DIST);
+    expect(sheets.filter(({ css }) => hasBaseLinkColour(css)).map(({ file }) => file)).not.toEqual([]);
+  });
+
+  test('self-test: a container-scoped link rule is not the base rule', () => {
+    expect(hasBaseLinkColour('a{color:var(--accent)}')).toBe(true);
+    expect(hasBaseLinkColour('.doc a{color:var(--accent)}')).toBe(false);
   });
 });

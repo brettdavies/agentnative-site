@@ -72,6 +72,55 @@ const LAUNCHMCP_BADGE_HTML =
 const ALLMCPS_BADGE_HTML =
   '<p><a href="https://allmcps.com/mcp/agent-native-anc-dev?verify=c7973b93-2700-4120-946c-e8920a2d9047"><img src="/allmcps-badge.svg" alt="Agent Native Anc Dev on AllMCPs" width="130" height="20"></a></p>';
 
+// Launch Llama keeps a free listing's link to anc.dev followed only while its
+// checker finds this badge on the listed URL, /mcp-skill. The link back is
+// followed too, which is the exchange, so it carries no nofollow.
+const LAUNCHLLAMA_BADGE_HTML =
+  '<p><a href="https://tools.launchllama.co?utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer"><img src="/launchllama-featured-badge.png" alt="As seen on Launch Llama Newsletter" width="200" height="53"></a></p>';
+
+// TheAIToolsDir keeps a free listing live, with a followed link to anc.dev,
+// only while this badge sits on the homepage or a page it links to. Its
+// snippet asks for rel="dofollow", which browsers ignore and its checker reads.
+const THEAITOOLSDIR_BADGE_HTML =
+  '<p><a href="https://theaitoolsdir.com/product/agent-native-ancdev?ref=badge" rel="dofollow"><img src="/theaitoolsdir-badge.svg" alt="Featured on TheAIToolsDir" width="182" height="46"></a></p>';
+
+// Toolpilot takes a free listing only with a badge linking back to it, which a
+// person checks at the URL the request names.
+const TOOLPILOT_BADGE_HTML =
+  '<p><a href="https://www.toolpilot.ai/"><img src="/toolpilot-featured-badge.png" alt="Featured on ToolPilot" width="200" height="44"></a></p>';
+
+// Neeed turns a free listing's link to anc.dev into a followed one once its
+// automatic check finds this badge.
+const NEEED_BADGE_HTML =
+  '<p><a href="https://neeed.directory" target="_blank" rel="noopener"><img src="/neeed-badge.svg" alt="Featured on neeed.directory" width="139" height="44"></a></p>';
+
+// tools.cafe keeps a free listing's launch slot only while this badge is on the
+// site, and its link to anc.dev turns followed once the badge is verified.
+const TOOLSCAFE_BADGE_HTML =
+  '<p><a href="https://tools.cafe/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/toolscafe-badge.svg" alt="Listed on tools.cafe" width="180" height="54"></a></p>';
+
+// LaunchStag publishes a free listing, and follows its link to anc.dev, only
+// once its check finds this badge on a public page of the site.
+const LAUNCHSTAG_BADGE_HTML =
+  '<p><a href="https://launchstag.com/p/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/launchstag-badge.svg" alt="Featured on Launchstag" width="198" height="62"></a></p>';
+
+// Nick Launches keeps a free launch live, and follows its link to anc.dev, only
+// while its check finds this badge on the site. The file is twice the display
+// width.
+const NICKLAUNCHES_BADGE_HTML =
+  '<p><a href="https://nicklaunches.com/products/agent-native-anc-dev/" target="_blank" rel="noopener"><img src="/nicklaunches-badge.png" alt="Agent Native (anc.dev) on Nick Launches" width="244" height="56"></a></p>';
+
+// Altern's free plan asks for this badge; its paid plans read "No badge required".
+// The file is 430x151, and the display size keeps that ratio.
+const ALTERN_BADGE_HTML =
+  '<p><a href="https://altern.ai/ai/agent-native-anc-dev" target="_blank" rel="noopener"><img src="/altern-badge.png" alt="Featured on Altern" width="150" height="53"></a></p>';
+
+// LaunchScaler launches a free listing, and follows its link to anc.dev, only
+// while its crawl finds this badge on the site. The artwork prints the launch
+// day, so the file has to be fetched again when the listing's state changes.
+const LAUNCHSCALER_BADGE_HTML =
+  '<p><a href="https://www.launchscaler.com/v/anc.dev?t=6dSXiJqaNgpBfzE7l0OFmF-zSbIqeFi6NKs5ilPSa3s&amp;utm_source=badge&amp;utm_medium=referral" target="_blank" rel="noopener"><img src="/launchscaler-badge.svg" alt="anc.dev on LaunchScaler" width="272" height="58"></a></p>';
+
 export const SUB_PAGES = [
   {
     name: 'audit',
@@ -99,7 +148,22 @@ export const SUB_PAGES = [
   // `/mcp` (which is the Worker-served JSON-RPC endpoint). Operator-
   // facing material lives in the in-repo runbook at
   // `docs/runbooks/mcp-operator.md` and is not published.
-  { name: 'mcp-skill', breadcrumb: 'MCP skill', footerHtml: LAUNCHMCP_BADGE_HTML + ALLMCPS_BADGE_HTML },
+  {
+    name: 'mcp-skill',
+    breadcrumb: 'MCP skill',
+    footerHtml:
+      LAUNCHMCP_BADGE_HTML +
+      ALLMCPS_BADGE_HTML +
+      LAUNCHLLAMA_BADGE_HTML +
+      THEAITOOLSDIR_BADGE_HTML +
+      TOOLPILOT_BADGE_HTML +
+      NEEED_BADGE_HTML +
+      TOOLSCAFE_BADGE_HTML +
+      LAUNCHSTAG_BADGE_HTML +
+      NICKLAUNCHES_BADGE_HTML +
+      ALTERN_BADGE_HTML +
+      LAUNCHSCALER_BADGE_HTML,
+  },
   // /mcp is the protocol endpoint (POST JSON-RPC, GET 405). This page
   // is the human and agent description of that endpoint, with the same
   // HTML and markdown negotiation as every other content page.
