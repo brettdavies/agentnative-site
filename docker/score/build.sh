@@ -36,6 +36,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 INJECT_DIR="$REPO_ROOT/docker/score/inject"
+# shellcheck source=docker/score/container-user.sh
+source "$REPO_ROOT/docker/score/container-user.sh"
 
 RUN_AFTER=0
 ANC_SRC=""
@@ -108,6 +110,7 @@ docker compose -f docker/score/compose.yml build
 if [[ $RUN_AFTER -eq 1 ]]; then
   echo "==> Running anc-scorer${PASSTHROUGH:+ (passthrough: ${PASSTHROUGH[*]})}..."
   mkdir -p docker/score/out
+  grant_container_write docker/score/out scorecards
   docker compose -f docker/score/compose.yml run --rm scorer "${PASSTHROUGH[@]}"
 fi
 
