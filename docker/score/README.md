@@ -12,6 +12,7 @@ docker/score/
 ├── build.sh              # Wrapper: build image, optionally run
 ├── install-tools.sh      # First-stage: install every registry tool
 ├── score-anc100.sh       # Second-stage: iterate registry, write scorecards
+├── container-user.sh     # Sourced: gives the container's user write access to the output folders
 ├── compare.sh            # Before/after harness: two anc builds, one image, a row diff
 ├── compare-container.sh  # In-container half of compare.sh: scoring and help capture
 ├── compare-diff.mjs      # Row diff, majority vote and noise list over a run directory
@@ -40,6 +41,19 @@ bash docker/score/setup-host.sh
 
 # After install, log out + back in (or `newgrp docker`) so the docker
 # group membership takes effect without sudo.
+```
+
+With a rootless Docker daemon the script leaves your account out of the `docker` group, and there is nothing to log in
+again for.
+
+The image runs as uid 1000. When that is not your own uid on the host, as under a rootless daemon, `build.sh --run` and
+`compare.sh` give the container's user write access to the output folders with `setfacl` (the `acl` package). They refuse
+when that uid is another account on the host. Before you start the container with `docker compose` yourself, give the
+access once per clone:
+
+```bash
+mkdir -p docker/score/out
+bash -c 'source docker/score/container-user.sh && grant_container_write docker/score/out scorecards'
 ```
 
 ## Usage
