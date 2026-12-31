@@ -47,8 +47,14 @@ With a rootless Docker daemon the script leaves your account out of the `docker`
 again for.
 
 The image runs as uid 1000. When that is not your own uid on the host, as under a rootless daemon, `build.sh --run` and
-`compare.sh` give the container's user write access to the output folders with `setfacl` (the `acl` package). Run
-`build.sh --run` once in a clone before you start the container with `docker compose` yourself.
+`compare.sh` give the container's user write access to the output folders with `setfacl` (the `acl` package). They refuse
+when that uid is another account on the host. Before you start the container with `docker compose` yourself, give the
+access once per clone:
+
+```bash
+mkdir -p docker/score/out
+bash -c 'source docker/score/container-user.sh && grant_container_write docker/score/out scorecards'
+```
 
 ## Usage
 

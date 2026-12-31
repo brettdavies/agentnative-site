@@ -173,5 +173,6 @@ echo
 echo "==> Done."
 if (( GROUP_NEEDS_RELOGIN == 1 )); then
   echo "    Log out + back in (or run 'newgrp docker' in this shell) to use docker"
-  echo "    without sudo. Then re-run: bash docker/score/build.sh --run"
+  echo "    without sudo."
 fi
+echo "    Next: bash docker/score/build.sh --run"

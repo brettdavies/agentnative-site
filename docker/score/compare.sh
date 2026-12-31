@@ -178,6 +178,7 @@ cmd_run() {
   local mode=$1 base head label rerun="" started=$SECONDS started_at
   local -a noise_args=()
   need cli image
+  container_grant_uid >/dev/null
   # The diff step needs bun and node_modules; learn that before the run, not after it.
   bun -e "await import('$SCORE_DIR/compare-diff.mjs')" || die "compare-diff.mjs does not load; run \`bun install\` in $REPO_ROOT"
   if [[ -n "${OPT[noise]}" ]]; then

@@ -28,11 +28,13 @@ function stub(name: string, body: string): void {
 function run(
   daemon: string,
   command: string,
+  socket = '',
 ): { status: number | null; stdout: string; stderr: string; acl: string[] } {
-  stub('docker', `echo '${daemon}'`);
+  stub('docker', `[ "$1" = info ] && echo '${daemon}' || echo "$DOCKER_SOCKET"`);
+  stub('getent', `[ "$2" = 1000 ] && echo 'neighbour:x:1000:1000::/home/neighbour:/bin/sh' || exit 2`);
   stub('setfacl', `echo "$*" >>"${dir}/acl"`);
   const proc = Bun.spawnSync(['bash', '-c', `set -euo pipefail; source "${SCRIPT}"; ${command}`], {
-    env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` },
+    env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}`, DOCKER_SOCKET: socket },
   });
   const log = join(dir, 'acl');
   const acl = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
@@ -54,6 +56,12 @@ describe('container_host_uid', () => {
     expect(run(ROOTLESS, subuid(`${uid}:300000:65536\n`)).stdout).toBe('300999');
   });
 
+  test('a rootless daemon that is not running is known by its socket', () => {
+    const command = subuid(`${username}:165536:65536\n`);
+    expect(run('', command, 'unix:///run/user/1001/docker.sock').stdout).toBe('166535');
+    expect(run('', command, 'unix:///var/run/docker.sock').stdout).toBe('1000');
+  });
+
   test('a rootless daemon with no range for the account fails and says so', () => {
     const result = run(ROOTLESS, subuid('someone-else:100000:65536\n'));
     expect(result.status).toBe(1);
@@ -66,6 +74,13 @@ describe('grant_container_write', () => {
 
   test('changes nothing when the container writes as the account', () => {
     expect(run(ROOTFUL, grant(uid))).toMatchObject({ status: 0, acl: [] });
+  });
+
+  test('refuses to grant another account on the host', () => {
+    const { status, stderr, acl } = run(ROOTFUL, `id() { echo 1001; }; grant_container_write "${dir}/out"`);
+    expect(status).toBe(1);
+    expect(stderr).toContain('is the account neighbour');
+    expect(acl).toEqual([]);
   });
 
   test('grants the container on every entry and both users on new files', () => {

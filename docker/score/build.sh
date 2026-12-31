@@ -104,13 +104,16 @@ else
   export ANC_SOURCE=release
 fi
 
+if [[ $RUN_AFTER -eq 1 ]]; then
+  mkdir -p docker/score/out
+  grant_container_write docker/score/out scorecards
+fi
+
 echo "==> Building anc-scorer image (ANC_SOURCE=$ANC_SOURCE)..."
 docker compose -f docker/score/compose.yml build
 
 if [[ $RUN_AFTER -eq 1 ]]; then
   echo "==> Running anc-scorer${PASSTHROUGH:+ (passthrough: ${PASSTHROUGH[*]})}..."
-  mkdir -p docker/score/out
-  grant_container_write docker/score/out scorecards
   docker compose -f docker/score/compose.yml run --rm scorer "${PASSTHROUGH[@]}"
 fi
 
