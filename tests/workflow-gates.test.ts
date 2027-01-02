@@ -36,7 +36,7 @@ function jobBlock(workflow: string, id: string): string {
 interface Step {
   uses?: string;
   run?: string;
-  with?: { name?: string; path?: string };
+  with?: { name?: string; path?: string; ref?: string };
 }
 
 interface Job {
@@ -237,7 +237,7 @@ describe('deep-check-crash-retry.yml reruns a crashed deep-check once, from outs
       .filter((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkouts).toHaveLength(1);
     expect(
-      checkouts[0]?.with,
+      checkouts[0]?.with?.ref,
       'the checkout in deep-check-crash-retry.yml must name no ref: the job holds `actions: write`, and deep-check runs on any ref',
     ).toBeUndefined();
     expect(runLines(retry).filter((line) => /head_sha|head_branch|git (fetch|checkout)/.test(line))).toEqual([]);
