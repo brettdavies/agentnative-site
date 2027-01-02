@@ -330,14 +330,14 @@ binary without bypass (asserts `source=live-cache`). Both paths must produce the
 
   Green outcome:
 
-- `audited: true`, `has_scorecard: true`, `source: "live"`
+- `audited: true`, `has_scorecard: true`, `source: "fresh-audit"`
 - `anc_version` populated
 - no `error` field
 
   Red outcomes (motivate hotfix or rollback):
 
-- `error.code: "incomplete_response_contract"` with `details: anc_audit_failed` / `chain_resolved_install_failed` /
-  `timeout` / `sandbox_unavailable` — investigate per the live-scoring runbook
+- `error: "anc_audit_failed"`, `"chain_resolved_install_failed"`, `"timeout"` or `"incomplete_response_contract"`, or the
+  text `sandbox binding unavailable` in place of JSON: investigate per the live-scoring runbook
   ([`docs/runbooks/live-scoring-monitoring.md`](./docs/runbooks/live-scoring-monitoring.md)).
 - JSON-RPC envelope at HTTP 200 with `error.code: -32099` (rate-limit breach) — `MCP_AUDIT_LIMITER` is misconfigured at
   the top-level wrangler env (binding should grant 5 / 60s) OR the per-IP KV-backed hourly ceiling regressed. Inspect

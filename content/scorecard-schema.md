@@ -51,7 +51,7 @@ informational; when both are present and disagree, the build aborts with an inte
 | `target`           | object              | `anc` emitted | What the run was scoring (command vs. binary vs. project). See [target](#target) below. **Added in 0.4.**        |
 | `audience`         | string \| null      | `anc` emitted | One-line audience classification. See [audience signal](/methodology#what-the-audience-signal-is-and-is-not).    |
 | `audience_reason`  | string \| null      | `anc` emitted | Set to `"suppressed"` when an active audit profile blanks the audience signal. Otherwise null.                   |
-| `audit_profile`    | string \| null      | registry      | Exception category passed to anc via `--audit-profile`. See [audit profiles](/methodology#audit-profiles).       |
+| `audit_profile`    | string \| null      | registry      | Exception category passed to anc via `--audit-profile`. See [audit profiles](/methodology#audit-profiles-scoping-the-standard-to-a-tools-category). |
 | `summary`          | object              | derived       | Tally of how the runner's audits finished. See [summary](#summary) below.                                        |
 | `coverage_summary` | object              | derived       | Tally of how many spec requirements the run verified. See [coverage_summary](#coverage_summary) below.           |
 | `badge`            | object              | derived       | Score, eligibility, and the copy-paste embed snippet for this tool. See [badge](#badge) below. **Added in 0.5.** |
