@@ -231,6 +231,18 @@ describe('deep-check-crash-retry.yml reruns a crashed deep-check once, from outs
     ).toBe('write');
   });
 
+  test('runs the default branch code, never the commit that triggered it', () => {
+    const checkouts = Object.values(retry.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => step.uses?.startsWith('actions/checkout@'));
+    expect(checkouts).toHaveLength(1);
+    expect(
+      checkouts[0]?.with,
+      'the checkout in deep-check-crash-retry.yml must name no ref: the job holds `actions: write`, and deep-check runs on any ref',
+    ).toBeUndefined();
+    expect(runLines(retry).filter((line) => /head_sha|head_branch|git (fetch|checkout)/.test(line))).toEqual([]);
+  });
+
   test('inspects every deep-check job that probes for the crash, through the artifact that job uploads', () => {
     const lines = runLines(retry);
     const artifactFor = new Map<string, string>();
