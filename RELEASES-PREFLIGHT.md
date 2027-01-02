@@ -401,7 +401,7 @@ The MCP transport surface composes the same orchestrator core (`lookupOnly` for 
 run-fresh tier) as the HTTP `/api/score` handler. What this section covers and the HTTP smoke above does not: transport
 wiring, the 13-tool dual-stack surface (legacy + modern SEP-2243), MCP kill switches (`MCP_ENABLED`,
 `MCP_LIVE_SCORING_ENABLED`, `MCP_LEGACY_ENABLED`), and the orchestrator's MCP-side result envelope (`next_tool`
-bouncing, `source: "registry" | "live-cache" | "live"`).
+bouncing, `source: "registry" | "live-cache" | "fresh-audit"`).
 
 Preflight defaults to the **staging** target (`https://agentnative-site-staging.brettdavies.workers.dev` through CF
 Access), matching the target shape of `do-smoke` and `dist`. This catches MCP regressions on the deployed staging code
@@ -525,15 +525,15 @@ The curl recipes below show the **staging** shape (with CF Access headers). For 
 
   Green outcome (all must hold):
 
-- `audited: true`, `has_scorecard: true`, `source: "live"`
+- `audited: true`, `has_scorecard: true`, `source: "fresh-audit"`
 - `anc_version` populated
 - no `error` field
 
   Red outcomes (block release):
 
-- `error.code: "incomplete_response_contract"` with `details: anc_audit_failed` / `chain_resolved_install_failed` /
-  `timeout` / `sandbox_unavailable` — same investigation paths as the HTTP smoke above. `anc_audit_failed` here means
-  the container's baked `anc` does not understand the Worker's MCP-side invocation.
+- `error: "anc_audit_failed"`, `"chain_resolved_install_failed"`, `"timeout"` or `"incomplete_response_contract"`, or the
+  text `sandbox binding unavailable` in place of JSON: same investigation paths as the HTTP smoke above.
+  `anc_audit_failed` here means the container's baked `anc` does not understand the Worker's MCP-side invocation.
 - JSON-RPC envelope at HTTP 200 with `error.code: -32099` (rate-limit breach) — `MCP_AUDIT_LIMITER` is misconfigured on
   the staging wrangler env (binding should grant 5 / 60s) OR the per-IP KV-backed hourly ceiling regressed. Inspect
   `wrangler.jsonc env.staging.ratelimits[]` and the staging KV `mcp_audit_hourly:*` keys.
