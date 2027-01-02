@@ -55,7 +55,9 @@ trap teardown EXIT
 
 domains=()
 for host in "${HOSTS[@]}"; do domains+=(--domain "$host"); done
-(cd "$ROOT" && bunx wrangler deploy --config "$CONFIG" "${domains[@]}")
+# shellcheck source=scripts/og/wrangler-deploy.sh
+source "$ROOT/scripts/og/wrangler-deploy.sh"
+(cd "$ROOT" && wrangler_deploy --config "$CONFIG" "${domains[@]}")
 
 # A new custom domain answers once its DNS record and edge certificate are
 # live. Readiness asks the zone's own nameserver and pins curl to the answer,

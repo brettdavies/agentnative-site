@@ -9,7 +9,8 @@
 #      enabling nvidia-smi to be one of the scored tools.
 #   3. Adds the invoking user to the `docker` group so subsequent
 #      `docker` commands don't need sudo (effective on next login or
-#      after `newgrp docker`).
+#      after `newgrp docker`). Skipped when the daemon is rootless, which
+#      needs no group: membership in `docker` is equivalent to root.
 #
 # Source: https://docs.docker.com/engine/install/ubuntu/
 #         https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html
@@ -24,6 +25,9 @@
 # linux/debian) — left as an exercise; the script asserts Ubuntu.
 
 set -euo pipefail
+
+# shellcheck source=docker/score/container-user.sh
+source "$(dirname "${BASH_SOURCE[0]}")/container-user.sh"
 
 # ---- Pre-flight ---------------------------------------------------------
 
@@ -102,7 +106,10 @@ fi
 
 # ---- Step 3: Add invoking user to docker group --------------------------
 
-if ! { USER_GROUPS=$(id -nG "$USER" | tr ' ' '\n') && grep -qx docker <<<"$USER_GROUPS"; }; then
+if docker_is_rootless; then
+  echo "==> Docker is rootless; leaving $USER out of the docker group"
+  GROUP_NEEDS_RELOGIN=0
+elif ! { USER_GROUPS=$(id -nG "$USER" | tr ' ' '\n') && grep -qx docker <<<"$USER_GROUPS"; }; then
   echo "==> Adding $USER to docker group"
   sudo usermod -aG docker "$USER"
   GROUP_NEEDS_RELOGIN=1
@@ -166,5 +173,6 @@ echo
 echo "==> Done."
 if (( GROUP_NEEDS_RELOGIN == 1 )); then
   echo "    Log out + back in (or run 'newgrp docker' in this shell) to use docker"
-  echo "    without sudo. Then re-run: bash docker/score/build.sh --run"
+  echo "    without sudo."
 fi
+echo "    Next: bash docker/score/build.sh --run"

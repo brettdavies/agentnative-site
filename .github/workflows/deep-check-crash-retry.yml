@@ -59,11 +59,10 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      # Only for probe.sh — pinned to the triggering run's SHA so the
-      # signature grep matches what that run's probe step ran.
+      # Only for probe.sh, read from the default branch. This job can write to
+      # Actions, and deep-check runs on any ref, so it never runs code from
+      # the commit that triggered it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Rerun the failed jobs when a crashed job's logs carry the signature
         env:

@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.0.1798861721-g9562f2e] - 2027-01-02
+
+### Changed
+
+- Update three pass rates on `/pass-rates`, the guides and the `/fix/` pages from a second audit pass on 2026-12-30. by @brettdavies in [#807](https://github.com/brettdavies/agentnative-site/pull/807)
+
+### Documentation
+
+- Fix the audit profiles link on the scorecard schema page. by @brettdavies in [#805](https://github.com/brettdavies/agentnative-site/pull/805)
+
+**Full Changelog**: [v0.0.1798638701-g465b4b5...v0.0.1798861721-g9562f2e](https://github.com/brettdavies/agentnative-site/compare/v0.0.1798638701-g465b4b5...v0.0.1798861721-g9562f2e)
+
 ## [0.0.1798638701-g465b4b5] - 2026-12-30
 
 ### Added

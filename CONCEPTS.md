@@ -107,7 +107,8 @@ Classification decides the lane from the shape alone, so nothing asks the reader
 name, an install command, or a GitHub URL classifies CLI, and a GitHub URL naming a branch classifies as its own
 branch-scoped kind; a domain or a URL classifies website. The classifier returns the normalized form every later surface
 keys on, or a rejection carrying both a reason and the sentence shown to the reader. Top-level page names are reserved
-and a target can never shadow one.
+and a target can never shadow one. A branch name whose last path segment is `md`, `json` or `html` is refused, because
+the result page's address reads that segment as the format.
 
 ### Progress page
 
@@ -170,7 +171,8 @@ Lookup is dual-keyed by name (URL slug) and by GitHub owner/repo.
 
 The registry classification of why a tool is in the corpus, independent of the score it earns: `workhorse` (ubiquitous
 general-purpose tools), `agent` (tools built for or aimed at agents), or `notable` (included for other noteworthy
-reasons). Set per registry entry.
+reasons). Set per registry entry. A **Result envelope** uses the same word for something else: which step answered the
+request, such as the registry or a fresh run.
 
 ### Audit profile
 
@@ -303,11 +305,11 @@ mounts in the browser only, so the markdown twin keeps per-check fenced prompts 
 
 ### Leaderboard aggregate
 
-The precomputed board object the homepage web pane, the MCP board listing, and the curated view of `/web` all read: a
-ranked full board plus a top-N frontpage slice, rebuilt from the per-domain web scorecards. It keeps those surfaces in
-agreement, so a fresh audit cannot leave one showing a different score than another. When it is absent (a fresh deploy,
-or a spec-version change that rotates every cached key) the surfaces that depend on it render a scoring-in-progress
-state until the next rescore rebuilds it.
+The precomputed board object the homepage web pane, the MCP board listing, and the curated view at `/scorecards` all
+read: a ranked full board plus a top-N frontpage slice, rebuilt from the per-domain web scorecards. It keeps those
+surfaces in agreement, so a fresh audit cannot leave one showing a different score than another. When it is absent (a
+fresh deploy, or a spec-version change that rotates every cached key) the surfaces that depend on it render a
+scoring-in-progress state until the next rescore rebuilds it.
 
 ### Board view
 
@@ -511,9 +513,9 @@ established by measurement before any backend consumes it.
 ### Telemetry lake
 
 The permanent, open-format store of the site's raw telemetry events: Workers trace events delivered through a managed
-export chain into Apache Iceberg tables on the site's own R2 bucket, queried through the R2 SQL editor. It is the only
-layer that can answer months-horizon questions; the live Workers Logs window and the coarse zone rollups sit in front of
-it with platform-capped retention.
+export chain into Apache Iceberg tables on the site's own R2 bucket, queried through the Basin SQL editor. It is the
+only layer that can answer months-horizon questions; the live Workers Logs window and the coarse zone rollups sit in
+front of it with platform-capped retention.
 
 ## Releases
 

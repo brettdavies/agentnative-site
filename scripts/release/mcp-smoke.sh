@@ -16,7 +16,7 @@
 #     next_tool=get_scorecard. `source` is the audit tool's cost signal and
 #     the shared envelope leaves it off the pure read.
 #   - Live audit: score_cli against `--mcp-binary` (fresh non-registry binary)
-#     completes with audited=true, source=live, anc_version populated, no error.
+#     completes with audited=true, source=fresh-audit, anc_version populated, no error.
 #
 # Same suite against any base URL. Callers:
 #   - scripts/release/preflight.sh mcp                   -> http://localhost:8787 (local wrangler dev)
