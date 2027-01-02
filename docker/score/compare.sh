@@ -45,6 +45,8 @@ COMPARE_DIR="$SCORE_DIR/out/compare"
 CAPTURE_DIR="$SCORE_DIR/out/captures"
 WORKTREE="$COMPARE_DIR/worktree"
 RERUNS=3
+# shellcheck source=docker/score/container-user.sh
+source "$SCORE_DIR/container-user.sh"
 
 declare -A OPT=([cli]="" [image]="" [only]="" [jobs]=4 [timeout]="" [network]=bridge [label]="" [noise]="" [subcommands]="")
 REFS=()
@@ -148,6 +150,7 @@ run_round() {
   local round=$1 only=$2 out=$RUN_DIR/runs/$1 build dir pid failed=0
   local -a pids=()
   mkdir -p "$out"
+  grant_container_write "$out"
   verify_builds
   echo "==> run $round: ${only:-every registry entry}" >&2
   for build in base head; do
@@ -175,6 +178,7 @@ cmd_run() {
   local mode=$1 base head label rerun="" started=$SECONDS started_at
   local -a noise_args=()
   need cli image
+  container_grant_uid >/dev/null
   # The diff step needs bun and node_modules; learn that before the run, not after it.
   bun -e "await import('$SCORE_DIR/compare-diff.mjs')" || die "compare-diff.mjs does not load; run \`bun install\` in $REPO_ROOT"
   if [[ -n "${OPT[noise]}" ]]; then
@@ -246,6 +250,7 @@ cmd_capture() {
   started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   IMAGE_ID=$(resolve_image)
   mkdir -p "$CAPTURE_DIR"
+  grant_container_write "$CAPTURE_DIR"
   docker_run "${mounts[@]}" -v "$CAPTURE_DIR:/harness/out" "$IMAGE_ID" \
     /harness/compare-container.sh capture "${OPT[jobs]}" "${OPT[timeout]}" "${OPT[only]}" "${script_args[@]}"
 

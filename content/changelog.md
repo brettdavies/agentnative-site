@@ -8,6 +8,17 @@ The standard's own version history lives in the
 moves the site's principle pages to a new spec version, its entry here names the version and links the pages it
 touched. Each date is the UTC day the release shipped.
 
+## 2027-01-02
+
+### Changed
+
+- Three pass rates on [/pass-rates](/pass-rates), the guides and the fix pages rise by two points each, from a second
+  audit pass over the curated web leaderboard on 2026-12-30.
+
+### Fixed
+
+- The audit profiles link on [/scorecard-schema](/scorecard-schema) opens the section it names.
+
 ## 2026-12-30
 
 ### Added

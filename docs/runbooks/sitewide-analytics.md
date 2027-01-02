@@ -19,8 +19,8 @@ The binding pair is pinned by `tests/wrangler-config.test.ts`.
 
 ## Lake pipeline
 
-Raw Worker events flow through managed export: Workers Logpush → Pipelines → Iceberg tables on R2, read via the R2 SQL
-editor in the Cloudflare dashboard. Both lake buckets run with the R2 Data Catalog enabled, with compaction and snapshot
+Raw Worker events flow through managed export: Workers Logpush → Pipelines → Iceberg tables on R2, read via the Basin
+SQL editor in the Cloudflare dashboard. Both lake buckets run with Basin Catalog enabled, with compaction and snapshot
 expiration. The setup commands live in
 [`RELEASES.md` § R2 telemetry-lake catalog](../../RELEASES.md#r2-telemetry-lake-catalog).
 

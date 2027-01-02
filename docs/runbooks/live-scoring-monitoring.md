@@ -120,12 +120,14 @@ Group `error_<code>` lines and break down by `code`. Some codes are user-driven 
 
 The signal-bearing codes:
 
-- `turnstile_failed` (HTTP 400): siteverify rejected the token. A spike means either bot-defense degraded (Cloudflare
-  siteverify outage) or the homepage form is dispatching tokens incorrectly.
+- `turnstile_failed` (HTTP 403): the token was missing, or siteverify rejected it. A spike means the homepage form is
+  dispatching tokens incorrectly, or callers are posting without one.
+- `turnstile_unavailable` (HTTP 503): siteverify could not be reached or answered with an error, or `TURNSTILE_SECRET` is
+  missing.
 - `rate_limited` (HTTP 429): caller burned through 10 distinct-tool requests per session per minute (`SCORE_LIMITER`) or
   30 requests per minute per IP (`SCORE_LIMITER_IP`). Spike is abuse or a hot user.
-- `service_misconfigured` (HTTP 500): a required secret (`TURNSTILE_SECRET`, `SESSION_HMAC_SECRET`,
-  `CLIENT_IP_HMAC_SECRET`) is missing. Always operator-actionable; investigate immediately.
+- `service_misconfigured` (HTTP 500): `SESSION_HMAC_SECRET` or `CLIENT_IP_HMAC_SECRET` is missing, or a rate limiter or
+  `SCORE_KV` is unbound or failing. Always operator-actionable; investigate immediately.
 - `incomplete_response_contract` (HTTP 500): handler produced a payload missing the response triad. Drift-guard for a
   future regression; should be zero.
 - `scoring_disabled` (HTTP 503): kill-switch is on. Expected during incidents; unexpected otherwise.
@@ -252,7 +254,7 @@ The U10 auto-kill cron will flip the same flag based on Budget Alert state. Manu
 
 ### Turnstile siteverify outage
 
-Symptom: `error_turnstile_failed` rate spikes above the alarm threshold while site traffic looks otherwise normal.
+Symptom: `error_turnstile_unavailable` appears while site traffic looks otherwise normal.
 
 Diagnostic:
 
@@ -267,7 +269,7 @@ open https://www.cloudflarestatus.com/
 Resolution: nothing operator-actionable. The Worker fail-closes on siteverify failures (intentional). Wait for
 Cloudflare to restore. `curated` and cache tiers stay healthy throughout.
 
-If siteverify is healthy but `turnstile_failed` persists, suspect the homepage form: check the dispatched token shape
+If siteverify is healthy but `turnstile_failed` is high, suspect the homepage form: check the dispatched token shape
 against the staging form's network tab and confirm `TURNSTILE_SITEKEY` matches `TURNSTILE_SECRET` (staging uses the
 always-passes test pair).
 
@@ -337,7 +339,8 @@ disappeared, or the bucket is gone, restore via the recipes in
 
 ### Service misconfigured
 
-Symptom: `error_service_misconfigured` appears at all.
+Symptom: `error_service_misconfigured` appears at all. A missing `TURNSTILE_SECRET` shows as
+`error_turnstile_unavailable` instead.
 
 Diagnostic + resolution:
 
