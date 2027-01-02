@@ -1,7 +1,7 @@
 {
-  "read_on": "2026-12-30",
-  "audited_from": "2026-12-30T06:44:30.585Z",
-  "audited_to": "2026-12-30T06:48:27.463Z",
+  "read_on": "2027-01-02",
+  "audited_from": "2026-12-30T14:49:56.351Z",
+  "audited_to": "2026-12-30T14:54:23.033Z",
   "skipped": [],
   "checks": {
     "a2a-agent-card": {
@@ -35,7 +35,7 @@
       "rate": 41
     },
     "content-without-js": {
-      "rate": 94
+      "rate": 96
     },
     "dns-aid": {
       "too_few": true
@@ -164,7 +164,7 @@
       "too_few": true
     },
     "noscript-fallback": {
-      "rate": 44
+      "rate": 46
     },
     "oauth-discovery": {
       "rate": 100
@@ -188,7 +188,7 @@
       "rate": 81
     },
     "root-meta-description": {
-      "rate": 88
+      "rate": 90
     },
     "schema-org-jsonld": {
       "rate": 100
